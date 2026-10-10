@@ -270,6 +270,7 @@ type QqBotDailyAssistantBatch = {
   context: QqBotDailyAssistantContext;
   messages: string[];
   imageMessages: unknown[];
+  botMentioned: boolean;
   processing: boolean;
   debounceMs: number;
   timer?: ReturnType<typeof setTimeout>;
@@ -2609,13 +2610,22 @@ async function maybeHandleQqBotDailyAssistant(
 ) {
   const batchKey = qqBotDailyAssistantBatchKey(context.qqId, context.groupId);
   const botMentioned = isExplicitBotMention(context.event, context.messageText);
-  const proactiveGroupReply = options.proactiveGroupReply === true;
+  const groupPolicy = context.event.message_type === "group" && !botMentioned
+    ? await prisma.qqBotGroup.findUnique({ where: { groupId: context.groupId || "" } })
+    : null;
+  const proactiveEnabled = groupPolicy?.enabled === true && groupPolicy.assistantProactiveReplyEnabled === true;
+  const proactiveGroupReply = proactiveEnabled && options.proactiveGroupReply === true;
+  // A batch remains in the map while the model runs. Its presence alone must
+  // not authorize unrelated, unmentioned messages to start another answer.
+  // Inspect it after the policy lookup, since its timer may fire during I/O.
+  const batch = qqBotDailyAssistantBatches.get(batchKey);
+  const pendingContinuation = Boolean(batch?.messages.length && !batch.processing && batch.timer);
   const shouldHandle = shouldHandleQqBotDailyAssistant({
     messageType: context.event.message_type,
     messageText: context.messageText,
     botMentioned,
     proactiveGroupReply,
-    allowUnmentionedContinuation: qqBotDailyAssistantBatches.has(batchKey),
+    allowUnmentionedContinuation: pendingContinuation && (batch?.botMentioned === true || proactiveEnabled),
     message: context.event.message ?? context.event.raw_message ?? "",
   });
   if (!shouldHandle) return false;
@@ -2647,15 +2657,23 @@ function enqueueQqBotDailyAssistant(
       context,
       messages: [],
       imageMessages: [],
+      botMentioned: false,
       processing: false,
       debounceMs,
     };
     qqBotDailyAssistantBatches.set(batchKey, batch);
   }
+  if (!batch.messages.length) {
+    batch.context = context;
+    batch.debounceMs = debounceMs;
+  }
   // An explicit @ should make an already queued proactive batch respond on
   // the shorter direct-message delay. Unmentioned continuation messages keep
   // the delay chosen when the batch started.
-  if (botMentioned) batch.debounceMs = QQBOT_DAILY_ASSISTANT_DEBOUNCE_MS;
+  if (botMentioned) {
+    batch.botMentioned = true;
+    batch.debounceMs = QQBOT_DAILY_ASSISTANT_DEBOUNCE_MS;
+  }
   batch.messages.push(message);
   const rawMessage = context.event.message ?? context.event.raw_message ?? "";
   if (containsQqImage(rawMessage)) batch.imageMessages.push(rawMessage);
@@ -2675,9 +2693,12 @@ async function flushQqBotDailyAssistantBatch(batchKey: string, batch: QqBotDaily
   batch.processing = true;
   const messages = batch.messages.splice(0);
   const imageMessages = batch.imageMessages.splice(0);
+  const botMentioned = batch.botMentioned;
+  batch.botMentioned = false;
+  const context = batch.context;
   const message = mergeQqBotDailyAssistantMessages(messages);
   try {
-    await processQqBotDailyAssistantBatch(batch.context, message, imageMessages);
+    await processQqBotDailyAssistantBatch(context, message, imageMessages, botMentioned);
   } catch (error) {
     console.warn("[qqbot] daily assistant batch failed", error instanceof Error ? error.message : error);
   } finally {
@@ -2694,7 +2715,17 @@ async function processQqBotDailyAssistantBatch(
   context: QqBotDailyAssistantContext,
   message: string,
   imageMessages: unknown[] = [],
+  botMentioned = false,
 ) {
+  // Re-read the switch after debounce and before sending: an administrator
+  // may disable proactive replies while moderation or generation is running.
+  const canReply = async () => {
+    if (context.event.message_type !== "group" || botMentioned) return true;
+    if (!context.groupId) return false;
+    const group = await prisma.qqBotGroup.findUnique({ where: { groupId: context.groupId } });
+    return group?.enabled === true && group.assistantProactiveReplyEnabled === true;
+  };
+  if (!await canReply()) return false;
   const historyKey = `qqbot-assistant:${context.qqId}::${context.groupId || "private"}`;
   const history = getQqBotAssistantHistory(historyKey);
   const imageUrls = imageMessages.length
@@ -2704,6 +2735,7 @@ async function processQqBotDailyAssistantBatch(
     ? await prepareQqGroupAdImagePayloads(imageUrls.slice(0, 4))
     : [];
   if (imageMessages.length && !preparedImages.length) {
+    if (!await canReply()) return false;
     await logHandledInboundMessage(context, "message", "assistant:vision-image-unavailable");
     await replyToEvent(context, appendQqBotAiDisclosure("图片暂时无法读取，请重新发送原图后再试。"), {
       renderMarkdownImage: true,
@@ -2724,6 +2756,7 @@ async function processQqBotDailyAssistantBatch(
       },
     });
   } catch (error) {
+    if (!await canReply()) return false;
     await logHandledInboundMessage(context, "message", "assistant:daily-chat-error");
     console.warn("[qqbot] daily assistant request failed", error instanceof Error ? error.message : error);
     await replyToEvent(
@@ -2736,6 +2769,7 @@ async function processQqBotDailyAssistantBatch(
     return true;
   }
 
+  if (!await canReply()) return false;
   rememberQqBotAssistantHistory(historyKey, [
     ...history,
     { role: "user", content: assistantMessage },
@@ -2749,6 +2783,7 @@ async function processQqBotDailyAssistantBatch(
   }
   const qrCodeEnabled = shouldSendQqBotQrCode(context.config);
   const renderedReply = await renderQqBotDailyAssistantReply(assistantMessage, response, { includeQrCode: qrCodeEnabled });
+  if (!await canReply()) return false;
   await replyToEvent(context, renderedReply.message, {
     renderMarkdownImage: true,
     sourcePageUrl: qrCodeEnabled ? renderedReply.sourcePageUrl ?? undefined : undefined,
@@ -3909,7 +3944,7 @@ async function maybeHandleQqGroupAdFilter(input: {
             videoMaxBytes: 10 * 1024 * 1024,
           },
         });
-    if (review.action !== "block") return review.assistantIntent ? "assistant" : false;
+    if (review.action !== "block") return proactiveCandidate && review.assistantIntent ? "assistant" : false;
     const messageId = getQqBotMessageId(input.event);
     if (!messageId) {
       await logQqBotMessage({
