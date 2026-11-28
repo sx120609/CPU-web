@@ -295,6 +295,27 @@ jobs:
               --notes "Verified production bundles, with immutable filenames bound to exact commit SHAs." \
               || gh release view deploy-artifacts --repo "$GITHUB_REPOSITORY" >/dev/null
           fi
+          # A release holds at most 1000 assets. Keep the bundles of the newest commits and delete
+          # older ones before uploading; an older commit can be rebuilt by re-running this workflow.
+          # Server dependency archives are never pruned, because kept bundles refer to them.
+          keep_commits=200
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/deploy-artifacts" --jq .id)"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \
+            --jq '.[] | select(.name | test("^cpu-web-linux-[0-9a-f]{40}\\.tar\\.gz(\\.sha256)?$")) | [.created_at, .id, .name] | @tsv' \
+            | sort -r > "$RUNNER_TEMP/bundle-assets.tsv"
+          awk -F'\t' -v keep="$keep_commits" -v current="$GITHUB_SHA" '{
+            sha = substr($3, 15, 40)
+            if (!(sha in seen)) { seen[sha] = 1; count++ }
+            if (count > keep && sha != current) print $2 "\t" $3
+          }' "$RUNNER_TEMP/bundle-assets.tsv" > "$RUNNER_TEMP/stale-assets.tsv"
+          pruned=0
+          while IFS=$'\t' read -r id name; do
+            # A concurrent run may delete the same asset first.
+            if gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" >/dev/null 2>&1; then
+              pruned=$((pruned + 1))
+            fi
+          done < "$RUNNER_TEMP/stale-assets.tsv"
+          echo "pruned $pruned old deployment bundle file(s); keeping the newest $keep_commits commits"
           # Prebuilt server dependencies are named by their SHA-256, so an existing asset is identical
           # and is never replaced; upload it before the bundle that refers to it.
           modules="$(ls cpu-web-server-modules-*.tar.gz)"
