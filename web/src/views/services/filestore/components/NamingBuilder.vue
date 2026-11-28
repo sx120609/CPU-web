@@ -229,12 +229,13 @@ function setSep(sep: string) {
   cursor: grab;
   user-select: none;
 }
-.fs-nb-move { display: none !important; }
-.fs-nb-part:hover .fs-nb-move { display: grid !important; }
-.fs-nb-part:hover:has(.fs-nb-move) { padding-left: 2px; }
+// 悬停只改颜色和透明度，不改尺寸：拼块一变宽就会换行，指针下的元素跑开，悬停反复进出。
+.fs-nb-part:has(.fs-nb-move) { padding-left: 2px; }
+.fs-nb-part button.fs-nb-move { opacity: 0.35; }
+.fs-nb-part:hover button.fs-nb-move { opacity: 0.75; }
+.fs-nb-part button.fs-nb-move:hover { opacity: 1; }
 @media (hover: none) {
-  .fs-nb-move { display: grid !important; }
-  .fs-nb-part:has(.fs-nb-move) { padding-left: 2px; }
+  .fs-nb-part button.fs-nb-move { opacity: 0.75; }
 }
 .fs-nb-part.is-text { background: var(--cpu-surface-soft); color: var(--cpu-text); box-shadow: inset 0 0 0 1px var(--cpu-border); }
 .fs-nb-part.is-unknown { background: var(--cpu-danger-soft, #fdecec); color: var(--cpu-danger); box-shadow: inset 0 0 0 1px var(--cpu-danger); }
