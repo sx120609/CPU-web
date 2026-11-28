@@ -23,6 +23,21 @@
 .fs-item-label { font-size: var(--cpu-fs-m); font-weight: 500; }
 .fs-item-label em { margin-left: 2px; color: var(--cpu-danger); font-style: normal; }
 .fs-item-desc { color: var(--cpu-text-muted); font-size: var(--cpu-fs-s); }
+.fs-item-key {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: var(--cpu-radius-s);
+  background: var(--cpu-surface-soft);
+  color: var(--cpu-text-secondary);
+  font-family: var(--cpu-font-mono);
+  font-size: var(--cpu-fs-xs);
+  font-weight: 400;
+}
+.fs-item-rule-code { color: var(--cpu-text-muted); font-family: var(--cpu-font-mono); font-size: var(--cpu-fs-xs); overflow-wrap: anywhere; }
+.fs-item-branch { color: var(--cpu-primary); font-size: var(--cpu-fs-xs); }
+.fs-item-branch-list { display: flex; flex-direction: column; gap: 6px; }
+.fs-item-branch-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 8px; }
+.fs-item-branch-option { display: flex; min-width: 0; align-items: center; gap: 6px; overflow: hidden; color: var(--cpu-text); font-size: var(--cpu-fs-s); text-overflow: ellipsis; white-space: nowrap; }
 .fs-item-mock {
   display: flex;
   align-items: center;

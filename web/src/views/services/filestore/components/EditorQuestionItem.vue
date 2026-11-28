@@ -1,7 +1,7 @@
 <template>
   <div class="fs-item" :class="{ 'is-active': active }">
     <button v-if="!active" data-cpu-button="surface" type="button" class="fs-item-view" @click="emit('activate')">
-      <span class="fs-item-label">{{ index + 1 }}. {{ field.label || "还没写问题" }}<em v-if="field.required">*</em></span>
+      <span class="fs-item-label">{{ index + 1 }}. {{ field.label || "还没写问题" }}<em v-if="field.required">*</em><code v-if="advanced" class="fs-item-key">{{ "{" + field.id + "}" }}</code></span>
       <span v-if="field.description" class="fs-item-desc">{{ field.description }}</span>
       <span v-if="field.type === 'single' || field.type === 'multiple'" class="fs-item-options">
         <span v-for="option in field.options || []" :key="option" class="fs-item-option">
@@ -12,6 +12,7 @@
         <i v-for="score in ratingScores" :key="score">{{ score }}</i>
       </span>
       <span v-else class="fs-item-mock" :class="{ 'is-tall': field.type === 'textarea' }">{{ mockText }}</span>
+      <span v-for="line in branchSummary" :key="line" class="fs-item-branch">{{ line }}</span>
       <span class="fs-item-edit" aria-hidden="true"><el-icon><EditPen /></el-icon></span>
     </button>
 
@@ -57,6 +58,26 @@
         </div>
       </div>
 
+      <div v-if="advanced && field.type === 'single' && (field.options || []).some((option) => option.trim())" class="fs-item-field">
+        <span>跳题：选了某个选项之后</span>
+        <div class="fs-item-branch-list">
+          <div v-for="option in (field.options || []).filter((item) => item.trim())" :key="option" class="fs-item-branch-row">
+            <span class="fs-item-branch-option"><i class="is-radio" aria-hidden="true" />{{ option }}</span>
+            <el-select
+              :model-value="branchValue(option)"
+              :teleported="teleported"
+              size="small"
+              :aria-label="`选「${option}」之后`"
+              @update:model-value="setBranch(option, String($event))"
+            >
+              <el-option value="next" label="继续下一题" />
+              <el-option v-for="target in laterQuestions" :key="target.id" :value="`jump:${target.id}`" :label="`跳到第 ${target.number} 题：${target.label}`" />
+              <el-option value="end" label="结束问题（直接上传文件）" />
+            </el-select>
+          </div>
+        </div>
+      </div>
+
       <div v-if="field.type === 'number' || field.type === 'rating'" class="fs-item-field">
         <span>{{ field.type === "rating" ? "分数范围" : "允许的范围（选填）" }}</span>
         <div class="fs-item-inline">
@@ -93,6 +114,8 @@
       <footer class="fs-item-foot">
         <el-switch v-model="field.required" active-text="必答" />
         <span class="fs-item-spacer" />
+        <el-button text :icon="Top" :disabled="index === 0" aria-label="上移" title="上移" @click="emit('move', -1)" />
+        <el-button text :icon="Bottom" :disabled="index >= questions.length - 1" aria-label="下移" title="下移" @click="emit('move', 1)" />
         <el-button text :icon="CopyDocument" @click="emit('duplicate')">复制</el-button>
         <el-button text type="danger" :icon="Delete" @click="emit('remove')">删除</el-button>
         <el-button type="primary" plain @click="emit('done')">完成</el-button>
@@ -104,7 +127,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from "vue";
 import { ElMessage } from "element-plus";
-import { Close, CopyDocument, Delete, EditPen, Plus } from "@element-plus/icons-vue";
+import { Bottom, Close, CopyDocument, Delete, EditPen, Plus, Top } from "@element-plus/icons-vue";
 import type { FilestoreSurveyField } from "@/api/filestore";
 import type { QuestionnaireFieldType } from "@/api/tools";
 import { surveyTypeOptions } from "../editorModel";
@@ -116,6 +139,8 @@ const props = defineProps<{
   active: boolean;
   advanced: boolean;
   usedIds: string[];
+  questions: Array<{ id: string; label: string }>;
+  teleported?: boolean;
 }>();
 const emit = defineEmits<{
   activate: [];
@@ -124,6 +149,7 @@ const emit = defineEmits<{
   duplicate: [];
   "change-type": [type: QuestionnaireFieldType];
   "rename-id": [from: string, to: string];
+  move: [delta: number];
 }>();
 
 const labelInput = ref<{ focus: () => void } | null>(null);
@@ -141,6 +167,33 @@ const mockText = computed(() => {
   if (props.field.type === "number") return "填数字";
   return "填写回答";
 });
+
+const laterQuestions = computed(() => props.questions
+  .map((question, offset) => ({ id: question.id, label: question.label || "未命名", number: offset + 1 }))
+  .slice(props.index + 1));
+// 跳题规则在提交页和服务端都生效，所以不论是否高级模式都在预览里写出来。
+const branchSummary = computed(() => {
+  if (props.field.type !== "single" || !props.field.branching) return [];
+  return Object.entries(props.field.branching).flatMap(([option, rule]) => {
+    if (rule.action === "end") return [`选「${option}」→ 结束问题`];
+    const target = props.questions.findIndex((question) => question.id === rule.targetId);
+    return target > props.index ? [`选「${option}」→ 跳到第 ${target + 1} 题`] : [];
+  });
+});
+
+function branchValue(option: string) {
+  const rule = props.field.branching?.[option];
+  if (!rule) return "next";
+  return rule.action === "end" ? "end" : `jump:${rule.targetId}`;
+}
+
+function setBranch(option: string, value: string) {
+  const branching = { ...(props.field.branching || {}) };
+  if (!value || value === "next") delete branching[option];
+  else if (value === "end") branching[option] = { action: "end" };
+  else branching[option] = { action: "jump", targetId: value.slice("jump:".length) };
+  props.field.branching = Object.keys(branching).length ? branching : undefined;
+}
 
 watch(() => props.active, async (active) => {
   if (!active) return;
@@ -166,8 +219,17 @@ function setType(type: QuestionnaireFieldType) {
 
 function setOption(index: number, value: string) {
   const options = [...(props.field.options || [])];
+  const previous = options[index];
   options[index] = value;
   props.field.options = options;
+  // 跳题规则按选项文字记，改了选项文字要跟着搬过去。
+  const others = options.filter((_, position) => position !== index);
+  if (previous !== undefined && props.field.branching?.[previous] && !others.includes(previous)) {
+    const branching = { ...props.field.branching };
+    branching[value] = branching[previous];
+    delete branching[previous];
+    props.field.branching = branching;
+  }
 }
 
 async function addOption(at: number) {
@@ -184,8 +246,13 @@ async function addOption(at: number) {
 
 function removeOption(index: number) {
   const options = [...(props.field.options || [])];
-  options.splice(index, 1);
+  const [removed] = options.splice(index, 1);
   props.field.options = options;
+  if (removed !== undefined && !options.includes(removed) && props.field.branching?.[removed]) {
+    const branching = { ...props.field.branching };
+    delete branching[removed];
+    props.field.branching = Object.keys(branching).length ? branching : undefined;
+  }
 }
 
 // 一次粘贴多行时拆成多个选项，方便从别处复制一整列。

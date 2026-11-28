@@ -14,7 +14,7 @@
         <h2>{{ editorMode === "edit" ? "编辑任务" : "新建收集任务" }}</h2>
         <span class="fs-ed-spacer" />
         <template v-if="phase === 'canvas'">
-          <label class="fs-ed-advanced">
+          <label class="fs-ed-advanced" title="显示内部名称、检查规则、跳题、命名规则原文和配置复制">
             <el-switch v-model="advanced" size="small" />
             <span>高级</span>
           </label>
@@ -157,18 +157,21 @@
               </header>
               <div class="fs-page-items">
                 <EditorFieldItem
-                  v-for="field in draft.fields"
+                  v-for="(field, index) in draft.fields"
                   :key="uid(field)"
                   :field="field"
                   :active="activeItem === `f${uid(field)}`"
                   :advanced="advanced"
                   :can-delete="draft.fields.length > 1"
+                  :can-move-up="index > 0"
+                  :can-move-down="index < draft.fields.length - 1"
                   :used-keys="draft.fields.filter((item) => item !== field).map((item) => item.key)"
                   :teleported="!isMobileLayout"
                   @activate="activeItem = `f${uid(field)}`"
                   @done="activeItem = null"
                   @remove="removeField(field)"
                   @rename-key="renameToken"
+                  @move="(delta) => moveItem(draft.fields, index, delta)"
                 />
               </div>
               <div class="fs-page-add">
@@ -192,12 +195,15 @@
                   :active="activeItem === `q${uid(field)}`"
                   :advanced="advanced"
                   :used-ids="draft.surveyFields.filter((item) => item !== field).map((item) => item.id)"
+                  :questions="draft.surveyFields"
+                  :teleported="!isMobileLayout"
                   @activate="activeItem = `q${uid(field)}`"
                   @done="activeItem = null"
                   @remove="removeQuestion(field)"
                   @duplicate="duplicateQuestion(index)"
                   @change-type="(type) => changeQuestionType(field, type)"
                   @rename-id="renameToken"
+                  @move="(delta) => moveItem(draft.surveyFields, index, delta)"
                 />
               </div>
               <button data-cpu-button="surface" type="button" class="fs-page-add-question" @click="addQuestion">
@@ -249,10 +255,6 @@
                       <el-input v-model="otherType" size="small" placeholder="其他格式，如 txt" @keydown.enter.prevent="addOtherType" />
                       <el-button size="small" :disabled="!parseTypeList(otherType).length" @click="addOtherType">添加</el-button>
                     </div>
-                    <label v-if="advanced" class="fs-types-raw">
-                      <span>扩展名列表</span>
-                      <el-input v-model="draft.allowedTypes" size="small" class="fs-mono" placeholder="留空表示任意格式" />
-                    </label>
                   </div>
                 </el-popover>
                 ，每人最多
@@ -284,10 +286,10 @@
               <el-checkbox v-if="editorMode === 'edit' && renameChanged" v-model="draft.renameExistingFiles">已经收到的文件也改成新名字</el-checkbox>
             </section>
 
-            <section v-if="draft.maxCount > 1" class="fs-side-card">
+            <section v-if="draft.maxCount > 1 || advanced" class="fs-side-card">
               <header>
                 <h3>打包下载时的文件夹</h3>
-                <p>每人的多个文件放进一个文件夹</p>
+                <p>{{ draft.maxCount > 1 ? "每人的多个文件放进一个文件夹" : "每人只交 1 个文件时不建文件夹；改成多个文件后才用得上" }}</p>
               </header>
               <NamingBuilder
                 v-model="draft.folderTemplate"
@@ -316,6 +318,25 @@
                 <el-button v-if="rosterColumns" text type="primary" size="small" @click="keepRosterColumn">只保留{{ rosterLabel }}那一列</el-button>
               </div>
             </section>
+
+            <section v-if="advanced" class="fs-side-card">
+              <header>
+                <h3>高级设置</h3>
+                <p>打开“高级”后，字段和问题上会显示内部名称和检查规则，单选题可以设置跳题</p>
+              </header>
+              <label class="fs-side-field">
+                <span>允许的扩展名（逗号分隔，留空表示任意格式）</span>
+                <el-input v-model="draft.allowedTypes" class="fs-mono" placeholder="pdf,doc,docx" />
+              </label>
+              <div class="fs-side-field">
+                <span>整套配置</span>
+                <div class="fs-side-actions">
+                  <el-button :icon="CopyDocument" @click="copyConfig">复制配置</el-button>
+                  <el-button :icon="DocumentAdd" @click="pasteConfig">粘贴配置</el-button>
+                </div>
+                <small>包括填写信息、问题和跳题、文件要求、命名规则和名单，可以粘到别的任务里复用；任务名称、说明和截止时间不在其中。</small>
+              </div>
+            </section>
           </aside>
         </div>
       </div>
@@ -326,7 +347,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRaw, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { ArrowDown, Clock, Close, Lock, MagicStick, MoreFilled, Plus, UploadFilled, View } from "@element-plus/icons-vue";
+import { ArrowDown, Clock, Close, CopyDocument, DocumentAdd, Lock, MagicStick, MoreFilled, Plus, UploadFilled, View } from "@element-plus/icons-vue";
 import { filestoreApi, type FilestoreField, type FilestoreSurveyField, type FilestoreTemplate } from "@/api/filestore";
 import type { QuestionnaireFieldType } from "@/api/tools";
 import { useMobileLayout } from "@/utils/mobileLayout";
@@ -353,6 +374,7 @@ import {
 import {
   cloneFields,
   cloneSurveyFields,
+  copyText,
   formatDateForInput,
   previewStoredFileName,
   renderFilestoreTemplate,
@@ -565,7 +587,29 @@ function removeQuestion(field: FilestoreSurveyField) {
   if (index < 0) return;
   draft.surveyFields.splice(index, 1);
   dropToken(field.id);
+  pruneBranching();
   activeItem.value = null;
+}
+
+function moveItem<T>(list: T[], index: number, delta: number) {
+  const target = index + delta;
+  if (target < 0 || target >= list.length) return;
+  const [item] = list.splice(index, 1);
+  list.splice(target, 0, item);
+  pruneBranching();
+}
+
+// 跳题只能往后跳；题目删掉或换了顺序后，指向不存在或前面题目的规则作废。
+function pruneBranching() {
+  const order = new Map(draft.surveyFields.map((field, index) => [field.id, index]));
+  draft.surveyFields.forEach((field, index) => {
+    if (!field.branching) return;
+    const kept = Object.fromEntries(Object.entries(field.branching).filter(([option, rule]) => (
+      (field.options || []).includes(option)
+      && (rule.action === "end" || (order.get(rule.targetId || "") ?? -1) > index)
+    )));
+    field.branching = Object.keys(kept).length ? kept : undefined;
+  });
 }
 
 function duplicateQuestion(index: number) {
@@ -606,6 +650,12 @@ function dropToken(key: string) {
 }
 
 function renameToken(from: string, to: string) {
+  for (const field of draft.surveyFields) {
+    if (!field.branching) continue;
+    for (const rule of Object.values(field.branching)) {
+      if (rule.action === "jump" && rule.targetId === from) rule.targetId = to;
+    }
+  }
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   rewriteTemplates((template) => template.replace(new RegExp(`\\{${escaped}(?=[}|])`, "g"), `{${to}`));
 }
@@ -766,6 +816,61 @@ async function save() {
     if (field.options) field.options = field.options.map((option) => option.trim()).filter(Boolean);
   }
   await saveTask();
+}
+
+const CONFIG_KIND = "cpu-filestore-config";
+
+async function copyConfig() {
+  const config = {
+    kind: CONFIG_KIND,
+    version: 1,
+    fields: draft.fields,
+    surveyFields: draft.surveyFields,
+    fileRules: { allowedTypes: selectedTypes.value, maxSizeMb: draft.maxSizeMb, maxCount: draft.maxCount },
+    renameTemplate: draft.renameTemplate,
+    folderTemplate: draft.folderTemplate,
+    expectedEntries: draft.expectedEntries,
+  };
+  try {
+    await copyText(JSON.stringify(config, null, 2));
+    ElMessage.success("配置已复制，可以粘到别的任务里");
+  } catch {
+    ElMessage.warning("复制失败，请稍后重试");
+  }
+}
+
+async function pasteConfig() {
+  const text = await ElMessageBox.prompt("把复制的配置粘贴到这里。会替换现在的填写信息、问题、文件要求、命名规则和名单。", "粘贴配置", {
+    confirmButtonText: "应用",
+    cancelButtonText: "取消",
+    inputType: "textarea",
+    inputPlaceholder: "{ \"kind\": \"cpu-filestore-config\", ... }",
+    modalClass: "cpu-overlay-above-native-bar",
+  }).then(({ value }) => String(value || "")).catch(() => null);
+  if (text === null) return;
+  let config: Record<string, any>;
+  try {
+    config = JSON.parse(text);
+  } catch {
+    ElMessage.error("这段内容不是有效的配置");
+    return;
+  }
+  if (!config || config.kind !== CONFIG_KIND || !Array.isArray(config.fields) || !config.fields.length) {
+    ElMessage.error("这段内容不是文件收集的配置");
+    return;
+  }
+  draft.fields = cloneFields(config.fields);
+  draft.surveyFields = cloneSurveyFields(Array.isArray(config.surveyFields) ? config.surveyFields : []);
+  const rules = config.fileRules || {};
+  draft.allowedTypes = parseTypeList(Array.isArray(rules.allowedTypes) ? rules.allowedTypes.join(",") : String(rules.allowedTypes || "")).join(",");
+  draft.maxSizeMb = Math.min(100, Math.max(1, Number(rules.maxSizeMb) || 20));
+  draft.maxCount = Math.min(20, Math.max(1, Math.round(Number(rules.maxCount) || 1)));
+  if (typeof config.renameTemplate === "string" && config.renameTemplate.trim()) draft.renameTemplate = config.renameTemplate.trim().slice(0, 120);
+  if (typeof config.folderTemplate === "string" && config.folderTemplate.trim()) draft.folderTemplate = config.folderTemplate.trim().slice(0, 120);
+  if (typeof config.expectedEntries === "string") draft.expectedEntries = config.expectedEntries;
+  pruneBranching();
+  activeItem.value = null;
+  ElMessage.success("配置已应用，记得保存");
 }
 
 async function onMore(command: string) {
@@ -1027,7 +1132,6 @@ function readAdvanced() {
 .fs-type.active { border-color: var(--cpu-primary); background: var(--cpu-primary); color: #fff; }
 .fs-types-other { display: flex; width: 100%; gap: 6px; margin-top: 4px; }
 .fs-types-other .el-button { margin: 0; }
-.fs-types-raw { display: flex; width: 100%; flex-direction: column; gap: 4px; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-xs); }
 .fs-mono :deep(input) { font-family: var(--cpu-font-mono); }
 
 .fs-side { position: sticky; top: 0; display: flex; min-width: 0; flex-direction: column; gap: 12px; }
@@ -1043,6 +1147,11 @@ function readAdvanced() {
 .fs-side-card header { display: flex; flex-direction: column; gap: 2px; }
 .fs-side-card h3 { margin: 0; font-size: var(--cpu-fs-m); font-weight: 600; }
 .fs-side-card header p { margin: 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }
+.fs-side-field { display: flex; flex-direction: column; gap: 6px; }
+.fs-side-field > span { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); }
+.fs-side-field small { color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.6; }
+.fs-side-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fs-side-actions .el-button { margin: 0; }
 .fs-side-note { margin: 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }
 .fs-roster-meta { display: flex; align-items: center; justify-content: space-between; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }
 .fs-roster-meta .el-button { margin: 0; }

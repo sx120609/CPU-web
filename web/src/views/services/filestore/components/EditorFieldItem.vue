@@ -1,9 +1,10 @@
 <template>
   <div class="fs-item" :class="{ 'is-active': active }">
     <button v-if="!active" data-cpu-button="surface" type="button" class="fs-item-view" @click="emit('activate')">
-      <span class="fs-item-label">{{ field.label || "未命名" }}<em v-if="field.required">*</em></span>
+      <span class="fs-item-label">{{ field.label || "未命名" }}<em v-if="field.required">*</em><code v-if="advanced" class="fs-item-key">{{ "{" + field.key + "}" }}</code></span>
       <span class="fs-item-mock">{{ field.placeholder || `请输入${field.label || ""}` }}</span>
       <span v-if="hint" class="fs-item-hint">{{ hint }}</span>
+      <code v-if="advanced && field.pattern" class="fs-item-rule-code">{{ field.pattern }}</code>
       <span class="fs-item-edit" aria-hidden="true"><el-icon><EditPen /></el-icon></span>
     </button>
 
@@ -46,12 +47,13 @@
           />
           <el-button :icon="MagicStick" :loading="generating" :disabled="!ruleText.trim()" @click="generateRule">生成规则</el-button>
         </div>
-        <label v-if="advanced" class="fs-item-field">
-          <span>正则表达式</span>
-          <el-input v-model="field.pattern" class="fs-mono" placeholder="^\d{10}$" />
-          <small v-if="patternError" class="fs-item-error">{{ patternError }}</small>
-        </label>
       </div>
+
+      <label v-if="advanced" class="fs-item-field">
+        <span>正则表达式（留空表示不检查）</span>
+        <el-input v-model="field.pattern" class="fs-mono" placeholder="例如 ^\d{10}$" @input="forcedCustom = false" />
+        <small v-if="patternError" class="fs-item-error">{{ patternError }}</small>
+      </label>
 
       <label class="fs-item-field">
         <span>输入框里的提示</span>
@@ -66,6 +68,8 @@
       <footer class="fs-item-foot">
         <el-switch v-model="field.required" active-text="必填" />
         <span class="fs-item-spacer" />
+        <el-button text :icon="Top" :disabled="!canMoveUp" aria-label="上移" title="上移" @click="emit('move', -1)" />
+        <el-button text :icon="Bottom" :disabled="!canMoveDown" aria-label="下移" title="下移" @click="emit('move', 1)" />
         <el-button text type="danger" :icon="Delete" :disabled="!canDelete" @click="emit('remove')">删除</el-button>
         <el-button type="primary" plain @click="emit('done')">完成</el-button>
       </footer>
@@ -76,7 +80,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
-import { CircleCheckFilled, Delete, EditPen, MagicStick } from "@element-plus/icons-vue";
+import { Bottom, CircleCheckFilled, Delete, EditPen, MagicStick, Top } from "@element-plus/icons-vue";
 import { filestoreApi, type FilestoreField } from "@/api/filestore";
 import { describeCustomPattern, detectFieldFormat, fieldFormatHint, fieldFormatOptions, fieldFormatPattern, type FieldFormatKind } from "../editorModel";
 import { normalizeFieldKey, requestErrorMessage } from "../shared";
@@ -86,10 +90,12 @@ const props = defineProps<{
   active: boolean;
   advanced: boolean;
   canDelete: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
   usedKeys: string[];
   teleported?: boolean;
 }>();
-const emit = defineEmits<{ activate: []; done: []; remove: []; "rename-key": [from: string, to: string] }>();
+const emit = defineEmits<{ activate: []; done: []; remove: []; move: [delta: number]; "rename-key": [from: string, to: string] }>();
 
 const forcedCustom = ref(false);
 const ruleText = ref("");

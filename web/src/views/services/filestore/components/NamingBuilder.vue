@@ -5,7 +5,7 @@
       <b>{{ preview }}</b>
     </div>
 
-    <template v-if="parsed && !manual">
+    <template v-if="parsed && (advanced || !manual)">
       <div class="fs-nb-parts" :aria-label="`${resultLabel}的组成部分`">
         <span v-if="!parsed.parts.length" class="fs-nb-empty">从下面选择要放进名字里的内容</span>
         <template v-for="(part, index) in parsed.parts" :key="index">
@@ -61,24 +61,29 @@
           <el-radio-button v-for="item in namingSeparators" :key="item.value" :value="item.value">{{ item.label }}</el-radio-button>
         </el-radio-group>
         <span>连接</span>
-        <span class="fs-nb-spacer" />
-        <button v-if="advanced" data-cpu-button="surface" type="button" class="fs-nb-link" @click="manual = true">直接编辑规则</button>
       </div>
     </template>
 
+    <p v-else-if="advanced" class="fs-nb-legacy">这条规则拆不成几段，点选方式暂时用不了，在下面直接改。</p>
+
     <template v-else>
-      <p v-if="!parsed" class="fs-nb-legacy">这条规则拆不成几段，只能直接编辑。</p>
-      <el-input v-model="raw" class="fs-nb-raw" :placeholder="defaultTemplate" />
+      <p class="fs-nb-legacy">这个任务用的是旧版命名写法，点选方式改不了。打开右上角“高级”可以直接编辑。</p>
+      <div class="fs-nb-foot">
+        <span class="fs-nb-spacer" />
+        <button data-cpu-button="surface" type="button" class="fs-nb-link" @click="resetToBuilder">改用点选方式重新设置</button>
+      </div>
+    </template>
+
+    <div v-if="advanced" class="fs-nb-advanced">
+      <label>
+        <span>规则原文</span>
+        <el-input v-model="raw" class="fs-nb-raw" :placeholder="defaultTemplate" />
+      </label>
       <p class="fs-nb-help">
         <code v-for="token in tokens" :key="token.key">{{ "{" + token.key + "}" }} {{ token.label }}</code>
         <br>加 <code>|last:2</code> 只取最后 2 位，如 <code>{{ "{" + (tokens[0]?.key || "name") + "|last:2}" }}</code>；<code>|first:3</code> 取前 3 位。
       </p>
-      <div class="fs-nb-foot">
-        <span class="fs-nb-spacer" />
-        <button v-if="parsed" data-cpu-button="surface" type="button" class="fs-nb-link" @click="manual = false">回到点选方式</button>
-        <button v-else data-cpu-button="surface" type="button" class="fs-nb-link" @click="resetToBuilder">改用点选方式重新设置</button>
-      </div>
-    </template>
+    </div>
 
     <p v-if="unknownKeys.length" class="fs-nb-warn">
       「{{ unknownKeys.join("」「") }}」不是当前的字段或问题，文件名里这一段会是空的。
@@ -298,6 +303,8 @@ function setSep(sep: string) {
 .fs-nb-raw :deep(input) { font-family: var(--cpu-font-mono); }
 .fs-nb-help { margin: 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 2; }
 .fs-nb-help code { margin-right: 6px; padding: 1px 5px; border-radius: var(--cpu-radius-s); background: var(--cpu-surface-soft); color: var(--cpu-text-secondary); font-family: var(--cpu-font-mono); }
+.fs-nb-advanced { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--cpu-border); }
+.fs-nb-advanced label { display: flex; flex-direction: column; gap: 6px; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); }
 .fs-nb-legacy { margin: 0; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); }
 .fs-nb-warn { margin: 0; color: var(--cpu-danger); font-size: var(--cpu-fs-xs); }
 </style>
