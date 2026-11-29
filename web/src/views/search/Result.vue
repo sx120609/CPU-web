@@ -95,7 +95,8 @@
             :class="{ 'is-empty': assistantQuotaExhausted }"
             :title="`Lv.${assistantQuota.level} ${assistantQuota.levelName} · 今日已用 ${assistantQuota.used} 次 · 点数 ${assistantQuota.points}`"
           >
-            今日 {{ assistantQuota.remaining }}/{{ assistantQuota.dailyQuota }}<template v-if="assistantQuota.points"> · 点数 {{ assistantQuota.points }}</template>
+            <span class="sj-quota-full">今日 {{ assistantQuota.remaining }}/{{ assistantQuota.dailyQuota }}<template v-if="assistantQuota.points"> · 点数 {{ assistantQuota.points }}</template></span>
+            <span class="sj-quota-short"><template v-if="assistantQuotaOnPoints">点数 {{ assistantQuota.points }}</template><template v-else><span class="sj-quota-label">今日 </span>{{ assistantQuota.remaining }}/{{ assistantQuota.dailyQuota }}</template></span>
           </span>
           <button type="button" class="sj-icon-btn" aria-label="新建对话" title="新建对话" :disabled="!messages.length" @click="startNewConversation">
             <el-icon><EditPen /></el-icon>
@@ -582,6 +583,10 @@ const lastAssistantMessageId = computed(() => (
 ));
 const assistantQuotaExhausted = computed(() => (
   assistantQuota.value !== null && assistantQuota.value.totalRemaining <= 0
+));
+// 窄屏顶栏放不下完整额度：只显示当前正在消耗的那一项（先扣日额度，用完再扣点数）
+const assistantQuotaOnPoints = computed(() => (
+  assistantQuota.value !== null && assistantQuota.value.remaining <= 0 && assistantQuota.value.points > 0
 ));
 const historyCaption = computed(() => {
   if (!auth.isLoggedIn) return "记录保存在当前设备，登录后可同步到账号";
@@ -1746,7 +1751,8 @@ html[data-theme="dark"] .sj {
 }
 .sj-head-title {
   display: flex;
-  flex: 1;
+  /* 标题不让位：空间不够时由右侧额度标签收缩 */
+  flex: 1 0 auto;
   align-items: center;
   gap: 9px;
   min-width: 0;
@@ -1763,6 +1769,7 @@ html[data-theme="dark"] .sj {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
 }
 .sj-quota {
   margin-right: 4px;
@@ -1773,6 +1780,12 @@ html[data-theme="dark"] .sj {
   font-size: var(--cpu-fs-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sj-quota-short {
+  display: none;
 }
 .sj-quota.is-empty {
   color: var(--sj-warn-ink);
@@ -2841,8 +2854,15 @@ html[data-theme="dark"] .sj-scrim {
     font-size: var(--cpu-fs-l);
   }
   .sj-quota {
+    margin-right: 0;
     padding: 3px 8px;
     font-size: var(--cpu-fs-xs);
+  }
+  .sj-quota-full {
+    display: none;
+  }
+  .sj-quota-short {
+    display: inline;
   }
   .sj-stage {
     padding: 24px 6px 12px;
@@ -2926,8 +2946,15 @@ html[data-theme="dark"] .sj-scrim {
   }
 }
 
+@media (max-width: 360px) {
+  .sj-quota-label {
+    display: none;
+  }
+}
+
 .sj-agent-pill {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 5px;
   height: 30px;
