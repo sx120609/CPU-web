@@ -544,7 +544,7 @@ html[data-cpu-ios-next]:not([data-cpu-android-native]) .el-overlay-message-box {
 }
 
 // 底部抽屉和下拉菜单跟弹窗用同一套圆角、标题和浮层阴影。
-.el-drawer.btt:not(.cpu-sheet-full) {
+.el-drawer.btt {
   border-radius: var(--cpu-radius-l) var(--cpu-radius-l) 0 0;
 }
 
