@@ -45,12 +45,14 @@ export const aiCostConfigSchema = z.object({
 export type AiCostConfig = z.infer<typeof aiCostConfigSchema>;
 export type AiUnitPrices = AiCostConfig["units"];
 
-/** 单价按官方档位偏高估，实际以中转站账单为准，在后台改。 */
+/** Claude 按官方价折人民币取整；其余模型按偏高的估计，都以中转站账单为准，在后台改。 */
 export const DEFAULT_AI_COST_CONFIG: AiCostConfig = {
   prices: [
-    { match: "haiku", input: 8, cached: 0.8, output: 40 },
-    { match: "mini", input: 3, cached: 0.5, output: 15 },
-    { match: "opus", input: 110, cached: 11, output: 550 },
+    { match: "opus-5-5", input: 30, cached: 1.5, output: 150 },
+    { match: "opus", input: 36, cached: 3.6, output: 180 },
+    { match: "sonnet", input: 15, cached: 0.75, output: 75 },
+    { match: "haiku", input: 8, cached: 0.8, output: 36 },
+    { match: "fable", input: 72, cached: 7.2, output: 360 },
     { match: "", input: 22, cached: 2.2, output: 110 },
   ],
   imageYuan: 0.3,
