@@ -17,9 +17,9 @@ ART = {
     'live_capsule.png': ('capsule.svg', 108, 108),
     'live_door.png': ('door.svg', 292, 240),
     'live_cup.png': ('cup.svg', 312, 240),
-    'live_pill.png': ('pill.svg', 168, 95),
+    'live_arrow.png': ('arrow.svg', 120, 72),
     'live_start.png': ('start.svg', 72, 72),
-    'live_bell.png': ('bell.svg', 72, 72),
+    'live_end.png': ('end.svg', 72, 72),
 }
 
 

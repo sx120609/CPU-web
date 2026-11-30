@@ -9,8 +9,5 @@
   <path d="M154 120 H342 V178 C342 226 312 254 270 254 H226 C184 254 154 226 154 178 Z" fill="url(#cup)"/>
   <ellipse cx="248" cy="120" rx="94" ry="18" fill="#FFE3A8"/>
   <ellipse cx="248" cy="123" rx="78" ry="12" fill="#B9702B"/>
-  <g transform="rotate(-24 226 190)">
-    <rect x="196" y="176" width="64" height="30" rx="15" fill="#FFFFFF"/>
-    <path d="M228 176 h17 a15 15 0 0 1 0 30 h-17 Z" fill="#F59E0B"/>
-  </g>
+  <path d="M178 152 V182 C178 204 188 220 202 230" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" opacity=".45"/>
 </svg>

@@ -12,8 +12,8 @@ export const COURSE_LIVE_VIEW_COLOR: string = '#FF0F8F7F';
 const CAPSULE_ICON: string = 'live_capsule.png';
 const DOOR: string = 'live_door.png';
 const CUP: string = 'live_cup.png';
-const PILL: string = 'live_pill.png';
-const NODE_ICONS: string[] = ['live_start.png', 'live_bell.png'];
+const ARROW: string = 'live_arrow.png';
+const NODE_ICONS: string[] = ['live_start.png', 'live_end.png'];
 const TRACK_COLOR: string = '#19000000';
 const UNDERLINE_COLOR: string = '#FFF59E0B';
 
@@ -28,9 +28,7 @@ function progressLayout(progress: number): liveViewManager.ProgressLayout {
   return {
     layoutType: liveViewManager.LayoutType.LAYOUT_TYPE_PROGRESS, progress,
     color: COURSE_LIVE_VIEW_COLOR, backgroundColor: TRACK_COLOR,
-    // The pill travels along the line until the bell.
-    indicatorType: progress < 100 ? liveViewManager.IndicatorType.INDICATOR_TYPE_OVERLAY : liveViewManager.IndicatorType.INDICATOR_TYPE_UNDISPLAYED,
-    indicatorIcon: PILL,
+    indicatorType: liveViewManager.IndicatorType.INDICATOR_TYPE_UNDISPLAYED,
     lineType: liveViewManager.LineType.LINE_TYPE_THICK_SOLID_LINE, nodeIcons: NODE_ICONS
   };
 }
@@ -40,7 +38,7 @@ export function courseLiveViewPayload(card: LiveViewCard): liveViewManager.LiveV
   const times: liveViewManager.FlightLayout = {
     layoutType: liveViewManager.LayoutType.LAYOUT_TYPE_FLIGHT,
     firstTitle: liveClock(frame.course.startAt), firstContent: '上课',
-    lastTitle: liveClock(frame.course.endAt), lastContent: '下课', spaceIcon: PILL
+    lastTitle: liveClock(frame.course.endAt), lastContent: '下课', spaceIcon: ARROW
   };
   const room: liveViewManager.PickupLayout = {
     layoutType: liveViewManager.LayoutType.LAYOUT_TYPE_PICKUP, title: card.text.label, content: card.text.big,

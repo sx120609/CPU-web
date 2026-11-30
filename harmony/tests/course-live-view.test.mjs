@@ -349,7 +349,7 @@ test('the routes answer through the page, or not at all', async () => {
 
 test('the card is the 课程提醒 scenario with its templates, and nothing but public class facts', () => {
   const kinds = { LayoutType: { LAYOUT_TYPE_PROGRESS: 3, LAYOUT_TYPE_PICKUP: 4, LAYOUT_TYPE_FLIGHT: 5 }, LineType: { LINE_TYPE_THICK_SOLID_LINE: 2 },
-    IndicatorType: { INDICATOR_TYPE_UNDISPLAYED: 0, INDICATOR_TYPE_OVERLAY: 2 }, CapsuleType: { CAPSULE_TYPE_TEXT: 1, CAPSULE_TYPE_TIMER: 2 } };
+    IndicatorType: { INDICATOR_TYPE_UNDISPLAYED: 0 }, CapsuleType: { CAPSULE_TYPE_TEXT: 1, CAPSULE_TYPE_TIMER: 2 } };
   const service = compile('../entry/src/main/ets/schedule/CourseLiveViewService.ets', {
     '@kit.LiveViewKit': { liveViewManager: kinds }, '@kit.AbilityKit': { wantAgent: {} }, '@kit.PushKit': { pushService: {} }, '@kit.BasicServicesKit': {} });
   const [segment] = timeline.liveSegments(morning, LEAD);
@@ -358,7 +358,7 @@ test('the card is the 课程提醒 scenario with its templates, and nothing but 
   const before = service.courseLiveViewPayload(card(at('07:50')));
   assert.deepEqual([before.event, before.isMute, before.liveViewData.primary.layoutData.layoutType, before.liveViewData.capsule.type], ['SCHEDULE', false, 4, 2]);
   assert.deepEqual([before.liveViewData.primary.layoutData.content, before.liveViewData.capsule.content], ['A101', 'A101']);
-  for (const name of ['capsule', 'door', 'cup', 'pill', 'start', 'bell']) readFileSync(new URL(`../entry/src/main/resources/rawfile/live_${name}.png`, import.meta.url));
+  for (const name of ['capsule', 'door', 'cup', 'arrow', 'start', 'end']) readFileSync(new URL(`../entry/src/main/resources/rawfile/live_${name}.png`, import.meta.url));
   const during = service.courseLiveViewPayload(card(at('08:50')));
   assert.deepEqual([during.liveViewData.primary.layoutData.layoutType, during.liveViewData.primary.layoutData.progress, during.liveViewData.capsule.time], [3, 50, 50 * MINUTE]);
   for (const payload of [before, during]) assert.ok(payload.liveViewData.primary.content.every(part => part.text.trim()));

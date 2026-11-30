@@ -28,8 +28,8 @@ const UNDERLINE = "#FFF59E0B";
 const CAPSULE_ICON = "live_capsule.png";
 const DOOR = "live_door.png";
 const CUP = "live_cup.png";
-const PILL = "live_pill.png";
-const NODE_ICONS = ["live_start.png", "live_bell.png"];
+const ARROW = "live_arrow.png";
+const NODE_ICONS = ["live_start.png", "live_end.png"];
 
 export type LivePlan = { leadMinutes: 15 | 30; courses: LiveCourse[] };
 /** The live view last sent. `frame` and `place` are digests: no course text is kept outside the plan. */
@@ -58,7 +58,7 @@ function notification(text: LiveText, frame: LiveFrame | undefined, keepSeconds:
     extend: { type: 0 },
   };
   if (!frame || frame.phase === "inClass") {
-    return { ...base, type: 3, richProgress: { type: 2, progress: frame?.progress ?? 100, color: COLOR, indicatorType: frame ? 2 : 0, indicatorIcon: PILL, nodeIcons: NODE_ICONS },
+    return { ...base, type: 3, richProgress: { type: 2, progress: frame?.progress ?? 100, color: COLOR, indicatorType: 0, nodeIcons: NODE_ICONS },
       ...(frame ? {} : { keepTime: keepSeconds }) };
   }
   if (text.big) {
@@ -69,7 +69,7 @@ function notification(text: LiveText, frame: LiveFrame | undefined, keepSeconds:
     ...base, type: 5,
     firstTextBlock: { firstLine: liveClock(frame.course.startAt), secondLine: "上课" },
     lastTextBlock: { firstLine: liveClock(frame.course.endAt), secondLine: "下课" },
-    spaceType: 0, spaceIcon: PILL,
+    spaceType: 0, spaceIcon: ARROW,
   };
 }
 
