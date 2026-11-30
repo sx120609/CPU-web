@@ -262,10 +262,12 @@ function digitsOfLength(length: number) {
 }
 
 export function sampleIdentityValue(field: FilestoreField) {
-  const fromPlaceholder = /例如\s*([^\s，,。]+)/.exec(field.placeholder || "")?.[1];
+  // 示例里可以有空格（“例如 第 3 组”）；整段不合检查规则时再试第一个词。
+  const example = /例如\s*([^，,。；;]+)/.exec(field.placeholder || "")?.[1].trim() || "";
+  const fromPlaceholder = [example, example.split(/\s+/)[0]].find((value) => value && (!field.pattern || safeTest(field.pattern, value)));
   const format = detectFieldFormat(field.pattern);
   if (format.kind === "digits_n") return digitsOfLength(format.digits);
-  if (fromPlaceholder && (!field.pattern || safeTest(field.pattern, fromPlaceholder))) return fromPlaceholder;
+  if (fromPlaceholder) return fromPlaceholder;
   if (SAMPLE_BY_KEY[field.key] && (!field.pattern || safeTest(field.pattern, SAMPLE_BY_KEY[field.key]))) return SAMPLE_BY_KEY[field.key];
   for (const [pattern, sample] of SAMPLE_BY_LABEL) {
     if (pattern.test(field.label) && (!field.pattern || safeTest(field.pattern, sample))) return sample;

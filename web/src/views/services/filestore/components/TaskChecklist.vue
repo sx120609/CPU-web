@@ -11,7 +11,7 @@
       <div v-if="missing.length" class="fs-check-chips is-warn">
         <span v-for="item in missing" :key="item">{{ item }}</span>
       </div>
-      <p v-else class="fs-check-empty">{{ stats?.expected ? "名单内的人都已提交。" : "在任务设置第 5 步粘贴名单后，这里会列出未提交的人。" }}</p>
+      <p v-else class="fs-check-empty">{{ stats?.expected ? "名单内的人都已提交。" : "编辑任务，在“谁需要交”里贴上名单，这里会列出未提交的人。" }}</p>
     </section>
     <section class="fs-check-block">
       <header>

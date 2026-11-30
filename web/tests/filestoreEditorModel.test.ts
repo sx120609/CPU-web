@@ -36,4 +36,7 @@ test("文件格式和示例值说成人话", () => {
   assert.equal(describeFileTypes([]), "任意格式");
   assert.equal(sampleIdentityValue({ id: "student_id", key: "student_id", label: "学号", required: true, pattern: "^2020\\d{6}$", placeholder: "例如 2020240444" }), "2020240444");
   assert.equal(sampleIdentityValue({ id: "name", key: "name", label: "姓名", required: true, pattern: "", placeholder: "请输入中文姓名" }), "张三");
+  assert.equal(sampleIdentityValue({ id: "group", key: "group", label: "组别", required: true, pattern: "", placeholder: "例如 第 3 组" }), "第 3 组");
+  assert.equal(sampleIdentityValue({ id: "class_name", key: "class_name", label: "班级", required: true, pattern: "", placeholder: "例如 药学 2 班，写全称" }), "药学 2 班");
+  assert.equal(sampleIdentityValue({ id: "room", key: "room", label: "编号", required: true, pattern: "^A\\d{3}$", placeholder: "例如 A101 这样的编号" }), "A101");
 });
