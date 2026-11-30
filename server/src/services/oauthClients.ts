@@ -9,7 +9,8 @@ export function isServiceOAuthClientId(clientId: string) {
   return clientId === config.shopOAuthClientId
     || clientId === config.payOAuthClientId
     || clientId === config.noAiOAuthClientId
-    || clientId === config.cpudateOAuthClientId;
+    || clientId === config.cpudateOAuthClientId
+    || clientId === config.orgchemOAuthClientId;
 }
 
 export function serviceOAuthClient(clientId: string) {
@@ -23,6 +24,9 @@ export function serviceOAuthClient(clientId: string) {
   // CPU Date uses a fixed callback path; only its origin is configurable.
   if (clientId === config.cpudateOAuthClientId && config.cpudateIntegrationSecret.length >= 32) {
     return { secret: config.cpudateIntegrationSecret, callback: `${config.cpudateOrigin}/auth/sso/callback` };
+  }
+  if (clientId === config.orgchemOAuthClientId && config.orgchemIntegrationSecret.length >= 32) {
+    return { secret: config.orgchemIntegrationSecret, callback: `${config.orgchemOrigin}/api/auth/shijian/callback` };
   }
   return null;
 }

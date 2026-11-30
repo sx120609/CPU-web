@@ -477,6 +477,9 @@ export const config = {
   cpudateOAuthClientId: String(process.env.CPUDATE_OAUTH_CLIENT_ID ?? "cpudate").trim(),
   cpudateOrigin: String(process.env.CPUDATE_ORIGIN ?? "").trim().replace(/\/+$/, ""),
   cpudateIntegrationSecret: String(process.env.CPUDATE_INTEGRATION_SECRET ?? "").trim(),
+  orgchemOAuthClientId: String(process.env.ORGCHEM_OAUTH_CLIENT_ID ?? "orgchem").trim(),
+  orgchemOrigin: String(process.env.ORGCHEM_ORIGIN ?? "").trim().replace(/\/+$/, ""),
+  orgchemIntegrationSecret: String(process.env.ORGCHEM_INTEGRATION_SECRET ?? "").trim(),
   oauthAllowedRedirectUris: parseCsvEnv(process.env.OAUTH_ALLOWED_REDIRECT_URIS, ["http://127.0.0.1", "http://localhost"]),
 };
 
