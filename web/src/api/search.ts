@@ -219,6 +219,8 @@ export interface PersonalAgentResponse extends CampusAssistantResponse {
   steps: PersonalAgentStep[];
   memoryChanges: PersonalAgentMemoryChange[];
   chem?: OrganicChemPayload;
+  /** 从提问到开始写回答用了多久（毫秒）。 */
+  thinkMs?: number;
   /** 这次回答的日志编号，反馈时带回去。 */
   logId?: number | null;
   /** 随问题发的图片转成的文字。 */
@@ -275,7 +277,14 @@ export interface CampusAssistantStreamOptions {
   onDone?: (response: CampusAssistantResponse) => void;
 }
 
+/** 连接断了，回答还在服务端跑，可以接上。 */
+export class AgentStreamLost extends Error {}
+/** 服务端已经没有这次回答（重启过或放得太久）。 */
+export class AgentRunGone extends Error {}
+
 export interface PersonalAgentStreamOptions {
+  /** 这次回答的编号；断开后凭它接上。 */
+  runId?: string;
   signal?: AbortSignal;
   retriedAfterRecover?: boolean;
   /** chem：按有机机理回答；follow：上一条回答是机理，由服务端判断是不是接着问。 */
@@ -367,6 +376,11 @@ export const searchApi = {
   ) => streamPersonalAgent(message, history, options),
   repairOrganicChem: (ticket: string, problems: string[], options: PersonalAgentStreamOptions) =>
     postAgentStream("/api/search/assistant/chem/repair", { ticket, problems }, options),
+  /** 回到页面时接上后台那次回答。 */
+  followAgentRun: (runId: string, options: PersonalAgentStreamOptions) =>
+    postAgentStream(`/api/search/assistant/runs/${encodeURIComponent(runId)}/stream`, null, options),
+  stopAgentRun: (runId: string, options?: RequestOptions) =>
+    request.post<{ ok: boolean }>(`/search/assistant/runs/${encodeURIComponent(runId)}/stop`, {}, options),
   sendAssistantFeedback: (logId: number, rating: "up" | "down", options?: RequestOptions) =>
     request.post<{ ok: boolean }>("/search/assistant/feedback", { logId, rating }, options),
 };
@@ -477,6 +491,7 @@ async function streamPersonalAgent(
     message,
     history,
     retriedAfterRecover: Boolean(options.retriedAfterRecover),
+    ...(options.runId ? { runId: options.runId } : {}),
     ...(options.mode && options.mode !== "auto" ? { mode: options.mode } : {}),
     ...(options.chemContext ? { chemContext: options.chemContext } : {}),
     ...(options.skipLibrary ? { skipLibrary: true } : {}),
@@ -485,45 +500,62 @@ async function streamPersonalAgent(
 }
 
 async function postAgentStream(url: string, body: unknown, options: PersonalAgentStreamOptions) {
-  const response = await fetch(url, {
-    method: "POST",
-    credentials: "include",
-    headers: buildSseHeaders(),
-    body: JSON.stringify(body),
-    signal: options.signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: body === null ? "GET" : "POST",
+      credentials: "include",
+      headers: buildSseHeaders(),
+      ...(body === null ? {} : { body: JSON.stringify(body) }),
+      signal: options.signal,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new AgentStreamLost("网络断开");
+  }
+  if (response.status === 502 || response.status === 503 || response.status === 504) throw new AgentStreamLost("连接不上服务器");
   if (!response.ok) {
+    if (body === null && response.status === 404) throw new AgentRunGone("这次回答已经不在了");
     const payload = await response.json().catch(() => null) as { message?: string } | null;
     throw new Error(payload?.message || `请求失败（${response.status}）`);
   }
 
   const completed: { value: PersonalAgentResponse | null } = { value: null };
-  await consumeSseResponse(response, (event, payload) => {
-    if (event === "step" && payload && typeof payload.id === "string") {
-      options.onStep?.(payload as PersonalAgentStep);
-      return;
-    }
-    if (event === "delta" && typeof payload?.delta === "string") {
-      options.onDelta(payload.delta);
-      return;
-    }
-    if (event === "status" || event === "heartbeat") {
-      const elapsedMs = Number(payload?.elapsedMs);
-      options.onHeartbeat?.(Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : 0);
-      return;
-    }
-    if (event === "jwxt_reauth_needed") {
-      throw new JwxtSilentReauthSignal(payload?.message || "需要恢复教务授权");
-    }
-    if (event === "done") {
-      completed.value = payload as PersonalAgentResponse;
-      options.onDone?.(completed.value);
-      return;
-    }
-    if (event === "error") throw new Error(payload?.message || "拾间AI暂时不可用");
-  });
+  let failure: Error | null = null;
+  const fail = (error: Error) => { failure = error; throw error; };
+  try {
+    await consumeSseResponse(response, (event, payload) => {
+      if (event === "step" && payload && typeof payload.id === "string") {
+        options.onStep?.(payload as PersonalAgentStep);
+        return;
+      }
+      if (event === "delta" && typeof payload?.delta === "string") {
+        options.onDelta(payload.delta);
+        return;
+      }
+      if (event === "status" || event === "heartbeat") {
+        const elapsedMs = Number(payload?.elapsedMs);
+        options.onHeartbeat?.(Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : 0);
+        return;
+      }
+      if (event === "jwxt_reauth_needed") {
+        fail(new JwxtSilentReauthSignal(payload?.message || "需要恢复教务授权"));
+      }
+      if (event === "done") {
+        completed.value = payload as PersonalAgentResponse;
+        options.onDone?.(completed.value);
+        return;
+      }
+      if (event === "error") fail(new Error(payload?.message || "拾间AI暂时不可用"));
+    });
+  } catch (error) {
+    if (failure) throw failure;
+    if (options.signal?.aborted) throw error;
+    if (completed.value) return completed.value;
+    throw new AgentStreamLost("连接断开");
+  }
 
   const result = completed.value;
-  if (!result) throw new Error("拾间AI响应未完成，请重试");
+  if (!result) throw new AgentStreamLost("连接断开");
   return result;
 }

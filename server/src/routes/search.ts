@@ -28,6 +28,7 @@ import {
 import { JwxtReauthRequiredError, type PersonalAgentStepEvent } from "../services/personalAgent/types";
 import { looksLikeOrganicFollowUp, looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../services/organicChem";
 import { mayNeedOrganicMechanism, triageOrganicQuestion } from "../services/organicChem/triage";
+import { dropAssistantRun, findAssistantRun, startAssistantRun, tooManyAssistantRuns } from "../services/assistantRuns";
 import { readAssistantImage, withAssistantImageText } from "../services/assistantImageRead";
 import { recordAssistantFeedback } from "../services/aiReviewLog";
 import { scheduleWidgetSessions } from "../services/scheduleWidgetSession";
@@ -694,7 +695,11 @@ searchRouter.delete(
   },
 );
 
+const assistantRunIdSchema = z.string().regex(/^[\w-]{8,64}$/u);
+
 const personalAgentStreamBodySchema = assistantSchema.extend({
+  /** 带了编号就在后台跑，断开不取消，凭编号接上；同一个编号重发只会接上，不会再问一遍。 */
+  runId: assistantRunIdSchema.optional(),
   message: z.string().trim().max(2000),
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
@@ -727,21 +732,18 @@ searchRouter.post(
   securityRateLimit("campus-assistant", 20, 60_000),
   validate(personalAgentStreamBodySchema),
   async (req: any, res, next) => {
+    const userId = req.user!.userId;
+    const existing = findAssistantRun(userId, req.body.runId);
+    if (existing) {
+      existing.attach(res);
+      return;
+    }
+    if (tooManyAssistantRuns(userId)) return next(Errors.conflict("已经有 3 个回答在生成，等一个完成再问"));
     let streamStarted = false;
-    let streamCompleted = false;
-    let clientDisconnected = false;
     let quotaReservation: CampusAssistantQuotaReservation | null = null;
-    const controller = new AbortController();
-    const abortForClientDisconnect = () => {
-      if (streamCompleted || clientDisconnected) return;
-      clientDisconnected = true;
-      controller.abort(new Error("客户端已断开连接，AI 请求已取消"));
-    };
-    req.on("aborted", abortForClientDisconnect);
-    res.on("close", abortForClientDisconnect);
+    const run = startAssistantRun(userId, req.body.runId);
 
     try {
-      const userId = req.user!.userId;
       const role = req.user!.role;
       const schoolId = requestSchoolId(req);
       const [forumAccessEnabled, permissions, userRow] = await Promise.all([
@@ -759,25 +761,8 @@ searchRouter.post(
       const reservedUnits = resolveQuestionUnits(unitPrices, { image: Boolean(req.body.image) });
       quotaReservation = (await consumeCampusAssistantQuota(userId, new Date(), 1, { units: reservedUnits })).reservation;
       const meter = createAiMeter(quotaReservation?.source === "points");
-      res.status(200);
-      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-      res.setHeader("Cache-Control", "no-cache, no-transform");
-      res.setHeader("Connection", "keep-alive");
-      res.setHeader("X-Accel-Buffering", "no");
-      res.flushHeaders();
+      run.attach(res);
       streamStarted = true;
-      writeAssistantEvent(res, "status", { status: "connected", elapsedMs: 0 });
-
-      const startedAt = Date.now();
-      const heartbeat = setInterval(() => {
-        if (!res.writableEnded) {
-          writeAssistantEvent(res, "heartbeat", {
-            status: "generating",
-            elapsedMs: Date.now() - startedAt,
-          });
-        }
-      }, 5_000);
-      heartbeat.unref?.();
 
       const assistantContext = {
         features: applySchoolToSiteFeatures(getFeatures(), schoolId),
@@ -795,6 +780,7 @@ searchRouter.post(
         onLog: (id: number | null) => { logId = id; },
       };
       let chargedUnits = 0;
+      let firstDeltaAt = 0;
       const finish = async (response: { fallback: boolean; chem?: { source: string; mechanism: unknown } }, refund = response.fallback) => {
         if (refund && quotaReservation) {
           await refundCampusAssistantQuota(userId, quotaReservation);
@@ -806,17 +792,18 @@ searchRouter.post(
           chargedUnits = reservedUnits + charged.units;
         }
         // 过程以实际推送过的为准：普通问答、读图、判断都在里面
-        if (!res.writableEnded) writeAssistantEvent(res, "done", { ...response, steps: [...steps.values()], logId, units: chargedUnits, ...(imageText ? { imageText } : {}) });
-        streamCompleted = true;
-        if (!res.writableEnded) res.end();
+        run.emit("done", { ...response, steps: [...steps.values()], logId, units: chargedUnits, thinkMs: firstDeltaAt ? firstDeltaAt - run.startedAt : undefined, ...(imageText ? { imageText } : {}) });
+        run.finish();
       };
       const steps = new Map<string, PersonalAgentStepEvent>();
       const onStep = (step: PersonalAgentStepEvent) => {
         steps.set(step.id, step);
-        if (!res.writableEnded) writeAssistantEvent(res, "step", step);
+        run.emit("step", step);
       };
       const onAnswerDelta = (delta: string) => {
-        if (delta && !res.writableEnded) writeAssistantEvent(res, "delta", { delta });
+        if (!delta) return;
+        firstDeltaAt ||= Date.now();
+        run.emit("delta", { delta });
       };
 
       try {
@@ -825,7 +812,7 @@ searchRouter.post(
         if (req.body.image) {
           const step: PersonalAgentStepEvent = { id: "image-read", tool: "image", label: "读图", status: "running" };
           onStep({ ...step });
-          const read = await readAssistantImage({ image: req.body.image, message, signal: controller.signal, usage: { createdById: userId } });
+          const read = await readAssistantImage({ image: req.body.image, message, signal: run.signal, usage: { createdById: userId } });
           step.status = read.ok ? "done" : "error";
           if (read.unsure.length) step.detail = `拿不准：${read.unsure.join("；")}`.slice(0, 160);
           onStep({ ...step });
@@ -844,7 +831,7 @@ searchRouter.post(
           || looksLikeOrganicMechanism(req.body.message);
         if (!chemQuestion && mayNeedOrganicMechanism(message, req.body.history)) {
           onStep({ id: "triage", tool: "triage", label: "理解问题", status: "running" });
-          const triage = await triageOrganicQuestion(message, req.body.history, controller.signal);
+          const triage = await triageOrganicQuestion(message, req.body.history, run.signal);
           onStep({ id: "triage", tool: "triage", label: "理解问题", status: "done" });
           if (triage?.draw) {
             chemQuestion = true;
@@ -861,7 +848,7 @@ searchRouter.post(
             context: req.body.chemContext,
             skipLibrary: Boolean(req.body.skipLibrary || req.body.image),
             usage,
-            signal: controller.signal,
+            signal: run.signal,
             onStep,
             onAnswerDelta,
           });
@@ -877,7 +864,7 @@ searchRouter.post(
             history: req.body.history,
             context: assistantContext,
             usage,
-            signal: controller.signal,
+            signal: run.signal,
             onStep,
           }, onAnswerDelta);
           await finish({ ...basic, proposals: [], memoryChanges: [] } as { fallback: boolean });
@@ -909,7 +896,7 @@ searchRouter.post(
             retriedAfterRecover: Boolean(req.body.retriedAfterRecover),
             blockedScopes: new Set(),
             needsManualJwxtReauth: false,
-            signal: controller.signal,
+            signal: run.signal,
             now: new Date(),
           },
           usage,
@@ -924,28 +911,49 @@ searchRouter.post(
             await refundCampusAssistantQuota(userId, quotaReservation).catch(() => {});
             quotaReservation = null;
           }
-          if (!res.writableEnded) {
-            writeAssistantEvent(res, "jwxt_reauth_needed", { message: innerErr.message });
-          }
-          streamCompleted = true;
-          if (!res.writableEnded) res.end();
+          run.emit("jwxt_reauth_needed", { message: innerErr.message });
+          run.finish();
           return;
         }
         throw innerErr;
-      } finally {
-        clearInterval(heartbeat);
       }
     } catch (error) {
       if (quotaReservation) {
         await refundCampusAssistantQuota(req.user!.userId, quotaReservation).catch(() => {});
       }
-      if (clientDisconnected) return;
-      if (!streamStarted) return next(error);
+      if (!streamStarted) {
+        dropAssistantRun(run);
+        return next(error);
+      }
+      if (run.signal.aborted) {
+        run.emit("error", { message: run.stoppedByUser ? "已停止" : "这次用时太久，已经停下" });
+        run.finish();
+        return;
+      }
       const message = error instanceof Error && /^图片/u.test(error.message) ? error.message : "拾间AI暂时不可用，请稍后再试";
-      if (!res.writableEnded) writeAssistantEvent(res, "error", { message });
-      streamCompleted = true;
-      if (!res.writableEnded) res.end();
+      run.emit("error", { message });
+      run.finish();
     }
+  },
+);
+
+/** 回到页面：把后台那次回答重放一遍再接着推。 */
+searchRouter.get(
+  "/assistant/runs/:id/stream",
+  securityRateLimit("campus-assistant-history", 120, 60_000),
+  (req, res, next) => {
+    const run = findAssistantRun(req.user!.userId, String(req.params.id));
+    if (!run) return next(Errors.notFound("这次回答已经不在了"));
+    run.attach(res);
+  },
+);
+
+searchRouter.post(
+  "/assistant/runs/:id/stop",
+  securityRateLimit("campus-assistant-history", 120, 60_000),
+  (req, res) => {
+    findAssistantRun(req.user!.userId, String(req.params.id))?.stop();
+    ok(res, { ok: true });
   },
 );
 
@@ -958,41 +966,31 @@ searchRouter.post(
     problems: z.array(z.string().trim().min(1).max(300)).min(1).max(12),
   }).strict()),
   async (req, res) => {
-    const controller = new AbortController();
-    const abort = () => { if (!res.writableEnded) controller.abort(new Error("客户端已断开连接，AI 请求已取消")); };
-    req.on("aborted", abort);
-    res.on("close", abort);
-    res.status(200);
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no");
-    res.flushHeaders();
-    const startedAt = Date.now();
-    const heartbeat = setInterval(() => {
-      if (!res.writableEnded) writeAssistantEvent(res, "heartbeat", { status: "generating", elapsedMs: Date.now() - startedAt });
-    }, 5_000);
-    heartbeat.unref?.();
+    const userId = req.user!.userId;
+    const existing = findAssistantRun(userId, req.body.ticket);
+    if (existing) {
+      existing.attach(res);
+      return;
+    }
+    const run = startAssistantRun(userId, req.body.ticket);
+    run.attach(res);
     try {
       let logId: number | null = null;
       // 修改算在原来那次提问里，不另扣额度；钱记在平台头上
       const response = await metered(null, () => repairOrganicChem({
-        userId: req.user!.userId,
+        userId,
         ticket: req.body.ticket,
         problems: req.body.problems,
-        signal: controller.signal,
-        usage: { createdById: req.user!.userId, pointCost: 0, onLog: (id) => { logId = id; } },
-        onStep: (step) => { if (!res.writableEnded) writeAssistantEvent(res, "step", step); },
+        signal: run.signal,
+        usage: { createdById: userId, pointCost: 0, onLog: (id) => { logId = id; } },
+        onStep: (step) => run.emit("step", step),
       }));
-      if (!res.writableEnded) {
-        if (response) writeAssistantEvent(res, "done", { ...response, logId });
-        else writeAssistantEvent(res, "error", { message: "这次修改的机会已经用完" });
-      }
+      if (response) run.emit("done", { ...response, logId });
+      else run.emit("error", { message: "这次修改的机会已经用完" });
     } catch {
-      if (!res.writableEnded && !controller.signal.aborted) writeAssistantEvent(res, "error", { message: "修改没有完成，请稍后再试" });
+      run.emit("error", { message: run.signal.aborted ? "已停止" : "修改没有完成，请稍后再试" });
     } finally {
-      clearInterval(heartbeat);
-      if (!res.writableEnded) res.end();
+      run.finish();
     }
   },
 );

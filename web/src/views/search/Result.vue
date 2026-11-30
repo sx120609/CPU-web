@@ -131,7 +131,7 @@
                 <ol v-if="message.steps?.length" class="sj-live-steps">
                   <li v-for="step in doneSteps(message)" :key="step.id" :class="`is-${step.status}`"><SjIcon :name="step.status === 'done' ? 'check' : 'x'" /><span>{{ step.label }}<em v-if="step.detail">{{ step.detail }}</em></span></li>
                 </ol>
-                <div class="sj-live-now"><SparkMark class="is-busy" /><span>{{ message.streamStatus || "正在思考" }}<em v-if="runningDetail(message)" :key="runningDetail(message)">{{ runningDetail(message) }}</em></span></div>
+                <div class="sj-live-now"><SparkMark class="is-busy" /><span>{{ message.streamStatus || "正在思考" }}<time v-if="liveSeconds >= 3">{{ liveSeconds }} 秒</time><em v-if="runningDetail(message)" :key="runningDetail(message)">{{ runningDetail(message) }}</em></span></div>
               </div>
 
               <p v-if="message.chemProblems?.length" class="sj-chem-note">程序核对没有通过，机理图没有画出来：{{ message.chemProblems[0] }}</p>
@@ -293,6 +293,8 @@ import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import {
+  AgentRunGone,
+  AgentStreamLost,
   JwxtSilentReauthSignal,
   searchApi,
   type CampusAssistantAction,
@@ -304,6 +306,7 @@ import {
   type OrganicChemContext,
   type OrganicMechanism,
   type PersonalAgentResponse,
+  type PersonalAgentStreamOptions,
   type PersonalAgentMemory,
   type PersonalAgentMemoryChange,
   type PersonalAgentPermissions,
@@ -367,6 +370,8 @@ type ConversationMessage = CampusAssistantMessage & {
   about?: string;
   chemContext?: OrganicChemContext;
   mode?: "auto" | "chem";
+  /** 这个问题的回答还在服务端跑；离开再回来凭编号接上。 */
+  run?: { id: string; at: number };
 };
 
 /** 一次提问除文字以外的内容。 */
@@ -376,6 +381,8 @@ type TurnOptions = {
   chemContext?: { context: OrganicChemContext; label: string } | null;
   skipLibrary?: boolean;
   retriedAfterRecover?: boolean;
+  /** 接上后台已经在跑的那次，不重新问。 */
+  resumeRun?: { id: string; at: number };
 };
 
 type ConversationSession = {
@@ -453,6 +460,13 @@ const messages = ref<ConversationMessage[]>(cloneMessages(restoredSession?.messa
 let assistantSeq = 0;
 let messageSeq = messages.value.reduce((max, item) => Math.max(max, item.id), 0);
 let assistantController: AbortController | null = null;
+const RUN_KEEP_MS = 60 * 60_000;
+/** 正在生成的这次用了多少秒。 */
+const liveSeconds = ref(0);
+let liveStartedAt = 0;
+let liveTimer = 0;
+/** 正在改的那条机理；点停止时一并停下。 */
+let repairTicket = "";
 let scrollFrame = 0;
 let cloudSyncTimer = 0;
 let pendingCloudSession: ConversationSession | null = null;
@@ -606,6 +620,8 @@ onMounted(() => {
   resizeComposer();
   // 悬浮窗打开时恢复的上一段对话要直接落在最新一条消息上
   if (messages.value.length) scrollConversation(true);
+  document.addEventListener("visibilitychange", handleVisibility);
+  void resumePendingRun();
 });
 
 watch([keywordInput, () => messages.value.length === 0, embeddedStageKey], () => {
@@ -629,6 +645,7 @@ watch(() => auth.isLoggedIn, (loggedIn) => {
   agendaStore.attach();
   void agendaStore.sync();
   void hydrateCloudSessions();
+  void resumePendingRun();
   void loadAssistantQuota();
   void loadPersonalAgentState();
 });
@@ -785,15 +802,20 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
   assistantController = new AbortController();
   const controller = assistantController;
   const assistantMessageId = ++messageSeq;
-  const startedAt = performance.now();
   const userMessage = [...messages.value].reverse().find((item) => item.role === "user");
+  const resuming = Boolean(options.resumeRun);
+  const run = options.resumeRun ?? { id: createSessionId(), at: Date.now() };
+  if (userMessage) userMessage.run = run;
+  persistActiveConversation();
+  const startedAt = run.at;
+  startLiveClock(startedAt);
   messages.value.push({
     id: assistantMessageId,
     role: "assistant",
     content: "",
     steps: [],
     streaming: true,
-    streamStatus: options.retriedAfterRecover ? "已恢复教务连接，正在重新分析" : "正在思考",
+    streamStatus: options.retriedAfterRecover ? "已恢复教务连接，正在重新分析" : resuming ? "正在接上" : "正在思考",
   });
   const assistantMessage = messages.value.find((item) => item.id === assistantMessageId)!;
   scrollConversation(true);
@@ -806,9 +828,10 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
     else list.push(step);
     assistantMessage.steps = list;
   };
-  const markThought = () => { assistantMessage.thinkMs ??= performance.now() - startedAt; };
+  const markThought = () => { assistantMessage.thinkMs ??= Date.now() - startedAt; };
   try {
-    const next = await searchApi.streamPersonalAgent(keyword, history, {
+    const streamOptions: PersonalAgentStreamOptions = {
+      runId: run.id,
       signal: controller.signal,
       retriedAfterRecover: options.retriedAfterRecover,
       mode: options.mode,
@@ -830,20 +853,28 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
         assistantMessage.streamStatus = assistantMessage.chem ? "写中间体" : "正在回答";
         scrollConversation();
       },
-      onHeartbeat: (elapsedMs) => {
-        if (seq !== assistantSeq) return;
-        const seconds = Math.floor(elapsedMs / 1000);
-        if (seconds >= 5 && !assistantMessage.content && !assistantMessage.steps?.some((item) => item.status === "running")) {
-          assistantMessage.streamStatus = `正在思考 · ${seconds} 秒`;
-        }
+      onHeartbeat: () => {
+        if (seq === assistantSeq && /正在接上$/u.test(assistantMessage.streamStatus || "")) assistantMessage.streamStatus = "正在思考";
       },
-    });
+    };
+    const next = await receive(
+      () => resuming ? searchApi.followAgentRun(run.id, streamOptions) : searchApi.streamPersonalAgent(keyword, history, streamOptions),
+      controller.signal,
+      () => {
+        // 接上时服务端从头重放
+        assistantMessage.content = "";
+        assistantMessage.steps = [];
+        assistantMessage.streamStatus = "网络断了，正在接上";
+      },
+    );
     if (seq !== assistantSeq) return;
+    if (next.thinkMs) assistantMessage.thinkMs = next.thinkMs;
     markThought();
     applyResponse(assistantMessage, next);
     if (next.imageText && userMessage) userMessage.imageText = next.imageText;
     if (next.chem?.mechanism && !await verifyMechanism(assistantMessage, next, seq, controller.signal, putStep)) return;
     assistantMessage.streaming = false;
+    if (userMessage) userMessage.run = undefined;
     if (next.memoryChanges?.length) {
       void loadPersonalAgentState();
     }
@@ -856,9 +887,10 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
       await jwxtStore.recoverSession(undefined, { force: true }).catch(() => false);
       if (seq !== assistantSeq || controller.signal.aborted) return;
       messages.value = messages.value.filter((item) => item.id !== assistantMessage.id);
-      await askAssistant(keyword, history, { ...options, retriedAfterRecover: true });
+      await askAssistant(keyword, history, { ...options, resumeRun: undefined, retriedAfterRecover: true });
       return;
     }
+    if (userMessage && !(error instanceof AgentStreamLost)) userMessage.run = undefined;
     if (controller.signal.aborted) {
       // 用户主动停止：保留已经生成的部分，空回答直接撤掉
       assistantMessage.streaming = false;
@@ -870,14 +902,77 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
     }
     messages.value = messages.value.filter((item) => item.id !== assistantMessage.id);
     persistActiveConversation();
-    assistantError.value = normalizeRequestError(error, "拾间AI暂时不可用");
+    assistantError.value = error instanceof AgentRunGone ? "上次的回答没有完成" : normalizeRequestError(error, "拾间AI暂时不可用");
   } finally {
     if (seq === assistantSeq) {
       assistantLoading.value = false;
+      repairTicket = "";
+      stopLiveClock();
       if (assistantController === controller) assistantController = null;
       void loadAssistantQuota();
     }
   }
+}
+
+/** 断了就重连：同一个编号只会接上，不会再问一遍。页面在后台时等回到前台。 */
+async function receive(connect: () => Promise<PersonalAgentResponse>, signal: AbortSignal, onLost: () => void) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await connect();
+    } catch (error) {
+      if (signal.aborted || !(error instanceof AgentStreamLost) || attempt >= 6) throw error;
+      onLost();
+      await waitToReconnect(Math.min(8_000, 800 * 2 ** attempt), signal);
+      if (signal.aborted) throw error;
+    }
+  }
+}
+
+function waitToReconnect(delay: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      if (!signal.aborted && document.visibilityState === "hidden") return;
+      document.removeEventListener("visibilitychange", check);
+      resolve();
+    };
+    window.setTimeout(() => {
+      document.addEventListener("visibilitychange", check);
+      signal.addEventListener("abort", check, { once: true });
+      check();
+    }, delay);
+  });
+}
+
+/** 打开页面、切回这个对话、回到前台：最后一个问题的回答还在后台跑就接上。 */
+async function resumePendingRun() {
+  if (!auth.isLoggedIn || assistantLoading.value) return;
+  const last = messages.value.at(-1);
+  if (last?.role !== "user" || !last.run) return;
+  if (Date.now() - last.run.at > RUN_KEEP_MS) {
+    last.run = undefined;
+    return;
+  }
+  const history = messages.value.slice(0, -1).slice(-12).map(toHistoryEntry).filter((item) => item.content);
+  const { keyword, options } = turnOf(last);
+  await askAssistant(keyword, history, { ...options, resumeRun: last.run });
+}
+
+function handleVisibility() {
+  if (document.visibilityState === "visible") void resumePendingRun();
+}
+
+function startLiveClock(since: number) {
+  window.clearInterval(liveTimer);
+  liveStartedAt = since;
+  const tick = () => { liveSeconds.value = Math.max(0, Math.floor((Date.now() - liveStartedAt) / 1000)); };
+  tick();
+  liveTimer = window.setInterval(tick, 1_000);
+}
+
+function stopLiveClock() {
+  window.clearInterval(liveTimer);
+  liveTimer = 0;
+  liveSeconds.value = 0;
 }
 
 function applyResponse(message: ConversationMessage, next: PersonalAgentResponse) {
@@ -933,9 +1028,10 @@ async function verifyMechanism(
       return true;
     }
     message.streamStatus = "核对未过，修改";
+    repairTicket = ticket;
     const before = [...(message.steps ?? [])];
     try {
-      current = await searchApi.repairOrganicChem(ticket, problems.slice(0, 8), {
+      current = await receive(() => searchApi.repairOrganicChem(ticket, problems.slice(0, 8), {
         signal,
         onDelta: () => {},
         onStep: (step) => {
@@ -944,7 +1040,7 @@ async function verifyMechanism(
           message.streamStatus = step.status === "running" ? step.label : "写下一步";
           scrollConversation();
         },
-      });
+      }), signal, () => { message.streamStatus = "网络断了，正在接上"; });
     } catch (error) {
       if (signal.aborted) throw error;
       giveUp();
@@ -1192,6 +1288,8 @@ async function retryAssistant() {
     return;
   }
   const user = [...messages.value].reverse().find((item) => item.role === "user");
+  // 连接断了、回答还在服务端：先接上，不重新问
+  if (user?.run && messages.value.at(-1) === user) return resumePendingRun();
   const { keyword, options } = user ? turnOf(user) : { keyword: q.value.trim(), options: {} as TurnOptions };
   if ((!keyword && !options.image) || assistantLoading.value) return;
   const history = messages.value
@@ -1211,7 +1309,17 @@ function handleComposerKeydown(event: Event | KeyboardEvent) {
 
 function stopAssistant() {
   if (!assistantLoading.value) return;
+  stopRun(messages.value);
+  if (repairTicket) void searchApi.stopAgentRun(repairTicket, { suppressErrorMessage: true }).catch(() => {});
   assistantController?.abort();
+}
+
+/** 真的不要了：让服务端也停下。 */
+function stopRun(list: ConversationMessage[]) {
+  const pending = [...list].reverse().find((item) => item.role === "user" && item.run);
+  if (!pending?.run) return;
+  void searchApi.stopAgentRun(pending.run.id, { suppressErrorMessage: true }).catch(() => {});
+  pending.run = undefined;
 }
 
 function resizeComposer() {
@@ -1395,11 +1503,13 @@ async function openConversation(sessionId: string) {
   historyOpen.value = false;
   rememberActiveSession(session.id);
   scrollConversation(true);
+  void resumePendingRun();
   if (!embedded && route.query.q) await router.replace({ name: "search" });
 }
 
 async function deleteConversation(sessionId: string) {
   recordConversationDeletion(sessionId);
+  stopRun(sessions.value.find((item) => item.id === sessionId)?.messages ?? []);
   if (pendingCloudSession?.id === sessionId) {
     pendingCloudSession = null;
     window.clearTimeout(cloudSyncTimer);
@@ -1464,7 +1574,7 @@ function persistActiveConversation() {
   const session = sessions.value.find((item) => item.id === activeSessionId.value);
   if (!session) return;
   const storedMessages = messages.value
-    .filter((item) => item.content.trim())
+    .filter((item) => item.content.trim() && !item.streaming)
     .slice(-MAX_MESSAGES_PER_SESSION)
     .map(({ streaming: _streaming, ...item }) => ({ ...item }));
   session.messages = cloneMessages(storedMessages);
@@ -1478,8 +1588,11 @@ function persistActiveConversation() {
   queueCloudSync(session);
 }
 
+/** 离开页面、切对话：只断开连接，回答在服务端继续，回来再接上。 */
 function cancelActiveAssistant() {
   assistantSeq += 1;
+  repairTicket = "";
+  stopLiveClock();
   assistantController?.abort();
   assistantController = null;
   assistantLoading.value = false;
@@ -1584,7 +1697,7 @@ function cloneMessages(items: unknown[]): ConversationMessage[] {
       suggestions: Array.isArray(item.suggestions) ? item.suggestions.slice(0, 3).map(String) : undefined,
       images: normalizeGeneratedImages(item.images),
       sources: normalizeAssistantSources(item.sources),
-      steps: Array.isArray(item.steps) ? item.steps.slice(0, 16).map((s) => ({ ...s })) : undefined,
+      steps: Array.isArray(item.steps) ? item.steps.slice(0, 28).map((s) => ({ ...s })) : undefined,
       proposals: Array.isArray(item.proposals) ? item.proposals.slice(0, 8) : undefined,
       proposalStates: item.proposalStates && typeof item.proposalStates === "object" ? { ...item.proposalStates } : undefined,
       drafts: item.drafts && typeof item.drafts === "object" ? { ...item.drafts } : undefined,
@@ -1601,6 +1714,7 @@ function cloneMessages(items: unknown[]): ConversationMessage[] {
       about: typeof item.about === "string" ? item.about : undefined,
       chemContext: item.chemContext && typeof item.chemContext === "object" ? { ...item.chemContext } : undefined,
       mode: item.mode === "chem" ? "chem" : undefined,
+      run: item.run && typeof item.run.id === "string" && typeof item.run.at === "number" ? { id: item.run.id, at: item.run.at } : undefined,
     }));
 }
 
@@ -1676,7 +1790,7 @@ function markNewSession() {
 function restoreLocalOnlyMessageFields(merged: ConversationSession, local: ConversationSession | undefined): ConversationSession {
   if (!local) return merged;
   const pool = local.messages.filter((item) => (
-    item.steps || item.proposals || item.memoryChanges || item.drafts || item.thinkMs || item.logId || item.about || item.mode || item.chemProblems
+    item.steps || item.proposals || item.memoryChanges || item.drafts || item.thinkMs || item.logId || item.about || item.mode || item.chemProblems || item.run
   ));
   if (!pool.length) return merged;
   const used = new Set<ConversationMessage>();
@@ -1701,6 +1815,7 @@ function restoreLocalOnlyMessageFields(merged: ConversationSession, local: Conve
         about: match.about,
         chemContext: match.chemContext,
         mode: match.mode,
+        run: match.run,
       };
     }),
   };
@@ -1822,6 +1937,7 @@ function toCloudConversation(session: ConversationSession): CampusAssistantConve
         about: _about,
         chemContext: _chemContext,
         mode: _mode,
+        run: _run,
         ...item
       }) => item),
   };
@@ -1959,6 +2075,7 @@ function open(item: any) {
 }
 
 onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", handleVisibility);
   cancelActiveAssistant();
   if (scrollFrame) cancelAnimationFrame(scrollFrame);
   releaseConversationAnchor();

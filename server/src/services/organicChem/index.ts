@@ -41,7 +41,7 @@ const DEFAULT_API_URL = "https://api.openai.com/v1/chat/completions";
 // 多步机理（费歇尔吲哚有十三步）加上思考要留够
 const MAX_OUTPUT_TOKENS = 32_000;
 const MAX_REPAIRS = 2;
-const TICKET_TTL_MS = 10 * 60_000;
+const TICKET_TTL_MS = 60 * 60_000;
 const TICKET_LIMIT = 500;
 
 export interface OrganicChemPayload {
