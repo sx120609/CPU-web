@@ -160,7 +160,11 @@ export function normalizeAiJsonApiUrl(input: string, fallbackEndpoint: string) {
   return normalizeNonEmptyAiJsonApiUrl(raw, detectAiJsonApiMode(normalizedFallback));
 }
 
+/** 只对 Claude 生效：思考强度，以及把思考摘要流出来给用户看。 */
+export type ClaudeRequestOptions = { effort?: "low" | "medium" | "high"; showThinking?: boolean };
+
 export async function sendAiJsonRequest(input: {
+  claude?: ClaudeRequestOptions;
   endpoint: string;
   apiKey: string;
   provider?: string;
@@ -198,6 +202,7 @@ export async function sendAiJsonRequest(input: {
       stream: input.stream,
       webSearch,
     });
+    if (mode === "anthropic_messages" && input.claude) Object.assign(body, claudeThinkingFields(input.model, input.claude));
     const result = await retryBusyOllamaRequest(input, () => sendAiUpstreamRequest({
       endpoint,
       apiKey: input.apiKey,
@@ -263,6 +268,7 @@ export type SendAiJsonRequestWithFallbackResult = SendAiJsonRequestResult & {
 
 /** Try the configured providers in order while preserving the final response shape. */
 export async function sendAiJsonRequestWithProviderFallback(input: {
+  claude?: ClaudeRequestOptions;
   providers: AiProviderCandidate[];
   fallbackEndpoint: string;
   model: string;
@@ -328,6 +334,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         signal: providerDeadline?.signal ?? input.signal,
         timeoutMs: input.timeoutMs,
         scene: provider.scene,
+        claude: input.claude,
       });
       if (result.response.ok || index >= providers.length - 1) {
         return { ...result, provider, endpoint };
@@ -996,6 +1003,8 @@ export async function readAiJsonTextStream(
   mode: AiJsonApiMode,
   onDelta: (delta: string) => void | Promise<void>,
   onMetadata?: (metadata: AiJsonCompletionMetadata) => void | Promise<void>,
+  /** 思考摘要（只有要求了 showThinking 的 Claude 会有）。 */
+  onThinking?: (delta: string) => void | Promise<void>,
 ) {
   const contentType = String(response.headers.get("content-type") || "").toLowerCase();
   if (!response.body || contentType.includes("application/json")) {
@@ -1028,6 +1037,10 @@ export async function readAiJsonTextStream(
     const metadata = extractAiJsonCompletionMetadata(payload, mode);
     if (onMetadata && (metadata.finishReason || metadata.doneReason || metadata.done !== null)) {
       await onMetadata(metadata);
+    }
+    if (onThinking && mode === "anthropic_messages" && payload?.delta?.type === "thinking_delta" && typeof payload.delta.thinking === "string" && payload.delta.thinking) {
+      await onThinking(payload.delta.thinking);
+      return;
     }
     const delta = extractAiJsonStreamDelta(payload, mode);
     if (!delta) return;
@@ -1420,6 +1433,15 @@ function extractResponsesText(json: any) {
 
 type AnthropicContentBlock = Record<string, unknown>;
 
+/** 4.6 及以后的模型才认思考强度和自适应思考。 */
+export function claudeThinkingFields(model: string, options: ClaudeRequestOptions): Record<string, unknown> {
+  if (!/^claude-(?:opus|sonnet)-(?:4-[6-8]|5)|^claude-(?:haiku|fable|mythos)-5/u.test(String(model || ""))) return {};
+  return {
+    ...(options.effort ? { output_config: { effort: options.effort } } : {}),
+    ...(options.showThinking ? { thinking: { type: "adaptive", display: "summarized" } } : {}),
+  };
+}
+
 /**
  * 把 Chat Completions 或 Responses 形状的请求体换成 Claude Messages 格式：
  * 系统提示提到顶层 system，图片和 PDF 换成 Claude 的内容块，联网搜索换成 Claude 的服务端工具。
@@ -1474,6 +1496,8 @@ export function toAnthropicMessagesBody(
     }));
   }
   if (body.stream === true) result.stream = true;
+  if (body.output_config) result.output_config = body.output_config;
+  if (body.thinking) result.thinking = body.thinking;
   // temperature 和推理强度不转发：较新的 Claude 模型收到非默认的 temperature 会直接返回 400，
   // 推理强度的取值和支持范围也随模型不同，留给模型默认值。
 

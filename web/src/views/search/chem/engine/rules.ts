@@ -43,9 +43,14 @@ export function pKa(g: Graph, x: number): { v: number; name: string } | null {
     return ns.length ? { v: 16, name: "醇" } : { v: 15.7, name: "水" };
   }
   if (a.el === "S") return a.charge > 0 ? { v: -6, name: "质子化硫" } : ns.length ? { v: 10.5, name: "硫醇" } : { v: 7, name: "H₂S" };
-  if (a.el === "N") return a.charge > 0 ? { v: 9.5, name: "铵" } : near((i) => carbonyl(g, i)) ? { v: 17, name: "酰胺" } : { v: 36, name: "胺" };
+  // 氮上连着芳环、双键、另一个氮，或旁边的碳上还有氧、氮：比普通铵酸得多
+  const weakN = a.el === "N" && a.charge > 0 && ns.some((n) => n.order > 1 || el(g, n.id) === "N" || unsat(g, n.id) || neighbors(g, n.id).some((m) => m.id !== x && ["O", "N"].includes(el(g, m.id))));
+  if (a.el === "N") return a.charge > 0 ? weakN ? { v: 5, name: "芳铵 / 亚胺离子一类" } : { v: 9.5, name: "铵" } : near((i) => carbonyl(g, i)) ? { v: 17, name: "酰胺" } : { v: 36, name: "胺" };
   if (a.el === "C") {
     if (ns.some((n) => el(g, n.id) === "C" && g.atoms.get(n.id)!.charge > 0)) return { v: -8, name: "碳正离子的 β-H" };
+    // 亚胺离子、质子化羰基的 α-H：失去它得到烯胺、烯醇，水就能拿走
+    const onium = ns.map((n) => neighbors(g, n.id).find((m) => m.order === 2 && m.id !== x && ["N", "O"].includes(el(g, m.id)) && g.atoms.get(m.id)!.charge > 0)).find(Boolean);
+    if (onium) return el(g, onium.id) === "N" ? { v: 6, name: "亚胺离子的 α-H" } : { v: 4, name: "质子化羰基的 α-H" };
     const tri = ns.find((n) => n.order === 3);
     if (tri) return el(g, tri.id) === "N" ? { v: 9.2, name: "HCN" } : { v: 25, name: "端炔" };
     if (stabilisesAnion(g, x)) return { v: ns.filter((n) => carbonyl(g, n.id)).length > 1 ? 11 : 20, name: "α-H" };

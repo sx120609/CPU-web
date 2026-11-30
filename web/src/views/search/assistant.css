@@ -95,6 +95,8 @@
 .sj-live-steps li.is-error svg, .sj-live-steps li.is-blocked svg { color: var(--cpu-text-muted); }
 .sj-live-steps em { margin-left: 8px; font-style: normal; opacity: 0.85; }
 .sj-live-now { display: flex; align-items: center; gap: 10px; min-height: 24px; font-size: 14px; }
+.sj-live-now em { display: block; margin-top: 2px; font-style: normal; font-size: 13px; opacity: 0.8; animation: sj-step-in 0.28s ease-out; }
+.sj-live-now:has(em) { align-items: flex-start; }
 .sj-live-now svg { width: 20px; height: 20px; }
 .sj-trace { color: var(--cpu-text-muted); font-size: 13px; }
 .sj-trace summary { display: inline-flex; align-items: center; gap: 6px; padding: 3px 0; border-radius: 6px; list-style: none; cursor: pointer; transition: color 0.2s; }

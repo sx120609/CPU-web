@@ -1,7 +1,7 @@
 import type { OrganicMechanism } from "./contract";
 
 // 内置机理。只写带编号的结构和讲解，箭头由浏览器里的程序推。
-export interface OrganicLibraryItem extends OrganicMechanism { tags: string[]; keywords: string[] }
+export interface OrganicLibraryItem extends OrganicMechanism { tags: string[]; keywords: string[]; /** 有就用它作回答，没有只写一句标题。 */ intro?: string }
 export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
   {
     id: "sn2", title: "SN2 亲核取代", subtitle: "(R)-2-溴丁烷 + HS⁻", tags: ["取代", "立体化学"], keywords: ["sn2", "取代", "2-溴丁烷", "构型翻转", "瓦尔登"],
@@ -110,10 +110,29 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
       { title: "链增长：甲基自由基夺氯", conditions: "", reactants: ["[CH3:6]", "[Cl:3][Cl:4]"], products: ["[CH3:6][Cl:3]", "[Cl:4]"], why: "得到一氯甲烷，同时放出新的氯原子，回到上一步，链就这样传下去。" },
     ],
   },
+  {
+    id: "fischer-indole", title: "费歇尔吲哚合成", subtitle: "苯肼 + 丙酮，酸催化，得 2-甲基吲哚", tags: ["杂环", "重排"], keywords: ["费歇尔", "费舍尔", "fischer", "吲哚", "indole", "苯肼", "丙酮"],
+    intro: "**费歇尔吲哚合成**：芳基肼和醛、酮在酸里加热，一锅得到吲哚。这里以苯肼 {{mol:NNc1ccccc1}} 和丙酮 {{mol:CC(C)=O}} 为例，产物是 2-甲基吲哚 {{mol:Cc1cc2ccccc2[nH]1}}，同时放出 NH₃。\n- **成腙**：末端 NH₂ 进攻羰基，脱水成腙\n- **互变**：腙异构成烯肼\n- **[3,3]-σ 重排**：N–N 断开，苯环邻位成 C–C 键，这一步决定产物的骨架\n- **恢复芳香、关环、脱氨**：氨基进攻亚胺碳，失去 NH₃，得到吲哚\n\n要点：酮的 α 位至少有一个 CH₂ 或 CH₃；丢掉的是末端氮，连着苯环的氮留在吲哚里；常用的酸有 HCl、H₂SO₄、多聚磷酸、ZnCl₂。",
+    steps: [
+      { title: "羰基质子化", conditions: "H⁺，加热", reactants: ["[CH3:11][C:9](=[O:10])[CH3:12]","[OH2+:20][H:21]"], products: ["[CH3:11][C:9](=[O+:10][H:21])[CH3:12]","[OH2:20]"], why: "酸让丙酮的羰基氧带上正电，羰基碳更缺电子。" },
+      { title: "末端氮加成到羰基碳", conditions: "", reactants: ["[c:1]1([NH:7][NH2:8])[cH:2][cH:3][cH:4][cH:5][cH:6]1","[CH3:11][C:9](=[O+:10][H:21])[CH3:12]"], products: ["[c:1]1([NH:7][NH2+:8][C:9]([CH3:11])([CH3:12])[O:10][H:21])[cH:2][cH:3][cH:4][cH:5][cH:6]1"], why: "苯肼的两个氮里，连着苯环的氮把孤对电子分给了环，亲核性弱；末端的 NH₂ 更容易进攻。" },
+      { title: "质子从氮移到氧", conditions: "", reactants: ["[c:1]1([NH:7][NH+:8]([H:22])[C:9]([CH3:11])([CH3:12])[O:10][H:21])[cH:2][cH:3][cH:4][cH:5][cH:6]1"], products: ["[c:1]1([NH:7][NH:8][C:9]([CH3:11])([CH3:12])[O+:10]([H:21])[H:22])[cH:2][cH:3][cH:4][cH:5][cH:6]1"], why: "加成后氮带正电、羟基不好离去。质子从氮移到氧上，羟基变成水。" },
+      { title: "氮推电子，脱水", conditions: "", reactants: ["[c:1]1([NH:7][NH:8][C:9]([CH3:11])([CH3:12])[O+:10]([H:21])[H:22])[cH:2][cH:3][cH:4][cH:5][cH:6]1"], products: ["[c:1]1([NH:7][NH+:8]=[C:9]([CH3:11])[CH3:12])[cH:2][cH:3][cH:4][cH:5][cH:6]1","[O:10]([H:21])[H:22]"], why: "氮的孤对电子压下来，把水推走，得到质子化的腙。" },
+      { title: "α-H 离去，生成烯肼", conditions: "", reactants: ["[c:1]1([NH:7][NH+:8]=[C:9]([CH3:11])[CH2:12][H:23])[cH:2][cH:3][cH:4][cH:5][cH:6]1","[O:10]([H:21])[H:22]"], products: ["[c:1]1([NH:7][NH:8][C:9]([CH3:11])=[CH2:12])[cH:2][cH:3][cH:4][cH:5][cH:6]1","[O+:10]([H:21])([H:22])[H:23]"], why: "亚胺离子让 α-H 变酸。失去它，电子移成 C=C，腙变成烯肼，凑齐重排要的六个原子。" },
+      { title: "[3,3]-σ 迁移", conditions: "", reactants: ["[C:1]1([NH:7][NH:8][C:9]([CH3:11])=[CH2:12])=[CH:2][CH:3]=[CH:4][CH:5]=[CH:6]1"], products: ["[C:1]1(=[NH:7])[CH:2]([CH2:12][C:9]([CH3:11])=[NH:8])[CH:3]=[CH:4][CH:5]=[CH:6]1"], why: "关键一步。弱的 N–N 键断开，苯环邻位碳与烯碳之间成键，六个电子协同移动，推动力是生成更稳定的 C=N。苯环暂时失去芳香性。" },
+      { title: "环上亚胺氮质子化", conditions: "", reactants: ["[C:1]1(=[NH:7])[CH:2]([CH2:12][C:9]([CH3:11])=[NH:8])[CH:3]=[CH:4][CH:5]=[CH:6]1","[O+:10]([H:21])([H:22])[H:23]"], products: ["[C:1]1(=[NH+:7][H:23])[CH:2]([CH2:12][C:9]([CH3:11])=[NH:8])[CH:3]=[CH:4][CH:5]=[CH:6]1","[O:10]([H:21])[H:22]"], why: "环上的亚胺氮质子化，为恢复芳香性做准备。" },
+      { title: "失去质子，恢复芳香性", conditions: "", reactants: ["[C:1]1(=[NH+:7][H:23])[C:2]([H:24])([CH2:12][C:9]([CH3:11])=[NH:8])[CH:3]=[CH:4][CH:5]=[CH:6]1","[O:10]([H:21])[H:22]"], products: ["[C:1]1([NH:7][H:23])=[C:2]([CH2:12][C:9]([CH3:11])=[NH:8])[CH:3]=[CH:4][CH:5]=[CH:6]1","[O+:10]([H:21])([H:22])[H:24]"], why: "邻位碳上的氢离去，电子回到环里，苯环恢复芳香性，环上留下氨基。" },
+      { title: "侧链亚胺氮质子化", conditions: "", reactants: ["[c:1]1([NH:7][H:23])[c:2]([CH2:12][C:9]([CH3:11])=[NH:8])[cH:3][cH:4][cH:5][cH:6]1","[O+:10]([H:21])([H:22])[H:24]"], products: ["[c:1]1([NH:7][H:23])[c:2]([CH2:12][C:9]([CH3:11])=[NH+:8][H:24])[cH:3][cH:4][cH:5][cH:6]1","[O:10]([H:21])[H:22]"], why: "侧链的亚胺氮质子化，亚胺碳更容易被进攻。" },
+      { title: "氨基进攻亚胺碳，关环", conditions: "", reactants: ["[c:1]1([NH:7][H:23])[c:2]([CH2:12][C:9]([CH3:11])=[NH+:8][H:24])[cH:3][cH:4][cH:5][cH:6]1"], products: ["[c:1]12[NH+:7]([H:23])[C:9]([CH3:11])([NH:8][H:24])[CH2:12][c:2]1[cH:3][cH:4][cH:5][cH:6]2"], why: "邻位的氨基正好够得着亚胺碳，五元环很容易关上。" },
+      { title: "质子在两个氮之间转移", conditions: "", reactants: ["[c:1]12[NH+:7]([H:23])[C:9]([CH3:11])([NH:8][H:24])[CH2:12][c:2]1[cH:3][cH:4][cH:5][cH:6]2"], products: ["[c:1]12[NH:7][C:9]([CH3:11])([NH+:8]([H:24])[H:23])[CH2:12][c:2]1[cH:3][cH:4][cH:5][cH:6]2"], why: "质子从一个氮移到另一个氮，把要离去的氮变成铵。" },
+      { title: "氮推电子，失去氨", conditions: "", reactants: ["[c:1]12[NH:7][C:9]([CH3:11])([NH+:8]([H:24])[H:23])[CH2:12][c:2]1[cH:3][cH:4][cH:5][cH:6]2"], products: ["[c:1]12[NH+:7]=[C:9]([CH3:11])[CH2:12][c:2]1[cH:3][cH:4][cH:5][cH:6]2","[NH:8]([H:24])[H:23]"], why: "环上氮的孤对电子推动 C–N 键断开，放出氨。离开的是原来苯肼的末端氮，连着苯环的氮留在吲哚里。" },
+      { title: "失去质子，得到 2-甲基吲哚", conditions: "", reactants: ["[c:1]12[NH+:7]=[C:9]([CH3:11])[CH:12]([H:26])[c:2]1[cH:3][cH:4][cH:5][cH:6]2","[NH:8]([H:24])[H:23]"], products: ["[c:1]12[NH:7][C:9]([CH3:11])=[CH:12][c:2]1[cH:3][cH:4][cH:5][cH:6]2","[NH+:8]([H:24])([H:23])[H:26]"], why: "失去亚甲基上的氢，形成十电子的芳香吲哚环，这是整条路线的终点和推动力。" },
+    ],
+  },
 ];
 
 // 问题里写明了条件或底物、而这条机理没写到的，不算命中（“酯的酸性水解”不能给碱性水解）。
-const QUALIFIERS = /酸性|酸催化|稀酸|碱性|碱催化|过氧化物|反马氏|格氏|还原|氢化|交叉|甲苯|苯酚|硝基苯|氯苯|溴苯|苯胺|萘|吡啶|乙烷|丙烷|丁烷|环己|苯甲|苯乙|环氧|酰胺|酰氯|酸酐/gu;
+const QUALIFIERS = /丁酮|戊酮|丙醛|丁醛|丙酮酸|甲氧基|取代苯肼|酸性|酸催化|稀酸|碱性|碱催化|过氧化物|反马氏|格氏|还原|氢化|交叉|甲苯|苯酚|硝基苯|氯苯|溴苯|苯胺|萘|吡啶|乙烷|丙烷|丁烷|环己|苯甲|苯乙|环氧|酰胺|酰氯|酸酐/gu;
 
 /** 命中两个以上关键词才算，宁可漏也不要答非所问。 */
 export function findOrganicLibraryItem(question: string): OrganicLibraryItem | null {

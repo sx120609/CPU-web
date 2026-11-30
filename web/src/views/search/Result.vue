@@ -131,7 +131,7 @@
                 <ol v-if="message.steps?.length" class="sj-live-steps">
                   <li v-for="step in doneSteps(message)" :key="step.id" :class="`is-${step.status}`"><SjIcon :name="step.status === 'done' ? 'check' : 'x'" /><span>{{ step.label }}<em v-if="step.detail">{{ step.detail }}</em></span></li>
                 </ol>
-                <div class="sj-live-now"><SparkMark class="is-busy" /><span>{{ message.streamStatus || "正在思考" }}</span></div>
+                <div class="sj-live-now"><SparkMark class="is-busy" /><span>{{ message.streamStatus || "正在思考" }}<em v-if="runningDetail(message)" :key="runningDetail(message)">{{ runningDetail(message) }}</em></span></div>
               </div>
 
               <p v-if="message.chemProblems?.length" class="sj-chem-note">程序核对没有通过，机理图没有画出来：{{ message.chemProblems[0] }}</p>
@@ -961,6 +961,12 @@ async function verifyMechanism(
     message.steps = [...before, ...(current.steps ?? [])];
   }
   return true;
+}
+
+/** 正在做的那一步想到哪里了。 */
+function runningDetail(message: ConversationMessage) {
+  const step = (message.steps ?? []).filter((item) => item.status === "running").at(-1);
+  return step?.tool === "chem" ? step.detail || "" : "";
 }
 
 /** 生成时已经做完的步骤，一条条往下加；正在做的那条在下面的状态行里。 */

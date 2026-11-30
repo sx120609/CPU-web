@@ -23,7 +23,7 @@ answer 可以用 **加粗** 和以“- ”开头的列表。需要画出某个�
 2. 每个分子单独一个字符串，不要用点号连接。一步最多 6 个分子。
 3. 一步里被转移的氢要单独写出并编号，如 [H:9][O:1]…，左右两边都写。没有转移的氢写在原子上，如 [CH3:2]。
 4. 写全副产物和离去基，净电荷左右相等。中性、正离子、负离子都照实写电荷。
-5. 每一步只做一个基元过程，双电子箭头不超过 4 个。酰基取代拆成加成和消除；质子转移单独一步。
+5. 每一步只做一个基元过程，双电子箭头不超过 4 个。酰基取代拆成加成和消除；质子转移单独一步，能直接从分子里一处移到另一处的写成一步。整条一般不超过 14 步。想清楚原子编号就动笔，不要反复验算，程序会核对。
 6. 手性中心用 @ 或 @@ 写清楚，SN2 要翻转。
 7. 共振式不同就写不同结构；σ 络合物写出正电荷所在的碳。
 8. 自由基照写，单电子原子用价态表示：甲基自由基 [CH3:1]，氯原子 [Cl:1]。
@@ -53,7 +53,7 @@ export function cleanOrganicMechanism(m: unknown, id = "ai"): OrganicMechanism |
   if (!o || typeof o !== "object" || !Array.isArray(o.steps) || !o.steps.length) return null;
   return {
     id, title: str(o.title, 40).trim() || "反应机理", subtitle: str(o.subtitle, 60).trim(),
-    steps: (o.steps as Record<string, unknown>[]).slice(0, 12).map((s, i) => ({ title: str(s?.title, 40).trim() || `第 ${i + 1} 步`, conditions: str(s?.conditions, 40).trim(), reactants: strs(s?.reactants, 6, 400), products: strs(s?.products, 6, 400), why: str(s?.why, 600).trim() })),
+    steps: (o.steps as Record<string, unknown>[]).slice(0, 20).map((s, i) => ({ title: str(s?.title, 40).trim() || `第 ${i + 1} 步`, conditions: str(s?.conditions, 40).trim(), reactants: strs(s?.reactants, 6, 400), products: strs(s?.products, 6, 400), why: str(s?.why, 600).trim() })),
   };
 }
 export function parseOrganicReply(text: string): OrganicReply | null {

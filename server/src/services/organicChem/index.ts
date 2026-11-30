@@ -14,6 +14,7 @@ import {
   readAiJsonTextStream,
   sendAiJsonRequestWithProviderFallback,
   type AiJsonMessage,
+  type ClaudeRequestOptions,
 } from "../aiJsonApi";
 import { resolveModelCandidates } from "../modelFallback";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
@@ -37,8 +38,8 @@ import { findOrganicLibraryItem } from "./library";
  */
 
 const DEFAULT_API_URL = "https://api.openai.com/v1/chat/completions";
-// 多步机理（费歇尔吲哚有九步）加上思考要留够
-const MAX_OUTPUT_TOKENS = 14_000;
+// 多步机理（费歇尔吲哚有十三步）加上思考要留够
+const MAX_OUTPUT_TOKENS = 32_000;
 const MAX_REPAIRS = 2;
 const TICKET_TTL_MS = 10 * 60_000;
 const TICKET_LIMIT = 500;
@@ -138,6 +139,7 @@ async function generate(
   summary: string,
   hooks: OrganicHooks,
   onText: (all: string) => Promise<void>,
+  options: { effort?: "low"; onThinking?: (all: string) => Promise<void> } = {},
 ): Promise<{ content: string; unavailable?: boolean }> {
   if (hooks.modelRunner) {
     let all = "";
@@ -169,8 +171,10 @@ async function generate(
   let lastError: unknown = null;
   for (const model of candidates) {
     let all = "";
+    let thought = "";
     try {
-      const upstream = await sendAiJsonRequestWithProviderFallback({
+      const send = (claude?: ClaudeRequestOptions) => sendAiJsonRequestWithProviderFallback({
+        ...(claude ? { claude } : {}),
         providers,
         fallbackEndpoint: DEFAULT_API_URL,
         model,
@@ -182,6 +186,9 @@ async function generate(
         stream: !isQwenAssistantModel(model),
         signal: hooks.signal,
       });
+      let upstream = await send({ effort: options.effort, showThinking: true });
+      // 上游不认这两个参数时照旧发一次
+      if (upstream.response.status === 400) upstream = await send();
       if (!upstream.response.ok) {
         const errorText = upstream.errorText || await upstream.response.text().catch(() => "");
         throw new Error(`AI 请求失败：${upstream.response.status}${errorText ? ` ${errorText.slice(0, 120)}` : ""}`);
@@ -189,6 +196,9 @@ async function generate(
       const content = await readAiJsonTextStream(upstream.response, upstream.mode, async (delta) => {
         all += delta;
         await onText(all);
+      }, undefined, async (delta) => {
+        thought += delta;
+        await options.onThinking?.(thought);
       });
       await finishAiReviewLogSuccess(logId, content.slice(0, 4_000));
       return { content };
@@ -205,6 +215,12 @@ async function generate(
   const message = lastError instanceof Error ? lastError.message : "AI 请求失败";
   await finishAiReviewLogError(logId, message);
   throw lastError instanceof Error ? lastError : new Error(message);
+}
+
+/** 思考摘要里最近一句完整的话。 */
+export function lastThought(text: string) {
+  const sentences = text.replace(/[*#`]/gu, "").split(/[。！？\n]|[.!?](?=\s|$)/u).slice(0, -1).map((item) => item.trim()).filter((item) => item.length >= 4);
+  return (sentences.at(-1) ?? "").slice(0, 80);
 }
 
 /** 生成一次并整理成回答；第一次回答边写边推文字，修改时只报步骤。 */
@@ -228,8 +244,15 @@ async function produce(
   await emit({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "running" });
   let emitted = "";
   let seen = 0;
+  let shown = "";
+  let shownAt = 0;
   let restricted = false;
+  let thinking = true;
   const { content, unavailable } = await generate(messages, label, summary, hooks, async (all) => {
+    if (thinking) {
+      thinking = false;
+      await emit({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "done" });
+    }
     if (!repairs) {
       const visible = partialOrganicAnswer(all);
       if (containsRestrictedPublicTopic(visible)) restricted = true;
@@ -243,9 +266,19 @@ async function produce(
       await emit({ id: `chem-${round}-${seen + 1}`, tool: "chem", label: `第 ${seen + 1} 步 · ${titles[seen].slice(0, 40)}`, status: "done" });
       seen += 1;
     }
+  }, {
+    // 有引擎核对兜底，第一遍少想一点；核对没过再按默认强度改
+    ...(repairs ? {} : { effort: "low" as const }),
+    onThinking: async (thought) => {
+      const line = lastThought(thought);
+      if (!thinking || !line || line === shown || Date.now() - shownAt < 900 || containsRestrictedPublicTopic(line)) return;
+      shown = line;
+      shownAt = Date.now();
+      await hooks.onStep?.({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "running", detail: line });
+    },
   });
   if (unavailable) return emptyResponse("拾间AI问答暂未启用。", { fallback: true });
-  await emit({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "done" });
+  if (thinking) await emit({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "done" });
 
   const reply = parseOrganicReply(content);
   if (!reply || (!reply.answer && !reply.mechanism)) {
@@ -255,7 +288,7 @@ async function produce(
     return emptyResponse("", { ...restrictedPublicTopicReply(), proposals: [], steps, memoryChanges: [] });
   }
   const ticket = reply.mechanism && repairs < MAX_REPAIRS
-    ? issueTicket(userId, [...messages, { role: "assistant", content: content.slice(0, 8_000) }], repairs)
+    ? issueTicket(userId, [...messages, { role: "assistant", content: content.slice(0, 24_000) }], repairs)
     : undefined;
   return emptyResponse(reply.answer || "机理如下。", {
     suggestions: reply.suggestions,
@@ -281,7 +314,7 @@ export async function streamOrganicChem(input: {
       const step: PersonalAgentStepEvent = { id: "chem-library", tool: "chem", label: "查机理库", status: "done" };
       await input.onStep?.(step);
       const { id, title, subtitle, steps } = hit;
-      return emptyResponse(`机理库里有这一条：**${title}**（${subtitle ?? ""}）。逐步看，每支箭头都可以点开。`, {
+      return emptyResponse(hit.intro ?? `机理库里有这一条：**${title}**（${subtitle ?? ""}）。逐步看，每支箭头都可以点开。`, {
         steps: [step],
         suggestions: ["这里面哪一步最慢，为什么？", "条件变了会怎样？"],
         chem: { source: "library", mechanism: { id, title, subtitle, steps } },

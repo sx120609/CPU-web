@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROMPT_CACHE_BREAK, splitPromptCacheBlocks, stripPromptCacheBreaksFromBody } from "../src/services/aiPromptCache";
-import { toAnthropicMessagesBody } from "../src/services/aiJsonApi";
+import { claudeThinkingFields, readAiJsonTextStream, toAnthropicMessagesBody } from "../src/services/aiJsonApi";
 import { compactAssistantHistory, selectRelevantKnowledge } from "../src/services/assistantPromptBudget";
 import { buildAssistantMessages, listCampusAssistantActions, loadCampusAssistantKnowledge, needsCampusKnowledge, selectCampusAssistantKnowledge } from "../src/services/campusAssistant";
 import { getFeatures } from "../src/services/siteSettings";
+import { lastThought } from "../src/services/organicChem";
+import { findOrganicLibraryItem } from "../src/services/organicChem/library";
 import { mayNeedOrganicMechanism, parseOrganicTriage } from "../src/services/organicChem/triage";
 import { createAiMeter, beginMeteredLog, meterAiResponse, resetAiCostForTests, runWithAiMeter, takeMeteredLog } from "../src/services/aiCost";
 
@@ -88,4 +90,23 @@ test("换了话题的短问题不被上一问带偏，照样查得到学校文�
   const context = { features: { ...getFeatures(), forum: false, coursereview: false }, forumAccessEnabled: false, loggedIn: true, schoolId: "cpu" } as any;
   const history = [turn("user", "给我介绍一下费歇尔吲哚合成法"), turn("assistant", "芳基肼与酮缩合成腙。")];
   assert.ok((await loadCampusAssistantKnowledge("补考怎么申请", history, context)).length > 0);
+});
+
+test("思考强度和思考摘要只给认得它们的 Claude，正文和思考分开读", async () => {
+  assert.deepEqual(claudeThinkingFields("claude-opus-5-5", { effort: "low", showThinking: true }), { output_config: { effort: "low" }, thinking: { type: "adaptive", display: "summarized" } });
+  assert.deepEqual(claudeThinkingFields("claude-sonnet-4-5", { effort: "low", showThinking: true }), {});
+  assert.deepEqual(claudeThinkingFields("gpt-6-luna", { effort: "low" }), {});
+  const event = (delta: object) => `data: ${JSON.stringify({ type: "content_block_delta", delta })}\n\n`;
+  const body = event({ type: "thinking_delta", thinking: "先看亚胺离子。" }) + event({ type: "text_delta", text: "答案" });
+  let thought = "", text = "";
+  const all = await readAiJsonTextStream(new Response(body, { headers: { "content-type": "text/event-stream" } }), "anthropic_messages", (d) => { text += d; }, undefined, (d) => { thought += d; });
+  assert.deepEqual([all, text, thought], ["答案", "答案", "先看亚胺离子。"]);
+  assert.equal(lastThought("先确定编号。**再写第二步的中间体**。还没写完"), "再写第二步的中间体");
+  assert.equal(lastThought("还没写完"), "");
+});
+
+test("费歇尔吲哚走机理库，换了底物不算命中", () => {
+  for (const q of ["给我介绍一下费歇尔吲哚合成法", "写出苯肼和丙酮在酸催化下费歇尔吲哚合成的机理"]) assert.equal(findOrganicLibraryItem(q)?.id, "fischer-indole", q);
+  assert.equal(findOrganicLibraryItem("苯肼和环己酮的费歇尔吲哚合成机理"), null);
+  assert.ok(findOrganicLibraryItem("费歇尔吲哚")?.intro);
 });

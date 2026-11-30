@@ -23,6 +23,16 @@ for (const item of ORGANIC_LIBRARY) {
   });
 }
 
+test("亚胺离子、质子化羰基失去 α-H 是正常的一步，普通烷基 C–H 给水仍要拦", () => {
+  const water = ["[OH2:9]", "[H:8][OH2+:9]"];
+  const cases: Array<[string, string, string]> = [
+    ["烯胺", "[CH3:1][N+:2]([CH3:3])=[C:4]([CH3:5])[CH2:6][H:8]", "[CH3:1][N:2]([CH3:3])[C:4]([CH3:5])=[CH2:6]"],
+    ["烯醇", "[CH3:1][C:2](=[OH+:3])[CH2:4][H:8]", "[CH3:1][C:2]([OH:3])=[CH2:4]"],
+  ];
+  for (const [name, from, to] of cases) assert.notEqual(runMechanism(rd, one([from, water[0]], [to, water[1]])).verdict, "reject", name);
+  assert.equal(runMechanism(rd, one(["[CH3:1][CH2:2][H:8]", water[0]], ["[CH3:1][CH2-:2]", water[1]])).verdict, "reject");
+});
+
 test("错误的机理要被拦下", () => {
   const cases: Array<[string, string[], string[]]> = [
     ["五价碳", ["[OH-:1]", "[CH3:2][Br:3]"], ["[OH:1][CH3-:2][Br:3]"]],
