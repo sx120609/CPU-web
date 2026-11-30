@@ -8,6 +8,7 @@
       'layout-root--full-height': fullHeightContent && !hideChrome,
       'layout-root--bare-header': bareHeader,
       'layout-root--assistant': route.name === 'search' || chatPage,
+      'layout-root--sj': route.name === 'search',
       'layout-root--native-shell': useFlutterShell,
       'layout-root--ios-next': useIosNextShell,
       'layout-root--tabbar-fallback': showWebTabbar,
@@ -1726,16 +1727,45 @@ html[data-theme="dark"] .assistant-widget {
   min-height: 0;
 }
 
-/* 拾间AI 整页铺满，底色与 views/search/sjTheme.css 一致；底部给标签栏留的位置仍由各端规则决定。 */
+/* 拾间AI 整页铺满，顶栏、底栏和页面用同一套暖色（与 views/search/sjTheme.css 一致）；
+   底部给标签栏留的位置仍由各端规则决定。 */
+.layout-root--sj {
+  --sj-page: #faf9f5;
+  --sj-rail: #f3f1eb;
+  --sj-line: rgba(31, 30, 29, 0.1);
+  --sj-hover-fill: rgba(61, 57, 41, 0.07);
+}
+html[data-theme="dark"] .layout-root--sj {
+  --sj-page: #262624;
+  --sj-rail: #1f1e1d;
+  --sj-line: rgba(250, 249, 245, 0.1);
+  --sj-hover-fill: rgba(250, 249, 245, 0.08);
+}
+.layout-root--sj > .topbar,
+.layout-root--sj :deep(.mobile-tabbar) {
+  --cpu-card: var(--sj-page);
+  --cpu-bg: var(--sj-hover-fill);
+  --cpu-surface-subtle: var(--sj-hover-fill);
+  --cpu-border-soft: var(--sj-line);
+}
 .main.main--assistant {
   max-width: none;
   padding-top: 0;
   padding-right: 0;
   padding-left: 0;
-  background: #faf9f5;
+  background: var(--sj-page);
 }
-html[data-theme="dark"] .main.main--assistant {
-  background: #262624;
+@media (min-width: 1024px) {
+  /* 品牌对齐侧栏左缘，顶栏左段和侧栏同色，看起来是一整条 */
+  .layout-root--sj > .topbar {
+    background: linear-gradient(to right, var(--sj-rail) 256px, var(--sj-page) 256px);
+  }
+  .layout-root--sj > .topbar .topbar-inner {
+    max-width: none;
+  }
+  .layout-root--sj > .topbar .brand {
+    width: 236px;
+  }
 }
 @include expanded-only {
   .main.main--assistant {

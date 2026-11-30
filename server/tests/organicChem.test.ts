@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../src/services/organicChem";
+import { looksLikeOrganicFollowUp, looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../src/services/organicChem";
 import { cleanOrganicMechanism, parseOrganicReply, partialOrganicAnswer, partialOrganicSteps } from "../src/services/organicChem/contract";
 import { findOrganicLibraryItem, ORGANIC_LIBRARY } from "../src/services/organicChem/library";
 import { sanitizeAssistantImageRead, withAssistantImageText } from "../src/services/assistantImageRead";
@@ -27,12 +27,17 @@ const runner = (texts: string[]) => {
 };
 
 test("问有机机理才走有机机理，药理和课表不走", () => {
-  for (const text of ["苯的硝化机理", "SN2 反应机理", "丙酮和 HCN 加成的机理是什么", "帮我推箭头：环氧乙烷开环", "E1 的机理"]) {
+  for (const text of ["苯的硝化机理", "SN2 反应机理", "丙酮和 HCN 加成的机理是什么", "帮我推箭头：环氧乙烷开环", "E1 的机理", "环氧乙烷在甲醇钠里开环", "乙酸乙酯酸性水解的机理", "溴苯和氢氧化钠怎么反应", "甲苯硝化的反应历程", "写出丙酮羟醛缩合的过程", "叔丁基溴在水里生成什么，怎么走 SN1"]) {
     assert.equal(looksLikeOrganicMechanism(text), true, text);
   }
-  for (const text of ["阿司匹林的作用机制", "这周有哪些课", "青霉素耐药机理", "受体激动剂的作用机理", "学校的奖学金评定机制", "E2 楼在哪里", ""]) {
+  for (const text of ["阿司匹林的作用机制", "这周有哪些课", "青霉素耐药机理", "受体激动剂的作用机理", "学校的奖学金评定机制", "E2 楼在哪里", "", "这周还有哪些课和日程？", "乙醇和头孢一起吃会反应吗", "酒精过敏反应怎么办", "有机化学实验报告怎么写", "苯的性质", "SN1 和 SN2 的区别", "硝化甘油的用途", "氧化还原反应课几点", "帮我把日程加成提醒"]) {
     assert.equal(looksLikeOrganicMechanism(text), false, text);
   }
+});
+
+test("上一条是机理时，接着问的话认得出来，换话题认得出来", () => {
+  for (const text of ["这里面哪一步最慢，为什么？", "换成酸性呢", "第二步的过渡态长什么样", "产物还能继续反应吗", "为什么不是 SN1"]) assert.equal(looksLikeOrganicFollowUp(text), true, text);
+  for (const text of ["宿舍电费还剩多少？", "明晚七点提醒我去开组会", "谢谢", "帮我发帖问问", "这周有什么课"]) assert.equal(looksLikeOrganicFollowUp(text), false, text);
 });
 
 test("内置机理只在条件和底物对得上时命中", () => {

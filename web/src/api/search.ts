@@ -223,6 +223,8 @@ export interface PersonalAgentResponse extends CampusAssistantResponse {
   logId?: number | null;
   /** 随问题发的图片转成的文字。 */
   imageText?: string;
+  /** 这次一共扣了几次。 */
+  units?: number;
 }
 
 export class JwxtSilentReauthSignal extends Error {
@@ -276,8 +278,8 @@ export interface CampusAssistantStreamOptions {
 export interface PersonalAgentStreamOptions {
   signal?: AbortSignal;
   retriedAfterRecover?: boolean;
-  /** chem：按有机机理回答。 */
-  mode?: "auto" | "chem";
+  /** chem：按有机机理回答；follow：上一条回答是机理，由服务端判断是不是接着问。 */
+  mode?: "auto" | "chem" | "follow";
   chemContext?: OrganicChemContext;
   skipLibrary?: boolean;
   /** data:image/… */
@@ -475,7 +477,7 @@ async function streamPersonalAgent(
     message,
     history,
     retriedAfterRecover: Boolean(options.retriedAfterRecover),
-    ...(options.mode === "chem" ? { mode: "chem" } : {}),
+    ...(options.mode && options.mode !== "auto" ? { mode: options.mode } : {}),
     ...(options.chemContext ? { chemContext: options.chemContext } : {}),
     ...(options.skipLibrary ? { skipLibrary: true } : {}),
     ...(options.image ? { image: options.image } : {}),

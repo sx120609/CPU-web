@@ -61,7 +61,8 @@ marked.use({
         return source.indexOf("$");
       },
       tokenizer(source: string) {
-        const match = /^\$(?!\$)((?:\\.|[^$\\\n])+?)\$/.exec(source);
+        // 写在句子或列表里的 $$…$$ 按行内公式排
+        const match = /^\$\$((?:\\.|[^$\\\n])+?)\$\$/.exec(source) ?? /^\$(?!\$)((?:\\.|[^$\\\n])+?)\$/.exec(source);
         if (!match) return undefined;
         return { type: "mathInline", raw: match[0], text: match[1].trim() };
       },

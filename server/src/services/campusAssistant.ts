@@ -2324,8 +2324,30 @@ export function guardCampusAssistantResponse(response: CampusAssistantResponse) 
   };
 }
 
+/** 数学公式所在的区间：$…$、$$…$$。 */
+const MATH_SPAN_PATTERN = /\$\$[\s\S]{1,2000}?\$\$|\$(?!\s)[^$\n]{1,600}?\$/gu;
+/**
+ * 模型在 JSON 里少写一个反斜杠时，`\rightarrow`、`\times`、`\frac` 的开头会被当成回车、制表符、
+ * 换页符吃掉，公式只剩 “ightarrow”“imes”“rac”。只在公式里，按剩下的字母认出来再补回去。
+ */
+export function restoreSwallowedLatexEscapes(source: string) {
+  // 被吃掉的那个反斜杠可能变成了换行，所以这里的 $…$ 允许跨行
+  return source.replace(/\r\n/gu, "\n").replace(/\$\$[\s\S]{1,2000}?\$\$|\$(?! )[^$]{1,600}?\$/gu, (span) => span
+    .replace(/[\r\n](?=(?:ight[a-z]*|ho|angle|ceil|floor|vert)(?![a-z]))/gu, "\\r")
+    .replace(/[\r\n](?=(?:eq|abla|earrow|warrow|eg|olimits|mid|subseteq)(?![a-z]))/gu, "\\n")
+    .replace(/\t(?=(?:ext[a-z]*|imes|heta|au|o|an|anh|frac|riangle[a-z]*|ilde|op)(?![a-z]))/gu, "\\t")
+    .replace(/\f(?=(?:rac|lat|orall|rown)(?![a-z]))/gu, "\\f")
+    .replace(/[\u0008](?=(?:eta|ar|inom|oldsymbol|mod|ullet|ig[a-z]*|egin|ecause)(?![a-z]))/gu, "\\b"));
+}
+
+/** 公式里的 \n…、\r…、\t… 都是 LaTeX 命令的开头，不能还原成换行和制表符。 */
+function mathRanges(source: string) {
+  return [...source.matchAll(MATH_SPAN_PATTERN)].map((match) => [match.index, match.index + match[0].length] as const);
+}
+
 export function normalizeCampusAssistantAnswerText(value: string) {
-  const source = String(value || "").replace(/\r\n?/g, "\n");
+  const source = restoreSwallowedLatexEscapes(String(value || "")).replace(/\r\n?/g, "\n");
+  const math = mathRanges(source);
   let normalized = "";
   for (let index = 0; index < source.length; index += 1) {
     const char = source[index];
@@ -2353,7 +2375,7 @@ export function normalizeCampusAssistantAnswerText(value: string) {
     }
     if (escape === "n" || escape === "r" || escape === "t") {
       const command = source.slice(index + 1).match(/^[A-Za-z]+/u)?.[0] || "";
-      if (!CAMPUS_ASSISTANT_LATEX_COMMANDS.has(command)) {
+      if (!CAMPUS_ASSISTANT_LATEX_COMMANDS.has(command) && !(command.length > 1 && math.some(([from, to]) => index >= from && index < to))) {
         normalized += escape === "t" ? "\t" : "\n";
         index += 1;
         continue;

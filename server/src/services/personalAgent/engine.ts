@@ -632,7 +632,7 @@ export function buildPersonalAgentSystemPrompt(input: {
     "- 先给结论，再分点列明细；列课表、成绩、空课方案时层次清楚，不说空话套话，不要自称“Agent”或“智能体”，不用表情符号。",
     "- 站内功能、入口和规则以 knowledge 为准，knowledge 没写的细节不要按别的产品补造。",
     "- 只有用户需要打开某个页面时才从 catalog 里挑最多 3 个 actionIds，不能编造 catalog 以外的 id。",
-    "- 涉及数学、化学、药学公式时用标准 LaTeX：行内 $...$，独立 $$...$$。",
+    "- 涉及数学、化学、药学公式时用标准 LaTeX：行内 $...$，独立 $$...$$（独占一行）；JSON 字符串里每个反斜杠都写两个，如 \\\\rightarrow。",
     "- 遵守中国法律法规；不提供违法违规内容，不讨论政治敏感议题和敏感历史事件。",
     "- 用户明确要你现在画、生成一张新图片时 generateImage 写 true，imagePrompt 写可以直接交给图像模型的完整中文描述；其他情况 generateImage 为 false、imagePrompt 为空。不要主动推荐生图。",
     "- 卡片只写在 proposals 字段里，answer 正文里不要贴 JSON 或代码块，也不要复述卡片的字段清单，用一两句话说明准备了什么即可。",

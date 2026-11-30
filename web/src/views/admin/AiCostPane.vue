@@ -69,7 +69,7 @@
       </section>
 
       <section class="settings-card">
-        <div class="section-head"><div><h3>一次提问扣几次</h3><p>先扣当天的免费次数，不够的扣点数（1 次 = 1 点）。附图、联网、生图加在前两项上。联网和生图跑完才扣，余额不够时只扣得起的部分。机理核对没过时的修改不另扣。</p></div></div>
+        <div class="section-head"><div><h3>一次提问扣几次</h3><p>先扣当天的免费次数，不够的扣点数（1 次 = 1 点）。有机机理由系统自动识别，给出机理后才补到这里的次数，只有文字的追问和内置机理不补。附图、联网、生图另加，联网和生图跑完才扣；余额不够时只扣得起的部分。机理核对没过时的修改不另扣。</p></div></div>
         <div class="field-grid">
           <label v-for="item in UNITS" :key="item.key"><span>{{ item.label }}</span><el-input-number v-model="form.units[item.key]" :min="item.min" :max="50" :precision="0" /></label>
         </div>

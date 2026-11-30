@@ -15,7 +15,7 @@
       :role="historyDocked ? undefined : 'dialog'"
       aria-label="历史对话"
     >
-      <div class="sj-side-head">
+      <div v-if="!historyDocked" class="sj-side-head">
         <span class="sj-brand"><SparkMark /><b>拾间AI</b></span>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="关闭历史对话" @click="historyOpen = false"><SjIcon name="x" /></button>
       </div>
@@ -172,7 +172,8 @@
               </div>
 
               <div v-if="!message.streaming && message.content" class="sj-msg-tools">
-                <span v-if="message.chem?.mechanism && message.chem.source === 'ai'" class="sj-msg-note">AI 生成，未经审核</span>
+                <span v-if="message.chem?.mechanism && message.chem.source === 'ai'" class="sj-msg-note">AI 生成，未经审核<template v-if="(message.units ?? 0) > 1">，用了 {{ message.units }} 次</template></span>
+                <span v-else-if="(message.units ?? 0) > 1" class="sj-msg-note">用了 {{ message.units }} 次</span>
                 <button type="button" :aria-label="copiedMessageId === message.id ? '已复制' : '复制回答'" title="复制" @click="copyMessage(message)"><SjIcon :name="copiedMessageId === message.id ? 'check' : 'copy'" /></button>
                 <template v-if="message.logId">
                   <button type="button" :aria-pressed="message.feedback === 'up'" aria-label="有帮助" title="有帮助" @click="rateMessage(message, 'up')"><SjIcon name="good" /></button>
@@ -182,7 +183,7 @@
               </div>
 
               <div v-if="message.suggestions?.length && !message.streaming && message.id === lastAssistantMessageId" class="sj-followups">
-                <button v-for="suggestion in message.suggestions" :key="suggestion" type="button" :disabled="assistantLoading || assistantQuotaExhausted" @click="sendPrompt(suggestion)">{{ suggestion }}</button>
+                <button v-for="suggestion in message.suggestions" :key="suggestion" type="button" :disabled="assistantLoading || assistantQuotaExhausted" @click="sendPrompt(suggestion, message.chem ? { mode: 'chem' } : {})">{{ suggestion }}</button>
               </div>
             </template>
           </article>
@@ -226,7 +227,6 @@
           <div class="sj-composer-row">
             <button type="button" class="sj-icon-btn" aria-label="添加图片" title="拍照或添加图片" :disabled="assistantQuotaExhausted || imageBusy" @click.stop="fileRef?.click()"><SjIcon name="camera" /></button>
             <input ref="fileRef" type="file" accept="image/*" hidden @change="chooseImage" />
-            <button type="button" class="sj-toggle" :aria-pressed="chemMode" title="按有机机理回答，程序推箭头并核对" @click.stop="chemMode = !chemMode"><SjIcon name="draw" /><span>有机机理</span></button>
             <span class="sj-gap"></span>
             <span v-if="keywordInput.length >= MAX_QUESTION_CHARS - 200" class="sj-quota">{{ keywordInput.length }}/{{ MAX_QUESTION_CHARS }}</span>
             <span
@@ -236,7 +236,7 @@
               :title="`Lv.${assistantQuota.level} ${assistantQuota.levelName} · 今日已用 ${assistantQuota.used} 次 · 点数 ${assistantQuota.points}`"
             >{{ quotaLabel }}</span>
             <button v-if="assistantLoading" type="button" class="sj-send is-stop" aria-label="停止生成" title="停止生成" @click.stop="stopAssistant"><SjIcon name="stop" /></button>
-            <button v-else type="button" class="sj-send" aria-label="发送" title="发送（Enter）" :disabled="!canSend" @click.stop="submitSearch"><SjIcon name="up" /></button>
+            <button v-else type="button" class="sj-send" aria-label="发送" title="发送（Enter）" :disabled="!canSend" @click.stop="submitSearch()"><SjIcon name="up" /></button>
           </div>
         </div>
         <p class="sj-footnote">内容由 AI 生成，请注意甄别</p>
@@ -352,6 +352,8 @@ type ConversationMessage = CampusAssistantMessage & {
   chemProblems?: string[];
   /** 从提问到开始写回答用了多久（毫秒）。 */
   thinkMs?: number;
+  /** 这次扣了几次。 */
+  units?: number;
   logId?: number | null;
   feedback?: "up" | "down";
   /** 用户消息：随问题发的图片转成的文字、点了播放器里的哪一处、用的模式。 */
@@ -363,7 +365,7 @@ type ConversationMessage = CampusAssistantMessage & {
 
 /** 一次提问除文字以外的内容。 */
 type TurnOptions = {
-  mode?: "auto" | "chem";
+  mode?: "auto" | "chem" | "follow";
   image?: { data: string; thumb: string } | null;
   chemContext?: { context: OrganicChemContext; label: string } | null;
   skipLibrary?: boolean;
@@ -467,7 +469,6 @@ const CONVERSATION_BOTTOM_ANCHOR_THRESHOLD = 36;
 const historyQuery = ref("");
 const renamingId = ref("");
 const renameDraft = ref("");
-const chemMode = ref(false);
 const chemContext = ref<{ context: OrganicChemContext; label: string } | null>(null);
 const pendingImage = ref<{ data: string; thumb: string } | null>(null);
 const imageBusy = ref(false);
@@ -537,14 +538,13 @@ const canSend = computed(() => (
 const composerHint = computed(() => {
   if (assistantQuotaExhausted.value) return assistantQuota.value?.freePaused ? "今天的免费额度已发完，明天 00:00 恢复" : "今日额度和点数都已用完，明天 00:00 恢复";
   if (chemContext.value) return "追问这一处";
-  if (chemMode.value) return "反应物、试剂和条件";
   return messages.value.length ? "继续提问" : "给拾间AI发消息";
 });
-/** 这次要用几次：有机机理、附图比普通提问贵。 */
+/** 这次要用几次：附图比普通提问贵；有机机理给出机理后才补差价。 */
 const questionUnits = computed(() => {
   const units = assistantQuota.value?.units;
   if (!units) return 1;
-  return (chemMode.value && !chemContext.value ? units.chem : units.base) + (pendingImage.value ? units.image : 0);
+  return units.base + (pendingImage.value ? units.image : 0);
 });
 const quotaLabel = computed(() => {
   const quota = assistantQuota.value;
@@ -650,7 +650,12 @@ watch(() => route.query.q, async (value) => {
   await runQuery(keyword);
 }, { immediate: true });
 
-async function submitSearch() {
+/** 上一条回答是有机机理：接下来的话可能是追问它。 */
+function lastAnswerIsChem() {
+  return Boolean([...messages.value].reverse().find((item) => item.role === "assistant")?.chem);
+}
+
+async function submitSearch(options: Pick<TurnOptions, "mode"> = {}) {
   if (!auth.isLoggedIn) {
     await goLogin();
     return;
@@ -661,8 +666,8 @@ async function submitSearch() {
   }
   const keyword = keywordInput.value.trim();
   if ((!keyword && !pendingImage.value) || assistantLoading.value || imageBusy.value) return;
-  const options: TurnOptions = {
-    mode: chemMode.value ? "chem" : "auto",
+  const turn: TurnOptions = {
+    mode: options.mode ?? (lastAnswerIsChem() ? "follow" : "auto"),
     image: pendingImage.value,
     chemContext: chemContext.value,
   };
@@ -673,13 +678,13 @@ async function submitSearch() {
   pendingImage.value = null;
   chemContext.value = null;
   q.value = keyword;
-  await runQuery(keyword, options);
+  await runQuery(keyword, turn);
 }
 
-async function sendPrompt(prompt: string) {
+async function sendPrompt(prompt: string, options: Pick<TurnOptions, "mode"> = {}) {
   if (assistantLoading.value) return;
   keywordInput.value = prompt;
-  await submitSearch();
+  await submitSearch(options);
 }
 
 /** 在播放器里点了箭头或原子：接下来的提问就是问它。 */
@@ -693,7 +698,6 @@ function editLastQuestion() {
   editingId.value = message.id;
   keywordInput.value = message.content === IMAGE_ONLY ? "" : message.content;
   pendingImage.value = messageImages.get(message.id) ?? null;
-  chemMode.value = message.mode === "chem";
   void nextTick(() => composerRef.value?.focus());
 }
 
@@ -879,6 +883,7 @@ function applyResponse(message: ConversationMessage, next: PersonalAgentResponse
   message.proposals = next.proposals?.length ? next.proposals : undefined;
   message.memoryChanges = next.memoryChanges?.length ? next.memoryChanges : undefined;
   message.logId = next.logId ?? undefined;
+  message.units = next.units;
   message.chem = next.chem ? { source: next.chem.source, mechanism: next.chem.mechanism } : undefined;
 }
 
@@ -943,7 +948,9 @@ async function verifyMechanism(
       giveUp();
       return true;
     }
+    const { units } = message;
     applyResponse(message, current);
+    message.units = units;
     message.steps = [...before, ...(current.steps ?? [])];
   }
   return true;
@@ -1111,7 +1118,7 @@ function turnOf(user: ConversationMessage, answer?: ConversationMessage): { keyw
   return {
     keyword,
     options: {
-      mode: user.mode === "chem" || (user.imageText && answer?.chem) ? "chem" : "auto",
+      mode: user.mode === "chem" || answer?.chem ? "chem" : "auto",
       image: user.imageText ? null : messageImages.get(user.id) ?? null,
       chemContext: user.chemContext ? { context: user.chemContext, label: user.about ?? "" } : null,
     },
@@ -1392,7 +1399,6 @@ function resetComposer() {
   keywordInput.value = "";
   pendingImage.value = null;
   chemContext.value = null;
-  chemMode.value = false;
   editingId.value = null;
   awayFromEnd.value = false;
 }
@@ -1556,6 +1562,7 @@ function cloneMessages(items: unknown[]): ConversationMessage[] {
         ? { source: item.chem.source === "library" ? "library" : "ai", mechanism: item.chem.mechanism ?? null }
         : undefined,
       chemProblems: Array.isArray(item.chemProblems) ? item.chemProblems.slice(0, 4).map(String) : undefined,
+      units: typeof item.units === "number" ? item.units : undefined,
       thinkMs: typeof item.thinkMs === "number" ? item.thinkMs : undefined,
       logId: typeof item.logId === "number" ? item.logId : undefined,
       feedback: item.feedback === "up" || item.feedback === "down" ? item.feedback : undefined,
@@ -1656,6 +1663,7 @@ function restoreLocalOnlyMessageFields(merged: ConversationSession, local: Conve
         drafts: match.drafts,
         memoryChanges: match.memoryChanges,
         chemProblems: match.chemProblems,
+        units: match.units,
         thinkMs: match.thinkMs,
         logId: match.logId,
         feedback: match.feedback,
@@ -1776,6 +1784,7 @@ function toCloudConversation(session: ConversationSession): CampusAssistantConve
         drafts: _drafts,
         memoryChanges: _memoryChanges,
         chemProblems: _chemProblems,
+        units: _units,
         thinkMs: _thinkMs,
         logId: _logId,
         feedback: _feedback,

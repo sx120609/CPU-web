@@ -70,17 +70,33 @@ interface OrganicHooks {
 interface Ticket { userId: number; messages: AiJsonMessage[]; repairs: number; expires: number }
 const tickets = new Map<string, Ticket>();
 
-const REACTION_WORDS = "反应|合成|取代|消除|加成|重排|缩合|水解|氧化|还原|硝化|磺化|酯化|卤代|溴代|氯代|硼氢化|烷基化|酰基化|开环|成环|聚合|脱水|脱羧|质子化|羟醛|aldol|diels|friedel|grignard|wittig|michael";
-/** “某反应的机理”这类问题直接按有机机理回答；药理、病理里的“作用机制”不算。 */
+const REACTIONS = "硝化|磺化|酯化|卤代|溴代|氯代|硼氢化|烷基化|酰基化|开环|成环|脱水|脱羧|质子化|羟醛|水解|醇解|氨解|皂化|消除|加成|取代|重排|缩合|环加成|环氧化|臭氧化|还原|氧化|偶联|aldol|diels|friedel|grignard|格氏|wittig|michael|hofmann|beckmann|claisen|cannizzaro";
+const SUBSTANCES = "[\\u4e00-\\u9fff]{0,6}?(?:烷|烯|炔|醇钠?|醛|酮|酸酐|酸酯|酯|胺|苯|酚|醚|腈|酰氯|酰胺|吡啶|呋喃|萘)|[a-z]{0,3}(?:oh|br|cl|cn|nh|mg|na|bh|al|pcc|lda|hno|so)[a-z0-9]*|[\\u4e00-\\u9fff]{1,4}(?:酸|钠|镁|铝|钾)";
+/** 药理、病理、生活和校园里的“反应”“机制”不算有机机理。 */
+const NOT_ORGANIC = /作用机[理制]|药理|药效|毒性|病理|发病|耐药|抑菌|抗菌机|免疫|受体|代谢|信号通路|过敏|副作用|不良反应|服用|吃|喝|喷|皮肤|身体|剂量|实验报告|实验课|考试|成绩|课表|老师|选课|帖子|公告|奖学金|宿舍|评定机制|激励机制/u;
+
+/** 问有机反应怎么进行的，直接按有机机理回答，不需要用户先选模式。 */
 export function looksLikeOrganicMechanism(message: string): boolean {
   const text = String(message || "").toLowerCase();
   if (!text.trim() || text.length > 800) return false;
-  if (/弯箭头|电子转移箭头|推箭头|画箭头/u.test(text)) return true;
-  if (/作用机[理制]|药理|病理|发病|耐药|抑菌|抗菌机|免疫|受体|酶的|代谢|信号通路/u.test(text)) return false;
-  if (/\b(?:sn1|sn2|e1cb|e1|e2)\b.{0,16}(?:机理|机制|过程|怎么走|怎么进行)/u.test(text)) return true;
-  if (!/机理|反应机制|反应历程|反应过程/u.test(text)) return false;
-  return new RegExp(`${REACTION_WORDS}|[a-z0-9-]*(?:烷|烯|炔|醇|醛|酮|酸|酯|胺|苯|酚|醚|卤)`, "u").test(text)
-    || /\b(?:sn1|sn2|e1|e2)\b/u.test(text);
+  if (/弯箭头|电子转移箭头|推箭头|画箭头|鱼钩箭头/u.test(text)) return true;
+  if (NOT_ORGANIC.test(text)) return false;
+  const named = /\b(?:sn1|sn2|snar|e1cb|e1|e2)\b/u.test(text);
+  const reaction = new RegExp(REACTIONS, "u").test(text);
+  const substances = new Set(text.match(new RegExp(SUBSTANCES, "gu")) ?? []).size;
+  const asksHow = /机理|反应机制|反应历程|反应过程|怎么反应|如何反应|怎么进行|怎么走|怎么来的|怎么生成|写出.{0,8}(?:反应|过程|步骤)|生成什么|得到什么|产物是/u.test(text);
+  if (asksHow && (named || reaction || substances > 0)) return /机理|机制|历程|过程|反应|怎么|如何|写出|生成|得到|产物/u.test(text) && (named || reaction || substances > 1 || /机理|反应机制|历程/u.test(text));
+  // 没说“机理”，但底物、试剂和反应都写了：“环氧乙烷在甲醇钠里开环”
+  return text.length <= 60 && reaction && substances >= 2 && !/区别|比较|哪个|为什么|是否|能不能|命名|多少|用途|性质/u.test(text);
+}
+
+/** 上一条回答是机理，这一句像是接着问它（“哪一步最慢”“换成酸性呢”）。 */
+export function looksLikeOrganicFollowUp(message: string): boolean {
+  const text = String(message || "").trim();
+  if (!text || text.length > 120 || NOT_ORGANIC.test(text)) return false;
+  if (/电费|日程|提醒|通知|私信|论坛|发帖|图书馆|绩点|学分|空教室|天气|新闻/u.test(text)) return false;
+  return looksLikeOrganicMechanism(text)
+    || /这里|这步|这一步|这条|这个反应|那一步|哪一步|第[一二三四五六七八\d]+步|上一步|下一步|箭头|电子|中间体|过渡态|离去基|亲核|亲电|质子|碳正离子|碳负离子|自由基|共振|构型|立体|手性|溶剂|催化|速率|决速|最慢|最快|产物|副产物|条件|酸性|碱性|加热|光照|低温|位阻|换成|改成|如果|为什么|怎么|会怎样|还能|呢[？?]?$/u.test(text);
 }
 
 function emptyResponse(answer: string, extra: Partial<OrganicChemResponse> = {}): OrganicChemResponse {

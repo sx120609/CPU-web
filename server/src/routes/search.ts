@@ -26,8 +26,7 @@ import {
   personalAgentStore,
 } from "../services/personalAgent/store";
 import { JwxtReauthRequiredError, type PersonalAgentStepEvent } from "../services/personalAgent/types";
-import { looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../services/organicChem";
-import { findOrganicLibraryItem } from "../services/organicChem/library";
+import { looksLikeOrganicFollowUp, looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../services/organicChem";
 import { readAssistantImage, withAssistantImageText } from "../services/assistantImageRead";
 import { recordAssistantFeedback } from "../services/aiReviewLog";
 import { scheduleWidgetSessions } from "../services/scheduleWidgetSession";
@@ -701,8 +700,8 @@ const personalAgentStreamBodySchema = assistantSchema.extend({
     content: z.string().trim().min(1).max(8000),
   })).max(60).default([]),
   retriedAfterRecover: z.boolean().optional().default(false),
-  /** chem：用户在输入框点了“有机机理”。 */
-  mode: z.enum(["auto", "chem"]).optional().default("auto"),
+  /** chem：重问或点了机理回答下的追问；follow：上一条回答是机理，这一句可能接着问它。 */
+  mode: z.enum(["auto", "chem", "follow"]).optional().default("auto"),
   /** 在机理播放器里点了某一步、某支箭头或某个原子再追问。 */
   chemContext: z.object({
     title: z.string().trim().max(60),
@@ -755,10 +754,11 @@ searchRouter.post(
       if (!userRow) throw Errors.unauthorized("账号不存在或已失效");
 
       const { units: unitPrices } = await getAiCostConfig();
-      const askedChem = !req.body.chemContext && (req.body.mode === "chem" || looksLikeOrganicMechanism(req.body.message));
-      // 会命中内置机理的不调用模型，按普通提问预留，结束时退回
-      const libraryHit = askedChem && !req.body.skipLibrary && !req.body.image && Boolean(findOrganicLibraryItem(req.body.message));
-      const reservedUnits = resolveQuestionUnits(unitPrices, { chem: askedChem && !libraryHit, image: Boolean(req.body.image) });
+      const chemQuestion = Boolean(req.body.chemContext) || req.body.mode === "chem"
+        || (req.body.mode === "follow" && looksLikeOrganicFollowUp(req.body.message))
+        || looksLikeOrganicMechanism(req.body.message);
+      // 先按普通提问预留；真的给出了机理，结束时再补差价（只有文字的追问、内置机理都不补）
+      const reservedUnits = resolveQuestionUnits(unitPrices, { image: Boolean(req.body.image) });
       quotaReservation = (await consumeCampusAssistantQuota(userId, new Date(), 1, { units: reservedUnits })).reservation;
       const meter = createAiMeter(quotaReservation?.source === "points");
       res.status(200);
@@ -797,17 +797,18 @@ searchRouter.post(
         pointCost: quotaReservation?.pointCost ?? 0,
         onLog: (id: number | null) => { logId = id; },
       };
-      const finish = async (response: { fallback: boolean; chem?: { mechanism: unknown } }, refund = response.fallback) => {
+      let chargedUnits = 0;
+      const finish = async (response: { fallback: boolean; chem?: { source: string; mechanism: unknown } }, refund = response.fallback) => {
         if (refund && quotaReservation) {
           await refundCampusAssistantQuota(userId, quotaReservation);
           quotaReservation = null;
         } else {
-          // 没点开关、从图片里认出来的机理题，补上机理和普通提问的差价
-          const chemExtra = response.chem?.mechanism && !askedChem ? Math.max(0, unitPrices.chem - unitPrices.base) : 0;
+          const chemExtra = response.chem?.mechanism && response.chem.source === "ai" ? Math.max(0, unitPrices.chem - unitPrices.base) : 0;
           const extra = chemExtra + resolveExtraUnits(unitPrices, meter);
-          if (extra) await chargeExtraAssistantUnits(userId, extra).catch(() => undefined);
+          const charged = extra ? await chargeExtraAssistantUnits(userId, extra).catch(() => ({ units: 0 })) : { units: 0 };
+          chargedUnits = reservedUnits + charged.units;
         }
-        if (!res.writableEnded) writeAssistantEvent(res, "done", { ...response, logId, ...(imageText ? { imageText } : {}) });
+        if (!res.writableEnded) writeAssistantEvent(res, "done", { ...response, logId, units: chargedUnits, ...(imageText ? { imageText } : {}) });
         streamCompleted = true;
         if (!res.writableEnded) res.end();
       };
@@ -841,8 +842,8 @@ searchRouter.post(
           message = withAssistantImageText(message, read.text);
         }
 
-        // 有机机理：用户点了开关、在播放器里追问、图片是有机题，或者问题本身就是在问机理。
-        if (req.body.mode === "chem" || req.body.chemContext || imageKind === "organic" || looksLikeOrganicMechanism(req.body.message)) {
+        // 有机机理：问题本身在问机理、接着机理追问、在播放器里点了一处，或者图片是有机题。
+        if (chemQuestion || imageKind === "organic") {
           const chem = await streamOrganicChem({
             userId,
             message,
