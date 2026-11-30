@@ -8,6 +8,8 @@ const { transformSync } = require('esbuild');
 const policy = readFileSync(new URL('../../web/src/utils/nativeForumVisibility.ts', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../bridge/header.ts', import.meta.url), 'utf8');
 function setup() {
+  const timers = [];
+  let color = 'rgba(0, 0, 0, 0)';
   const routes = [], notifications = [], frames = [], subscribers = [];
   let more = 0, back = 0, routeChanged, mutation, hasHeader = true;
   const router = {currentRoute:{value:{path:'/home',fullPath:'/home',meta:{title:'首页'}}},
@@ -15,9 +17,9 @@ function setup() {
   const stores = new Map([['auth',{isLoggedIn:true,$subscribe:cb=>subscribers.push(cb)}],
     ['message',{unreadCount:3,directUnreadCount:2,$subscribe:cb=>subscribers.push(cb)}]]);
   const host = {history:{state:{}},CPUHarmony:{headerChanged:p=>notifications.push(JSON.parse(p))}};
-  const doc = {body:{},querySelector:s=>s.includes('button')?{click:()=>more++}:hasHeader?{}:null};
+  const doc = {body:{},documentElement:{},querySelector:s=>s.includes('button')?{click:()=>more++}:hasHeader?{}:null};
   const context = vm.createContext({module:{exports:{}},window:host,document:doc,
-    URL,
+    URL, setTimeout:cb=>timers.push(cb), getComputedStyle:()=>({backgroundColor:color}),
     require:(name)=> name.includes('nativeForumVisibility') ? policyApi
       : ({liveApp:()=>({config:{globalProperties:{$router:router,$pinia:{_s:stores}}}})}),
     requestAnimationFrame:cb=>frames.push(cb),MutationObserver:class {constructor(cb){mutation=cb;}observe(){}},
@@ -27,7 +29,7 @@ function setup() {
   const policyApi = policyModule.exports;
   vm.runInContext(transformSync(source,{loader:'ts',format:'cjs'}).code,context);
   return {api:context.module.exports,router,stores,host,doc,routes,notifications,subscribers,
-    more:()=>more,back:()=>back,route:()=>routeChanged(),mutate:()=>mutation(),hide:()=>hasHeader=false,
+    paint:value=>{color=value;while(timers.length)timers.shift()();},more:()=>more,back:()=>back,route:()=>routeChanged(),mutate:()=>mutation(),hide:()=>hasHeader=false,
     flush:()=>{while(frames.length)frames.shift()();}};
 }
 test('native titles track routes and preserve pages with their own header',()=>{
@@ -37,6 +39,14 @@ test('native titles track routes and preserve pages with their own header',()=>{
   h.router.currentRoute.value={path:'/messages',meta:{title:'消息中心'}};h.route();h.flush();
   assert.equal(h.notifications.at(-1).title,'消息中心'); assert.equal(h.notifications.at(-1).back,true);
   h.hide();h.mutate();h.flush(); assert.equal(h.notifications.at(-1).visible,false);
+});
+test('the header takes the colour of the page, and keeps its own when there is none',()=>{
+  const h=setup(); h.api.installHarmonyHeader();
+  assert.equal(h.notifications.at(-1).background,'');
+  h.route();h.paint('rgb(242, 243, 245)');h.flush(); assert.equal(h.notifications.at(-1).background,'#f2f3f5');
+  h.route();h.paint('rgb(16, 19, 24)');h.flush(); assert.equal(h.notifications.at(-1).background,'#101318');
+  assert.equal(h.api.pageBackground(['rgba(0, 0, 0, 0)','rgba(1, 2, 3, 0.5)','rgb(255, 0, 9)']),'#ff0009');
+  assert.equal(h.api.pageBackground(['transparent','color(srgb 1 1 1)']),'');
 });
 test('account and unread updates reach native chrome without leaking counts after logout',()=>{
   const h=setup();h.api.installHarmonyHeader();assert.equal(h.notifications.at(-1).unread,3);

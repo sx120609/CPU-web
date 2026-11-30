@@ -23,7 +23,13 @@ const CONCURRENCY = 6;
 const CLAIM_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 const COLOR = "#FF0F8F7F";
-const ICON = "course_live_view.png";
+const UNDERLINE = "#FFF59E0B";
+// Files in the app's rawfile, drawn in harmony/art/live-view.
+const CAPSULE_ICON = "live_capsule.png";
+const DOOR = "live_door.png";
+const CUP = "live_cup.png";
+const PILL = "live_pill.png";
+const NODE_ICONS = ["live_start.png", "live_bell.png"];
 
 export type LivePlan = { leadMinutes: 15 | 30; courses: LiveCourse[] };
 /** The live view last sent. `frame` and `place` are digests: no course text is kept outside the plan. */
@@ -41,7 +47,7 @@ export type LiveStep =
 
 const digest = (value: string) => crypto.createHash("sha256").update(value).digest("base64url").slice(0, 16);
 
-function notification(text: LiveText, frame: LiveFrame | undefined): Record<string, unknown> {
+function notification(text: LiveText, frame: LiveFrame | undefined, keepSeconds: number): Record<string, unknown> {
   const contentText = [
     ...(text.emphasis ? [{ text: text.emphasis, foregroundColor: COLOR }] : []),
     ...(text.detail ? [{ text: text.detail }] : []),
@@ -51,30 +57,35 @@ function notification(text: LiveText, frame: LiveFrame | undefined): Record<stri
     clickAction: { actionType: 1, uri: "cpuweb://schedule" },
     extend: { type: 0 },
   };
-  if (!frame) return { ...base, type: -1, keepTime: LIVE_VIEW_KEEP_SECONDS };
-  if (frame.phase === "inClass") {
-    return { ...base, type: 3, richProgress: { type: 1, progress: frame.progress, color: COLOR, indicatorType: 0, nodeIcons: [ICON, ICON] } };
+  if (!frame || frame.phase === "inClass") {
+    return { ...base, type: 3, richProgress: { type: 2, progress: frame?.progress ?? 100, color: COLOR, indicatorType: frame ? 2 : 0, indicatorIcon: PILL, nodeIcons: NODE_ICONS },
+      ...(frame ? {} : { keepTime: keepSeconds }) };
+  }
+  if (text.big) {
+    return { ...base, type: 4, singleTextBlock: { firstLine: text.label, secondLine: text.big, underlineColor: UNDERLINE },
+      descPic: frame.phase === "break" ? CUP : DOOR };
   }
   return {
     ...base, type: 5,
     firstTextBlock: { firstLine: liveClock(frame.course.startAt), secondLine: "上课" },
     lastTextBlock: { firstLine: liveClock(frame.course.endAt), secondLine: "下课" },
-    spaceType: 0, spaceIcon: ICON,
+    spaceType: 0, spaceIcon: PILL,
   };
 }
 
 function capsule(text: LiveText, frame: LiveFrame | undefined, now: number): Record<string, unknown> {
-  const base = { status: 1, icon: ICON, bgColor: COLOR };
-  return frame?.phase === "inClass"
+  const base = { status: 1, icon: CAPSULE_ICON, bgColor: COLOR };
+  // A countdown to the class or to its end, unless there is something to say.
+  return frame && (frame.phase === "inClass" || !text.capsuleTitle)
     ? { ...base, type: 2, content: text.capsuleContent, capsuleTimer: { time: Math.max(0, frame.until - now), countDown: true, pause: false } }
     : { ...base, type: 1, title: text.capsuleTitle, content: text.capsuleContent };
 }
 
-function message(operation: 0 | 1 | 2, activityId: number, version: number, text: LiveText, frame: LiveFrame | undefined, alert: boolean, now: number) {
+function message(operation: 0 | 1 | 2, activityId: number, version: number, text: LiveText, frame: LiveFrame | undefined, alert: boolean, now: number, keepSeconds = 0) {
   return {
     activityId, operation, event: "SCHEDULE", version, mute: !alert,
     activityData: {
-      notificationData: notification(text, frame),
+      notificationData: notification(text, frame, keepSeconds),
       capsuleData: { ...capsule(text, frame, now), ...(alert && operation === 1 ? { remind: "FLIP" } : {}) },
     },
   };
@@ -92,7 +103,9 @@ export function liveStep(plan: LivePlan, active: LiveActive | null, generation: 
     if (active.dead || now - active.endAt > 10 * 60_000) return liveStep(plan, null, generation, now);
     const finished = segments.find((item) => item.key === active.segment)?.courses.at(-1);
     const text = liveEndedText(finished?.name ?? "课程");
-    return { kind: "end", payload: message(2, active.activityId, version, text, undefined, false, now), ttlSeconds: 600, active: null,
+    return { kind: "end", payload: message(2, active.activityId, version, text, undefined, false, now,
+      // Over: it stays in the notification panel for a while. Cut short: it goes at once.
+      now >= active.endAt ? LIVE_VIEW_KEEP_SECONDS : 0), ttlSeconds: 600, active: null,
       next: segment ? now : next };
   }
   if (!segment) return { kind: "none", active: null, next };

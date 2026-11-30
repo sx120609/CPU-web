@@ -52,9 +52,9 @@ export struct CourseLiveViewPanel {
         }
         Text('快上课时显示时间、地点和老师，上课后显示进度，课间换成下一节，下课后自动收起。放假、调休、停课和调课都已算进去。')
           .fontSize(12).fontColor($r('app.color.app_text_tertiary')).width('100%')
-        Text(this.model.enabled && !this.model.remote
-          ? '现在由 App 自己更新：上课前打开一次 App 才会显示，App 被关掉后不再更新。'
-          : '打开后，接下来两周的课程名称、地点、老师和时间会加密存到服务器，经华为推送发到这台手机；关掉或退出登录就删除。课程信息会出现在锁屏上。')
+        Text((this.model.enabled ? this.model.remote : this.model.cloud)
+          ? '接下来两周的课程名称、地点、老师和时间会加密存到服务器，经华为推送发到这台手机；关掉或退出登录就删除。课程信息会出现在锁屏上。'
+          : '由 App 自己更新：快上课时打开一次 App 才会显示，App 被关掉后不再更新。课程信息会出现在锁屏上。')
           .fontSize(12).fontColor($r('app.color.app_text_tertiary')).width('100%').id('live-view-note')
       }.padding({ left: 20, right: 20, top: 24, bottom: 40 }).width('100%')
     }.width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top).backgroundColor($r('app.color.app_surface'))

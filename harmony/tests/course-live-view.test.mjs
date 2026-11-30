@@ -72,9 +72,16 @@ test('titles keep what is happening and shorten the course', () => {
   const [segment] = timeline.liveSegments([long], LEAD);
   const upcoming = timeline.liveText(timeline.liveFrameAt(segment, at('07:50')), false);
   assert.ok(upcoming.title.endsWith('… 即将上课') && upcoming.title.length <= 16, upcoming.title);
-  assert.equal(upcoming.capsuleContent, '08:00 实验楼D201');
+  assert.equal(upcoming.capsuleContent, '实验楼D201');
   const moved = timeline.liveText(timeline.liveFrameAt(segment, at('07:50')), true);
   assert.ok(moved.title.endsWith(' 换教室'));
+  const shown = location => { const t = timeline.liveText(timeline.liveFrameAt(timeline.liveSegments([lesson('甲', '08:00', '09:40', location)], LEAD)[0], at('07:50')), false);
+    return [t.label, t.big, t.emphasis]; };
+  assert.deepEqual(plain(shown('江宁 J2-105')), ['江宁', 'J2-105', '08:00–09:40']);
+  assert.deepEqual(plain(shown('机房C301')), ['教室', '机房C301', '08:00–09:40']);
+  assert.deepEqual(plain(shown('体育馆 2 号场')), ['', '', '体育馆 2 号场'], 'too long for the large type');
+  assert.equal(timeline.liveRoom('体育馆 2 号场'), '体育馆2号场');
+  assert.deepEqual(plain(shown('')), ['', '', '地点待定']);
   assert.equal(timeline.liveText(timeline.liveFrameAt(timeline.liveSegments([lesson('甲', '08:00', '09:00', '', '')], LEAD)[0], at('07:50')), false).emphasis, '地点待定');
 });
 
@@ -83,6 +90,7 @@ test('the phone and the server run the same timeline', () => {
     [lesson('甲', '08:00', '08:45'), lesson('乙', '08:55', '09:40', 'B2', ''), lesson('丙', '10:10', '11:00'), lesson('丁', '11:31', '12:00')],
     Array.from({ length: 13 }, (_, n) => lesson(`课程名称比较长的一门课${n}`, `${String(7 + n).padStart(2, '0')}:10`, `${String(7 + n).padStart(2, '0')}:55`)),
     [lesson('超长', '08:00', '16:00'), lesson('夜', '18:30', '21:05')], []];
+  sets.push([lesson('甲', '08:00', '08:45', '体育馆 2 号场'), lesson('乙', '08:55', '09:40', '外语楼 208'), lesson('丙', '09:55', '10:40', '')]);
   for (const courses of sets) {
     for (const lead of [15, 30]) {
       const here = timeline.liveSegments(courses, lead * MINUTE), there = cloud.liveSegments(courses, lead * MINUTE);
@@ -145,7 +153,7 @@ async function setup({ remote = false, available = true, saved, time = '07:50', 
   const platform = {
     enabled: async () => allowed, token: async () => token,
     start: async card => { calls.push(['start', card]); }, update: async card => { calls.push(['update', card]); },
-    stop: async (id, sequence, text) => { calls.push(['stop', id, text.title]); }
+    stop: async (id, sequence, text, finished) => { calls.push(['stop', id, text.title, finished]); }
   };
   const api = {
     reply: { remote: true, generation: 7, revoke: 'capability' }, state: { available, remote },
@@ -207,7 +215,7 @@ test('without push the phone shows it itself, through class, break and the end',
   const sequences = calls.map(c => c[1].sequence);
   assert.deepEqual([...sequences].sort((a, b) => a - b), sequences);
   await time('11:35');
-  assert.deepEqual(calls.at(-1), ['stop', only('start')[0][1].id, '药理学 已下课']);
+  assert.deepEqual(calls.at(-1), ['stop', only('start')[0][1].id, '药理学 已下课', true]);
   await time('11:50');
   assert.equal(only('start').length, 1);
 });
@@ -219,7 +227,7 @@ test('a changed room rings and says so; a cancelled class takes it down', async 
   assert.match(only('update')[0][1].text.title, /换教室$/);
   assert.equal(only('update')[0][1].alert, true);
   model.acceptSnapshot(snapshot('account-a', { adjustments: [{ date: '2026-11-30', kind: 'off' }] }), blocks()); await drain();
-  assert.equal(only('stop').length, 1);
+  assert.deepEqual(only('stop').map(c => c[3]), [false], 'cut short, it leaves nothing behind');
 });
 
 test('one the user swiped away stays away, and the next one still comes', async () => {
@@ -340,16 +348,17 @@ test('the routes answer through the page, or not at all', async () => {
 });
 
 test('the card is the 课程提醒 scenario with its templates, and nothing but public class facts', () => {
-  const kinds = { LayoutType: { LAYOUT_TYPE_PROGRESS: 3, LAYOUT_TYPE_FLIGHT: 5 }, LineType: { LINE_TYPE_NORMAL_SOLID_LINE: 1 },
-    IndicatorType: { INDICATOR_TYPE_UNDISPLAYED: 0 }, CapsuleType: { CAPSULE_TYPE_TEXT: 1, CAPSULE_TYPE_TIMER: 2 } };
+  const kinds = { LayoutType: { LAYOUT_TYPE_PROGRESS: 3, LAYOUT_TYPE_PICKUP: 4, LAYOUT_TYPE_FLIGHT: 5 }, LineType: { LINE_TYPE_THICK_SOLID_LINE: 2 },
+    IndicatorType: { INDICATOR_TYPE_UNDISPLAYED: 0, INDICATOR_TYPE_OVERLAY: 2 }, CapsuleType: { CAPSULE_TYPE_TEXT: 1, CAPSULE_TYPE_TIMER: 2 } };
   const service = compile('../entry/src/main/ets/schedule/CourseLiveViewService.ets', {
     '@kit.LiveViewKit': { liveViewManager: kinds }, '@kit.AbilityKit': { wantAgent: {} }, '@kit.PushKit': { pushService: {} }, '@kit.BasicServicesKit': {} });
   const [segment] = timeline.liveSegments(morning, LEAD);
   const card = now => { const frame = timeline.liveFrameAt(segment, now);
     return { id: 1, sequence: 2, alert: true, remaining: frame.until - now, frame, text: timeline.liveText(frame, false) }; };
   const before = service.courseLiveViewPayload(card(at('07:50')));
-  assert.deepEqual([before.event, before.isMute, before.liveViewData.primary.layoutData.layoutType, before.liveViewData.capsule.type], ['SCHEDULE', false, 5, 1]);
-  assert.equal(before.liveViewData.primary.layoutData.firstTitle, '08:00');
+  assert.deepEqual([before.event, before.isMute, before.liveViewData.primary.layoutData.layoutType, before.liveViewData.capsule.type], ['SCHEDULE', false, 4, 2]);
+  assert.deepEqual([before.liveViewData.primary.layoutData.content, before.liveViewData.capsule.content], ['A101', 'A101']);
+  for (const name of ['capsule', 'door', 'cup', 'pill', 'start', 'bell']) readFileSync(new URL(`../entry/src/main/resources/rawfile/live_${name}.png`, import.meta.url));
   const during = service.courseLiveViewPayload(card(at('08:50')));
   assert.deepEqual([during.liveViewData.primary.layoutData.layoutType, during.liveViewData.primary.layoutData.progress, during.liveViewData.capsule.time], [3, 50, 50 * MINUTE]);
   for (const payload of [before, during]) assert.ok(payload.liveViewData.primary.content.every(part => part.text.trim()));

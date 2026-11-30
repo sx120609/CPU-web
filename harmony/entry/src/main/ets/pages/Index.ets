@@ -46,7 +46,7 @@ import {
   setActiveHarmonyBridge
 } from '../common/HarmonyBridge';
 import { restoreNativeScheduleCache } from '../schedule/NativeScheduleCache';
-import { NativeWebHeader, NativeWebHeaderState } from '../common/NativeWebHeader';
+import { NativeWebHeader, NativeWebHeaderState, webPageColor } from '../common/NativeWebHeader';
 import { NativeLoginGate, NativeLoginResponse, emptyNativeLoginResponse, parseNativeLoginResponse } from '../common/NativeLoginGate';
 import { NativeSchedulePage } from '../schedule/NativeSchedulePage';
 import { NativeCourseBlock, NativeScheduleCell, NativeScheduleRequest, NativeScheduleSemester, NativeScheduleSnapshot, NativeScheduleStore,
@@ -1546,7 +1546,7 @@ struct Index {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Column().width('100%').height('100%')
-        .backgroundColor($r('app.color.app_background'))
+        .backgroundColor(this.requiresLogin ? $r('app.color.app_background') : webPageColor(this.webHeader))
         .hitTestBehavior(HitTestMode.None)
       Column() {
         Stack() {
@@ -1638,6 +1638,7 @@ struct Index {
               onDorm: () => this.openDormSchedule(),
               onAgenda: () => this.agendaEditor.openList(),
               bottomClearance: this.bottomContentClearance(),
+              topInset: this.getUIContext().px2vp(this.systemTopInsetPx),
               onLogin: () => {
                 this.selectTab(1);
                 const script = `window.CPUTimeNative?.openWebRoute?.('/jwxt?reauthorize=1&redirect=/schedule');`;
@@ -1744,6 +1745,7 @@ struct Index {
             store: this.sharedStore,
             couple: this.noCouple,
             bottomClearance: this.bottomBarInset() + 8,
+            topInset: this.getUIContext().px2vp(this.systemTopInsetPx),
             onClose: () => this.closeSharedSchedule(true)
           })
         }
@@ -2357,12 +2359,11 @@ struct Index {
       onDone: (crop: string) => this.finishBackgroundCrop(crop), onCancel: () => this.finishBackgroundCrop(undefined) })
   }
 
-  // Width over height of the timetable under the status bar and above the tab bar.
+  // Width over height of what the photo covers: the whole screen, status bar and tab bar included.
   private screenAspect(): number {
     try {
       const shown = display.getDefaultDisplaySync();
-      const height = shown.height - this.systemTopInsetPx - this.systemBottomInsetPx;
-      return height > 0 ? shown.width / height : 0.46;
+      return shown.height > 0 ? shown.width / shown.height : 0.46;
     } catch (_) {
       return 0.46;
     }
@@ -2863,7 +2864,8 @@ struct Index {
     const blackout = this.imagePreviewVisible || this.cropTarget !== '';
     const dark = this.scheduleStore.dark || blackout;
     void window.getLastWindow(context).then((mainWindow) => mainWindow.setWindowSystemBarProperties({
-      statusBarColor: blackout ? '#05070A' : dark ? '#151A17' : '#F7F8F6',
+      // Every page draws its own colour up there.
+      statusBarColor: '#00000000',
       statusBarContentColor: dark ? '#FFFFFF' : '#202722',
       navigationBarColor: '#00000000', navigationBarContentColor: dark ? '#FFFFFF' : '#172033'
     })).catch(() => undefined);

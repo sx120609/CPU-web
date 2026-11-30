@@ -33,6 +33,9 @@ export interface LiveText {
   title: string;
   emphasis: string;
   detail: string;
+  // The room in the card's large type and what stands over it; empty when it does not fit.
+  label: string;
+  big: string;
   capsuleTitle: string;
   capsuleContent: string;
 }
@@ -175,34 +178,49 @@ export function liveName(name: string, rest: number): string {
   return name.length <= limit ? name : `${name.slice(0, limit - 1)}…`;
 }
 
-/** The room by itself for the capsule: 「江宁 J3-110」 is J3-110. */
+/** A location in two: the room by itself, and the building or campus before it. 「江宁 J3-110」 is J3-110 in 江宁. */
 export function liveRoom(location: string): string {
   const parts = location.trim().split(/\s+/);
-  return (parts[parts.length - 1] ?? '').slice(0, 8);
+  const last = parts[parts.length - 1] ?? '';
+  // 「体育馆 2 号场」 is one name with spaces in it, not a room called 号场.
+  return /\d/.test(last) ? last : parts.join('');
+}
+
+export function liveBuilding(location: string): string {
+  const room = liveRoom(location);
+  const parts = location.trim().split(/\s+/);
+  return parts.length > 1 && parts[parts.length - 1] === room ? parts.slice(0, -1).join('') : '';
+}
+
+/** Whether the card can show the room in its large type: eight letters wide, a Chinese character counting for two. */
+export function liveRoomFits(room: string): boolean {
+  let width = 0;
+  for (let index = 0; index < room.length; index += 1) width += room.charCodeAt(index) > 255 ? 2 : 1;
+  return width > 0 && width <= 8;
 }
 
 export function liveText(frame: LiveFrame, moved: boolean): LiveText {
   const course = frame.course;
-  const place = course.location || '地点待定';
   const teacher = course.teacher ? ` · ${course.teacher}` : '';
   const start = liveClock(course.startAt);
-  const capsule = `${start} ${liveRoom(course.location)}`.trim();
+  const end = liveClock(course.endAt);
+  const place = course.location || '地点待定';
   if (frame.phase === 'inClass') {
-    return { title: `${liveName(course.name, 4)} 上课中`, emphasis: place, detail: ` · ${liveClock(course.endAt)} 下课`,
+    return { title: `${liveName(course.name, 4)} 上课中`, emphasis: place, detail: ` · ${end} 下课`, label: '', big: '',
       capsuleTitle: '上课中', capsuleContent: '下课' };
   }
-  if (moved) {
-    return { title: `${liveName(course.name, 4)} 换教室`, emphasis: place, detail: ` · ${start} 上课`,
-      capsuleTitle: '换教室', capsuleContent: liveRoom(course.location) || start };
-  }
-  if (frame.phase === 'break') {
-    return { title: `课间 下一节${liveName(course.name, 6)}`, emphasis: place, detail: teacher, capsuleTitle: '下一节', capsuleContent: capsule };
-  }
-  return { title: `${liveName(course.name, 5)} 即将上课`, emphasis: place, detail: teacher, capsuleTitle: '待上课', capsuleContent: capsule };
+  const room = liveRoom(course.location);
+  const large = liveRoomFits(room);
+  const title = moved ? `${liveName(course.name, 4)} 换教室`
+    : frame.phase === 'break' ? `下一节 ${liveName(course.name, 4)}` : `${liveName(course.name, 5)} 即将上课`;
+  return { title, emphasis: large ? `${start}–${end}` : place, detail: large ? teacher : moved ? ` · ${start} 上课` : teacher,
+    label: large ? liveBuilding(course.location) || '教室' : '', big: large ? room : '',
+    capsuleTitle: moved ? '换教室' : '', capsuleContent: room.slice(0, 8) || '上课' };
 }
 
 export function liveEndedText(name: string): LiveText {
-  return { title: `${liveName(name, 4)} 已下课`, emphasis: '', detail: '本时段课程已结束', capsuleTitle: '已下课', capsuleContent: liveName(name, 10) };
+  return { title: `${liveName(name, 4)} 已下课`, emphasis: '', detail: '本时段课程已结束', label: '', big: '',
+    capsuleTitle: '已下课', capsuleContent: liveName(name, 10) };
 }
 
 export function liveViewError(code: number): string {

@@ -35,6 +35,8 @@ export struct NativeSchedulePage {
   // The couple timetable; a read-only shared timetable gets one that is not bound.
   @ObjectLink couple: NativeScheduleCoupleModel;
   @Prop bottomClearance: number = 100;
+  // The status bar over the page: its background reaches under it.
+  @Prop topInset: number = 0;
   onLogin: () => void = () => undefined;
   onWidgets: () => void = () => undefined;
   // 上课实况窗 is offered only while the server has it open for this account.
@@ -171,26 +173,7 @@ export struct NativeSchedulePage {
 
   build() {
     Stack() {
-      Column().width('100%').height('100%')
-        .linearGradient({ angle: 180, colors: this.store.dark ? [['#15181C', 0], ['#0E1012', 1]] : [['#F6FAFF', 0], ['#F8FBFF', 0.42], ['#F8FBFF', 1]] })
-      // Paper and board bring their own page colour.
-      if (scheduleStyleCanvas(this.store.visualStyle, this.store.dark)) {
-        Column().width('100%').height('100%').backgroundColor(scheduleStyleCanvas(this.store.visualStyle, this.store.dark))
-      }
-      if (this.store.shownBackground()) {
-        if (backgroundCropRect(this.store.shownBackgroundCrop()).length === 4) {
-          // The framing chosen in 调整范围: that part of the photo stretched over the page.
-          Stack() {
-            Image(this.store.shownBackground()).objectFit(ImageFit.Fill)
-              .width(this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2])
-              .height(this.pageHeight / backgroundCropRect(this.store.shownBackgroundCrop())[3])
-              .position({ x: -backgroundCropRect(this.store.shownBackgroundCrop())[0] * this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2],
-                y: -backgroundCropRect(this.store.shownBackgroundCrop())[1] * this.pageHeight / backgroundCropRect(this.store.shownBackgroundCrop())[3] })
-          }.width('100%').height('100%').clip(true).opacity(this.store.backgroundOpacity)
-        } else {
-          Image(this.store.shownBackground()).width('100%').height('100%').objectFit(ImageFit.Cover).opacity(this.store.backgroundOpacity)
-        }
-      }
+      this.pageBackground()
       Column() {
         if (this.store.semesterOptions().length) {
           this.scheduleToolbar()
@@ -282,6 +265,36 @@ export struct NativeSchedulePage {
         }
       })
   }
+
+  // Behind the content and, above it, behind the status bar.
+  @Builder
+  private pageBackground() {
+    Stack() {
+      Column().width('100%').height('100%')
+        .linearGradient({ angle: 180, colors: this.store.dark ? [['#15181C', 0], ['#0E1012', 1]] : [['#F6FAFF', 0], ['#F8FBFF', 0.42], ['#F8FBFF', 1]] })
+      // Paper and board bring their own page colour.
+      if (scheduleStyleCanvas(this.store.visualStyle, this.store.dark)) {
+        Column().width('100%').height('100%').backgroundColor(scheduleStyleCanvas(this.store.visualStyle, this.store.dark))
+      }
+      if (this.store.shownBackground()) {
+        if (backgroundCropRect(this.store.shownBackgroundCrop()).length === 4) {
+          // The framing chosen in 调整范围: that part of the photo stretched over the page.
+          Stack() {
+            Image(this.store.shownBackground()).objectFit(ImageFit.Fill)
+              .width(this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2])
+              .height(this.backgroundHeight() / backgroundCropRect(this.store.shownBackgroundCrop())[3])
+              .position({ x: -backgroundCropRect(this.store.shownBackgroundCrop())[0] * this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2],
+                y: -backgroundCropRect(this.store.shownBackgroundCrop())[1] * this.backgroundHeight() / backgroundCropRect(this.store.shownBackgroundCrop())[3] })
+          }.width('100%').height('100%').clip(true).opacity(this.store.backgroundOpacity)
+        } else {
+          Image(this.store.shownBackground()).width('100%').height('100%').objectFit(ImageFit.Cover).opacity(this.store.backgroundOpacity)
+        }
+      }
+    }.width('100%').height(this.pageHeight > 0 ? this.backgroundHeight() : '100%')
+      .position({ x: 0, y: -this.topInset }).hitTestBehavior(HitTestMode.None)
+  }
+
+  private backgroundHeight(): number { return this.pageHeight + this.topInset; }
 
   // The header mirrors the iOS and Android timetables: one row of small capsule
   // controls and one borderless week navigator, so the grid starts higher up.

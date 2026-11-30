@@ -21,7 +21,8 @@ export interface CourseLiveViewPlatform {
   enabled(): Promise<boolean>;
   start(card: LiveViewCard): Promise<void>;
   update(card: LiveViewCard): Promise<void>;
-  stop(id: number, sequence: number, text: LiveText): Promise<void>;
+  // `finished`: the classes are over. Otherwise it was cut short and leaves nothing behind.
+  stop(id: number, sequence: number, text: LiveText, finished: boolean): Promise<void>;
   // This phone's push token, empty when there is none to be had.
   token(): Promise<string>;
 }
@@ -71,13 +72,14 @@ export interface LiveViewSaved {
   shownId: number;
   shownSegment: string;
   shownName: string;
+  shownEnd: number;
   // A segment whose live view the user swiped away is left alone.
   dismissed: string;
 }
 
 export function emptyLiveViewSaved(installationId: string): LiveViewSaved {
   return { installationId, owner: '', available: false, lead: 15, generation: 0, remote: false, digest: '', syncedAt: 0, revoke: '',
-    shownId: 0, shownSegment: '', shownName: '', dismissed: '' };
+    shownId: 0, shownSegment: '', shownName: '', shownEnd: 0, dismissed: '' };
 }
 
 /** What this phone kept, or a fresh start under `installationId`. */
@@ -98,6 +100,7 @@ export function readLiveViewSaved(raw: string, installationId: string): LiveView
     saved.shownId = kept.shownId ?? 0;
     saved.shownSegment = kept.shownSegment ?? '';
     saved.shownName = kept.shownName ?? '';
+    saved.shownEnd = kept.shownEnd ?? 0;
     saved.dismissed = kept.dismissed ?? '';
   } catch (_) {}
   return saved;
@@ -141,6 +144,8 @@ export class CourseLiveViewModel {
   lead: number = 15;
   remote: boolean = false;
   message: string = '';
+  // The server can look after it, so switching it on sends the classes there.
+  cloud: boolean = false;
   // The class now or next, for the panel.
   preview?: LiveCourse;
   previewLabel: string = '';
@@ -217,6 +222,7 @@ export class CourseLiveViewModel {
     if (!status) return;
     this.available = status.available;
     this.serverRemote = status.remote;
+    this.cloud = status.remote;
     if (this.account && this.saved.owner === this.account) this.saved.available = status.available;
     if (!status.remote) this.saved.remote = false;
     this.save();
@@ -344,6 +350,7 @@ export class CourseLiveViewModel {
     this.saved.shownId = id;
     this.saved.shownSegment = segment.key;
     this.saved.shownName = segment.courses[segment.courses.length - 1].name;
+    this.saved.shownEnd = segment.endAt;
     this.shownFrame = frame.key;
     this.shownPhase = frame.phase;
     this.shownStart = frame.course.startAt;
@@ -355,8 +362,9 @@ export class CourseLiveViewModel {
 
   private async takeDown(): Promise<void> {
     if (!this.saved.shownId || !this.platform) return;
+    const now = this.clock();
     try {
-      await this.platform.stop(this.saved.shownId, liveSequence(this.clock()), liveEndedText(this.saved.shownName || '课程'));
+      await this.platform.stop(this.saved.shownId, liveSequence(now), liveEndedText(this.saved.shownName || '课程'), now >= this.saved.shownEnd);
     } catch (error) {
       if (!liveViewGone(Number((error as Error).message))) throw error as Error;
     }
@@ -367,6 +375,7 @@ export class CourseLiveViewModel {
     this.saved.shownId = 0;
     this.saved.shownSegment = '';
     this.saved.shownName = '';
+    this.saved.shownEnd = 0;
     this.shownFrame = '';
     this.shownPhase = '';
     this.shownStart = 0;
@@ -386,7 +395,7 @@ export class CourseLiveViewModel {
     await this.enqueue(async () => {
       await this.takeDown();
       if (remoteId && this.platform) {
-        try { await this.platform.stop(remoteId, liveSequence(this.clock()), liveEndedText('课程')); } catch (_) {}
+        try { await this.platform.stop(remoteId, liveSequence(this.clock()), liveEndedText('课程'), false); } catch (_) {}
       }
       if (!capability || !this.api) return;
       // Kept until the server has it: tried again with the next withdrawal or sync.

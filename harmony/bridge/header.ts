@@ -23,6 +23,16 @@ export function readHeaderState(router: any, stores: Map<string, any>, doc: Docu
   };
 }
 
+/** The page's own colour as #rrggbb, for the native header and the status bar over it; empty when it has none. */
+export function pageBackground(colors: string[]): string {
+  for (const color of colors) {
+    const match = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(color);
+    if (!match || (match[4] !== undefined && Number(match[4]) < 1)) continue;
+    return '#' + match.slice(1, 4).map(part => Number(part).toString(16).padStart(2, '0')).join('');
+  }
+  return '';
+}
+
 export function runHeaderAction(action: string, root: string, router: any, stores: Map<string, any>) {
   if (action === 'back') {
     if (typeof (window as any).CPUHarmonyBack === 'function') return (window as any).CPUHarmonyBack(root);
@@ -51,6 +61,13 @@ export function installHarmonyHeader(): void {
   host.__cpuHarmonyHeader = true;
   let previous = '';
   let queued = false;
+  // Read when the page or the theme changes, not on every change to the page: it makes the browser settle its styles.
+  let background = '';
+  const measure = () => {
+    const elements = [document.querySelector('.layout-root'), document.body, document.documentElement];
+    background = pageBackground(elements.flatMap(element => element ? [getComputedStyle(element).backgroundColor] : []));
+    schedule();
+  };
   const subscribed = new Set<string>();
   const update = () => {
     queued = false;
@@ -61,7 +78,7 @@ export function installHarmonyHeader(): void {
         store.$subscribe(schedule, { detached: true });
       }
     }
-    const payload = JSON.stringify(readHeaderState(router, stores));
+    const payload = JSON.stringify({ ...readHeaderState(router, stores), background });
     if (payload !== previous) {
       previous = payload;
       host.CPUHarmony.headerChanged(payload);
@@ -71,9 +88,12 @@ export function installHarmonyHeader(): void {
     if (!queued) { queued = true; requestAnimationFrame(update); }
   };
   host.CPUHarmonyHeaderAction = (action: string, root: string) => runHeaderAction(action, root, router, stores);
-  router.afterEach(schedule);
+  router.afterEach(() => { schedule(); setTimeout(measure, 60); });
+  new MutationObserver(() => setTimeout(measure, 60)).observe(document.documentElement, { attributes: true,
+    attributeFilter: ['class', 'data-theme', 'data-appearance-mode', 'data-site-theme'] });
   const observer = new MutationObserver(schedule);
   observer.observe(document.body, { subtree: true, childList: true,
     attributes: true, attributeFilter: ['data-cpu-app-ready'] });
+  measure();
   update();
 }

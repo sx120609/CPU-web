@@ -37,7 +37,7 @@ test("a morning is one live view: created, kept up to date, ended", () => {
   assert.deepEqual(log.map((item) => `${item.at} ${item.kind} ${item.title}`), [
     "07:45 create 药物设计学 即将上课",
     ...["08:00", "08:15", "08:30", "08:45", "09:00", "09:15", "09:30"].map((time) => `${time} update 药物设计学 上课中`),
-    "09:40 update 课间 下一节药理学",
+    "09:40 update 下一节 药理学",
     ...["09:55", "10:10", "10:25", "10:40", "10:55", "11:10", "11:25"].map((time) => `${time} update 药理学 上课中`),
     "11:35 end 药理学 已下课",
   ]);
@@ -72,7 +72,8 @@ test("a changed room updates and rings, a cancelled morning ends, a cancelled fi
   const movedInClass = sent(liveStep(plan([lesson("药物设计学", "08:00", "09:40", "B202")]), during.active, 0, at("08:05")));
   assert.equal(movedInClass.payload.mute, false);
   assert.match(data(movedInClass.payload).notificationData.contentTitle, /上课中$/);
-  assert.equal(sent(liveStep(plan([]), first.active, 0, at("07:50"))).kind, "end");
+  const cancelled = sent(liveStep(plan([]), first.active, 0, at("07:50")));
+  assert.deepEqual([cancelled.kind, data(cancelled.payload).notificationData.keepTime], ["end", 0], "cut short, it leaves nothing behind");
   const replaced = sent(liveStep(plan([lesson("药理学", "08:05", "09:40")]), first.active, 0, at("07:51")));
   assert.equal(replaced.kind, "end");
   assert.equal(replaced.next, at("07:51"));
@@ -102,11 +103,14 @@ test("messages carry what Push Kit requires of a created 课程提醒", () => {
     assert.ok(notificationData.contentText.every((part: { text: string }) => part.text.trim()));
     assert.deepEqual(notificationData.clickAction, { actionType: 1, uri: "cpuweb://schedule" });
     if (notificationData.type === 3) assert.ok(notificationData.richProgress.nodeIcons.length >= 2);
-    else assert.ok(notificationData.type === 5 && notificationData.spaceIcon && notificationData.firstTextBlock.secondLine && notificationData.lastTextBlock.secondLine);
-    assert.ok(capsuleData.type === 2 ? capsuleData.capsuleTimer.countDown : capsuleData.title && capsuleData.content);
+    else assert.ok(notificationData.type === 4 && notificationData.descPic && notificationData.singleTextBlock.firstLine && notificationData.singleTextBlock.secondLine);
+    assert.ok(capsuleData.type === 2 && capsuleData.content && capsuleData.capsuleTimer.countDown && capsuleData.capsuleTimer.time > 0);
     assert.ok(Buffer.byteLength(JSON.stringify(step.payload)) < 3000);
     assert.ok(step.ttlSeconds >= 60);
   }
+  const hall = sent(liveStep(plan([lesson("体育", "08:00", "09:40", "体育馆 2 号场")]), null, 0, at("07:45")));
+  const { notificationData: wide } = data(hall.payload);
+  assert.ok(wide.type === 5 && wide.spaceIcon && wide.firstTextBlock.secondLine && wide.lastTextBlock.secondLine, "a place too long for the large type");
   const end = sent(liveStep(plan(), sent(liveStep(plan(), null, 0, at("11:00"))).active, 0, at("11:35")));
   assert.deepEqual([end.payload.operation, data(end.payload).notificationData.keepTime], [2, 300]);
 });
