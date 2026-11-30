@@ -1,29 +1,5 @@
 <template>
-  <!-- 工具执行时间线：Result.vue 用 section="steps" 放在回答上方 -->
-  <div v-if="showSteps && steps?.length" class="sj-steps">
-    <button
-      type="button"
-      class="sj-steps-toggle"
-      :aria-expanded="stepsExpanded"
-      :aria-controls="stepsListId"
-      @click="stepsExpanded = !stepsExpanded"
-    >
-      <span class="sj-steps-dot" :class="{ 'is-running': hasRunningStep }" aria-hidden="true"></span>
-      <span class="sj-steps-summary" aria-live="polite">{{ summaryLabel }}</span>
-      <el-icon class="sj-steps-arrow" :class="{ 'is-open': stepsExpanded }" aria-hidden="true"><ArrowRight /></el-icon>
-    </button>
-    <ul v-if="stepsExpanded || streaming" :id="stepsListId" class="sj-steps-list">
-      <li v-for="step in steps" :key="step.id" class="sj-step-item" :class="`is-${step.status}`">
-        <span class="sj-step-icon" aria-hidden="true">{{ STEP_ICONS[step.status] }}</span>
-        <span class="sj-step-text">
-          {{ step.label }}<span class="sj-visually-hidden">（{{ STEP_STATUS_TEXT[step.status] }}）</span>
-          <em v-if="step.detail">（{{ step.detail }}）</em>
-        </span>
-      </li>
-    </ul>
-  </div>
-
-  <template v-if="showActions && !streaming">
+  <template v-if="!streaming">
     <!-- 记忆自动更新 -->
     <div v-if="memoryChanges?.length" class="sj-mem-notes">
       <button
@@ -336,7 +312,6 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
-import { ArrowRight } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { boardApi } from "@/api/board";
 import { directMessageApi } from "@/api/directMessage";
@@ -348,7 +323,6 @@ import {
   type PersonalAgentMemoryChange,
   type PersonalAgentPermissions,
   type PersonalAgentProposal,
-  type PersonalAgentStep,
 } from "@/api/search";
 import {
   replyApi,
@@ -380,19 +354,14 @@ type AgendaMutationProposal = ProposalOf<"agenda.update" | "agenda.complete" | "
 /** 卡片里可编辑的内容和提交结果；整份交给 Result.vue 存在消息上，重新打开对话时还原。 */
 type CardDraft = Record<string, any>;
 
-const props = withDefaults(defineProps<{
-  steps?: PersonalAgentStep[];
+const props = defineProps<{
   proposals?: PersonalAgentProposal[];
   proposalStates?: Record<number, CardState>;
   memoryChanges?: PersonalAgentMemoryChange[];
   streaming?: boolean;
-  /** steps：只显示执行过程；actions：只显示待确认操作和记忆提示；all：都显示。 */
-  section?: "steps" | "actions" | "all";
   /** 上次保存的草稿（按提案序号），由 update-draft 事件产生。 */
   drafts?: Record<number, unknown>;
-}>(), {
-  section: "all",
-});
+}>();
 
 const emit = defineEmits<{
   openMemories: [];
@@ -402,8 +371,6 @@ const emit = defineEmits<{
   updateDraft: [index: number, draft: unknown];
 }>();
 
-const STEP_ICONS: Record<PersonalAgentStep["status"], string> = { running: "●", done: "✓", blocked: "!", error: "×" };
-const STEP_STATUS_TEXT: Record<PersonalAgentStep["status"], string> = { running: "进行中", done: "已完成", blocked: "未授权", error: "失败" };
 const AGENDA_MUTATION_KIND: Record<AgendaMutationProposal["type"], string> = {
   "agenda.update": "修改日程",
   "agenda.complete": "完成日程",
@@ -433,8 +400,6 @@ const QUIET = { suppressErrorMessage: true, suppressAuthMessage: true, suppressA
 
 const agenda = useAgendaStore();
 const auth = useAuthStore();
-const stepsListId = `sj-steps-${Math.random().toString(36).slice(2, 10)}`;
-const stepsExpanded = ref(false);
 const busy = reactive<Record<number, boolean>>({});
 const localStates = reactive<Record<number, CardState>>({});
 const drafts = reactive<Record<number, CardDraft>>({});
@@ -445,29 +410,10 @@ const campusOptions = ref<string[]>([]);
 const lastEmittedDrafts = new Map<number, string>();
 let boardsRequest: Promise<Array<{ slug: string; anonymousEnabled: boolean }>> | null = null;
 
-const showSteps = computed(() => props.section !== "actions");
-const showActions = computed(() => props.section !== "steps");
 
 const visibleProposals = computed(() => (props.proposals || [])
   .map((proposal, idx) => ({ proposal, idx }))
   .filter(({ proposal }) => !(auth.forumHidden && (proposal.type === "forum.post" || proposal.type === "forum.reply"))));
-
-const hasRunningStep = computed(() => Boolean(props.steps?.some((s) => s.status === "running")));
-const summaryLabel = computed(() => {
-  const list = props.steps || [];
-  if (!list.length) return "";
-  const running = [...list].reverse().find((s) => s.status === "running");
-  if (running) return running.label;
-  const done = list.filter((s) => s.status === "done").length;
-  const blocked = list.filter((s) => s.status === "blocked").length;
-  const failed = list.filter((s) => s.status === "error").length;
-  if (!blocked && !failed) return `查询了 ${done} 项数据`;
-  return [
-    done ? `查询了 ${done} 项` : "",
-    blocked ? `${blocked} 项未授权` : "",
-    failed ? `${failed} 项失败` : "",
-  ].filter(Boolean).join("，");
-});
 
 // MARK: 草稿
 
@@ -998,104 +944,11 @@ async function enableScopeAndRetry(proposal: ProposalOf<"permission.enable">, id
 
 <style scoped>
 /* 类名写两遍：Result.vue 的 .sj :where(button) 重置带作用域属性，特异性和单个类相同且后加载，会盖掉这里的按钮样式。 */
-.sj-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-/* 执行过程 */
-.sj-steps {
-  margin-bottom: 10px;
-  border-radius: 12px;
-  border: 1px solid var(--cpu-border-soft);
-  background: var(--cpu-surface-subtle);
-  overflow: hidden;
-}
-.sj-steps-toggle.sj-steps-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 6px 12px;
-  border: none;
-  background: transparent;
-  color: var(--cpu-text-secondary);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-.sj-steps-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--cpu-text-muted);
-  flex-shrink: 0;
-}
-.sj-steps-dot.is-running {
-  background: var(--cpu-primary);
-  animation: sj-pulse 1.2s ease-in-out infinite;
-}
-@keyframes sj-pulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sj-steps-dot.is-running { animation: none; }
-}
-.sj-steps-summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sj-steps-arrow {
-  font-size: 12px;
-  transition: transform 0.16s ease;
-}
-.sj-steps-arrow.is-open {
-  transform: rotate(90deg);
-}
-.sj-steps-list {
-  margin: 0;
-  padding: 6px 12px 8px;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border-top: 1px solid var(--cpu-border-soft);
-}
-.sj-step-item {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--cpu-text-secondary);
-}
-.sj-step-icon {
-  width: 12px;
-  flex-shrink: 0;
-  text-align: center;
-}
-.sj-step-item.is-blocked .sj-step-icon { color: var(--cpu-warn); }
-.sj-step-item.is-error .sj-step-icon { color: var(--cpu-danger); }
-.sj-step-text em {
-  font-style: normal;
-  color: var(--cpu-text-muted);
-}
-
 /* 记忆提示 */
 .sj-mem-notes {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 10px;
 }
 .sj-mem-note.sj-mem-note {
   display: flex;
@@ -1126,16 +979,15 @@ async function enableScopeAndRetry(proposal: ProposalOf<"permission.enable">, id
 .sj-proposals {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 10px;
 }
 .sj-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--cpu-border-soft);
+  padding: 16px 18px;
+  border-radius: 18px;
+  box-shadow: 0 0 0 0.5px var(--cpu-border);
   background: var(--cpu-card);
   color: var(--cpu-text);
 }
@@ -1192,12 +1044,12 @@ async function enableScopeAndRetry(proposal: ProposalOf<"permission.enable">, id
 }
 .sj-input {
   width: 100%;
-  min-height: 32px;
+  min-height: 36px;
   box-sizing: border-box;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--cpu-border-soft);
-  background: var(--cpu-surface-subtle);
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 0;
+  background-color: var(--sj-fill);
   color: var(--cpu-text);
   font: inherit;
   font-size: 13px;
@@ -1255,30 +1107,27 @@ async function enableScopeAndRetry(proposal: ProposalOf<"permission.enable">, id
   gap: 8px;
 }
 .sj-btn.sj-btn {
-  min-height: 32px;
-  padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid var(--cpu-border-soft);
-  background: var(--cpu-surface-subtle);
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--sj-fill);
   color: var(--cpu-text);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 .sj-btn--primary.sj-btn--primary {
-  border-color: transparent;
-  background: var(--cpu-primary);
-  color: var(--cpu-on-primary);
+  background: var(--cpu-button-primary);
+  color: var(--cpu-button-on-primary);
 }
 .sj-btn--danger.sj-btn--danger {
-  border-color: transparent;
   background: var(--cpu-danger);
   color: var(--cpu-on-primary);
 }
 .sj-btn.sj-btn:focus-visible,
 .sj-link:focus-visible,
-.sj-mem-note.sj-mem-note:focus-visible,
-.sj-steps-toggle.sj-steps-toggle:focus-visible {
+.sj-mem-note.sj-mem-note:focus-visible {
   outline: 2px solid var(--cpu-primary);
   outline-offset: 2px;
 }
@@ -1311,8 +1160,7 @@ async function enableScopeAndRetry(proposal: ProposalOf<"permission.enable">, id
   .sj-input,
   .sj-link,
   .sj-check,
-  .sj-mem-note.sj-mem-note,
-  .sj-steps-toggle.sj-steps-toggle {
+  .sj-mem-note.sj-mem-note {
     min-height: 36px;
   }
 }

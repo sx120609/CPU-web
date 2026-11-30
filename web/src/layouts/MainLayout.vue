@@ -178,6 +178,7 @@
         'main--full-height': fullHeightContent && !hideChrome,
         'main--mobile-topic': mobileTopicChrome,
         'main--mobile-chat': mobileChatChrome,
+        'main--assistant': route.name === 'search',
       }"
     >
       <IosAppRecommendation v-if="route.name === 'home' && site.clientAppsAvailable" style="--ios-app-recommendation-max-width: 1120px" />
@@ -1725,6 +1726,23 @@ html[data-theme="dark"] .assistant-widget {
   min-height: 0;
 }
 
+/* 拾间AI 整页铺满，底色与 views/search/sjTheme.css 一致；底部给标签栏留的位置仍由各端规则决定。 */
+.main.main--assistant {
+  max-width: none;
+  padding-top: 0;
+  padding-right: 0;
+  padding-left: 0;
+  background: #faf9f5;
+}
+html[data-theme="dark"] .main.main--assistant {
+  background: #262624;
+}
+@include expanded-only {
+  .main.main--assistant {
+    padding-bottom: 0;
+  }
+}
+
 /* hideChrome 模式：内容页（如课表）自己管 padding；这里只为 mobile tabbar 留底部空间 */
 .main--bare {
   padding: 0 !important;
@@ -1778,7 +1796,7 @@ html[data-theme="dark"] .assistant-widget {
      such as /coursereview/write, still sits above the tab bar and needs it. */
   padding-bottom: max(12px, env(safe-area-inset-bottom), var(--cpu-ios-bottom-clearance, 0px)) !important;
 }
-.layout-root--ios-next .main:not(.main--bare):not(.main--full-width):not(.main--mobile-topic) {
+.layout-root--ios-next .main:not(.main--bare):not(.main--full-width):not(.main--mobile-topic):not(.main--assistant) {
   padding-top: 14px !important;
 }
 .layout-root--ios-next .main--bare,

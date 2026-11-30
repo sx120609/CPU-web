@@ -1,0 +1,131 @@
+import type { OrganicMechanism } from "./contract";
+
+// 内置机理。只写带编号的结构和讲解，箭头由浏览器里的程序推。
+export interface OrganicLibraryItem extends OrganicMechanism { tags: string[]; keywords: string[] }
+export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
+  {
+    id: "sn2", title: "SN2 亲核取代", subtitle: "(R)-2-溴丁烷 + HS⁻", tags: ["取代", "立体化学"], keywords: ["sn2", "取代", "2-溴丁烷", "构型翻转", "瓦尔登"],
+    steps: [{
+      title: "背面进攻，溴同时离去", conditions: "DMF",
+      reactants: ["[SH-:1]", "[CH3:2][C@H:3]([CH2:4][CH3:5])[Br:6]"], products: ["[CH3:2][C@@H:3]([CH2:4][CH3:5])[SH:1]", "[Br-:6]"],
+      why: "硫的孤对电子多、碱性弱，是好的亲核试剂。C–Br 的反键轨道在溴的背面，所以只能从背面进攻，成键和断键同时发生，中心碳像雨伞一样翻过去，R 变成 S。",
+    }],
+  },
+  {
+    id: "e2", title: "E2 消除", subtitle: "2-溴-2-甲基丁烷 + EtO⁻", tags: ["消除"], keywords: ["e2", "消除", "查依采夫", "2-溴-2-甲基丁烷", "乙醇钠"],
+    steps: [{
+      title: "夺 β-H、成双键、溴离去同时发生", conditions: "EtOH，加热",
+      reactants: ["[CH3:20][CH2:21][O-:1]", "[H:9][CH:2]([CH3:7])[C:3]([CH3:5])([CH3:6])[Br:4]"], products: ["[CH3:20][CH2:21][O:1][H:9]", "[CH3:7][CH:2]=[C:3]([CH3:5])[CH3:6]", "[Br-:4]"],
+      why: "叔碳的背面被挡住，SN2 不行。乙氧基是强碱，夺走 β-H，C–H 的电子压成双键，把溴推走。H 和 Br 要反式共平面。夺取代基多的碳上的 H，得到更稳定的 2-甲基-2-丁烯（查依采夫规则）。",
+    }],
+  },
+  {
+    id: "addition", title: "羰基亲核加成", subtitle: "丙酮 + HCN，生成氰醇", tags: ["加成", "羰基"], keywords: ["羰基", "加成", "氰醇", "丙酮", "hcn", "氰化"],
+    steps: [
+      {
+        title: "氰根进攻羰基碳", conditions: "CN⁻（催化量）",
+        reactants: ["[N:1]#[C-:2]", "[CH3:3][C:4]([CH3:5])=[O:6]"], products: ["[N:1]#[C:2][C:4]([CH3:3])([CH3:5])[O-:6]"],
+        why: "羰基氧吸电子，羰基碳带部分正电。氰根的碳用孤对电子进攻羰基碳，π 电子全部推到氧上，碳由 sp² 变成 sp³。",
+      },
+      {
+        title: "烷氧负离子夺取质子", conditions: "HCN",
+        reactants: ["[N:1]#[C:2][C:4]([CH3:3])([CH3:5])[O-:6]", "[H:10][C:11]#[N:12]"], products: ["[N:1]#[C:2][C:4]([CH3:3])([CH3:5])[O:6][H:10]", "[C-:11]#[N:12]"],
+        why: "烷氧负离子的共轭酸是醇，pKa 约 16；HCN 的 pKa 约 9.2，所以质子转移顺利进行。同时放出新的氰根，继续下一轮。",
+      },
+    ],
+  },
+  {
+    id: "nitration", title: "苯的硝化", subtitle: "HNO₃ / H₂SO₄", tags: ["芳香亲电取代"], keywords: ["硝化", "苯", "芳香", "亲电取代", "硝酸", "混酸"],
+    steps: [
+      {
+        title: "硝酸被质子化", conditions: "H₂SO₄",
+        reactants: ["[O-:1][N+:2](=[O:3])[O:4][H:10]", "[H:11][O:20][S:21](=[O:22])(=[O:23])[OH:24]"], products: ["[O-:1][N+:2](=[O:3])[O+:4]([H:10])[H:11]", "[O-:20][S:21](=[O:22])(=[O:23])[OH:24]"],
+        why: "硫酸比硝酸更强，把质子给了硝酸的羟基氧。质子化以后，羟基变成好的离去基——水。",
+      },
+      {
+        title: "失水生成硝鎓离子", conditions: "",
+        reactants: ["[O-:1][N+:2](=[O:3])[O+:4]([H:10])[H:11]"], products: ["[O:1]=[N+:2]=[O:3]", "[H:10][O:4][H:11]"],
+        why: "氧负离子的孤对电子压下来形成 N=O，水带着 N–O 键的电子离去，得到直线形的 NO₂⁺。它才是真正的亲电试剂。",
+      },
+      {
+        title: "苯环进攻 NO₂⁺，生成 σ 络合物", conditions: "慢步骤",
+        reactants: ["[O:1]=[N+:2]=[O:3]", "[cH:31]1[cH:32][cH:33][cH:34][cH:35][cH:36]1"], products: ["[CH:31]1([N+:2](=[O:1])[O-:3])[CH:32]=[CH:33][CH:34]=[CH:35][CH+:36]1"],
+        why: "苯环的 π 电子进攻缺电子的氮，N=O 的 π 电子推到氧上。苯环暂时失去芳香性，正电荷分散在环上，这一步能垒最高。",
+      },
+      {
+        title: "失去质子，恢复芳香性", conditions: "",
+        reactants: ["[C:31]1([H:12])([N+:2](=[O:1])[O-:3])[CH:32]=[CH:33][CH:34]=[CH:35][CH+:36]1", "[O-:20][S:21](=[O:22])(=[O:23])[OH:24]"], products: ["[c:31]1([N+:2](=[O:1])[O-:3])[cH:32][cH:33][cH:34][cH:35][cH:36]1", "[H:12][O:20][S:21](=[O:22])(=[O:23])[OH:24]"],
+        why: "硫酸氢根夺走 sp³ 碳上的氢，C–H 的电子回到环里，恢复芳香性。硫酸再生，所以它是催化剂。",
+      },
+    ],
+  },
+  {
+    id: "saponification", title: "酯的碱性水解", subtitle: "乙酸乙酯 + OH⁻", tags: ["酰基取代", "羰基"], keywords: ["酯", "水解", "皂化", "乙酸乙酯", "酰基"],
+    steps: [
+      {
+        title: "氢氧根加成到羰基碳", conditions: "NaOH，H₂O",
+        reactants: ["[OH-:1]", "[CH3:2][C:3](=[O:4])[O:5][CH2:6][CH3:7]"], products: ["[CH3:2][C:3]([O-:4])([OH:1])[O:5][CH2:6][CH3:7]"],
+        why: "羰基碳上的取代不走 SN2。氢氧根先加成到羰基碳上，π 电子推到氧，得到四面体中间体。",
+      },
+      {
+        title: "四面体中间体塌陷，乙氧基离去", conditions: "",
+        reactants: ["[CH3:2][C:3]([O-:4])([O:1][H:9])[O:5][CH2:6][CH3:7]"], products: ["[CH3:2][C:3](=[O:4])[O:1][H:9]", "[CH3:7][CH2:6][O-:5]"],
+        why: "氧负离子的孤对电子压下来，重新形成 C=O，把乙氧基推走。乙氧基平时离不去，这里是因为有氧负离子在推，而且换回了很稳的羰基。",
+      },
+      {
+        title: "羧酸把质子交给乙氧负离子", conditions: "",
+        reactants: ["[CH3:2][C:3](=[O:4])[O:1][H:9]", "[CH3:7][CH2:6][O-:5]"], products: ["[CH3:2][C:3](=[O:4])[O-:1]", "[CH3:7][CH2:6][O:5][H:9]"],
+        why: "羧酸 pKa 约 4.8，乙醇约 16，差了 11 个单位，这一步几乎不可逆。碱性水解能进行到底，靠的就是它。",
+      },
+    ],
+  },
+  {
+    id: "sn1", title: "SN1 取代", subtitle: "叔丁基溴在水中溶剂解", tags: ["取代"], keywords: ["sn1", "溶剂解", "叔丁基溴", "水解", "碳正离子"],
+    steps: [
+      { title: "溴离去，生成叔碳正离子", conditions: "H₂O，慢步骤", reactants: ["[CH3:1][C:2]([CH3:3])([CH3:4])[Br:5]"], products: ["[CH3:1][C+:2]([CH3:3])[CH3:4]", "[Br-:5]"], why: "叔碳正离子有三个甲基的超共轭稳定，极性的水又能稳定离子，所以 C–Br 键先断。这一步最慢，决定速率。" },
+      { title: "水进攻碳正离子", conditions: "", reactants: ["[CH3:1][C+:2]([CH3:3])[CH3:4]", "[H:11][O:10][H:12]"], products: ["[CH3:1][C:2]([CH3:3])([CH3:4])[O+:10]([H:11])[H:12]"], why: "碳正离子是平面的，水从两面都能进攻。若中心碳有手性，产物会外消旋化。" },
+      { title: "失去质子，得到叔丁醇", conditions: "", reactants: ["[CH3:1][C:2]([CH3:3])([CH3:4])[O+:10]([H:11])[H:12]", "[H:21][O:20][H:22]"], products: ["[CH3:1][C:2]([CH3:3])([CH3:4])[O:10][H:11]", "[H:21][O+:20]([H:22])[H:12]"], why: "质子化的醇酸性很强，把质子交给溶剂水。" },
+    ],
+  },
+  {
+    id: "hbr", title: "烯烃加 HBr", subtitle: "丙烯 + HBr，马氏加成", tags: ["加成"], keywords: ["hbr", "丙烯", "马氏", "加成", "烯烃"],
+    steps: [
+      { title: "双键夺取质子，生成仲碳正离子", conditions: "", reactants: ["[CH3:1][CH:2]=[CH2:3]", "[H:4][Br:5]"], products: ["[CH3:1][CH+:2][CH2:3][H:4]", "[Br-:5]"], why: "质子加到含氢多的碳上，正电荷落在取代多的碳上，仲碳正离子比伯碳正离子稳定得多。" },
+      { title: "溴负离子进攻碳正离子", conditions: "", reactants: ["[CH3:1][CH+:2][CH3:3]", "[Br-:5]"], products: ["[CH3:1][CH:2]([CH3:3])[Br:5]"], why: "得到 2-溴丙烷，也就是马氏产物。" },
+    ],
+  },
+  {
+    id: "aldol", title: "羟醛加成", subtitle: "乙醛，稀碱", tags: ["羰基", "加成"], keywords: ["羟醛", "乙醛", "aldol", "烯醇负离子", "稀碱"],
+    steps: [
+      { title: "碱夺取 α-H，生成烯醇负离子", conditions: "稀 NaOH", reactants: ["[OH-:1]", "[H:9][CH2:2][CH:3]=[O:4]"], products: ["[OH:1][H:9]", "[CH2:2]=[CH:3][O-:4]"], why: "α-H 受羰基影响，pKa 约 17 到 20，可以被氢氧根夺走。负电荷分散到氧上。" },
+      { title: "烯醇负离子进攻另一分子醛", conditions: "", reactants: ["[CH2:2]=[CH:3][O-:4]", "[CH3:5][CH:6]=[O:7]"], products: ["[O:4]=[CH:3][CH2:2][CH:6]([CH3:5])[O-:7]"], why: "氧上的电子压回来重建羰基，双键的 π 电子从 α-碳进攻另一分子的羰基碳，形成新的碳碳键。" },
+      { title: "夺取质子，得到 β-羟基醛", conditions: "", reactants: ["[O:4]=[CH:3][CH2:2][CH:6]([CH3:5])[O-:7]", "[H:11][O:10][H:12]"], products: ["[O:4]=[CH:3][CH2:2][CH:6]([CH3:5])[O:7][H:11]", "[O-:10][H:12]"], why: "烷氧负离子从水夺取质子，氢氧根再生，所以碱是催化量。" },
+    ],
+  },
+  {
+    id: "chlorination", title: "甲烷的自由基氯代", subtitle: "Cl₂，光照", tags: ["自由基"], keywords: ["自由基", "氯代", "甲烷", "光照", "卤代", "链反应"],
+    steps: [
+      { title: "链引发：氯分子均裂", conditions: "hν", reactants: ["[Cl:1][Cl:2]"], products: ["[Cl:1]", "[Cl:2]"], why: "光子的能量打断 Cl–Cl 键，两个氯各带走一个电子。一个电子的移动用鱼钩箭头表示。" },
+      { title: "链增长：氯原子夺氢", conditions: "", reactants: ["[Cl:1]", "[H:5][CH3:6]"], products: ["[Cl:1][H:5]", "[CH3:6]"], why: "氯原子的单电子和 C–H 键里的一个电子配成 H–Cl，另一个电子留在碳上，生成甲基自由基。" },
+      { title: "链增长：甲基自由基夺氯", conditions: "", reactants: ["[CH3:6]", "[Cl:3][Cl:4]"], products: ["[CH3:6][Cl:3]", "[Cl:4]"], why: "得到一氯甲烷，同时放出新的氯原子，回到上一步，链就这样传下去。" },
+    ],
+  },
+];
+
+// 问题里写明了条件或底物、而这条机理没写到的，不算命中（“酯的酸性水解”不能给碱性水解）。
+const QUALIFIERS = /酸性|酸催化|稀酸|碱性|碱催化|过氧化物|反马氏|格氏|还原|氢化|交叉|甲苯|苯酚|硝基苯|氯苯|溴苯|苯胺|萘|吡啶|乙烷|丙烷|丁烷|环己|苯甲|苯乙|环氧|酰胺|酰氯|酸酐/gu;
+
+/** 命中两个以上关键词才算，宁可漏也不要答非所问。 */
+export function findOrganicLibraryItem(question: string): OrganicLibraryItem | null {
+  const q = question.toLowerCase().replace(/s+/gu, "");
+  if (q.length > 60 || /比较|区别|为什么|哪个|命名|怎么区分|还是|能不能|会不会|是否/u.test(q)) return null;
+  let best: { item: OrganicLibraryItem; n: number } | null = null;
+  const qualifiers = q.match(QUALIFIERS) ?? [];
+  for (const item of ORGANIC_LIBRARY) {
+    const about = `${item.title}${item.subtitle ?? ""}${item.keywords.join("")}`;
+    if (qualifiers.some((word) => !about.includes(word))) continue;
+    const n = item.keywords.filter((k) => q.includes(k.toLowerCase().replace(/s+/gu, ""))).length;
+    if (n >= 2 && (!best || n > best.n)) best = { item, n };
+  }
+  return best?.item ?? null;
+}

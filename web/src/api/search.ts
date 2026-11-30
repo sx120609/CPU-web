@@ -189,10 +189,40 @@ export interface PersonalAgentMemoryChange {
   memory?: PersonalAgentMemory;
 }
 
+export interface OrganicMechanism {
+  id: string;
+  title: string;
+  subtitle?: string;
+  steps: Array<{ title: string; reactants: string[]; products: string[]; why?: string; conditions?: string }>;
+}
+
+/** 有机机理：模型写的中间体，箭头由浏览器推出并核对；ticket 用来要求修改。 */
+export interface OrganicChemPayload {
+  source: "library" | "ai";
+  mechanism: OrganicMechanism | null;
+  ticket?: string;
+}
+
+/** 在机理播放器里点了某一步、某支箭头或某个原子再追问。 */
+export interface OrganicChemContext {
+  title: string;
+  step?: number;
+  stepTitle?: string;
+  reactants?: string[];
+  products?: string[];
+  atom?: string;
+  arrow?: string;
+}
+
 export interface PersonalAgentResponse extends CampusAssistantResponse {
   proposals: PersonalAgentProposal[];
   steps: PersonalAgentStep[];
   memoryChanges: PersonalAgentMemoryChange[];
+  chem?: OrganicChemPayload;
+  /** 这次回答的日志编号，反馈时带回去。 */
+  logId?: number | null;
+  /** 随问题发的图片转成的文字。 */
+  imageText?: string;
 }
 
 export class JwxtSilentReauthSignal extends Error {
@@ -212,6 +242,10 @@ export interface CampusAssistantQuota {
   totalRemaining: number;
   dateKey: string;
   nextResetAt: string;
+  /** 当天的免费额度全站发完了，只能用点数。 */
+  freePaused?: boolean;
+  /** 一次提问扣几次。 */
+  units?: { base: number; chem: number; image: number; webSearch: number; imageGeneration: number };
 }
 
 export interface CampusAssistantStoredMessage extends CampusAssistantMessage {
@@ -220,6 +254,8 @@ export interface CampusAssistantStoredMessage extends CampusAssistantMessage {
   suggestions?: string[];
   images?: CampusAssistantGeneratedImage[];
   sources?: CampusAssistantSource[];
+  chem?: { source: "library" | "ai"; mechanism: OrganicMechanism | null };
+  imageText?: string;
 }
 
 export interface CampusAssistantConversation {
@@ -240,6 +276,12 @@ export interface CampusAssistantStreamOptions {
 export interface PersonalAgentStreamOptions {
   signal?: AbortSignal;
   retriedAfterRecover?: boolean;
+  /** chem：按有机机理回答。 */
+  mode?: "auto" | "chem";
+  chemContext?: OrganicChemContext;
+  skipLibrary?: boolean;
+  /** data:image/… */
+  image?: string;
   onStep?: (step: PersonalAgentStep) => void;
   onDelta: (delta: string) => void;
   onHeartbeat?: (elapsedMs: number) => void;
@@ -321,6 +363,10 @@ export const searchApi = {
     history: CampusAssistantMessage[],
     options: PersonalAgentStreamOptions,
   ) => streamPersonalAgent(message, history, options),
+  repairOrganicChem: (ticket: string, problems: string[], options: PersonalAgentStreamOptions) =>
+    postAgentStream("/api/search/assistant/chem/repair", { ticket, problems }, options),
+  sendAssistantFeedback: (logId: number, rating: "up" | "down", options?: RequestOptions) =>
+    request.post<{ ok: boolean }>("/search/assistant/feedback", { logId, rating }, options),
 };
 
 function buildSseHeaders() {
@@ -425,15 +471,23 @@ async function streamPersonalAgent(
   history: CampusAssistantMessage[],
   options: PersonalAgentStreamOptions,
 ) {
-  const response = await fetch("/api/search/assistant/personal/stream", {
+  return postAgentStream("/api/search/assistant/personal/stream", {
+    message,
+    history,
+    retriedAfterRecover: Boolean(options.retriedAfterRecover),
+    ...(options.mode === "chem" ? { mode: "chem" } : {}),
+    ...(options.chemContext ? { chemContext: options.chemContext } : {}),
+    ...(options.skipLibrary ? { skipLibrary: true } : {}),
+    ...(options.image ? { image: options.image } : {}),
+  }, options);
+}
+
+async function postAgentStream(url: string, body: unknown, options: PersonalAgentStreamOptions) {
+  const response = await fetch(url, {
     method: "POST",
     credentials: "include",
     headers: buildSseHeaders(),
-    body: JSON.stringify({
-      message,
-      history,
-      retriedAfterRecover: Boolean(options.retriedAfterRecover),
-    }),
+    body: JSON.stringify(body),
     signal: options.signal,
   });
   if (!response.ok) {

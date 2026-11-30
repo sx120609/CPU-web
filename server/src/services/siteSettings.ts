@@ -538,7 +538,8 @@ export function resolveAiServiceCandidatesForScene(
     apiKey: string;
     serviceId: string;
     model?: string;
-  }> = [primary];
+    scene?: string;
+  }> = [{ ...primary, scene }];
   const seen = new Set([primary.serviceId]);
   for (const fallbackValue of fallbackRoutes) {
     const fallbackRoute = normalizeAiServiceFallbackRoute(fallbackValue);
@@ -549,11 +550,12 @@ export function resolveAiServiceCandidatesForScene(
       serviceId: service.id,
       ...service,
       ...(fallbackRoute.model ? { model: fallbackRoute.model } : {}),
+      scene,
     });
   }
   const usable = candidates.filter((candidate) => !isAiServiceDisabled(services, candidate.serviceId));
   // 整条线路都被停用时仍返回主服务，但去掉地址和密钥，调用方会按“未配置”处理而不是继续发请求。
-  return usable.length ? usable : [{ ...primary, apiUrl: "", apiKey: "" }];
+  return usable.length ? usable : [{ ...primary, scene, apiUrl: "", apiKey: "" }];
 }
 
 function isAiServiceDisabled(services: AiServiceConfig[], serviceId: string) {

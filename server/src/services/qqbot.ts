@@ -1,3 +1,4 @@
+import { freeAiUnavailableMessage } from "./aiCost";
 import { reviewContentKeywords } from "./contentKeywordReview";
 import crypto from "node:crypto";
 import { prisma } from "../prisma";
@@ -3028,6 +3029,14 @@ async function processQqBotDailyAssistantBatch(
     buildQqGroupAssistantQuestion(message, quoted),
     preparedImages.length,
   );
+  // 当天的免费预算发完了：被叫到才说一声，主动回答直接不出声
+  const budgetMessage = await freeAiUnavailableMessage();
+  if (budgetMessage) {
+    if (options.trigger === "proactive" || options.trigger === "follow-up" || !await canReply()) return false;
+    await logHandledInboundMessage(context, "message", "assistant:budget-exhausted");
+    await replyToEvent(context, budgetMessage);
+    return true;
+  }
   let response: CampusAssistantResponse;
   try {
     response = await askCampusAssistant({

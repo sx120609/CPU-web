@@ -337,6 +337,24 @@ model CampusAssistantDailyUsage {
   @@index([userId, updatedAt])
 }
 
+/// AI 成本按天累计：场景、模型、是否用点数支付。
+model AiDailyCost {
+  id           Int      @id @default(autoincrement())
+  dateKey      String
+  scene        String
+  model        String
+  paid         Boolean  @default(false)
+  calls        Int      @default(0)
+  inputTokens  Float    @default(0)
+  cachedTokens Float    @default(0)
+  outputTokens Float    @default(0)
+  costMicros   Float    @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([dateKey, scene, model, paid])
+  @@index([dateKey])
+}
+
 model CampusAssistantPointLedger {
   id            Int      @id @default(autoincrement())
   userId        Int
@@ -635,6 +653,10 @@ model AiReviewLog {
   finishedAt      DateTime?
   durationMs      Int?
   pointCost       Float     @default(0)
+  inputTokens     Int?
+  cachedTokens    Int?
+  outputTokens    Int?
+  costMicros      Int? // 估算成本，百万分之一元
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

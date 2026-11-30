@@ -70,7 +70,7 @@
       <div class="section-head">
         <div>
           <h3>等级日额度</h3>
-          <p>先消耗等级对应的每日次数；当天次数用完后，每次调用再消耗 1 个点数。每日次数按北京时间 00:00 重置，点数不会自动过期。</p>
+          <p>先消耗等级对应的每日次数；当天次数用完后，每次再消耗 1 个点数；有机机理、附图、联网和生图一次扣几次在“成本与预算”里设。每日次数按北京时间 00:00 重置，点数不会自动过期。</p>
         </div>
         <el-button type="primary" :loading="savingQuotas" :disabled="Boolean(loadError)" @click="saveQuotas">
           保存日额度

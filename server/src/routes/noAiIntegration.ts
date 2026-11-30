@@ -63,6 +63,7 @@ const reservationSchema = z.object({
   dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   transactionId: z.number().int().positive().optional(),
   pointCost: z.number().positive().optional(),
+  dailyUnits: z.number().int().min(0).max(100).optional(),
 }).strict();
 const consumeSchema = z.object({ userId: userIdSchema, units: z.number().int().min(1).max(8).default(1) }).strict();
 const refundSchema = z.object({ userId: userIdSchema, reservations: z.array(reservationSchema).min(1).max(8) }).strict();

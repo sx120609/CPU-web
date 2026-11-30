@@ -9,7 +9,8 @@ const WEB_STATIC_ORIGINS = `${WEB_STATIC_ESA_ORIGIN} ${WEB_STATIC_OSS_ORIGIN} ${
 
 const CSP_DIRECTIVES = [
   "default-src 'self'",
-  `script-src 'self' ${WEB_STATIC_ORIGINS}`,
+  // wasm-unsafe-eval 只放行 WebAssembly 编译（拾间AI 的机理画图在浏览器里跑 RDKit），不放行 eval。
+  `script-src 'self' 'wasm-unsafe-eval' ${WEB_STATIC_ORIGINS}`,
   `style-src 'self' 'unsafe-inline' ${WEB_STATIC_ORIGINS}`,
   "img-src 'self' data: blob: https:",
   `font-src 'self' data: ${WEB_STATIC_ORIGINS}`,

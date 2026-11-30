@@ -1,3 +1,4 @@
+import { freeAiUnavailableMessage } from "./aiCost";
 import { DEFAULT_SCHOOL_ID, PLATFORM_BRAND } from "../schools/registry";
 import crypto from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
@@ -850,7 +851,8 @@ function queueWechatScheduleReply(
 }
 
 async function sendWechatAssistantReply(openId: string, userId: number | null, input: WechatAssistantReplyInput) {
-  const response = await askCampusAssistant({
+  const budgetMessage = await freeAiUnavailableMessage();
+  const response: CampusAssistantResponse = budgetMessage ? { answer: budgetMessage, actions: [], suggestions: [], fallback: true } : await askCampusAssistant({
     message: input.question.trim(),
     history: [],
     images: input.images,

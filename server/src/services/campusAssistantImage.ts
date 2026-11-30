@@ -1,3 +1,4 @@
+import { recordGeneratedImage } from "./aiCost";
 import { randomUUID } from "node:crypto";
 import { normalizeAiJsonApiUrl, type AiProviderCandidate } from "./aiJsonApi";
 import { normalizeAiImageDataUrl, AI_IMAGE_MAX_SOURCE_BYTES } from "./aiImageValidation";
@@ -174,6 +175,8 @@ export async function generateCampusAssistantImage(input: {
     const logId = started?.id ?? null;
     try {
       const source = await requestGeneratedImage(provider, prompt, input.signal);
+      // 上游出了图就已经花钱，存不下来也算
+      await recordGeneratedImage(CAMPUS_ASSISTANT_IMAGE_MODEL);
       const image = await persistGeneratedImage(source, provider, input.signal);
       await finishAiReviewLogSuccess(logId, image.url);
       return image;

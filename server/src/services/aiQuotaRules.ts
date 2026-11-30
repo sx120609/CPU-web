@@ -1,3 +1,4 @@
+import { getAiCostConfig, type AiUnitPrices } from "./aiCost";
 import { getSiteConfig } from "./siteSettings";
 import { getSponsorConfig } from "./sponsor";
 import { nextCampusAssistantResetAt } from "./campusAssistantQuota";
@@ -46,6 +47,8 @@ export type AiQuotaRules = {
   };
   /** 赞助 1 元换多少 AI 点数；0 表示当前关闭该奖励 */
   assistantPointsPerYuan: number;
+  /** 一次提问扣几次；加收项叠加在普通提问上。 */
+  units: AiUnitPrices;
   /** 下一次日额度重置的时刻（北京时间次日 00:00） */
   nextResetAt: string;
 };
@@ -84,6 +87,7 @@ export async function getAiQuotaRules(): Promise<AiQuotaRules> {
         site.accountAgePointsCap + site.postPointsCap + site.replyPointsCap,
     },
     assistantPointsPerYuan: sponsor.assistantPointsPerYuan,
+    units: (await getAiCostConfig()).units,
     nextResetAt: nextCampusAssistantResetAt().toISOString(),
   };
 }

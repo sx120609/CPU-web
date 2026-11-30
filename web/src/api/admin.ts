@@ -789,7 +789,30 @@ export type SitePromptDefaults = Pick<
   | "aiEditSimilarityUserPrompt"
 >;
 
+export interface AiCostConfig {
+  prices: Array<{ match: string; input: number; cached: number; output: number }>;
+  imageYuan: number;
+  webSearchYuan: number;
+  freeDailyYuan: number;
+  hardDailyYuan: number;
+  units: { base: number; chem: number; image: number; webSearch: number; imageGeneration: number };
+}
+
+export interface AiCostOverview {
+  config: AiCostConfig;
+  rows: Array<{ dateKey: string; scene: string; model: string; paid: boolean; calls: number; inputTokens: number; cachedTokens: number; outputTokens: number; costMicros: number }>;
+  state: { freePaused: boolean; stopped: boolean; freeYuan: number; totalYuan: number };
+  today: string;
+  days: number;
+  paidYuan: number;
+  pointsSpent: number;
+  pointsPerYuan: number;
+}
+
 export type AiReviewLogRow = {
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  costMicros?: number | null;
   id: number;
   kind: string;
   targetId?: number | null;
@@ -1449,6 +1472,8 @@ export interface HarmonyLiveViewSettings {
 }
 
 export const adminApi = {
+  aiCost: () => request.get<AiCostOverview>("/admin/ai-cost", undefined, { cacheTtlMs: 0 }),
+  saveAiCost: (config: AiCostConfig) => request.put<AiCostConfig>("/admin/ai-cost", config),
   harmonyLiveView: (options?: RequestOptions) => request.get<HarmonyLiveViewSettings>("/admin/harmony-live-view", undefined, options),
   updateHarmonyLiveView: (payload: Pick<HarmonyLiveViewSettings, "mode" | "keyPath" | "testMessage">) =>
     request.patch<Partial<HarmonyLiveViewSettings>>("/admin/harmony-live-view", payload),

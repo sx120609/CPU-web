@@ -312,6 +312,7 @@ export async function requestLearningAssistantAi(
         // assistant is allowed to mark the question as unavailable.
         maxTransientRetries: 3,
         signal,
+        scene: "learning-assistant",
       });
       const upstream = upstreamResult.response;
       const contentType = upstream.headers.get("content-type") || "application/json; charset=utf-8";

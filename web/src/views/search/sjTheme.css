@@ -1,0 +1,46 @@
+/* 拾间AI 的配色：暖中性底，卡片靠发丝线分出来，强调色沿用站点主色。
+   只在 .sj-theme 里生效，站内其他页面不受影响。 */
+.sj-theme {
+  --el-dialog-bg-color: var(--cpu-card);
+  --cpu-bg: #faf9f5;
+  --cpu-card: #ffffff;
+  --cpu-surface: #ffffff;
+  --cpu-surface-soft: #f3f1eb;
+  --cpu-surface-subtle: #f3f1eb;
+  --cpu-border: rgba(31, 30, 29, 0.17);
+  --cpu-border-soft: rgba(31, 30, 29, 0.1);
+  --cpu-track: rgba(61, 57, 41, 0.13);
+  --cpu-text: #1f1e1d;
+  --cpu-text-secondary: #4a4844;
+  --cpu-text-muted: #73716a;
+  --sj-inset: #f3f1eb;
+  --sj-fill: rgba(61, 57, 41, 0.07);
+  --sj-fill-2: rgba(61, 57, 41, 0.13);
+  --sj-hover: rgba(61, 57, 41, 0.045);
+  --sj-flow: #d0021b;
+  --sj-scrim: rgba(31, 30, 29, 0.3);
+  --sj-shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --sj-composer-shadow: 0 4px 24px rgba(31, 30, 29, 0.05);
+  --sj-serif: "Tiempos Text", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+html[data-theme="dark"] .sj-theme {
+  --cpu-bg: #262624;
+  --cpu-card: #30302e;
+  --cpu-surface: #30302e;
+  --cpu-surface-soft: #1f1e1d;
+  --cpu-surface-subtle: #262624;
+  --cpu-border: rgba(250, 249, 245, 0.17);
+  --cpu-border-soft: rgba(250, 249, 245, 0.1);
+  --cpu-track: rgba(250, 249, 245, 0.16);
+  --cpu-text: #faf9f5;
+  --cpu-text-secondary: #d1cfc5;
+  --cpu-text-muted: #a6a39a;
+  --sj-inset: #1f1e1d;
+  --sj-fill: rgba(250, 249, 245, 0.08);
+  --sj-fill-2: rgba(250, 249, 245, 0.15);
+  --sj-hover: rgba(250, 249, 245, 0.05);
+  --sj-flow: #ff6b70;
+  --sj-scrim: rgba(0, 0, 0, 0.5);
+  --sj-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  --sj-composer-shadow: none;
+}

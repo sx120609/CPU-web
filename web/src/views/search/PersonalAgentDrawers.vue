@@ -6,7 +6,7 @@
     width="min(460px, calc(100vw - 24px))"
     align-center
     append-to-body
-    class="sj-agent-dialog"
+    class="sj-agent-dialog sj-theme"
     @update:model-value="emit('update:permissionsOpen', $event)"
   >
     <div class="sj-perm-body">
@@ -77,7 +77,7 @@
     width="min(500px, calc(100vw - 24px))"
     align-center
     append-to-body
-    class="sj-agent-dialog"
+    class="sj-agent-dialog sj-theme"
     @update:model-value="emit('update:memoriesOpen', $event)"
   >
     <div class="sj-mem-body">

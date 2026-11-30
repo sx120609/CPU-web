@@ -9,7 +9,7 @@
     :show-close="false"
     :close-on-click-modal="false"
     :close-on-press-escape="false"
-    class="sj-agent-dialog"
+    class="sj-agent-dialog sj-theme"
   >
     <div class="sj-consent-body">
       <p class="sj-consent-lead">

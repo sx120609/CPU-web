@@ -261,7 +261,7 @@ test("no-ai quota endpoints consume all-or-nothing and refund what they reserved
   replace(prisma.campusAssistantDailyUsage, "upsert", async () => ({}));
   replace(prisma.campusAssistantDailyUsage, "findUnique", async () => ({ used }));
   replace(prisma.campusAssistantDailyUsage, "updateMany", async ({ where, data }: any) => {
-    if (data.used.increment) { if (used >= where.used.lt) return { count: 0 }; used++; return { count: 1 }; }
+    if (data.used.increment) { if (used !== where.used) return { count: 0 }; used += data.used.increment; return { count: 1 }; }
     if (used > 0) used--; return { count: 1 };
   });
   // 没有点数：扣点数的事务里 updateMany 扣不动

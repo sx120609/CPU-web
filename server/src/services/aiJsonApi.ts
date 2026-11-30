@@ -1,3 +1,4 @@
+import { meterAiResponse } from "./aiCost";
 import { createHash } from "node:crypto";
 import { checkAiModelAvailability } from "./aiModelCatalog";
 import { shouldFallbackToNextProvider } from "./modelFallback";
@@ -87,6 +88,8 @@ export type AiProviderCandidate = {
   assistantContextMaxCharsPerMessage?: number;
   /** Optional model override for this provider fallback route. */
   model?: string;
+  /** 哪个场景的线路，成本按它归类。 */
+  scene?: string;
 };
 
 export type AiJsonMessagesResolver = (
@@ -177,6 +180,8 @@ export async function sendAiJsonRequest(input: {
   signal?: AbortSignal;
   /** Per-request upstream deadline. Omitted callers keep the shared default. */
   timeoutMs?: number;
+  /** 成本归到哪个场景。 */
+  scene?: string;
 }): Promise<SendAiJsonRequestResult> {
   if (input.preferNativeOllama && !input.stream && isOllamaProvider(input.provider)) {
     return retryBusyOllamaRequest(input, () => sendNativeOllamaJsonRequest(input));
@@ -202,6 +207,8 @@ export async function sendAiJsonRequest(input: {
       maxTransientRetries: input.maxTransientRetries,
       signal: input.signal,
       timeoutMs: input.timeoutMs,
+      scene: input.scene,
+      webSearch,
     }));
     return {
       ...result,
@@ -319,6 +326,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         webSearch: input.webSearch,
         signal: providerDeadline?.signal ?? input.signal,
         timeoutMs: input.timeoutMs,
+        scene: provider.scene,
       });
       if (result.response.ok || index >= providers.length - 1) {
         return { ...result, provider, endpoint };
@@ -507,6 +515,9 @@ export async function sendAiUpstreamRequest(input: {
   maxTransientRetries?: number;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** 成本归到哪个场景。 */
+  scene?: string;
+  webSearch?: boolean;
 }): Promise<SendAiJsonRequestResult> {
   // Reject malformed payloads before entering the Ollama queue. Otherwise an
   // invalid image/message request can wait behind a long model task and be
@@ -521,7 +532,7 @@ export async function sendAiUpstreamRequest(input: {
       }
     : input;
   const shouldSerializeResponse = isOllamaEndpoint(input.provider, input.endpoint);
-  return runWithAiProviderIsolation({
+  const result = await runWithAiProviderIsolation({
     provider: input.provider,
     endpoint: input.endpoint,
     signal: input.signal,
@@ -533,6 +544,21 @@ export async function sendAiUpstreamRequest(input: {
       ? (result) => waitForAiResponseBodyClosed(result.response)
       : undefined,
   });
+  // 自己机器上的 Ollama 不花钱，而且它按响应体读完才放下一个请求，这里不能先读
+  if (shouldSerializeResponse) return result;
+  const response = await meterAiResponse(result.response, {
+    scene: input.scene || "other",
+    model: String(input.body.model || ""),
+    provider: input.provider || "",
+    requestText: () => requestTextForEstimate(input.body),
+    webSearch: input.webSearch === true,
+  });
+  return { ...result, response };
+}
+
+/** 上游没报用量时拿来估输入：去掉图片数据，一张图按一千字算。 */
+function requestTextForEstimate(body: Record<string, unknown>) {
+  return JSON.stringify(body.messages ?? body.input ?? body).replace(/data:image\/[^"]+/gu, "图".repeat(1_000));
 }
 
 async function sendAiUpstreamRequestUnisolated(input: {

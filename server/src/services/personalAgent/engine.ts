@@ -677,7 +677,7 @@ export interface StreamPersonalAgentInput {
   assistantContext: CampusAssistantContext;
   toolContext: PersonalAgentToolContext;
   store?: PersonalAgentStoreLike;
-  usage?: { createdById?: number | null; pointCost?: number };
+  usage?: { createdById?: number | null; pointCost?: number; onLog?: (logId: number | null) => void };
   onStep?: (step: PersonalAgentStepEvent) => void | Promise<void>;
   onAnswerDelta?: (delta: string) => void | Promise<void>;
   /** 可注入自定义模型调用函数，便于单测确定性验证多轮工具循环。 */
@@ -784,6 +784,7 @@ export async function streamCampusPersonalAgent(
       pointCost: input.usage?.pointCost ?? 0,
     });
     logId = started?.id ?? null;
+    input.usage?.onLog?.(logId);
   }
 
   const steps: PersonalAgentStepEvent[] = [];

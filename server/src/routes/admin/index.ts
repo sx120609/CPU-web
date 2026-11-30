@@ -1,3 +1,4 @@
+import { aiCostConfigSchema, getAiCostOverview, saveAiCostConfig } from "../../services/aiCost";
 import { holidayPreviewSchema, previewRequestedHolidays } from "../../services/publicHolidayCalendar";
 import { ensureApnsChannels } from "../../services/apnsChannels";
 import { getApnsConfig, normalizeApnsConfig, saveApnsConfig } from "../../services/apnsConfig";
@@ -3600,6 +3601,18 @@ adminRouter.get("/ai-review/logs", adminOnly, async (req, res, next) => {
       prisma.aiReviewLog.count({ where }),
     ]);
     ok(res, { page, size, total, list });
+  } catch (e) { next(e); }
+});
+
+adminRouter.get("/ai-cost", adminOnly, async (_req, res, next) => {
+  try {
+    ok(res, { ...await getAiCostOverview(), pointsPerYuan: (await getSponsorConfig()).assistantPointsPerYuan });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put("/ai-cost", adminOnly, validate(aiCostConfigSchema), async (req, res, next) => {
+  try {
+    ok(res, await saveAiCostConfig(req.body).catch((error) => { throw Errors.badRequest(error instanceof Error ? error.message : "保存失败"); }));
   } catch (e) { next(e); }
 });
 

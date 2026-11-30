@@ -25,7 +25,11 @@ import {
   personalAgentPermissionsPatchSchema,
   personalAgentStore,
 } from "../services/personalAgent/store";
-import { JwxtReauthRequiredError } from "../services/personalAgent/types";
+import { JwxtReauthRequiredError, type PersonalAgentStepEvent } from "../services/personalAgent/types";
+import { looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../services/organicChem";
+import { findOrganicLibraryItem } from "../services/organicChem/library";
+import { readAssistantImage, withAssistantImageText } from "../services/assistantImageRead";
+import { recordAssistantFeedback } from "../services/aiReviewLog";
 import { scheduleWidgetSessions } from "../services/scheduleWidgetSession";
 import { extractAgendaFromContent } from "../services/agendaExtract";
 import { securityRateLimit } from "../middleware/securityRateLimit";
@@ -37,6 +41,15 @@ import {
   saveCampusAssistantConversation,
 } from "../services/campusAssistantHistory";
 import {
+  createAiMeter,
+  getAiCostConfig,
+  resolveExtraUnits,
+  resolveQuestionUnits,
+  runWithAiMeter,
+  type AiMeter,
+} from "../services/aiCost";
+import {
+  chargeExtraAssistantUnits,
   consumeCampusAssistantQuota,
   getCampusAssistantQuotaStatus,
   refundCampusAssistantQuota,
@@ -49,6 +62,19 @@ import { isDepartmentContactCampus } from "../services/departmentContacts";
 import { applySchoolToSiteFeatures, requestSchoolId, requireSchoolModule } from "../schools/modules";
 
 export const searchRouter = Router();
+
+/** 一次提问的成本记到它自己的账上；联网和生图跑完后按实际加收。 */
+async function metered<T>(reservation: CampusAssistantQuotaReservation | null, run: (meter: AiMeter) => Promise<T>) {
+  const meter = createAiMeter(reservation?.source === "points");
+  return runWithAiMeter(meter, () => run(meter));
+}
+
+async function settleExtras(userId: number, meter: AiMeter, response: { fallback?: boolean }) {
+  if (response.fallback) return;
+  const { units } = await getAiCostConfig();
+  const extra = resolveExtraUnits(units, meter);
+  if (extra) await chargeExtraAssistantUnits(userId, extra).catch(() => undefined);
+}
 
 const assistantSchema = z.object({
   message: z.string().trim().min(1).max(500),
@@ -82,6 +108,21 @@ const assistantHistorySourceSchema = z.object({
     "仅支持 http(s) 来源或站内帖子",
   ),
 }).strict();
+const assistantHistoryChemSchema = z.object({
+  source: z.enum(["library", "ai"]),
+  mechanism: z.object({
+    id: z.string().max(40),
+    title: z.string().max(40),
+    subtitle: z.string().max(60).optional(),
+    steps: z.array(z.object({
+      title: z.string().max(40),
+      conditions: z.string().max(40).optional(),
+      reactants: z.array(z.string().max(400)).max(6),
+      products: z.array(z.string().max(400)).max(6),
+      why: z.string().max(600).optional(),
+    }).strict()).min(1).max(12),
+  }).strict().nullable(),
+}).strict();
 const assistantHistoryMessageSchema = z.object({
   id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   role: z.enum(["user", "assistant"]),
@@ -90,6 +131,9 @@ const assistantHistoryMessageSchema = z.object({
   suggestions: z.array(z.string().trim().min(1).max(60)).max(3).optional(),
   images: z.array(assistantHistoryImageSchema).max(1).optional(),
   sources: z.array(assistantHistorySourceSchema).max(5).optional(),
+  chem: assistantHistoryChemSchema.optional(),
+  /** 随问题发的图片转成的文字；图片本身不保存。 */
+  imageText: z.string().max(3000).optional(),
 }).strict();
 const assistantHistorySaveSchema = z.object({
   title: z.string().trim().min(1).max(80),
@@ -297,7 +341,8 @@ searchRouter.post(
       const role = req.user!.role;
       const forumAccessEnabled = await resolveForumAccess(userId, role);
       quotaReservation = (await consumeCampusAssistantQuota(userId)).reservation;
-      const response = await askCampusAssistant({
+      const response = await metered(quotaReservation, async (meter) => {
+        const answer = await askCampusAssistant({
         message: req.body.message,
         history: req.body.history,
         context: {
@@ -310,6 +355,9 @@ searchRouter.post(
           createdById: userId,
           pointCost: quotaReservation?.source === "points" ? 1 : 0,
         },
+        });
+        await settleExtras(userId, meter, answer);
+        return answer;
       });
       if (response.fallback && quotaReservation) {
         await refundCampusAssistantQuota(userId, quotaReservation);
@@ -368,7 +416,8 @@ searchRouter.post(
       }, 5_000);
       heartbeat.unref?.();
       try {
-        const response = await streamCampusAssistant({
+        const response = await metered(quotaReservation, async (meter) => {
+          const answer = await streamCampusAssistant({
           message: req.body.message,
           history: req.body.history,
           context: {
@@ -385,6 +434,9 @@ searchRouter.post(
         }, (delta) => {
           if (!delta || res.writableEnded) return;
           writeAssistantEvent(res, "delta", { delta });
+          });
+          await settleExtras(userId, meter, answer);
+          return answer;
         });
         if (response.fallback && quotaReservation) {
           await refundCampusAssistantQuota(userId, quotaReservation);
@@ -428,12 +480,12 @@ searchRouter.post(
     try {
       const userId = req.user!.userId;
       reservation = (await consumeCampusAssistantQuota(userId)).reservation;
-      const result = await extractAgendaFromContent({
+      const result = await metered(reservation, () => extractAgendaFromContent({
         image: req.body.image,
         text: req.body.text,
         signal: controller.signal,
         usage: { createdById: userId, pointCost: reservation?.source === "points" ? 1 : 0 },
-      });
+      }));
       if ((result.fallback || !result.items.length) && reservation) {
         await refundCampusAssistantQuota(userId, reservation);
         reservation = null;
@@ -496,7 +548,7 @@ searchRouter.post(
       }, 5_000);
       heartbeat.unref?.();
       try {
-        const response = await streamPersonalAssistant({
+        const response = await metered(quotaReservation, () => streamPersonalAssistant({
           message: req.body.message,
           history: req.body.history,
           personal: req.body.personal,
@@ -506,7 +558,7 @@ searchRouter.post(
         }, (delta) => {
           if (!delta || res.writableEnded) return;
           writeAssistantEvent(res, "delta", { delta });
-        });
+        }));
         // A fetch-only reply is followed at once by the real answer, which is the one charged.
         if ((response.fallback || isDataRequestOnly(response)) && quotaReservation) {
           await refundCampusAssistantQuota(userId, quotaReservation);
@@ -643,9 +695,28 @@ searchRouter.delete(
 );
 
 const personalAgentStreamBodySchema = assistantSchema.extend({
-  message: z.string().trim().min(1).max(1000),
+  message: z.string().trim().max(2000),
+  history: z.array(z.object({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().trim().min(1).max(8000),
+  })).max(60).default([]),
   retriedAfterRecover: z.boolean().optional().default(false),
-}).strict();
+  /** chem：用户在输入框点了“有机机理”。 */
+  mode: z.enum(["auto", "chem"]).optional().default("auto"),
+  /** 在机理播放器里点了某一步、某支箭头或某个原子再追问。 */
+  chemContext: z.object({
+    title: z.string().trim().max(60),
+    step: z.number().int().min(0).max(20).optional(),
+    stepTitle: z.string().trim().max(60).optional(),
+    reactants: z.array(z.string().max(400)).max(6).optional(),
+    products: z.array(z.string().max(400)).max(6).optional(),
+    atom: z.string().trim().max(120).optional(),
+    arrow: z.string().trim().max(120).optional(),
+  }).strict().optional(),
+  /** 不查内置机理，直接让模型写。 */
+  skipLibrary: z.boolean().optional().default(false),
+  image: z.string().max(12 * 1024 * 1024).regex(/^data:image\/(?:jpeg|jpg|png|webp);base64,/u).optional(),
+}).strict().refine((body) => Boolean(body.message || body.image), "先写下要问的");
 
 /**
  * Web 与全平台共用的拾间AI 深度个人 Agent 流式问答：
@@ -683,7 +754,13 @@ searchRouter.post(
       ]);
       if (!userRow) throw Errors.unauthorized("账号不存在或已失效");
 
-      quotaReservation = (await consumeCampusAssistantQuota(userId)).reservation;
+      const { units: unitPrices } = await getAiCostConfig();
+      const askedChem = !req.body.chemContext && (req.body.mode === "chem" || looksLikeOrganicMechanism(req.body.message));
+      // 会命中内置机理的不调用模型，按普通提问预留，结束时退回
+      const libraryHit = askedChem && !req.body.skipLibrary && !req.body.image && Boolean(findOrganicLibraryItem(req.body.message));
+      const reservedUnits = resolveQuestionUnits(unitPrices, { chem: askedChem && !libraryHit, image: Boolean(req.body.image) });
+      quotaReservation = (await consumeCampusAssistantQuota(userId, new Date(), 1, { units: reservedUnits })).reservation;
+      const meter = createAiMeter(quotaReservation?.source === "points");
       res.status(200);
       res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
       res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -710,34 +787,88 @@ searchRouter.post(
         loggedIn: true,
         schoolId,
       };
+      // 这次回答对应的日志，前端反馈“有帮助／没帮助”时带回来。
+      let logId: number | null = null;
+      let message: string = req.body.message;
+      let imageText = "";
+      let imageStep: PersonalAgentStepEvent | null = null;
+      const usage = {
+        createdById: userId,
+        pointCost: quotaReservation?.pointCost ?? 0,
+        onLog: (id: number | null) => { logId = id; },
+      };
+      const finish = async (response: { fallback: boolean; chem?: { mechanism: unknown } }, refund = response.fallback) => {
+        if (refund && quotaReservation) {
+          await refundCampusAssistantQuota(userId, quotaReservation);
+          quotaReservation = null;
+        } else {
+          // 没点开关、从图片里认出来的机理题，补上机理和普通提问的差价
+          const chemExtra = response.chem?.mechanism && !askedChem ? Math.max(0, unitPrices.chem - unitPrices.base) : 0;
+          const extra = chemExtra + resolveExtraUnits(unitPrices, meter);
+          if (extra) await chargeExtraAssistantUnits(userId, extra).catch(() => undefined);
+        }
+        if (!res.writableEnded) writeAssistantEvent(res, "done", { ...response, logId, ...(imageText ? { imageText } : {}) });
+        streamCompleted = true;
+        if (!res.writableEnded) res.end();
+      };
+      const onStep = (step: PersonalAgentStepEvent) => {
+        if (!res.writableEnded) writeAssistantEvent(res, "step", step);
+      };
+      const onAnswerDelta = (delta: string) => {
+        if (delta && !res.writableEnded) writeAssistantEvent(res, "delta", { delta });
+      };
+      const withImageStep = <T extends { steps?: PersonalAgentStepEvent[] }>(response: T): T => (
+        imageStep ? { ...response, steps: [imageStep, ...(response.steps ?? [])] } : response
+      );
 
       try {
+        await runWithAiMeter(meter, async () => {
+        let imageKind = "";
+        if (req.body.image) {
+          const step: PersonalAgentStepEvent = { id: "image-read", tool: "image", label: "读图", status: "running" };
+          onStep({ ...step });
+          const read = await readAssistantImage({ image: req.body.image, message, signal: controller.signal, usage: { createdById: userId } });
+          step.status = read.ok ? "done" : "error";
+          if (read.unsure.length) step.detail = `拿不准：${read.unsure.join("；")}`.slice(0, 160);
+          onStep({ ...step });
+          imageStep = step;
+          if (!read.ok) {
+            await finish(withImageStep({ answer: read.message, actions: [], suggestions: [], fallback: true, proposals: [], steps: [], memoryChanges: [] }));
+            return;
+          }
+          imageText = read.text;
+          imageKind = read.kind;
+          message = withAssistantImageText(message, read.text);
+        }
+
+        // 有机机理：用户点了开关、在播放器里追问、图片是有机题，或者问题本身就是在问机理。
+        if (req.body.mode === "chem" || req.body.chemContext || imageKind === "organic" || looksLikeOrganicMechanism(req.body.message)) {
+          const chem = await streamOrganicChem({
+            userId,
+            message,
+            history: req.body.history,
+            context: req.body.chemContext,
+            skipLibrary: Boolean(req.body.skipLibrary || req.body.image),
+            usage,
+            signal: controller.signal,
+            onStep,
+            onAnswerDelta,
+          });
+          // 命中内置机理没有调用模型，不算用量。
+          await finish(withImageStep(chem), chem.fallback || (chem.chem.source === "library" && !req.body.image));
+          return;
+        }
+
         // 没开个人模式，或还没同意当前版本的说明：按普通问答处理，不读任何个人数据
         if (!personalAgentActive(permissions)) {
           const basic = await streamCampusAssistant({
-            message: req.body.message,
+            message,
             history: req.body.history,
             context: assistantContext,
-            usage: { createdById: userId, pointCost: quotaReservation?.source === "points" ? 1 : 0 },
+            usage,
             signal: controller.signal,
-          }, (delta) => {
-            if (!delta || res.writableEnded) return;
-            writeAssistantEvent(res, "delta", { delta });
-          });
-          if (basic.fallback && quotaReservation) {
-            await refundCampusAssistantQuota(userId, quotaReservation);
-            quotaReservation = null;
-          }
-          if (!res.writableEnded) {
-            writeAssistantEvent(res, "done", {
-              ...basic,
-              proposals: [],
-              steps: [],
-              memoryChanges: [],
-            });
-          }
-          streamCompleted = true;
-          res.end();
+          }, onAnswerDelta);
+          await finish(withImageStep({ ...basic, proposals: [], steps: [], memoryChanges: [] }));
           return;
         }
 
@@ -750,7 +881,7 @@ searchRouter.post(
           : (await scheduleWidgetSessions.latest(userId).catch(() => null))?.token || null;
 
         const response = await streamCampusPersonalAgent({
-          message: req.body.message,
+          message,
           history: req.body.history,
           assistantContext,
           toolContext: {
@@ -769,27 +900,12 @@ searchRouter.post(
             signal: controller.signal,
             now: new Date(),
           },
-          usage: {
-            createdById: userId,
-            pointCost: quotaReservation?.source === "points" ? 1 : 0,
-          },
-          onStep: (step) => {
-            if (res.writableEnded) return;
-            writeAssistantEvent(res, "step", step);
-          },
-          onAnswerDelta: (delta) => {
-            if (!delta || res.writableEnded) return;
-            writeAssistantEvent(res, "delta", { delta });
-          },
+          usage,
+          onStep,
+          onAnswerDelta,
         });
-
-        if (response.fallback && quotaReservation) {
-          await refundCampusAssistantQuota(userId, quotaReservation);
-          quotaReservation = null;
-        }
-        if (!res.writableEnded) writeAssistantEvent(res, "done", response);
-        streamCompleted = true;
-        res.end();
+        await finish(withImageStep(response));
+        });
       } catch (innerErr) {
         if (innerErr instanceof JwxtReauthRequiredError) {
           if (quotaReservation) {
@@ -813,13 +929,75 @@ searchRouter.post(
       }
       if (clientDisconnected) return;
       if (!streamStarted) return next(error);
-      if (!res.writableEnded) writeAssistantEvent(res, "error", { message: "拾间AI暂时不可用，请稍后再试" });
+      const message = error instanceof Error && /^图片/u.test(error.message) ? error.message : "拾间AI暂时不可用，请稍后再试";
+      if (!res.writableEnded) writeAssistantEvent(res, "error", { message });
       streamCompleted = true;
       if (!res.writableEnded) res.end();
     }
   },
 );
 
+/** 浏览器核对机理没过时要求修改；每个问题最多两次，不另外扣额度。 */
+searchRouter.post(
+  "/assistant/chem/repair",
+  securityRateLimit("campus-assistant", 20, 60_000),
+  validate(z.object({
+    ticket: z.string().uuid(),
+    problems: z.array(z.string().trim().min(1).max(300)).min(1).max(12),
+  }).strict()),
+  async (req, res) => {
+    const controller = new AbortController();
+    const abort = () => { if (!res.writableEnded) controller.abort(new Error("客户端已断开连接，AI 请求已取消")); };
+    req.on("aborted", abort);
+    res.on("close", abort);
+    res.status(200);
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+    const startedAt = Date.now();
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded) writeAssistantEvent(res, "heartbeat", { status: "generating", elapsedMs: Date.now() - startedAt });
+    }, 5_000);
+    heartbeat.unref?.();
+    try {
+      let logId: number | null = null;
+      // 修改算在原来那次提问里，不另扣额度；钱记在平台头上
+      const response = await metered(null, () => repairOrganicChem({
+        userId: req.user!.userId,
+        ticket: req.body.ticket,
+        problems: req.body.problems,
+        signal: controller.signal,
+        usage: { createdById: req.user!.userId, pointCost: 0, onLog: (id) => { logId = id; } },
+        onStep: (step) => { if (!res.writableEnded) writeAssistantEvent(res, "step", step); },
+      }));
+      if (!res.writableEnded) {
+        if (response) writeAssistantEvent(res, "done", { ...response, logId });
+        else writeAssistantEvent(res, "error", { message: "这次修改的机会已经用完" });
+      }
+    } catch {
+      if (!res.writableEnded && !controller.signal.aborted) writeAssistantEvent(res, "error", { message: "修改没有完成，请稍后再试" });
+    } finally {
+      clearInterval(heartbeat);
+      if (!res.writableEnded) res.end();
+    }
+  },
+);
+
+searchRouter.post(
+  "/assistant/feedback",
+  securityRateLimit("campus-assistant-history", 60, 60_000),
+  validate(z.object({ logId: z.number().int().positive(), rating: z.enum(["up", "down"]) }).strict()),
+  async (req, res, next) => {
+    try {
+      if (!await recordAssistantFeedback(req.body.logId, req.user!.userId, req.body.rating)) throw Errors.notFound("这条回答的记录已经不在了");
+      ok(res, { ok: true });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 function writeAssistantEvent(res: any, event: string, payload: unknown) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
