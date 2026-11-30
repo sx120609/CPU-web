@@ -77,6 +77,8 @@ function makeLabel(a: PlacedAtom, ns: PlacedAtom[], heavyInFrag: number): Label 
         const top = corners.sort((m, n) => n.v - m.v)[0];
         toLeft = top.x < 0; low = top.y > 0;
       }
+      // 氢写在左边时电荷在右边：键从右上出去就挪到右下
+      if (left && gap(-Math.PI / 4) < 0.75 && gap(Math.PI / 4) > gap(-Math.PI / 4)) low = true;
       const x = toLeft ? -hw - w - 0.005 : (stacked ? hw : box.x1) + 0.015;
       const cy = low ? cap : -cap;
       runs.push({ s: q, x, y: cy + size * 0.28, size, kind: "charge" });
