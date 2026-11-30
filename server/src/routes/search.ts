@@ -27,6 +27,7 @@ import {
 } from "../services/personalAgent/store";
 import { JwxtReauthRequiredError, type PersonalAgentStepEvent } from "../services/personalAgent/types";
 import { looksLikeOrganicFollowUp, looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../services/organicChem";
+import { findOrganicLibraryItem } from "../services/organicChem/library";
 import { mayNeedOrganicMechanism, triageOrganicQuestion } from "../services/organicChem/triage";
 import { dropAssistantRun, findAssistantRun, startAssistantRun, tooManyAssistantRuns } from "../services/assistantRuns";
 import { readAssistantImage, withAssistantImageText } from "../services/assistantImageRead";
@@ -828,7 +829,7 @@ searchRouter.post(
         // 有机机理：在播放器里点了一处、重问、图片是有机题，或者问题本身就写明了在问机理；
         // 其余看着像化学的交给便宜的模型结合上下文判断，顺便把问题补全。
         let chemQuestion = Boolean(req.body.chemContext) || req.body.mode === "chem" || imageKind === "organic"
-          || looksLikeOrganicMechanism(req.body.message);
+          || looksLikeOrganicMechanism(req.body.message) || Boolean(findOrganicLibraryItem(req.body.message));
         if (!chemQuestion && mayNeedOrganicMechanism(message, req.body.history)) {
           onStep({ id: "triage", tool: "triage", label: "理解问题", status: "running" });
           const triage = await triageOrganicQuestion(message, req.body.history, run.signal);

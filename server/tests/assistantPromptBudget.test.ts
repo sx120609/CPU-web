@@ -106,7 +106,11 @@ test("思考强度和思考摘要只给认得它们的 Claude，正文和思考�
 });
 
 test("费歇尔吲哚走机理库，换了底物不算命中", () => {
-  for (const q of ["给我介绍一下费歇尔吲哚合成法", "写出苯肼和丙酮在酸催化下费歇尔吲哚合成的机理"]) assert.equal(findOrganicLibraryItem(q)?.id, "fischer-indole", q);
+  for (const q of ["给我介绍一下费歇尔吲哚合成法", "写出苯肼和丙酮在酸催化下费歇尔吲哚合成的机理", "请介绍苯肼与丙酮在酸性加热条件下进行的费歇尔吲哚合成法，并画出逐步反应机理。"]) assert.equal(findOrganicLibraryItem(q)?.id, "fischer-indole", q);
   assert.equal(findOrganicLibraryItem("苯肼和环己酮的费歇尔吲哚合成机理"), null);
   assert.ok(findOrganicLibraryItem("费歇尔吲哚")?.intro);
+  // 光提到同样的底物不算：克莱森缩合、费歇尔酯化、费歇尔投影式都不是库里的反应
+  for (const q of ["写出乙酸乙酯在乙醇钠作用下克莱森酯缩合的机理", "介绍一下克莱森酯缩合", "乙酸和乙醇的费歇尔酯化机理", "费歇尔投影式怎么看", "丙酮的羰基还原", "丙烯和溴的加成"]) assert.equal(findOrganicLibraryItem(q), null, q);
+  assert.equal(findOrganicLibraryItem("费歇尔吲哚合成有什么应用"), null);
+  assert.equal(findOrganicLibraryItem("乙酸乙酯的皂化机理")?.id, "saponification");
 });

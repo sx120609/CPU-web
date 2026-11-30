@@ -271,7 +271,8 @@ async function produce(
     ...(repairs ? {} : { effort: "low" as const }),
     onThinking: async (thought) => {
       const line = lastThought(thought);
-      if (!thinking || !line || line === shown || Date.now() - shownAt < 900 || containsRestrictedPublicTopic(line)) return;
+      // 摘要有时是英文的，不给学生看
+      if (!thinking || !/[\u4e00-\u9fff]{2}/u.test(line) || line === shown || Date.now() - shownAt < 900 || containsRestrictedPublicTopic(line)) return;
       shown = line;
       shownAt = Date.now();
       await hooks.onStep?.({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "running", detail: line });

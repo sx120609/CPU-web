@@ -1,10 +1,10 @@
 import type { OrganicMechanism } from "./contract";
 
 // 内置机理。只写带编号的结构和讲解，箭头由浏览器里的程序推。
-export interface OrganicLibraryItem extends OrganicMechanism { tags: string[]; keywords: string[]; /** 有就用它作回答，没有只写一句标题。 */ intro?: string }
+export interface OrganicLibraryItem extends OrganicMechanism { /** 问题里必须出现的反应名；光提到同样的底物不算。 */ must: RegExp; tags: string[]; keywords: string[]; /** 有就用它作回答，没有只写一句标题。 */ intro?: string }
 export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
   {
-    id: "sn2", title: "SN2 亲核取代", subtitle: "(R)-2-溴丁烷 + HS⁻", tags: ["取代", "立体化学"], keywords: ["sn2", "取代", "2-溴丁烷", "构型翻转", "瓦尔登"],
+    id: "sn2", must: /sn2|双分子亲核取代/u, title: "SN2 亲核取代", subtitle: "(R)-2-溴丁烷 + HS⁻", tags: ["取代", "立体化学"], keywords: ["sn2", "取代", "2-溴丁烷", "构型翻转", "瓦尔登"],
     steps: [{
       title: "背面进攻，溴同时离去", conditions: "DMF",
       reactants: ["[SH-:1]", "[CH3:2][C@H:3]([CH2:4][CH3:5])[Br:6]"], products: ["[CH3:2][C@@H:3]([CH2:4][CH3:5])[SH:1]", "[Br-:6]"],
@@ -12,7 +12,7 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     }],
   },
   {
-    id: "e2", title: "E2 消除", subtitle: "2-溴-2-甲基丁烷 + EtO⁻", tags: ["消除"], keywords: ["e2", "消除", "查依采夫", "2-溴-2-甲基丁烷", "乙醇钠"],
+    id: "e2", must: /e2|双分子消除/u, title: "E2 消除", subtitle: "2-溴-2-甲基丁烷 + EtO⁻", tags: ["消除"], keywords: ["e2", "消除", "查依采夫", "2-溴-2-甲基丁烷", "乙醇钠"],
     steps: [{
       title: "夺 β-H、成双键、溴离去同时发生", conditions: "EtOH，加热",
       reactants: ["[CH3:20][CH2:21][O-:1]", "[H:9][CH:2]([CH3:7])[C:3]([CH3:5])([CH3:6])[Br:4]"], products: ["[CH3:20][CH2:21][O:1][H:9]", "[CH3:7][CH:2]=[C:3]([CH3:5])[CH3:6]", "[Br-:4]"],
@@ -20,7 +20,7 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     }],
   },
   {
-    id: "addition", title: "羰基亲核加成", subtitle: "丙酮 + HCN，生成氰醇", tags: ["加成", "羰基"], keywords: ["羰基", "加成", "氰醇", "丙酮", "hcn", "氰化"],
+    id: "addition", must: /氰醇|hcn|氢氰酸|氰化|氰根|亲核加成/u, title: "羰基亲核加成", subtitle: "丙酮 + HCN，生成氰醇", tags: ["加成", "羰基"], keywords: ["羰基", "加成", "氰醇", "丙酮", "hcn", "氰化"],
     steps: [
       {
         title: "氰根进攻羰基碳", conditions: "CN⁻（催化量）",
@@ -35,7 +35,7 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     ],
   },
   {
-    id: "nitration", title: "苯的硝化", subtitle: "HNO₃ / H₂SO₄", tags: ["芳香亲电取代"], keywords: ["硝化", "苯", "芳香", "亲电取代", "硝酸", "混酸"],
+    id: "nitration", must: /硝化/u, title: "苯的硝化", subtitle: "HNO₃ / H₂SO₄", tags: ["芳香亲电取代"], keywords: ["硝化", "苯", "芳香", "亲电取代", "硝酸", "混酸"],
     steps: [
       {
         title: "硝酸被质子化", conditions: "H₂SO₄",
@@ -60,7 +60,7 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     ],
   },
   {
-    id: "saponification", title: "酯的碱性水解", subtitle: "乙酸乙酯 + OH⁻", tags: ["酰基取代", "羰基"], keywords: ["酯", "水解", "皂化", "乙酸乙酯", "酰基"],
+    id: "saponification", must: /水解|皂化/u, title: "酯的碱性水解", subtitle: "乙酸乙酯 + OH⁻", tags: ["酰基取代", "羰基"], keywords: ["酯", "水解", "皂化", "乙酸乙酯", "酰基"],
     steps: [
       {
         title: "氢氧根加成到羰基碳", conditions: "NaOH，H₂O",
@@ -80,7 +80,7 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     ],
   },
   {
-    id: "sn1", title: "SN1 取代", subtitle: "叔丁基溴在水中溶剂解", tags: ["取代"], keywords: ["sn1", "溶剂解", "叔丁基溴", "水解", "碳正离子"],
+    id: "sn1", must: /sn1|溶剂解|单分子亲核取代/u, title: "SN1 取代", subtitle: "叔丁基溴在水中溶剂解", tags: ["取代"], keywords: ["sn1", "溶剂解", "叔丁基溴", "水解", "碳正离子"],
     steps: [
       { title: "溴离去，生成叔碳正离子", conditions: "H₂O，慢步骤", reactants: ["[CH3:1][C:2]([CH3:3])([CH3:4])[Br:5]"], products: ["[CH3:1][C+:2]([CH3:3])[CH3:4]", "[Br-:5]"], why: "叔碳正离子有三个甲基的超共轭稳定，极性的水又能稳定离子，所以 C–Br 键先断。这一步最慢，决定速率。" },
       { title: "水进攻碳正离子", conditions: "", reactants: ["[CH3:1][C+:2]([CH3:3])[CH3:4]", "[H:11][O:10][H:12]"], products: ["[CH3:1][C:2]([CH3:3])([CH3:4])[O+:10]([H:11])[H:12]"], why: "碳正离子是平面的，水从两面都能进攻。若中心碳有手性，产物会外消旋化。" },
@@ -88,14 +88,14 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     ],
   },
   {
-    id: "hbr", title: "烯烃加 HBr", subtitle: "丙烯 + HBr，马氏加成", tags: ["加成"], keywords: ["hbr", "丙烯", "马氏", "加成", "烯烃"],
+    id: "hbr", must: /hbr|溴化氢|氢溴酸|马氏/u, title: "烯烃加 HBr", subtitle: "丙烯 + HBr，马氏加成", tags: ["加成"], keywords: ["hbr", "丙烯", "马氏", "加成", "烯烃"],
     steps: [
       { title: "双键夺取质子，生成仲碳正离子", conditions: "", reactants: ["[CH3:1][CH:2]=[CH2:3]", "[H:4][Br:5]"], products: ["[CH3:1][CH+:2][CH2:3][H:4]", "[Br-:5]"], why: "质子加到含氢多的碳上，正电荷落在取代多的碳上，仲碳正离子比伯碳正离子稳定得多。" },
       { title: "溴负离子进攻碳正离子", conditions: "", reactants: ["[CH3:1][CH+:2][CH3:3]", "[Br-:5]"], products: ["[CH3:1][CH:2]([CH3:3])[Br:5]"], why: "得到 2-溴丙烷，也就是马氏产物。" },
     ],
   },
   {
-    id: "aldol", title: "羟醛加成", subtitle: "乙醛，稀碱", tags: ["羰基", "加成"], keywords: ["羟醛", "乙醛", "aldol", "烯醇负离子", "稀碱"],
+    id: "aldol", must: /羟醛|aldol/u, title: "羟醛加成", subtitle: "乙醛，稀碱", tags: ["羰基", "加成"], keywords: ["羟醛", "乙醛", "aldol", "烯醇负离子", "稀碱"],
     steps: [
       { title: "碱夺取 α-H，生成烯醇负离子", conditions: "稀 NaOH", reactants: ["[OH-:1]", "[H:9][CH2:2][CH:3]=[O:4]"], products: ["[OH:1][H:9]", "[CH2:2]=[CH:3][O-:4]"], why: "α-H 受羰基影响，pKa 约 17 到 20，可以被氢氧根夺走。负电荷分散到氧上。" },
       { title: "烯醇负离子进攻另一分子醛", conditions: "", reactants: ["[CH2:2]=[CH:3][O-:4]", "[CH3:5][CH:6]=[O:7]"], products: ["[O:4]=[CH:3][CH2:2][CH:6]([CH3:5])[O-:7]"], why: "氧上的电子压回来重建羰基，双键的 π 电子从 α-碳进攻另一分子的羰基碳，形成新的碳碳键。" },
@@ -103,7 +103,7 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     ],
   },
   {
-    id: "chlorination", title: "甲烷的自由基氯代", subtitle: "Cl₂，光照", tags: ["自由基"], keywords: ["自由基", "氯代", "甲烷", "光照", "卤代", "链反应"],
+    id: "chlorination", must: /氯代|氯化|卤代|链反应/u, title: "甲烷的自由基氯代", subtitle: "Cl₂，光照", tags: ["自由基"], keywords: ["自由基", "氯代", "甲烷", "光照", "卤代", "链反应"],
     steps: [
       { title: "链引发：氯分子均裂", conditions: "hν", reactants: ["[Cl:1][Cl:2]"], products: ["[Cl:1]", "[Cl:2]"], why: "光子的能量打断 Cl–Cl 键，两个氯各带走一个电子。一个电子的移动用鱼钩箭头表示。" },
       { title: "链增长：氯原子夺氢", conditions: "", reactants: ["[Cl:1]", "[H:5][CH3:6]"], products: ["[Cl:1][H:5]", "[CH3:6]"], why: "氯原子的单电子和 C–H 键里的一个电子配成 H–Cl，另一个电子留在碳上，生成甲基自由基。" },
@@ -111,7 +111,7 @@ export const ORGANIC_LIBRARY: OrganicLibraryItem[] = [
     ],
   },
   {
-    id: "fischer-indole", title: "费歇尔吲哚合成", subtitle: "苯肼 + 丙酮，酸催化，得 2-甲基吲哚", tags: ["杂环", "重排"], keywords: ["费歇尔", "费舍尔", "fischer", "吲哚", "indole", "苯肼", "丙酮"],
+    id: "fischer-indole", must: /(?:费歇尔|费舍尔|费歇|fischer).*(?:吲哚|indole)/u, title: "费歇尔吲哚合成", subtitle: "苯肼 + 丙酮，酸催化，得 2-甲基吲哚", tags: ["杂环", "重排"], keywords: ["酸性", "费歇尔", "费舍尔", "fischer", "吲哚", "indole", "苯肼", "丙酮"],
     intro: "**费歇尔吲哚合成**：芳基肼和醛、酮在酸里加热，一锅得到吲哚。这里以苯肼 {{mol:NNc1ccccc1}} 和丙酮 {{mol:CC(C)=O}} 为例，产物是 2-甲基吲哚 {{mol:Cc1cc2ccccc2[nH]1}}，同时放出 NH₃。\n- **成腙**：末端 NH₂ 进攻羰基，脱水成腙\n- **互变**：腙异构成烯肼\n- **[3,3]-σ 重排**：N–N 断开，苯环邻位成 C–C 键，这一步决定产物的骨架\n- **恢复芳香、关环、脱氨**：氨基进攻亚胺碳，失去 NH₃，得到吲哚\n\n要点：酮的 α 位至少有一个 CH₂ 或 CH₃；丢掉的是末端氮，连着苯环的氮留在吲哚里；常用的酸有 HCl、H₂SO₄、多聚磷酸、ZnCl₂。",
     steps: [
       { title: "羰基质子化", conditions: "H⁺，加热", reactants: ["[CH3:11][C:9](=[O:10])[CH3:12]","[OH2+:20][H:21]"], products: ["[CH3:11][C:9](=[O+:10][H:21])[CH3:12]","[OH2:20]"], why: "酸让丙酮的羰基氧带上正电，羰基碳更缺电子。" },
@@ -137,11 +137,12 @@ const QUALIFIERS = /丁酮|戊酮|丙醛|丁醛|丙酮酸|甲氧基|取代苯肼
 /** 命中两个以上关键词才算，宁可漏也不要答非所问。 */
 export function findOrganicLibraryItem(question: string): OrganicLibraryItem | null {
   const q = question.toLowerCase().replace(/s+/gu, "");
-  if (q.length > 60 || /比较|区别|为什么|哪个|命名|怎么区分|还是|能不能|会不会|是否/u.test(q)) return null;
+  if (q.length > 60 || /比较|区别|为什么|哪个|命名|怎么区分|还是|能不能|会不会|是否|应用|用途|考点|历史|产率|实验/u.test(q)) return null;
   let best: { item: OrganicLibraryItem; n: number } | null = null;
   const qualifiers = q.match(QUALIFIERS) ?? [];
   for (const item of ORGANIC_LIBRARY) {
     const about = `${item.title}${item.subtitle ?? ""}${item.keywords.join("")}`;
+    if (!item.must.test(q)) continue;
     if (qualifiers.some((word) => !about.includes(word))) continue;
     const n = item.keywords.filter((k) => q.includes(k.toLowerCase().replace(/s+/gu, ""))).length;
     if (n >= 2 && (!best || n > best.n)) best = { item, n };
