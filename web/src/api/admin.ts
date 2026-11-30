@@ -795,7 +795,8 @@ export interface AiCostConfig {
   webSearchYuan: number;
   freeDailyYuan: number;
   hardDailyYuan: number;
-  units: { base: number; chem: number; image: number; webSearch: number; imageGeneration: number };
+  tokensPerQuota: number;
+  maxUnitsPerQuestion: number;
 }
 
 export interface AiCostOverview {

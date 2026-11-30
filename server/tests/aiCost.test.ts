@@ -12,8 +12,7 @@ import {
   readTokenUsage,
   recordGeneratedImage,
   resetAiCostForTests,
-  resolveExtraUnits,
-  resolveQuestionUnits,
+  resolveUsageUnits,
   runWithAiMeter,
   tokenCostMicros,
 } from "../src/services/aiCost";
@@ -96,15 +95,23 @@ test("一次提问的成本归到自己的账上，联网和生图另加收", as
   assert.equal(meter.images, 1);
   assert.equal(Math.round(meter.costMicros), 1500 + 150 + Math.round(config.webSearchYuan * 1e6) + config.imageYuan * 1e6);
   assert.ok(pendingAiCostForTests().every((row) => row.paid));
-  assert.equal(resolveExtraUnits(config.units, meter), config.units.webSearch + config.units.imageGeneration);
 });
 
-test("一次提问扣几次", () => {
-  const units = DEFAULT_AI_COST_CONFIG.units;
-  assert.equal(resolveQuestionUnits(units, {}), 1);
-  assert.equal(resolveQuestionUnits(units, { chem: true }), 2);
-  assert.equal(resolveQuestionUnits(units, { image: true }), 2);
-  assert.equal(resolveQuestionUnits(units, { chem: true, image: true }), 3);
+test("一次提问扣几次：按花费折算回输入 token，缓存便宜、输出贵，有上限", () => {
+  const prices = [{ match: "opus", input: 30, cached: 1.5, output: 150 }, { match: "", input: 10, cached: 1, output: 50 }];
+  const cfg = { prices, tokensPerQuota: 12_000, maxUnitsPerQuestion: 10 };
+  const units = (input: number, cached: number, output: number, model = "claude-opus-5-5") => resolveUsageUnits(cfg, model, { costMicros: tokenCostMicros(cfg, model, { input, cached, output, estimated: false }) });
+  assert.deepEqual(units(4_500, 4_900, 600), { tokens: 7_745, units: 1 });
+  assert.equal(units(0, 0, 0).units, 1);
+  assert.equal(units(1_300, 0, 3_400).units, 2);
+  assert.equal(units(1_300, 0, 8_000).units, 4);
+  assert.equal(units(500_000, 0, 0).units, 10);
+  // 换成便宜模型，同样的 token 扣同样的次数
+  assert.equal(units(4_500, 9_000, 600, "x").units, 1);
+  assert.equal(resolveUsageUnits({ ...cfg, prices: [{ match: "", input: 0, cached: 0, output: 0 }] }, "m", { costMicros: 9e9 }).units, 1);
+  // 以前存的配置带着 units，照样认
+  const old = aiCostConfigSchema.parse({ prices, imageYuan: 0.3, webSearchYuan: 0.07, freeDailyYuan: 0, hardDailyYuan: 0, units: { base: 1, chem: 2 } });
+  assert.deepEqual([old.tokensPerQuota, old.maxUnitsPerQuestion, old.freeDailyYuan, "units" in old], [12_000, 10, 0, false]);
   assert.equal(aiCostConfigSchema.safeParse(DEFAULT_AI_COST_CONFIG).success, true);
   assert.equal(aiCostConfigSchema.safeParse({ ...DEFAULT_AI_COST_CONFIG, freeDailyYuan: -1 }).success, false);
   assert.equal(aiCostDateKey(new Date("2026-11-30T16:30:00Z")), "2026-12-01");

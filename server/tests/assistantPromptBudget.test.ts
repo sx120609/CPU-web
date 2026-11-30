@@ -5,7 +5,6 @@ import { claudeThinkingFields, readAiJsonTextStream, toAnthropicMessagesBody } f
 import { compactAssistantHistory, selectRelevantKnowledge } from "../src/services/assistantPromptBudget";
 import { buildAssistantMessages, listCampusAssistantActions, loadCampusAssistantKnowledge, needsCampusKnowledge, selectCampusAssistantKnowledge } from "../src/services/campusAssistant";
 import { getFeatures } from "../src/services/siteSettings";
-import { lastThought } from "../src/services/organicChem";
 import { findOrganicLibraryItem } from "../src/services/organicChem/library";
 import { mayNeedOrganicMechanism, parseOrganicTriage } from "../src/services/organicChem/triage";
 import { createAiMeter, beginMeteredLog, meterAiResponse, resetAiCostForTests, runWithAiMeter, takeMeteredLog } from "../src/services/aiCost";
@@ -101,8 +100,6 @@ test("思考强度和思考摘要只给认得它们的 Claude，正文和思考�
   let thought = "", text = "";
   const all = await readAiJsonTextStream(new Response(body, { headers: { "content-type": "text/event-stream" } }), "anthropic_messages", (d) => { text += d; }, undefined, (d) => { thought += d; });
   assert.deepEqual([all, text, thought], ["答案", "答案", "先看亚胺离子。"]);
-  assert.equal(lastThought("先确定编号。**再写第二步的中间体**。还没写完"), "再写第二步的中间体");
-  assert.equal(lastThought("还没写完"), "");
 });
 
 test("费歇尔吲哚走机理库，换了底物不算命中", () => {

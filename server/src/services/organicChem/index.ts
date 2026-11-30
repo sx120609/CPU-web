@@ -66,6 +66,8 @@ interface OrganicHooks {
   usage?: OrganicChemUsage;
   onStep?: (step: PersonalAgentStepEvent) => void | Promise<void>;
   onAnswerDelta?: (delta: string) => void | Promise<void>;
+  /** 思考摘要，边想边推给用户看。 */
+  onThought?: (delta: string) => void | Promise<void>;
   /** 可注入，便于测试。 */
   modelRunner?: (messages: AiJsonMessage[], onDelta: (delta: string) => Promise<void>) => Promise<string>;
 }
@@ -139,7 +141,7 @@ async function generate(
   summary: string,
   hooks: OrganicHooks,
   onText: (all: string) => Promise<void>,
-  options: { effort?: "low"; onThinking?: (all: string) => Promise<void> } = {},
+  options: { effort?: "low" } = {},
 ): Promise<{ content: string; unavailable?: boolean }> {
   if (hooks.modelRunner) {
     let all = "";
@@ -172,6 +174,7 @@ async function generate(
   for (const model of candidates) {
     let all = "";
     let thought = "";
+    let thoughtHidden = false;
     try {
       const send = (claude?: ClaudeRequestOptions) => sendAiJsonRequestWithProviderFallback({
         ...(claude ? { claude } : {}),
@@ -198,7 +201,8 @@ async function generate(
         await onText(all);
       }, undefined, async (delta) => {
         thought += delta;
-        await options.onThinking?.(thought);
+        if (!thoughtHidden && containsRestrictedPublicTopic(thought.slice(-600))) thoughtHidden = true;
+        if (!thoughtHidden) await hooks.onThought?.(delta);
       });
       await finishAiReviewLogSuccess(logId, content.slice(0, 4_000));
       return { content };
@@ -215,12 +219,6 @@ async function generate(
   const message = lastError instanceof Error ? lastError.message : "AI 请求失败";
   await finishAiReviewLogError(logId, message);
   throw lastError instanceof Error ? lastError : new Error(message);
-}
-
-/** 思考摘要里最近一句完整的话。 */
-export function lastThought(text: string) {
-  const sentences = text.replace(/[*#`]/gu, "").split(/[。！？\n]|[.!?](?=\s|$)/u).slice(0, -1).map((item) => item.trim()).filter((item) => item.length >= 4);
-  return (sentences.at(-1) ?? "").slice(0, 80);
 }
 
 /** 生成一次并整理成回答；第一次回答边写边推文字，修改时只报步骤。 */
@@ -244,8 +242,6 @@ async function produce(
   await emit({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "running" });
   let emitted = "";
   let seen = 0;
-  let shown = "";
-  let shownAt = 0;
   let restricted = false;
   let thinking = true;
   const { content, unavailable } = await generate(messages, label, summary, hooks, async (all) => {
@@ -263,20 +259,12 @@ async function produce(
     }
     const titles = partialOrganicSteps(all);
     while (seen < titles.length) {
-      await emit({ id: `chem-${round}-${seen + 1}`, tool: "chem", label: `第 ${seen + 1} 步 · ${titles[seen].slice(0, 40)}`, status: "done" });
+      await emit({ id: `chem-${round}-${seen + 1}`, tool: "chem", label: `第 ${seen + 1} 步 · ${titles[seen]}`, status: "done" });
       seen += 1;
     }
   }, {
     // 有引擎核对兜底，第一遍少想一点；核对没过再按默认强度改
     ...(repairs ? {} : { effort: "low" as const }),
-    onThinking: async (thought) => {
-      const line = lastThought(thought);
-      // 摘要有时是英文的，不给学生看
-      if (!thinking || !/[\u4e00-\u9fff]{2}/u.test(line) || line === shown || Date.now() - shownAt < 900 || containsRestrictedPublicTopic(line)) return;
-      shown = line;
-      shownAt = Date.now();
-      await hooks.onStep?.({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "running", detail: line });
-    },
   });
   if (unavailable) return emptyResponse("拾间AI问答暂未启用。", { fallback: true });
   if (thinking) await emit({ id: `chem-${round}-think`, tool: "chem", label: thinkLabel, status: "done" });

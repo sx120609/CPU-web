@@ -54,7 +54,7 @@ test("模型输出按不可信数据收拾", () => {
   assert.equal(parseOrganicReply("不是 JSON"), null);
   assert.equal(parseOrganicReply("{\"answer\":\"a\",\"mechanism\":null}")?.mechanism, null);
   const cleaned = cleanOrganicMechanism({ title: "x".repeat(99), steps: [{ title: 1, reactants: ["C", 3, "y".repeat(999)], products: "no" }] });
-  assert.equal(cleaned?.title.length, 40);
+  assert.equal(cleaned?.title.length, 60);
   assert.deepEqual(cleaned?.steps[0].reactants, ["C"]);
   assert.deepEqual(cleaned?.steps[0].products, []);
   assert.equal(cleanOrganicMechanism({ steps: [] }), null);

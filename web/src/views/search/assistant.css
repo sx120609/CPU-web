@@ -96,8 +96,10 @@
 .sj-live-steps em { margin-left: 8px; font-style: normal; opacity: 0.85; }
 .sj-live-now { display: flex; align-items: center; gap: 10px; min-height: 24px; font-size: 14px; }
 .sj-live-now time { margin-left: 8px; font-size: 13px; opacity: 0.7; font-variant-numeric: tabular-nums; }
-.sj-live-now em { display: block; margin-top: 2px; font-style: normal; font-size: 13px; opacity: 0.8; animation: sj-step-in 0.28s ease-out; }
-.sj-live-now:has(em) { align-items: flex-start; }
+/* 思考摘要：只露最后几行，新的从下面出来，上沿渐隐 */
+.sj-thought { display: flex; flex-direction: column-reverse; max-height: 7.2em; margin-left: 9px; padding-left: 20px; overflow: hidden; border-left: 1.5px solid var(--sj-line, var(--cpu-border)); font-size: 13px; line-height: 1.8; mask-image: linear-gradient(to bottom, transparent 0, #000 2.2em); -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.2em); }
+.sj-thought p { margin: 0; padding-top: 1.6em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sj-thought-full { max-height: 320px; margin: 10px 0 0; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
 .sj-live-now svg { width: 20px; height: 20px; }
 .sj-trace { color: var(--cpu-text-muted); font-size: 13px; }
 .sj-trace summary { display: inline-flex; align-items: center; gap: 6px; padding: 3px 0; border-radius: 6px; list-style: none; cursor: pointer; transition: color 0.2s; }

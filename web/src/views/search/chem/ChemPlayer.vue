@@ -7,7 +7,7 @@ import { ElMessage } from "element-plus";
 import { hasNativeImageSaveBridge } from "@/utils/nativeBridge";
 import { openImageGallery } from "@/utils/imageViewer";
 import { bounds } from "./engine/draw";
-import { mechanismSvg } from "./engine/figure";
+import { FIGURE_FONT, mechanismFigure } from "./engine/figure";
 import { chem } from "./formula";
 import Canvas from "./ChemCanvas.vue";
 import Icon from "../SjIcon.vue";
@@ -107,10 +107,15 @@ const about = computed(() => `第 ${i.value + 1} 步${active.value != null ? ` �
 function tell() { if (active.value != null || info.value) emit("context", ctx(), about.value); }
 // 导出
 async function png(): Promise<Blob> {
-  const { svg, w, h } = mechanismSvg(props.result); const img = new Image();
-  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); await img.decode();
-  const c = document.createElement("canvas"); const k = Math.min(3, 4000 / w); c.width = w * k; c.height = h * k;
-  const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  const { svg, texts, w, h, unit } = mechanismFigure(props.result); const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await Promise.all([img.decode(), ...[400, 500, 700].map((x) => document.fonts.load(`${x} 16px 'HarmonyOS Sans SC'`, texts.map((t) => t.s).join("")).catch(() => []))]);
+  // 按 3 倍出图；太大的按手机画布的上限缩
+  const k = Math.min(3, 4096 / w, 4096 / h, Math.sqrt(16_000_000 / (w * h)));
+  const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext("2d")!; g.drawImage(img, 0, 0, c.width, c.height);
+  const u = unit * k; g.textBaseline = "alphabetic";
+  for (const t of texts) { g.font = `${t.weight} ${t.size * u}px ${FIGURE_FONT}`; g.fillStyle = t.color; g.textAlign = t.anchor === "middle" ? "center" : t.anchor; g.fillText(t.s, t.x * u, t.y * u); }
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("导出失败"))), "image/png"));
 }
 function save(b: Blob, ext: string) { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${props.result.title}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }

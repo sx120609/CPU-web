@@ -4,7 +4,7 @@ import { prisma } from "../prisma";
 import { Errors, ok } from "../utils/response";
 import { withCache } from "../services/cache";
 import { normalizeServiceCard, visibleServiceWhere } from "../services/serviceCards";
-import { getFeatures } from "../services/siteSettings";
+import { getFeatures, getSiteConfig } from "../services/siteSettings";
 import { resolveForumAccess } from "../services/forumAccess";
 import { visibleBoardSlugFilter } from "../services/retiredBoards";
 import { decodeTopicsForViewerForList, forumAuthorReputationSelect } from "../services/forumPresentation";
@@ -45,8 +45,7 @@ import {
 import {
   createAiMeter,
   getAiCostConfig,
-  resolveExtraUnits,
-  resolveQuestionUnits,
+  resolveUsageUnits,
   runWithAiMeter,
   type AiMeter,
 } from "../services/aiCost";
@@ -65,17 +64,17 @@ import { applySchoolToSiteFeatures, requestSchoolId, requireSchoolModule } from 
 
 export const searchRouter = Router();
 
-/** 一次提问的成本记到它自己的账上；联网和生图跑完后按实际加收。 */
+/** 一次提问的成本记到它自己的账上，跑完按实际用量补扣。 */
 async function metered<T>(reservation: CampusAssistantQuotaReservation | null, run: (meter: AiMeter) => Promise<T>) {
   const meter = createAiMeter(reservation?.source === "points");
   return runWithAiMeter(meter, () => run(meter));
 }
 
-async function settleExtras(userId: number, meter: AiMeter, response: { fallback?: boolean }) {
-  if (response.fallback) return;
-  const { units } = await getAiCostConfig();
-  const extra = resolveExtraUnits(units, meter);
-  if (extra) await chargeExtraAssistantUnits(userId, extra).catch(() => undefined);
+/** 预留的那一次之外还差几次，补扣；返回一共扣了几次。 */
+async function settleUsage(userId: number, meter: AiMeter) {
+  const { units } = resolveUsageUnits(await getAiCostConfig(), getSiteConfig().assistantModel, meter);
+  const extra = await chargeExtraAssistantUnits(userId, units - 1).catch(() => ({ units: 0 }));
+  return 1 + extra.units;
 }
 
 const assistantSchema = z.object({
@@ -114,11 +113,11 @@ const assistantHistoryChemSchema = z.object({
   source: z.enum(["library", "ai"]),
   mechanism: z.object({
     id: z.string().max(40),
-    title: z.string().max(40),
-    subtitle: z.string().max(60).optional(),
+    title: z.string().max(60),
+    subtitle: z.string().max(100).optional(),
     steps: z.array(z.object({
-      title: z.string().max(40),
-      conditions: z.string().max(40).optional(),
+      title: z.string().max(60),
+      conditions: z.string().max(60).optional(),
       reactants: z.array(z.string().max(400)).max(6),
       products: z.array(z.string().max(400)).max(6),
       why: z.string().max(600).optional(),
@@ -358,7 +357,7 @@ searchRouter.post(
           pointCost: quotaReservation?.source === "points" ? 1 : 0,
         },
         });
-        await settleExtras(userId, meter, answer);
+        if (!answer.fallback) await settleUsage(userId, meter);
         return answer;
       });
       if (response.fallback && quotaReservation) {
@@ -437,7 +436,7 @@ searchRouter.post(
           if (!delta || res.writableEnded) return;
           writeAssistantEvent(res, "delta", { delta });
           });
-          await settleExtras(userId, meter, answer);
+          if (!answer.fallback) await settleUsage(userId, meter);
           return answer;
         });
         if (response.fallback && quotaReservation) {
@@ -757,10 +756,8 @@ searchRouter.post(
       ]);
       if (!userRow) throw Errors.unauthorized("账号不存在或已失效");
 
-      const { units: unitPrices } = await getAiCostConfig();
-      // 先按普通提问预留；真的给出了机理，结束时再补差价（只有文字的追问、内置机理都不补）
-      const reservedUnits = resolveQuestionUnits(unitPrices, { image: Boolean(req.body.image) });
-      quotaReservation = (await consumeCampusAssistantQuota(userId, new Date(), 1, { units: reservedUnits })).reservation;
+      // 先预留一次，跑完按实际用量补扣
+      quotaReservation = (await consumeCampusAssistantQuota(userId)).reservation;
       const meter = createAiMeter(quotaReservation?.source === "points");
       run.attach(res);
       streamStarted = true;
@@ -787,10 +784,7 @@ searchRouter.post(
           await refundCampusAssistantQuota(userId, quotaReservation);
           quotaReservation = null;
         } else {
-          const chemExtra = response.chem?.mechanism && response.chem.source === "ai" ? Math.max(0, unitPrices.chem - unitPrices.base) : 0;
-          const extra = chemExtra + resolveExtraUnits(unitPrices, meter);
-          const charged = extra ? await chargeExtraAssistantUnits(userId, extra).catch(() => ({ units: 0 })) : { units: 0 };
-          chargedUnits = reservedUnits + charged.units;
+          chargedUnits = await settleUsage(userId, meter);
         }
         // 过程以实际推送过的为准：普通问答、读图、判断都在里面
         run.emit("done", { ...response, steps: [...steps.values()], logId, units: chargedUnits, thinkMs: firstDeltaAt ? firstDeltaAt - run.startedAt : undefined, ...(imageText ? { imageText } : {}) });
@@ -801,6 +795,7 @@ searchRouter.post(
         steps.set(step.id, step);
         run.emit("step", step);
       };
+      const onThought = (delta: string) => run.emit("thought", { delta });
       const onAnswerDelta = (delta: string) => {
         if (!delta) return;
         firstDeltaAt ||= Date.now();
@@ -851,6 +846,7 @@ searchRouter.post(
             usage,
             signal: run.signal,
             onStep,
+            onThought,
             onAnswerDelta,
           });
           // 命中内置机理没有调用模型，不算用量。
@@ -985,6 +981,7 @@ searchRouter.post(
         signal: run.signal,
         usage: { createdById: userId, pointCost: 0, onLog: (id) => { logId = id; } },
         onStep: (step) => run.emit("step", step),
+        onThought: (delta) => run.emit("thought", { delta }),
       }));
       if (response) run.emit("done", { ...response, logId });
       else run.emit("error", { message: "这次修改的机会已经用完" });

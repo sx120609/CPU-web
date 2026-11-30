@@ -40,7 +40,7 @@ export class AssistantRun {
   emit(event: string, payload: any) {
     if (this.finished) return;
     const last = this.events.at(-1);
-    if (event === "delta" && last?.event === "delta") last.payload = { delta: last.payload.delta + payload.delta };
+    if ((event === "delta" || event === "thought") && last?.event === event) last.payload = { delta: last.payload.delta + payload.delta };
     else if (event === "step") {
       // 同一步只留最新状态，位置不变
       const index = this.events.findIndex((item) => item.event === "step" && item.payload.id === payload.id);

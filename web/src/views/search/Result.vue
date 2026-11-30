@@ -117,6 +117,7 @@
               <details v-if="!message.streaming && traceVisible(message)" class="sj-trace">
                 <summary>{{ traceTitle(message) }}<SjIcon name="chev" /></summary>
                 <ol><li v-for="step in message.steps" :key="step.id" :class="`is-${step.status}`">{{ step.label }}<em v-if="step.detail">{{ step.detail }}</em></li></ol>
+                <p v-if="message.thought" class="sj-thought-full">{{ thoughtText(message) }}</p>
               </details>
 
               <ChemRich v-if="message.chem && message.content" class="sj-prose" :text="message.content" />
@@ -131,7 +132,8 @@
                 <ol v-if="message.steps?.length" class="sj-live-steps">
                   <li v-for="step in doneSteps(message)" :key="step.id" :class="`is-${step.status}`"><SjIcon :name="step.status === 'done' ? 'check' : 'x'" /><span>{{ step.label }}<em v-if="step.detail">{{ step.detail }}</em></span></li>
                 </ol>
-                <div class="sj-live-now"><SparkMark class="is-busy" /><span>{{ message.streamStatus || "正在思考" }}<time v-if="liveSeconds >= 3">{{ liveSeconds }} 秒</time><em v-if="runningDetail(message)" :key="runningDetail(message)">{{ runningDetail(message) }}</em></span></div>
+                <div class="sj-live-now"><SparkMark class="is-busy" /><span>{{ message.streamStatus || "正在思考" }}<time v-if="liveSeconds >= 3">{{ liveSeconds }} 秒</time></span></div>
+                <div v-if="message.thought && !message.content" class="sj-thought"><p>{{ thoughtText(message) }}</p></div>
               </div>
 
               <p v-if="message.chemProblems?.length" class="sj-chem-note">程序核对没有通过，机理图没有画出来：{{ message.chemProblems[0] }}</p>
@@ -359,6 +361,8 @@ type ConversationMessage = CampusAssistantMessage & {
   chem?: { source: "library" | "ai"; mechanism: OrganicMechanism | null };
   /** 核对没过、没能画出来的原因。 */
   chemProblems?: string[];
+  /** 模型的思考摘要，只存本机。 */
+  thought?: string;
   /** 从提问到开始写回答用了多久（毫秒）。 */
   thinkMs?: number;
   /** 这次扣了几次。 */
@@ -560,17 +564,10 @@ const composerHint = computed(() => {
   if (chemContext.value) return "追问这一处";
   return messages.value.length ? "继续提问" : "给拾间AI发消息";
 });
-/** 这次要用几次：附图比普通提问贵；有机机理给出机理后才补差价。 */
-const questionUnits = computed(() => {
-  const units = assistantQuota.value?.units;
-  if (!units) return 1;
-  return units.base + (pendingImage.value ? units.image : 0);
-});
 const quotaLabel = computed(() => {
   const quota = assistantQuota.value;
   if (!quota) return "";
-  const left = assistantQuotaOnPoints.value ? `点数 ${quota.points}` : `剩 ${quota.remaining} 次`;
-  return questionUnits.value > 1 ? `这次 ${questionUnits.value} 次 · ${left}` : left;
+  return assistantQuotaOnPoints.value ? `点数 ${quota.points}` : `剩 ${quota.remaining} 次`;
 });
 // 只显示当前正在消耗的那一项（先扣日额度，用完再扣点数）
 const assistantQuotaOnPoints = computed(() => (
@@ -846,6 +843,10 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
         else if (assistantMessage.streamStatus === step.label) assistantMessage.streamStatus = step.tool === "chem" ? "写下一步" : "正在思考";
         scrollConversation();
       },
+      onThought: (delta) => {
+        if (seq !== assistantSeq) return;
+        assistantMessage.thought = `${assistantMessage.thought ?? ""}${delta}`.slice(-6000);
+      },
       onDelta: (delta) => {
         if (seq !== assistantSeq) return;
         markThought();
@@ -864,6 +865,7 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
         // 接上时服务端从头重放
         assistantMessage.content = "";
         assistantMessage.steps = [];
+        assistantMessage.thought = undefined;
         assistantMessage.streamStatus = "网络断了，正在接上";
       },
     );
@@ -1016,7 +1018,7 @@ async function verifyMechanism(
       return seq === assistantSeq;
     }
     if (seq !== assistantSeq) return false;
-    putStep({ id: `verify-${round}`, tool: "chem", label, status: problems.length ? "error" : "done", detail: problems[0]?.slice(0, 80) });
+    putStep({ id: `verify-${round}`, tool: "chem", label, status: problems.length ? "error" : "done", detail: problems[0] });
     if (!problems.length) return true;
     const ticket = current.chem.ticket;
     const giveUp = () => {
@@ -1059,10 +1061,9 @@ async function verifyMechanism(
   return true;
 }
 
-/** 正在做的那一步想到哪里了。 */
-function runningDetail(message: ConversationMessage) {
-  const step = (message.steps ?? []).filter((item) => item.status === "running").at(-1);
-  return step?.tool === "chem" ? step.detail || "" : "";
+/** 思考摘要：去掉标记，只留文字。 */
+function thoughtText(message: ConversationMessage) {
+  return (message.thought ?? "").replace(/[*#`]/gu, "").replace(/\n{3,}/gu, "\n\n").trim();
 }
 
 /** 生成时已经做完的步骤，一条条往下加；正在做的那条在下面的状态行里。 */
@@ -1071,7 +1072,7 @@ function doneSteps(message: ConversationMessage) {
 }
 
 function traceVisible(message: ConversationMessage) {
-  return Boolean(message.steps?.length);
+  return Boolean(message.steps?.length || message.thought);
 }
 
 function traceTitle(message: ConversationMessage) {
@@ -1708,6 +1709,7 @@ function cloneMessages(items: unknown[]): ConversationMessage[] {
       chemProblems: Array.isArray(item.chemProblems) ? item.chemProblems.slice(0, 4).map(String) : undefined,
       units: typeof item.units === "number" ? item.units : undefined,
       thinkMs: typeof item.thinkMs === "number" ? item.thinkMs : undefined,
+      thought: typeof item.thought === "string" ? item.thought.slice(0, 6000) : undefined,
       logId: typeof item.logId === "number" ? item.logId : undefined,
       feedback: item.feedback === "up" || item.feedback === "down" ? item.feedback : undefined,
       imageText: typeof item.imageText === "string" ? item.imageText.slice(0, 3000) : undefined,
@@ -1810,6 +1812,7 @@ function restoreLocalOnlyMessageFields(merged: ConversationSession, local: Conve
         chemProblems: match.chemProblems,
         units: match.units,
         thinkMs: match.thinkMs,
+        thought: match.thought,
         logId: match.logId,
         feedback: match.feedback,
         about: match.about,
@@ -1932,6 +1935,7 @@ function toCloudConversation(session: ConversationSession): CampusAssistantConve
         chemProblems: _chemProblems,
         units: _units,
         thinkMs: _thinkMs,
+        thought: _thought,
         logId: _logId,
         feedback: _feedback,
         about: _about,

@@ -248,8 +248,6 @@ export interface CampusAssistantQuota {
   nextResetAt: string;
   /** 当天的免费额度全站发完了，只能用点数。 */
   freePaused?: boolean;
-  /** 一次提问扣几次。 */
-  units?: { base: number; chem: number; image: number; webSearch: number; imageGeneration: number };
 }
 
 export interface CampusAssistantStoredMessage extends CampusAssistantMessage {
@@ -295,6 +293,8 @@ export interface PersonalAgentStreamOptions {
   image?: string;
   onStep?: (step: PersonalAgentStep) => void;
   onDelta: (delta: string) => void;
+  /** 思考摘要。 */
+  onThought?: (delta: string) => void;
   onHeartbeat?: (elapsedMs: number) => void;
   onDone?: (response: PersonalAgentResponse) => void;
 }
@@ -527,6 +527,10 @@ async function postAgentStream(url: string, body: unknown, options: PersonalAgen
     await consumeSseResponse(response, (event, payload) => {
       if (event === "step" && payload && typeof payload.id === "string") {
         options.onStep?.(payload as PersonalAgentStep);
+        return;
+      }
+      if (event === "thought" && typeof payload?.delta === "string") {
+        options.onThought?.(payload.delta);
         return;
       }
       if (event === "delta" && typeof payload?.delta === "string") {

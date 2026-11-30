@@ -1,7 +1,7 @@
 import { prisma } from "../prisma";
 import { Errors } from "../utils/response";
 import { refundAssistantPoint, spendAssistantPoint, spendAssistantPointPostpaid } from "./campusAssistantPoints";
-import { AI_FREE_PAUSED_MESSAGE, AI_STOPPED_MESSAGE, getAiBudgetState, getAiCostConfig, type AiUnitPrices } from "./aiCost";
+import { AI_FREE_PAUSED_MESSAGE, AI_STOPPED_MESSAGE, getAiBudgetState } from "./aiCost";
 import { getSiteConfig } from "./siteSettings";
 import { buildUserTrustSnapshot } from "./userTrust";
 
@@ -19,8 +19,6 @@ export type CampusAssistantQuotaStatus = {
   nextResetAt: string;
   /** 当天的免费预算发完了，只能用点数。 */
   freePaused?: boolean;
-  /** 一次提问扣几次。 */
-  units?: AiUnitPrices;
 };
 
 export type CampusAssistantQuotaReservation = {
@@ -97,16 +95,15 @@ function buildQuotaStatus(
 
 export async function getCampusAssistantQuotaStatus(userId: number, date = new Date()) {
   const dateKey = campusAssistantDateKey(date);
-  const [quota, budget, costConfig, usage] = await Promise.all([
+  const [quota, budget, usage] = await Promise.all([
     resolveUserQuota(userId),
     getAiBudgetState(),
-    getAiCostConfig(),
     prisma.campusAssistantDailyUsage.findUnique({
       where: { userId_dateKey: { userId, dateKey } },
       select: { used: true },
     }),
   ]);
-  return { ...buildQuotaStatus(quota, usage?.used ?? 0, date, budget.freePaused), units: costConfig.units };
+  return buildQuotaStatus(quota, usage?.used ?? 0, date, budget.freePaused);
 }
 
 /** 从日额度里占 units 次，不够就占剩下的；返回占到的次数。 */
@@ -194,16 +191,11 @@ export async function consumeCampusAssistantQuota(
   };
 }
 
-/** 联网、生图这类跑完才知道的加收；余额不够就少收，不欠账、不影响已经给出的回答。 */
+/** 跑完才知道的补扣，和智慧发帖一样可以欠：先扣当天剩下的次数，不够的从点数里扣，点数可以为负。 */
 export async function chargeExtraAssistantUnits(userId: number, units: number, date = new Date()) {
-  for (let left = Math.floor(units); left > 0; left -= 1) {
-    try {
-      return { units: left, reservation: (await consumeCampusAssistantQuota(userId, date, 1, { units: left })).reservation };
-    } catch {
-      // 少收一次再试
-    }
-  }
-  return { units: 0, reservation: null };
+  if (units < 1) return { units: 0, reservation: null };
+  const { reservation } = await consumeCampusAssistantQuota(userId, date, 1, { units: Math.floor(units), allowPointDebt: true, reason: "拾间AI 实际用量补扣" });
+  return { units: Math.floor(units), reservation };
 }
 
 export async function refundCampusAssistantQuota(

@@ -52,8 +52,8 @@ export function cleanOrganicMechanism(m: unknown, id = "ai"): OrganicMechanism |
   const o = m as Record<string, unknown> | null;
   if (!o || typeof o !== "object" || !Array.isArray(o.steps) || !o.steps.length) return null;
   return {
-    id, title: str(o.title, 40).trim() || "反应机理", subtitle: str(o.subtitle, 60).trim(),
-    steps: (o.steps as Record<string, unknown>[]).slice(0, 20).map((s, i) => ({ title: str(s?.title, 40).trim() || `第 ${i + 1} 步`, conditions: str(s?.conditions, 40).trim(), reactants: strs(s?.reactants, 6, 400), products: strs(s?.products, 6, 400), why: str(s?.why, 600).trim() })),
+    id, title: str(o.title, 60).trim() || "反应机理", subtitle: str(o.subtitle, 100).trim(),
+    steps: (o.steps as Record<string, unknown>[]).slice(0, 20).map((s, i) => ({ title: str(s?.title, 60).trim() || `第 ${i + 1} 步`, conditions: str(s?.conditions, 60).trim(), reactants: strs(s?.reactants, 6, 400), products: strs(s?.products, 6, 400), why: str(s?.why, 600).trim() })),
   };
 }
 export function parseOrganicReply(text: string): OrganicReply | null {

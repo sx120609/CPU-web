@@ -32,18 +32,13 @@ export const aiCostConfigSchema = z.object({
   freeDailyYuan: yuan,
   /** 当天总花费上限（元），含点数支付的部分，0 不限。 */
   hardDailyYuan: yuan,
-  /** 一次提问扣几次额度（或点数）；加收项叠加在普通提问上。 */
-  units: z.object({
-    base: z.number().int().min(1).max(20),
-    chem: z.number().int().min(1).max(20),
-    image: z.number().int().min(0).max(20),
-    webSearch: z.number().int().min(0).max(20),
-    imageGeneration: z.number().int().min(0).max(50),
-  }).strict(),
-}).strict();
+  /** 多少折算 token 算一次额度；折算见 resolveUsageUnits。 */
+  tokensPerQuota: z.number().int().min(256).max(1_000_000).default(12_000),
+  /** 一次提问最多扣几次。 */
+  maxUnitsPerQuestion: z.number().int().min(1).max(100).default(10),
+});
 
 export type AiCostConfig = z.infer<typeof aiCostConfigSchema>;
-export type AiUnitPrices = AiCostConfig["units"];
 
 /** Claude 按官方价折人民币取整；其余模型按偏高的估计，都以中转站账单为准，在后台改。 */
 export const DEFAULT_AI_COST_CONFIG: AiCostConfig = {
@@ -59,7 +54,8 @@ export const DEFAULT_AI_COST_CONFIG: AiCostConfig = {
   webSearchYuan: 0.07,
   freeDailyYuan: 100,
   hardDailyYuan: 200,
-  units: { base: 1, chem: 2, image: 1, webSearch: 1, imageGeneration: 3 },
+  tokensPerQuota: 12_000,
+  maxUnitsPerQuestion: 10,
 };
 
 let configCache: { value: AiCostConfig; at: number } | null = null;
@@ -392,13 +388,15 @@ export async function freeAiUnavailableMessage(): Promise<string | null> {
   return state.freePaused ? "今天的免费 AI 额度已经发完，明天 00:00 恢复。" : null;
 }
 
-/** 一次提问扣几次；联网和生图要等模型跑完才知道，另在结束时加收。 */
-export function resolveQuestionUnits(units: AiUnitPrices, input: { chem?: boolean; image?: boolean }) {
-  return (input.chem ? units.chem : units.base) + (input.image ? units.image : 0);
-}
-
-export function resolveExtraUnits(units: AiUnitPrices, meter: Pick<AiMeter, "webSearches" | "images">) {
-  return (meter.webSearches > 0 ? units.webSearch : 0) + meter.images * units.imageGeneration;
+/**
+ * 一次提问扣几次：和智慧发帖一样，先扣一次，跑完按实际用量补。
+ * 折算 token = 这次的花费按拾间AI 模型的输入单价换算回来，于是命中缓存的输入、输出、联网、生图
+ * 和便宜模型的调用都按各自的价钱算进去，换模型也不用重调。
+ */
+export function resolveUsageUnits(config: Pick<AiCostConfig, "prices" | "tokensPerQuota" | "maxUnitsPerQuestion">, model: string, meter: Pick<AiMeter, "costMicros">) {
+  const inputPrice = priceFor(config, model).input;
+  const tokens = inputPrice > 0 ? Math.round(meter.costMicros / inputPrice) : 0;
+  return { tokens, units: Math.max(1, Math.min(config.maxUnitsPerQuestion, Math.ceil(tokens / config.tokensPerQuota))) };
 }
 
 // ---------- 后台 ----------

@@ -69,9 +69,11 @@
       </section>
 
       <section class="settings-card">
-        <div class="section-head"><div><h3>一次提问扣几次</h3><p>先扣当天的免费次数，不够的扣点数（1 次 = 1 点）。有机机理由系统自动识别，给出机理后才补到这里的次数，只有文字的追问和内置机理不补。附图、联网、生图另加，联网和生图跑完才扣；余额不够时只扣得起的部分。机理核对没过时的修改不另扣。</p></div></div>
+        <div class="section-head"><div><h3>一次提问扣几次</h3><p>和智慧发帖一样：先扣一次，跑完按实际用量补扣，先扣当天的次数，不够的扣点数（1 次 = 1 点），点数可以欠。用量按花费折算成输入 token：命中缓存的、输出、联网、生图都按下面的单价算进去。机理核对没过时的修改不另扣，没答成的退回。</p></div></div>
         <div class="field-grid">
-          <label v-for="item in UNITS" :key="item.key"><span>{{ item.label }}</span><el-input-number v-model="form.units[item.key]" :min="item.min" :max="50" :precision="0" /></label>
+          <label><span>每次额度折算 token</span><el-input-number v-model="form.tokensPerQuota" :min="256" :max="1000000" :step="1000" /></label>
+          <label><span>一次提问最多扣</span><el-input-number v-model="form.maxUnitsPerQuestion" :min="1" :max="100" :precision="0" /></label>
+          <p v-if="quotaYuan" class="field-note">现在一次约合 {{ yuan(quotaYuan, 2) }}（按拾间AI 近来用的模型）。</p>
         </div>
       </section>
 
@@ -115,13 +117,14 @@ const SCENES: Record<string, string> = {
   "video-review": "视频审核",
   other: "其他",
 };
-const UNITS: Array<{ key: keyof AiCostConfig["units"]; label: string; min: number }> = [
-  { key: "base", label: "普通提问", min: 1 },
-  { key: "chem", label: "有机机理", min: 1 },
-  { key: "image", label: "附图加", min: 0 },
-  { key: "webSearch", label: "联网加", min: 0 },
-  { key: "imageGeneration", label: "生图每张加", min: 0 },
-];
+/** 一次额度约合多少钱：用近来花得最多的拾间AI 模型的输入单价算。 */
+const quotaYuan = computed(() => {
+  if (!form.value) return 0;
+  const model = groups.value.find((row) => row.scene === "assistant")?.model.toLowerCase();
+  if (!model) return 0;
+  const price = [...form.value.prices].sort((a, b) => b.match.length - a.match.length).find((row) => !row.match || model.includes(row.match.toLowerCase()));
+  return price ? (price.input * form.value.tokensPerQuota) / 1e6 : 0;
+});
 
 const data = ref<AiCostOverview | null>(null);
 const form = ref<AiCostConfig | null>(null);
@@ -167,7 +170,7 @@ const groups = computed(() => {
 function fill(config: AiCostConfig) {
   // 默认行固定放最后
   const prices = config.prices.map((row) => ({ ...row })).sort((a, b) => Number(!a.match) - Number(!b.match));
-  form.value = { ...config, prices, units: { ...config.units } };
+  form.value = { ...config, prices };
 }
 
 async function load() {
