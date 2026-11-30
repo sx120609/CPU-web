@@ -5,7 +5,7 @@
     :size="isMobileLayout ? '100%' : 'min(1160px, 100vw)'"
     :with-header="false"
     :before-close="beforeClose"
-    :class="['fs-editor', { 'cpu-sheet-above-native-bar': isMobileLayout }]"
+    :class="['fs-editor', { 'cpu-sheet-full': isMobileLayout }]"
     append-to-body
   >
     <div class="fs-ed">
@@ -1165,13 +1165,15 @@ function readAdvanced() {
 }
 
 @include compact-layout {
+  // 编辑器铺满屏幕，iOS 的悬浮标签栏盖在滚动区末尾，末尾要能滚到它上面。
+  .fs-ed { --fs-ed-bottom: max(env(safe-area-inset-bottom, 0px), var(--cpu-ios-bottom-clearance, 0px)); }
   .fs-ed-head { gap: 4px; padding-right: 10px; }
   .fs-ed-head h2 { overflow: hidden; font-size: var(--cpu-fs-m); text-overflow: ellipsis; white-space: nowrap; }
   .fs-ed-head.is-canvas h2 { display: none; }
   .fs-ed-advanced { white-space: nowrap; }
-  .fs-compose { padding: 28px 16px 32px; }
+  .fs-compose { padding: 28px 16px calc(32px + var(--fs-ed-bottom)); }
   .fs-compose-actions { flex-direction: column; align-items: stretch; }
-  .fs-ed-layout { padding: 12px 12px 32px; }
+  .fs-ed-layout { padding: 12px 12px calc(32px + var(--fs-ed-bottom)); }
   .fs-page-card,
   .fs-side-card { padding: 12px; }
   // 16px 以下 iOS 会在聚焦时放大页面

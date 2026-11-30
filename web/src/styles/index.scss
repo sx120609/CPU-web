@@ -414,13 +414,25 @@ canvas {
 
 /*
  * iOS 原生壳的悬浮标签栏叠在 WebView 底部，--cpu-ios-bottom-clearance 是它占用的高度（推入页为 0）。
- * 所有底部弹层和居中弹窗都停在标签栏上方，不再要求每个组件自己加类名（漏加的弹窗按钮被标签栏挡住）。
+ * 底部弹层的面板一直铺到屏幕底（垫在标签栏后面），内容停在标签栏上方；居中弹窗整个停在标签栏上方。
+ * 不要求每个组件自己加类名（漏加的弹窗按钮被标签栏挡住）。
  * 鸿蒙壳在弹层打开时会隐藏原生标签栏，安卓的标签栏在 WebView 之外，都不需要让位。
  */
 html[data-cpu-ios-next]:not([data-cpu-android-native]) .el-drawer.btt {
-  bottom: var(--cpu-ios-bottom-clearance, 96px) !important;
+  bottom: 0 !important;
+  box-sizing: content-box;
   max-height: calc(92dvh - var(--cpu-ios-bottom-clearance, 96px)) !important;
+  padding-bottom: var(--cpu-ios-bottom-clearance, 96px);
   border-radius: 18px 18px 0 0;
+}
+
+// 整页编辑器：铺满 WebView，不留圆角和封顶高度；滚动区自己给标签栏留位置。
+.el-drawer.btt.cpu-sheet-full,
+html[data-cpu-ios-next]:not([data-cpu-android-native]) .el-drawer.btt.cpu-sheet-full {
+  box-sizing: border-box;
+  max-height: none !important;
+  padding-bottom: 0;
+  border-radius: 0;
 }
 
 // Full-height side drawers (desktop-width pages in the iPad app) would put their footer buttons under the
@@ -532,7 +544,7 @@ html[data-cpu-ios-next]:not([data-cpu-android-native]) .el-overlay-message-box {
 }
 
 // 底部抽屉和下拉菜单跟弹窗用同一套圆角、标题和浮层阴影。
-.el-drawer.btt {
+.el-drawer.btt:not(.cpu-sheet-full) {
   border-radius: var(--cpu-radius-l) var(--cpu-radius-l) 0 0;
 }
 
