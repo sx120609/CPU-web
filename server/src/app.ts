@@ -51,6 +51,7 @@ import { summarizeJwxtAgents } from "./services/jwxtAgentSummary";
 import { readAssistantUpstreamSummary } from "./services/assistantUpstreamSummary";
 import { getQqBotDeploymentStatus } from "./services/qqbot/connection";
 import { startLiveActivityPushScheduler } from "./services/liveActivityPush";
+import { startHarmonyLiveViewScheduler } from "./services/harmonyLiveView";
 import { startIosClientStatsPrunePoller } from "./services/iosClientStats";
 import { startAndroidClientStatsPrunePoller } from "./services/androidClientStats";
 import { startHarmonyClientStatsPrunePoller } from "./services/harmonyClientStats";
@@ -72,6 +73,7 @@ export function startAppWorkers() {
   startNextReminderRelay();
   startSponsorOrderExpiryPoller();
   startLiveActivityPushScheduler();
+  startHarmonyLiveViewScheduler();
   startIosClientStatsPrunePoller();
   startAndroidClientStatsPrunePoller();
   startHarmonyClientStatsPrunePoller();

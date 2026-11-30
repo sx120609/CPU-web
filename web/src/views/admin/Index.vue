@@ -115,7 +115,7 @@
       <el-tab-pane name="database" v-if="isPlatformAdmin"><template #label><AppIcon name="database" /> 数据备份</template><DatabasePane v-if="tab === 'database'" /></el-tab-pane>
       <el-tab-pane name="ios-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="chart" /> iOS 客户端</template><IosClientsPane v-if="tab === 'ios-clients'" /></el-tab-pane>
       <el-tab-pane name="android-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 安卓客户端</template><AndroidClientsPane v-if="tab === 'android-clients'" /></el-tab-pane>
-      <el-tab-pane name="harmony-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 鸿蒙客户端</template><HarmonyClientsPane v-if="tab === 'harmony-clients'" /></el-tab-pane>
+      <el-tab-pane name="harmony-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 鸿蒙客户端</template><template v-if="tab === 'harmony-clients'"><HarmonyClientsPane /><HarmonyLiveViewPane /></template></el-tab-pane>
       <el-tab-pane name="desktop-installs" v-if="isPlatformAdmin"><template #label><AppIcon name="desktop" /> 桌面端安装</template><DesktopInstallsPane v-if="tab === 'desktop-installs'" /></el-tab-pane>
       <el-tab-pane name="cloud-usage" v-if="isPlatformAdmin"><template #label><AppIcon name="chart" /> 云资源用量</template><CloudUsagePane v-if="tab === 'cloud-usage'" /></el-tab-pane>
       <el-tab-pane name="media-storage" v-if="isPlatformAdmin"><template #label><AppIcon name="folder" /> 媒体存储</template><MediaStoragePane v-if="tab === 'media-storage'" /></el-tab-pane>
@@ -163,6 +163,7 @@ const CloudUsagePane = defineAsyncComponent(() => import("./CloudUsagePane.vue")
 const IosClientsPane = defineAsyncComponent(() => import("./IosClientsPane.vue"));
 const AndroidClientsPane = defineAsyncComponent(() => import("./AndroidClientsPane.vue"));
 const HarmonyClientsPane = defineAsyncComponent(() => import("./HarmonyClientsPane.vue"));
+const HarmonyLiveViewPane = defineAsyncComponent(() => import("./HarmonyLiveViewPane.vue"));
 const DesktopInstallsPane = defineAsyncComponent(() => import("./DesktopInstallsPane.vue"));
 const MediaStoragePane = defineAsyncComponent(() => import("./MediaStoragePane.vue"));
 const FilestoreSettingsPane = defineAsyncComponent(() => import("./FilestoreSettingsPane.vue"));

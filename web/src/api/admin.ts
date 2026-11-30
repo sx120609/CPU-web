@@ -1438,7 +1438,20 @@ export interface AdminSchoolList {
 
 export type AdminSchoolInput = Partial<Pick<AdminSchool, "id" | "name" | "shortName" | "brandName" | "tagline" | "enabled">>;
 
+export interface HarmonyLiveViewSettings {
+  mode: "off" | "admin" | "on";
+  keyPath: string;
+  testMessage: boolean;
+  configured: boolean;
+  devices: number;
+  lastError: string | null;
+  lastErrorAt: string | null;
+}
+
 export const adminApi = {
+  harmonyLiveView: (options?: RequestOptions) => request.get<HarmonyLiveViewSettings>("/admin/harmony-live-view", undefined, options),
+  updateHarmonyLiveView: (payload: Pick<HarmonyLiveViewSettings, "mode" | "keyPath" | "testMessage">) =>
+    request.patch<Partial<HarmonyLiveViewSettings>>("/admin/harmony-live-view", payload),
   apnsConfig: (options?: RequestOptions) => request.get<ApnsConfig>("/admin/apns-config", undefined, options),
   updateApnsConfig: (payload: Pick<ApnsConfig, "keyPath" | "keyID" | "teamID" | "bundleID" | "tickSeconds">) =>
     request.patch<ApnsConfig>("/admin/apns-config", payload, { timeout: 75000 }),

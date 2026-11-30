@@ -138,6 +138,8 @@ async function eraseAccountData(tx: Prisma.TransactionClient, userId: number, pa
   // iOS 实时活动：推送令牌、推送计划（含情侣对方的课程）
   await tx.liveActivityDevice.deleteMany({ where: { userId } });
   await tx.liveActivityRegistration.deleteMany({ where: { userId } });
+  // 鸿蒙课程实况窗：推送令牌和加密的课程计划
+  await tx.harmonyLiveViewDevice.deleteMany({ where: { userId } });
   await tx.canteenReview.deleteMany({ where: { userId } });
   // 已生效的门店纠错是公共目录的一部分，只解除关联；其余纠错和投票一并删除。
   await tx.canteenCorrectionVote.deleteMany({ where: { userId } });

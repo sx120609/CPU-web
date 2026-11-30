@@ -61,6 +61,10 @@
 - `cpuweb://schedule` 从桌面或锁屏卡片进入原生课表并重新读取当前学期／本周。
 - 网页“存储与缓存”页通过 `CPUHarmony.getStorageUsage` / `clearStorage` 统计并清理 ArkWeb 的网络缓存（`WebviewController.removeCache`）和临时文件。ArkWeb 的站点数据（登录状态、Local Storage、IndexedDB、Service Worker）与课表缓存、背景图不在清理范围内；目录遍历在任务池中执行。
 
+## 上课实况窗
+
+课表「更多 → 上课实况窗」，用户自己打开，默认关闭；后台没开放时不出现入口。规则、云端更新、申请状态和上线步骤见 [docs/harmony-live-view.md](../docs/harmony-live-view.md)。
+
 ## 基础信息
 
 - 应用名：药大拾间（与 APP 备案的服务名称一致；改名须先完成备案变更。App 内按所选学校显示品牌，例如南医拾间）

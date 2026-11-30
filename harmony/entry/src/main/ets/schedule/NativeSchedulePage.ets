@@ -37,6 +37,10 @@ export struct NativeSchedulePage {
   @Prop bottomClearance: number = 100;
   onLogin: () => void = () => undefined;
   onWidgets: () => void = () => undefined;
+  // 上课实况窗 is offered only while the server has it open for this account.
+  @Prop liveViewAvailable: boolean = false;
+  @Prop liveViewEnabled: boolean = false;
+  onLiveView: () => void = () => undefined;
   onTools: () => void = () => undefined;
   onEdit: (block: NativeCourseBlock) => void = () => undefined;
   onAddSlot: (day: number, slot: number) => void = () => undefined;
@@ -1040,6 +1044,10 @@ export struct NativeSchedulePage {
           () => this.onStyle())
         this.toolRow('桌面与锁屏服务卡片', '卡片风格、背景和上课闹钟', $r('sys.symbol.square_grid_2x2'), '#0284C7', 'tools-widgets',
           () => this.onWidgets())
+        if (this.liveViewAvailable) {
+          this.toolRow('上课实况窗', this.liveViewEnabled ? '已打开' : '在锁屏和状态栏看这节课和下一节', $r('sys.symbol.clock'), '#0F8F7F', 'tools-live-view',
+            () => this.onLiveView())
+        }
         this.toolRow('应用外观', '跟随系统、浅色或深色', $r('sys.symbol.sun_max'), '#CA8A04', 'tools-appearance', () => this.onAppearance())
         this.toolRow('使用指引', '课表怎么用', $r('sys.symbol.book_pages'), '#0F766E', 'tools-guide', () => this.openGuide())
       }.width('100%').borderRadius(16).backgroundColor(this.softSurfaceColor()).clip(true)

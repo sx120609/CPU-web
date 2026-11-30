@@ -1,0 +1,132 @@
+/**
+ * 鸿蒙课程实况窗的时间线：什么时候显示哪一节、写什么字。和端侧
+ * harmony/entry/src/main/ets/schedule/CourseLiveViewTimeline.ets 是同一套规则，
+ * harmony/tests/course-live-view.test.mjs 用同一组课程对拍两份实现。改一处要改两处。
+ */
+export type LiveCourse = { name: string; location: string; teacher: string; startAt: number; endAt: number };
+/** Classes with breaks of at most half an hour share one live view. */
+export type LiveSegment = { key: string; announceAt: number; startAt: number; endAt: number; courses: LiveCourse[] };
+export type LivePhase = "upcoming" | "inClass" | "break";
+export type LiveFrame = { key: string; phase: LivePhase; course: LiveCourse; until: number; progress: number };
+export type LiveText = { title: string; emphasis: string; detail: string; capsuleTitle: string; capsuleContent: string };
+
+export const LIVE_VIEW_BREAK_MS = 30 * 60_000;
+/** The system ends a live view after eight hours. */
+export const LIVE_VIEW_MAX_MS = 8 * 3600_000;
+/** How often the progress of a class is refreshed. */
+export const LIVE_VIEW_TICK_MS = 15 * 60_000;
+/** How long the last frame stays in the notification panel after class. */
+export const LIVE_VIEW_KEEP_SECONDS = 300;
+const EPOCH = Date.UTC(2026, 0, 1);
+
+export function liveSegments(courses: LiveCourse[], leadMs: number): LiveSegment[] {
+  const valid = courses
+    .filter((item) => item.name.trim() !== "" && Number.isFinite(item.startAt) && Number.isFinite(item.endAt)
+      && item.endAt > item.startAt && item.endAt - item.startAt + leadMs <= LIVE_VIEW_MAX_MS)
+    .sort((a, b) => a.startAt - b.startAt || a.endAt - b.endAt || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const segments: LiveSegment[] = [];
+  for (const course of valid) {
+    const last = segments.at(-1);
+    if (last && course.startAt - last.endAt <= LIVE_VIEW_BREAK_MS
+      && Math.max(last.endAt, course.endAt) - last.announceAt <= LIVE_VIEW_MAX_MS) {
+      last.courses.push(course);
+      last.endAt = Math.max(last.endAt, course.endAt);
+      continue;
+    }
+    const announceAt = Math.max(course.startAt - leadMs, last ? last.endAt : 0);
+    if (announceAt >= course.endAt) continue;
+    segments.push({ key: String(course.startAt), announceAt, startAt: course.startAt, endAt: course.endAt, courses: [course] });
+  }
+  return segments;
+}
+
+export function liveSegmentAt(segments: LiveSegment[], now: number): LiveSegment | undefined {
+  return segments.find((item) => now >= item.announceAt && now < item.endAt);
+}
+
+/** What the segment shows at `now`, which must be inside it. */
+export function liveFrameAt(segment: LiveSegment, now: number): LiveFrame {
+  const current = segment.courses.find((item) => now >= item.startAt && now < item.endAt);
+  if (current) {
+    const tick = Math.floor((now - current.startAt) / LIVE_VIEW_TICK_MS);
+    const progress = Math.round((now - current.startAt) / (current.endAt - current.startAt) * 100);
+    return { key: frameKey("inClass", current, tick), phase: "inClass", course: current, until: current.endAt, progress };
+  }
+  const next = segment.courses.find((item) => item.startAt > now) ?? segment.courses[segment.courses.length - 1];
+  const phase: LivePhase = now < segment.startAt ? "upcoming" : "break";
+  return { key: frameKey(phase, next, 0), phase, course: next, until: next.startAt, progress: 0 };
+}
+
+function frameKey(phase: LivePhase, course: LiveCourse, tick: number): string {
+  return [phase, tick, course.startAt, course.endAt, course.name, course.location, course.teacher].join("|");
+}
+
+/** The next moment after `now` at which what is shown changes. */
+export function liveNextChange(segments: LiveSegment[], now: number): number | undefined {
+  let next: number | undefined;
+  const consider = (value: number) => { if (value > now && (next === undefined || value < next)) next = value; };
+  for (const segment of segments) {
+    if (segment.endAt <= now) continue;
+    consider(segment.announceAt);
+    if (segment.announceAt > now) continue;
+    consider(segment.endAt);
+    for (const course of segment.courses) {
+      consider(course.startAt);
+      consider(course.endAt);
+      if (now >= course.startAt && now < course.endAt) {
+        consider(course.startAt + (Math.floor((now - course.startAt) / LIVE_VIEW_TICK_MS) + 1) * LIVE_VIEW_TICK_MS);
+      }
+    }
+  }
+  return next;
+}
+
+/** Unique per segment; a new `generation` after the user turns the switch off and on again. */
+export function liveActivityId(segment: LiveSegment, generation: number): number {
+  return Math.floor((segment.startAt - EPOCH) / 60_000) * 32 + (generation % 32);
+}
+
+/** Grows with time, as the system refuses a version that does not. */
+export function liveSequence(now: number): number {
+  return Math.max(1, Math.floor((now - EPOCH) / 1000));
+}
+
+export function liveClock(value: number): string {
+  return new Date(value + 8 * 3600_000).toISOString().slice(11, 16);
+}
+
+/** The card cuts a title at 16 characters: the course gives way, never what is happening to it. */
+export function liveName(name: string, rest: number): string {
+  const limit = 16 - rest;
+  return name.length <= limit ? name : `${name.slice(0, limit - 1)}…`;
+}
+
+/** The room by itself for the capsule: 「江宁 J3-110」 is J3-110. */
+export function liveRoom(location: string): string {
+  const parts = location.trim().split(/\s+/);
+  return (parts[parts.length - 1] ?? "").slice(0, 8);
+}
+
+export function liveText(frame: LiveFrame, moved: boolean): LiveText {
+  const course = frame.course;
+  const place = course.location || "地点待定";
+  const teacher = course.teacher ? ` · ${course.teacher}` : "";
+  const start = liveClock(course.startAt);
+  const capsule = `${start} ${liveRoom(course.location)}`.trim();
+  if (frame.phase === "inClass") {
+    return { title: `${liveName(course.name, 4)} 上课中`, emphasis: place, detail: ` · ${liveClock(course.endAt)} 下课`,
+      capsuleTitle: "上课中", capsuleContent: "下课" };
+  }
+  if (moved) {
+    return { title: `${liveName(course.name, 4)} 换教室`, emphasis: place, detail: ` · ${start} 上课`,
+      capsuleTitle: "换教室", capsuleContent: liveRoom(course.location) || start };
+  }
+  if (frame.phase === "break") {
+    return { title: `课间 下一节${liveName(course.name, 6)}`, emphasis: place, detail: teacher, capsuleTitle: "下一节", capsuleContent: capsule };
+  }
+  return { title: `${liveName(course.name, 5)} 即将上课`, emphasis: place, detail: teacher, capsuleTitle: "待上课", capsuleContent: capsule };
+}
+
+export function liveEndedText(name: string): LiveText {
+  return { title: `${liveName(name, 4)} 已下课`, emphasis: "", detail: "本时段课程已结束", capsuleTitle: "已下课", capsuleContent: liveName(name, 10) };
+}

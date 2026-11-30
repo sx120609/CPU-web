@@ -1,6 +1,7 @@
 import { holidayPreviewSchema, previewRequestedHolidays } from "../../services/publicHolidayCalendar";
 import { ensureApnsChannels } from "../../services/apnsChannels";
 import { getApnsConfig, normalizeApnsConfig, saveApnsConfig } from "../../services/apnsConfig";
+import { getHarmonyLiveViewConfig, saveHarmonyLiveViewConfig } from "../../services/harmonyPush";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
@@ -274,6 +275,28 @@ adminRouter.patch("/apns-config", adminOnly, validate(apnsConfigSchema), async (
 adminRouter.post("/apns-config/channels", adminOnly, async (_req, res, next) => {
   try { ok(res, await ensureApnsChannels()); }
   catch (error) { next(Errors.badRequest(error instanceof Error ? error.message : "频道创建失败")); }
+});
+
+const harmonyLiveViewConfigSchema = z.object({
+  mode: z.enum(["off", "admin", "on"]),
+  keyPath: z.string().trim().max(500),
+  testMessage: z.boolean(),
+}).strict();
+
+adminRouter.get("/harmony-live-view", adminOnly, async (_req, res, next) => {
+  try {
+    const [config, devices, failing] = await Promise.all([
+      getHarmonyLiveViewConfig(),
+      prisma.harmonyLiveViewDevice.count({ where: { enabled: true } }),
+      prisma.harmonyLiveViewDevice.findFirst({ where: { lastError: { not: null } }, orderBy: { updatedAt: "desc" }, select: { lastError: true, updatedAt: true } }),
+    ]);
+    ok(res, { ...config, devices, lastError: failing?.lastError ?? null, lastErrorAt: failing?.updatedAt ?? null });
+  } catch (error) { next(error); }
+});
+
+adminRouter.patch("/harmony-live-view", adminOnly, validate(harmonyLiveViewConfigSchema), async (req, res, next) => {
+  try { ok(res, await saveHarmonyLiveViewConfig(req.body)); }
+  catch (error) { next(Errors.badRequest(error instanceof Error ? error.message : "实况窗配置无效")); }
 });
 
 const jwxtAgentConfigSchema = z.object({

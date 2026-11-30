@@ -176,6 +176,7 @@ export interface NativeScheduleResult {
 
 interface NativeScheduleAuth {
   authenticated: boolean;
+  account?: string;
   identity?: string;
 }
 

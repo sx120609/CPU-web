@@ -50,6 +50,7 @@ import { privacyRouter } from "./privacy";
 import { revokedCredentialGate } from "../middleware/revokedCredential";
 import { scheduleShareRouter } from "./scheduleShares";
 import { liveActivityRouter } from "./liveActivities";
+import { harmonyLiveViewRouter } from "./harmonyLiveView";
 import { appClientRouter } from "./appClients";
 import { coupleRouter } from "./couple";
 import { dormRouter } from "./dorm";
@@ -91,6 +92,7 @@ function mount(path: string, ...handlers: RequestHandler[]) {
 mount("/privacy", privacyRouter);
 mount("/schedule-shares", scheduleShareRouter);
 mount("/live-activities", liveActivityRouter);
+mount("/harmony-live-view", harmonyLiveViewRouter);
 mount("/app-clients", authOptional, appClientRouter);
 
 // 公开路径

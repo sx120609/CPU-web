@@ -114,6 +114,7 @@ model User {
   scheduleWidgetTokens         ScheduleWidgetToken[]
   liveActivityRegistrations    LiveActivityRegistration[]
   liveActivityDevices           LiveActivityDevice[]
+  harmonyLiveViewDevices        HarmonyLiveViewDevice[]
   iosClientInstalls            IosClientInstall[]
   androidClientInstalls        AndroidClientInstall[]
   harmonyClientInstalls        HarmonyClientInstall[]
@@ -917,6 +918,34 @@ model LiveActivityRegistration {
 
   @@index([userId, active])
   @@index([active, updatedAt])
+}
+
+// 鸿蒙课程实况窗的设备：Push Kit 令牌和之后几周的课程计划都加密保存，到点由服务端创建、更新、结束实况窗。
+model HarmonyLiveViewDevice {
+  id              String    @id @default(cuid())
+  userId          Int
+  installationId  String
+  tokenHash       String?   @unique
+  tokenCiphertext String?
+  enabled         Boolean   @default(true)
+  leadMinutes     Int       @default(15)
+  generation      Int       @default(0)
+  planCiphertext  String?
+  planThrough     DateTime?
+  // 最近一次发出的实况窗：只有编号、时间和内容摘要，没有课程文字
+  active          String?
+  nextAt          DateTime?
+  claimedUntil    DateTime?
+  attempts        Int       @default(0)
+  revision        Int       @default(0)
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, installationId])
+  @@index([enabled, nextAt])
 }
 
 // Push-to-start 设备凭据。一个设备可以在 App 被挂起时由 APNs 启动新的活动。
