@@ -1,4 +1,5 @@
 import { meterAiResponse } from "./aiCost";
+import { splitPromptCacheBlocks, stripPromptCacheBreaksFromBody } from "./aiPromptCache";
 import { createHash } from "node:crypto";
 import { checkAiModelAvailability } from "./aiModelCatalog";
 import { shouldFallbackToNextProvider } from "./modelFallback";
@@ -530,7 +531,7 @@ export async function sendAiUpstreamRequest(input: {
         ...input,
         body: toAnthropicMessagesBody(input.body, { cacheSystemPrompt: Boolean(String(input.promptCacheKey || "").trim()) }),
       }
-    : input;
+    : { ...input, body: stripPromptCacheBreaksFromBody(input.body) };
   const shouldSerializeResponse = isOllamaEndpoint(input.provider, input.endpoint);
   const result = await runWithAiProviderIsolation({
     provider: input.provider,
@@ -1464,11 +1465,13 @@ export function toAnthropicMessagesBody(
     messages: turns,
   };
   if (systemTexts.length) {
-    result.system = [{
+    // 有分段标记时只缓存不变的前几段：整段一起缓存的话，内容每次都变，只会白付写缓存的钱
+    const blocks = splitPromptCacheBlocks(systemTexts.join("\n\n"));
+    result.system = blocks.map((text, index) => ({
       type: "text",
-      text: systemTexts.join("\n\n"),
-      ...(options.cacheSystemPrompt ? { cache_control: { type: "ephemeral" } } : {}),
-    }];
+      text,
+      ...(options.cacheSystemPrompt && (blocks.length === 1 || index < blocks.length - 1) ? { cache_control: { type: "ephemeral" } } : {}),
+    }));
   }
   if (body.stream === true) result.stream = true;
   // temperature 和推理强度不转发：较新的 Claude 模型收到非默认的 temperature 会直接返回 400，

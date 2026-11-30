@@ -45,7 +45,7 @@
         : isClaude
           ? "Claude 走 Messages 接口，中转站也填到 /v1/messages；模型名如 claude-sonnet-5-5。"
           : "服务端按地址自动识别协议：/responses、/chat/completions，或 Claude 的 /messages。" }}
-      历史消息两项只对拾间 AI 生效，0 表示不限制；云端服务建议 0 / 0，本地 Ollama 建议 2 / 800。
+      历史消息两项只对拾间 AI 生效，0 表示按系统的总量来（最近约 10 条、共 6000 字）；云端服务建议 0 / 0，本地 Ollama 建议 2 / 800。
     </p>
     <p class="asd-probe" :class="probe && (probe.ok ? 'is-good' : 'is-bad')">
       <el-button size="small" :loading="probing" :disabled="!form.apiUrl.trim()" @click="runProbe">读取模型目录</el-button>

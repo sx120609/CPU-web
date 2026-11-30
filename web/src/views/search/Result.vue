@@ -97,6 +97,10 @@
         class="sj-thread"
         aria-live="polite"
         @scroll.passive="handleConversationScroll"
+        @wheel.passive="stopFollowing"
+        @touchmove.passive="stopFollowing"
+        @pointerdown.passive="stopFollowingOnScrollbar"
+        @keydown="stopFollowingOnKey"
       >
         <div class="sj-thread-inner">
           <article v-for="message in messages" :key="message.id" class="sj-msg" :class="`sj-msg--${message.role}`">
@@ -124,8 +128,10 @@
               ></div>
 
               <div v-if="message.streaming" class="sj-live" role="status">
-                <SparkMark class="is-busy" />
-                <span>{{ message.streamStatus || "正在思考" }}</span>
+                <ol v-if="message.steps?.length" class="sj-live-steps">
+                  <li v-for="step in doneSteps(message)" :key="step.id" :class="`is-${step.status}`"><SjIcon :name="step.status === 'done' ? 'check' : 'x'" /><span>{{ step.label }}<em v-if="step.detail">{{ step.detail }}</em></span></li>
+                </ol>
+                <div class="sj-live-now"><SparkMark class="is-busy" /><span>{{ message.streamStatus || "正在思考" }}</span></div>
               </div>
 
               <p v-if="message.chemProblems?.length" class="sj-chem-note">程序核对没有通过，机理图没有画出来：{{ message.chemProblems[0] }}</p>
@@ -391,8 +397,6 @@ const MAX_QUESTION_CHARS = 2000;
 /** 只发图片没写字时，消息正文用它占位（云端要求正文非空）。 */
 const IMAGE_ONLY = "[图片]";
 const MAX_HISTORY_ENTRY_CHARS = 8000;
-/** 离底部这么近就算在看最新内容，边生成边跟着滚。 */
-const STICK_THRESHOLD = 80;
 
 const route = useRoute();
 const router = useRouter();
@@ -478,9 +482,11 @@ const editingId = ref<number | null>(null);
 /** 图片只在这次打开的页面里留着，不进历史记录。 */
 const messageThumbs = reactive<Record<number, string>>({});
 const messageImages = new Map<number, { data: string; thumb: string }>();
-let stickToEnd = true;
-/** 程序上一次滚到的位置：和它不一致的滚动才是用户自己滚的。 */
-let lastAutoTop = -1;
+/**
+ * 生成时跟到哪里：question 停在问题处（发出新问题、打开对话），end 一直跟到末尾（点了“回到最新”，
+ * 或自己滚到了底），none 不跟。用户一动滚轮、手指、滚动条或翻页键就不再跟，不和用户抢。
+ */
+let follow: "question" | "end" | "none" = "question";
 const awayFromEnd = ref(false);
 const composerRef = ref<HTMLTextAreaElement | null>(null);
 const copiedMessageId = ref<number | null>(null);
@@ -813,7 +819,8 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
         if (seq !== assistantSeq) return;
         putStep(step);
         if (step.tool === "chem") assistantMessage.chem ??= { source: "ai", mechanism: null };
-        if (step.status === "running" || step.tool === "chem") assistantMessage.streamStatus = step.label;
+        if (step.status === "running") assistantMessage.streamStatus = step.label;
+        else if (assistantMessage.streamStatus === step.label) assistantMessage.streamStatus = step.tool === "chem" ? "写下一步" : "正在思考";
         scrollConversation();
       },
       onDelta: (delta) => {
@@ -934,7 +941,7 @@ async function verifyMechanism(
         onStep: (step) => {
           if (seq !== assistantSeq) return;
           putStep(step);
-          message.streamStatus = step.label;
+          message.streamStatus = step.status === "running" ? step.label : "写下一步";
           scrollConversation();
         },
       });
@@ -954,6 +961,11 @@ async function verifyMechanism(
     message.steps = [...before, ...(current.steps ?? [])];
   }
   return true;
+}
+
+/** 生成时已经做完的步骤，一条条往下加；正在做的那条在下面的状态行里。 */
+function doneSteps(message: ConversationMessage) {
+  return (message.steps ?? []).filter((step) => step.status !== "running");
 }
 
 function traceVisible(message: ConversationMessage) {
@@ -1273,7 +1285,7 @@ function readComposerViewportHeight() {
 }
 
 function handleConversationScroll() {
-  updateStick(true);
+  updateAwayFromEnd();
   if (
     !composerFocused.value
     || conversationAnchorRestoring
@@ -1467,39 +1479,52 @@ function cancelActiveAssistant() {
   assistantLoading.value = false;
 }
 
-function updateStick(fromScroll = false) {
+function updateAwayFromEnd() {
   const element = conversationRef.value;
   if (!element) return;
   const gap = element.scrollHeight - element.scrollTop - element.clientHeight;
-  if (fromScroll && Math.abs(element.scrollTop - lastAutoTop) > 4) stickToEnd = gap < STICK_THRESHOLD;
   awayFromEnd.value = gap > 240;
+  // 自己滚到了底：接着跟
+  if (follow === "none" && gap < 8) follow = "end";
 }
 
-/** 机理图画好后高度会变，正在看最新内容的话跟上去。 */
+function stopFollowing() {
+  follow = "none";
+}
+
+function stopFollowingOnScrollbar(event: PointerEvent) {
+  const element = conversationRef.value;
+  if (element && event.target === element && event.offsetX >= element.clientWidth) stopFollowing();
+}
+
+function stopFollowingOnKey(event: KeyboardEvent) {
+  if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(event.key)) stopFollowing();
+}
+
+/** 机理图画好后高度会变，还在跟着的话重新对一次位置。 */
 function followIfStuck() {
   scrollConversation();
 }
 
-/** force：发出新问题、打开对话、点“回到最新”；其余时候只在用户本来就停在底部时跟着滚。 */
+/** force：发出新问题、打开对话、点“回到最新”；其余时候只在还跟着的时候滚。 */
 function scrollConversation(force = false, toEnd = false) {
-  if (force) stickToEnd = true;
-  if (!stickToEnd) return;
+  if (force) follow = toEnd ? "end" : "question";
+  if (follow === "none") return;
   if (scrollFrame) cancelAnimationFrame(scrollFrame);
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0;
     void nextTick(() => {
       const element = conversationRef.value;
-      if (!element) return;
+      if (!element || follow === "none") return;
       const maxScrollTop = Math.max(0, element.scrollHeight - element.clientHeight);
       // 回答比一屏长时停在问题处，从头读；要看末尾有“回到最新”
       const questions = element.querySelectorAll<HTMLElement>(".sj-msg--user");
       const question = questions[questions.length - 1];
-      const target = question && !toEnd ? Math.min(maxScrollTop, Math.max(0, question.offsetTop - 16)) : maxScrollTop;
+      const target = question && follow === "question" ? Math.min(maxScrollTop, Math.max(0, question.offsetTop - 16)) : maxScrollTop;
       element.scrollTop = composerFocused.value && conversationAnchorBottomGap !== null
         ? Math.min(target, Math.max(0, maxScrollTop - conversationAnchorBottomGap))
         : target;
-      lastAutoTop = element.scrollTop;
-      updateStick();
+      updateAwayFromEnd();
       if (composerFocused.value) {
         rememberConversationAnchor(element);
       }

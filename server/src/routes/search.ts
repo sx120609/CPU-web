@@ -27,6 +27,7 @@ import {
 } from "../services/personalAgent/store";
 import { JwxtReauthRequiredError, type PersonalAgentStepEvent } from "../services/personalAgent/types";
 import { looksLikeOrganicFollowUp, looksLikeOrganicMechanism, repairOrganicChem, streamOrganicChem } from "../services/organicChem";
+import { mayNeedOrganicMechanism, triageOrganicQuestion } from "../services/organicChem/triage";
 import { readAssistantImage, withAssistantImageText } from "../services/assistantImageRead";
 import { recordAssistantFeedback } from "../services/aiReviewLog";
 import { scheduleWidgetSessions } from "../services/scheduleWidgetSession";
@@ -754,9 +755,6 @@ searchRouter.post(
       if (!userRow) throw Errors.unauthorized("账号不存在或已失效");
 
       const { units: unitPrices } = await getAiCostConfig();
-      const chemQuestion = Boolean(req.body.chemContext) || req.body.mode === "chem"
-        || (req.body.mode === "follow" && looksLikeOrganicFollowUp(req.body.message))
-        || looksLikeOrganicMechanism(req.body.message);
       // 先按普通提问预留；真的给出了机理，结束时再补差价（只有文字的追问、内置机理都不补）
       const reservedUnits = resolveQuestionUnits(unitPrices, { image: Boolean(req.body.image) });
       quotaReservation = (await consumeCampusAssistantQuota(userId, new Date(), 1, { units: reservedUnits })).reservation;
@@ -791,7 +789,6 @@ searchRouter.post(
       let logId: number | null = null;
       let message: string = req.body.message;
       let imageText = "";
-      let imageStep: PersonalAgentStepEvent | null = null;
       const usage = {
         createdById: userId,
         pointCost: quotaReservation?.pointCost ?? 0,
@@ -808,19 +805,19 @@ searchRouter.post(
           const charged = extra ? await chargeExtraAssistantUnits(userId, extra).catch(() => ({ units: 0 })) : { units: 0 };
           chargedUnits = reservedUnits + charged.units;
         }
-        if (!res.writableEnded) writeAssistantEvent(res, "done", { ...response, logId, units: chargedUnits, ...(imageText ? { imageText } : {}) });
+        // 过程以实际推送过的为准：普通问答、读图、判断都在里面
+        if (!res.writableEnded) writeAssistantEvent(res, "done", { ...response, steps: [...steps.values()], logId, units: chargedUnits, ...(imageText ? { imageText } : {}) });
         streamCompleted = true;
         if (!res.writableEnded) res.end();
       };
+      const steps = new Map<string, PersonalAgentStepEvent>();
       const onStep = (step: PersonalAgentStepEvent) => {
+        steps.set(step.id, step);
         if (!res.writableEnded) writeAssistantEvent(res, "step", step);
       };
       const onAnswerDelta = (delta: string) => {
         if (delta && !res.writableEnded) writeAssistantEvent(res, "delta", { delta });
       };
-      const withImageStep = <T extends { steps?: PersonalAgentStepEvent[] }>(response: T): T => (
-        imageStep ? { ...response, steps: [imageStep, ...(response.steps ?? [])] } : response
-      );
 
       try {
         await runWithAiMeter(meter, async () => {
@@ -832,9 +829,8 @@ searchRouter.post(
           step.status = read.ok ? "done" : "error";
           if (read.unsure.length) step.detail = `拿不准：${read.unsure.join("；")}`.slice(0, 160);
           onStep({ ...step });
-          imageStep = step;
           if (!read.ok) {
-            await finish(withImageStep({ answer: read.message, actions: [], suggestions: [], fallback: true, proposals: [], steps: [], memoryChanges: [] }));
+            await finish({ answer: read.message, actions: [], suggestions: [], proposals: [], memoryChanges: [], fallback: true } as { fallback: boolean });
             return;
           }
           imageText = read.text;
@@ -842,8 +838,22 @@ searchRouter.post(
           message = withAssistantImageText(message, read.text);
         }
 
-        // 有机机理：问题本身在问机理、接着机理追问、在播放器里点了一处，或者图片是有机题。
-        if (chemQuestion || imageKind === "organic") {
+        // 有机机理：在播放器里点了一处、重问、图片是有机题，或者问题本身就写明了在问机理；
+        // 其余看着像化学的交给便宜的模型结合上下文判断，顺便把问题补全。
+        let chemQuestion = Boolean(req.body.chemContext) || req.body.mode === "chem" || imageKind === "organic"
+          || looksLikeOrganicMechanism(req.body.message);
+        if (!chemQuestion && mayNeedOrganicMechanism(message, req.body.history)) {
+          onStep({ id: "triage", tool: "triage", label: "理解问题", status: "running" });
+          const triage = await triageOrganicQuestion(message, req.body.history, controller.signal);
+          onStep({ id: "triage", tool: "triage", label: "理解问题", status: "done" });
+          if (triage?.draw) {
+            chemQuestion = true;
+            if (triage.question) message = triage.question;
+          } else if (!triage) {
+            chemQuestion = req.body.mode === "follow" && looksLikeOrganicFollowUp(req.body.message);
+          }
+        }
+        if (chemQuestion) {
           const chem = await streamOrganicChem({
             userId,
             message,
@@ -856,7 +866,7 @@ searchRouter.post(
             onAnswerDelta,
           });
           // 命中内置机理没有调用模型，不算用量。
-          await finish(withImageStep(chem), chem.fallback || (chem.chem.source === "library" && !req.body.image));
+          await finish(chem, chem.fallback || (chem.chem.source === "library" && !req.body.image));
           return;
         }
 
@@ -868,8 +878,9 @@ searchRouter.post(
             context: assistantContext,
             usage,
             signal: controller.signal,
+            onStep,
           }, onAnswerDelta);
-          await finish(withImageStep({ ...basic, proposals: [], steps: [], memoryChanges: [] }));
+          await finish({ ...basic, proposals: [], memoryChanges: [] } as { fallback: boolean });
           return;
         }
 
@@ -905,7 +916,7 @@ searchRouter.post(
           onStep,
           onAnswerDelta,
         });
-        await finish(withImageStep(response));
+        await finish(response);
         });
       } catch (innerErr) {
         if (innerErr instanceof JwxtReauthRequiredError) {

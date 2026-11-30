@@ -1,3 +1,5 @@
+import { PROMPT_CACHE_BREAK } from "../aiPromptCache";
+import { compactAssistantHistory } from "../assistantPromptBudget";
 import { z } from "zod";
 import {
   allowsPlainTextAssistantAnswer,
@@ -13,8 +15,9 @@ import {
   isCampusAssistantPublicTopicRestricted,
   isQwenAssistantModel,
   listCampusAssistantActions,
-  listCampusAssistantKnowledgeEntries,
+  selectCampusAssistantKnowledge,
   loadCampusAssistantKnowledge,
+  needsCampusKnowledge,
   localizeAssistantText,
   normalizeAssistantResponse,
   parseAssistantJson,
@@ -607,6 +610,9 @@ export function buildPersonalAgentSystemPrompt(input: {
     ? `\n【本轮已执行的真实工具结果（请严格据此回答，绝不编造）】\n${JSON.stringify(input.executedRounds)}`
     : "";
 
+  const suggestion = input.allowMoreTools && input.suggestedTools?.length && !input.executedRounds.length
+    ? [`【提示】这个问题多半要先调用：${input.suggestedTools.join("、")}（查本人数据时不要不调工具就回答“查不到”）。`]
+    : [];
   // 不变的规则在前、每个用户和每一轮都不同的内容在后，上游的前缀缓存才命中得了。
   const baseRules = [
     `你是“${school.brandName}”的 AI 助手“拾间AI”，面向${school.name}学生，现在处于个人模式：能按用户的授权读取本人数据、替用户准备日程和草稿。${school.brandName}是学生自主开发维护的独立、非官方校园服务，不代表学校。`,
@@ -640,20 +646,21 @@ export function buildPersonalAgentSystemPrompt(input: {
     "- 只输出一个合法 JSON 对象，不要用 Markdown 代码块包裹；字段顺序固定，toolCalls 必须在最前：",
     '{"toolCalls":[],"answer":"中文答复（可用 Markdown）","proposals":[],"memoryOps":[],"generateImage":false,"imagePrompt":"","actionIds":[],"suggestions":["最多 3 个贴合当前情况的追问"]}',
     // 以下每个用户、每一轮都不同。
+    PROMPT_CACHE_BREAK.trim(),
     `【当前用户】昵称：${input.ctx.nickname || "同学"}；${input.ctx.studentSso ? "已绑定学号" : "站内账号，未绑定学号"}。授权：${scopeSummary}；个人记忆：${input.ctx.permissions.memory ? "开" : "关"}。`,
     `【当前北京时间】${nowInfo.date} ${nowInfo.time}（${nowInfo.weekday}）。“今天、明天、今晚、这周”都按这个时间换算成具体日期。`,
     `【已保存的个人记忆】\n${memoryBlock}`,
     `knowledge=${JSON.stringify(input.siteKnowledge ?? [])}`,
     `catalog=${JSON.stringify(input.catalog)}`,
-    ...(input.allowMoreTools && input.suggestedTools?.length && !input.executedRounds.length
-      ? [`【提示】这个问题多半要先调用：${input.suggestedTools.join("、")}（查本人数据时不要不调工具就回答“查不到”）。`]
-      : []),
-    `【本轮】${roundRule}`,
   ];
 
   const localized = localizeAssistantText(baseRules.join("\n"), school);
+  // 多半要调工具的问题会再来一轮，把本次提问的资料也缓存住，下一轮只为工具结果付钱
+  const repeats = Boolean(input.suggestedTools?.length || input.executedRounds.length);
   return localized
     + (input.knowledgeText ? `\n${input.knowledgeText}` : "")
+    + (repeats ? PROMPT_CACHE_BREAK : "\n")
+    + [...suggestion, `【本轮】${roundRule}`].join("\n")
     + toolResultsBlock;
 }
 
@@ -712,6 +719,7 @@ export async function streamCampusPersonalAgent(
     context: input.assistantContext,
     signal: input.toolContext.signal,
     usage: input.usage,
+    onStep: input.onStep,
   }, async (delta) => {
     await input.onAnswerDelta?.(delta);
   }));
@@ -721,10 +729,7 @@ export async function streamCampusPersonalAgent(
 
   const store = input.store ?? personalAgentStore;
   const school = assistantSchoolOf(input.assistantContext);
-  const history = input.history.slice(-16).map((item) => ({
-    role: item.role,
-    content: item.content.slice(0, 2_000),
-  }));
+  const history = compactAssistantHistory(input.history);
   const availableActions = listCampusAssistantActions(input.assistantContext);
   const deterministicActions = searchCampusAssistantActions(message, input.assistantContext, 3);
   const promptActions = selectAssistantPromptActions(availableActions, message, deterministicActions, history);
@@ -736,17 +741,22 @@ export async function streamCampusPersonalAgent(
     ).filter((action) => !promptActions.some((item) => item.id === action.id));
     return [...promptActions, ...extra];
   };
-  const siteKnowledge = listCampusAssistantKnowledgeEntries(promptActions.map((item) => item.id), school)
+  const siteKnowledge = selectCampusAssistantKnowledge(promptActions.map((item) => item.id), message, history, school)
     .map(({ id, fact, source, verifiedAt }) => ({ id, fact, source, verifiedAt }));
+  const suggestedTools = suggestedToolsFor(deterministicActions);
+  const lookUp = needsCampusKnowledge(message, suggestedTools);
+  if (lookUp) await input.onStep?.({ id: "knowledge", tool: "knowledge", label: "查校园资料", status: "running" });
   const [memories, knowledge] = await Promise.all([
     input.toolContext.permissions.memory ? store.listMemories(input.toolContext.userId) : Promise.resolve([]),
-    loadCampusAssistantKnowledge(message, input.history, input.assistantContext),
+    lookUp
+      ? loadCampusAssistantKnowledge(message, input.history, input.assistantContext)
+      : Promise.resolve([]),
   ]);
   if (generalAssistant && shouldDelegateToCampusAssistant(message, "after-knowledge", { deterministicActions, knowledge })) {
     return delegate();
   }
+  if (lookUp) await input.onStep?.({ id: "knowledge", tool: "knowledge", label: "查校园资料", status: "done", detail: knowledge.length ? `${knowledge.length} 条` : "没有相关的" });
   const knowledgeText = knowledge.length ? buildCampusKnowledgeInstruction(knowledge) : "";
-  const suggestedTools = suggestedToolsFor(deterministicActions);
 
   let providers: AiProviderCandidate[] = [];
   let candidates: string[] = ["mock-model"];

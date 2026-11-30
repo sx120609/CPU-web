@@ -55,12 +55,16 @@ async function runDepartmentContactAiSearch(input: ContactQuery & {
 }) {
   const base = queryDepartmentContacts({ ...input, q: "", offset: 0, limit: 50 });
   const config = getSiteConfig();
-  const providers = resolveAiServiceCandidatesForScene(config, "assistant");
-  if (!config.aiReviewEnabled || !providers.some((p) => isAiProviderReady({ ...p, model: config.assistantModel }))) {
+  // 只是从目录里挑分类和编号，用审核场景的模型就够；那边没配好才用拾间AI 的模型
+  const reviewProviders = resolveAiServiceCandidatesForScene(config, "text-review");
+  const useReviewModel = Boolean(config.aiReviewModel) && config.aiReviewServiceId !== config.assistantServiceId && reviewProviders.some((p) => isAiProviderReady({ ...p, model: config.aiReviewModel }));
+  const providers = useReviewModel ? reviewProviders : resolveAiServiceCandidatesForScene(config, "assistant");
+  const searchModel = useReviewModel ? config.aiReviewModel : config.assistantModel;
+  if (!config.aiReviewEnabled || !providers.some((p) => isAiProviderReady({ ...p, model: searchModel }))) {
     throw new Error("DEPARTMENT_SEARCH_AI_UNAVAILABLE");
   }
   const log = await startAiReviewLog({ kind: "campus-assistant", targetLabel: "部门联系 AI 搜索",
-    provider: providers[0].provider, model: config.assistantModel,
+    provider: providers[0].provider, model: searchModel,
     endpoint: normalizeAiJsonApiUrl(providers[0].apiUrl, "https://api.openai.com/v1/chat/completions"),
     requestSummary: input.q, ...input.usage });
   const generate = async (instruction: string) => {
@@ -68,7 +72,7 @@ async function runDepartmentContactAiSearch(input: ContactQuery & {
     const result = await requestAiJson([
       { role: "system", content: instruction },
       { role: "user", content: JSON.stringify({ query: input.q, context: input.contextMessage?.slice(0, 500), campus: input.campus || "", category: input.category || "" }) },
-    ], { model: config.assistantModel, fallbackModels: "", maxTokens: 800,
+    ], { model: searchModel, fallbackModels: "", maxTokens: 800,
       providerConfig: providers[0], providerConfigs: providers, signal: input.signal,
       promptCacheScope: "department-contact-search", enablePromptCache: true, webSearch: false });
     return JSON.parse(result.content.trim().replace(/^```(?:json)?\s*/iu, "").replace(/\s*```$/u, ""));
@@ -121,8 +125,8 @@ export async function executeAssistantDepartmentQueries(queries: DepartmentConta
   for (let index = 0; index < queries.length; index++) {
     const direct = context.results[index];
     if (!remaining) { context.results[index] = { ...direct, contacts: [] }; continue; }
-    if ((!direct.total && !direct.hiddenSpecialCount)
-      || (direct.total > direct.contacts.length && !isExactDepartmentContactQuery(queries[index].q))) {
+    // 目录里直接查得到就用直接结果；完全查不到才请模型按语义找
+    if (!direct.total && !direct.hiddenSpecialCount) {
       const semantic = await searchDepartmentContactsWithAi({ ...queries[index], signal: options.signal,
         contextMessage: options.message,
         usage: { createdById: options.createdById || undefined } });

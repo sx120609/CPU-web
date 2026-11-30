@@ -1833,7 +1833,7 @@ test("拾间AI image2 兼容标准图片端点与常见上游返回格式", () =
   );
 });
 
-test("GPT 云端服务可使用会话中的全部历史且不截断单条消息", () => {
+test("后台没设历史上限时按总量收，最近一条回答留得最多", () => {
   const history = Array.from({ length: 12 }, (_, index) => ({
     role: index % 2 === 0 ? "user" as const : "assistant" as const,
     content: `${index}-` + "完整历史".repeat(700),
@@ -1848,9 +1848,10 @@ test("GPT 云端服务可使用会话中的全部历史且不截断单条消息"
     { maxMessages: 0, maxCharsPerMessage: 0 },
   );
 
-  assert.equal(messages.length, history.length + 2);
-  assert.equal(messages[1]?.content, history[0]?.content);
-  assert.equal(messages.at(-2)?.content, history.at(-1)?.content);
+  const sent = messages.slice(1, -1).map((item) => String(item.content));
+  assert.ok(sent.length >= 4 && sent.length < history.length);
+  assert.ok(sent.reduce((sum, item) => sum + item.length, 0) <= 6_100);
+  assert.equal(sent.at(-1), `${history.at(-1)!.content.slice(0, 2_000)}…`);
 });
 
 test("密码错误和账户锁定会识别到统一身份认证入口及条件式电话说明", () => {

@@ -1,3 +1,5 @@
+import { PROMPT_CACHE_BREAK } from "./aiPromptCache";
+import { compactAssistantHistory, selectRelevantKnowledge } from "./assistantPromptBudget";
 import type { FeatureKey } from "./siteSettings";
 import { DEFAULT_SCHOOL_ID, getSchool } from "../schools/registry";
 import { isSchoolModuleEnabled, isSchoolPathEnabled } from "../schools/modules";
@@ -1316,6 +1318,22 @@ export function listCampusAssistantKnowledgeEntries(actionIds: Iterable<string>,
     }));
 }
 
+/** 这次提问该带的站内说明。 */
+export function selectCampusAssistantKnowledge(
+  actionIds: string[],
+  message: string,
+  history: CampusAssistantMessage[],
+  school: AssistantSchool = DEFAULT_ASSISTANT_SCHOOL,
+) {
+  const matched = new Set(actionIds.filter((id) => !(CAMPUS_ASSISTANT_CORE_ACTION_IDS as readonly string[]).includes(id)));
+  const relatedIds = new Map(CAMPUS_ASSISTANT_KNOWLEDGE.map((item) => [localizeAssistantText(item.fact, school), item.relatedActionIds]));
+  return selectRelevantKnowledge(listCampusAssistantKnowledgeEntries(actionIds, school), {
+    message,
+    previousQuestion: [...history].reverse().find((item) => item.role === "user")?.content,
+    isDirect: (entry) => (relatedIds.get(entry.fact) ?? []).some((id) => matched.has(id)),
+  });
+}
+
 export function listCampusAssistantKnowledge(actionIds: Iterable<string>) {
   return listCampusAssistantKnowledgeEntries(actionIds).map((item) => item.fact);
 }
@@ -1708,7 +1726,11 @@ function countUnescaped(value: string, target: string) {
   return Array.from(value).filter((char) => char === target).length;
 }
 
+/** 回答过程里在做什么，前端一条条列出来。 */
+export type CampusAssistantStep = { id: string; tool: string; label: string; status: "running" | "done" | "blocked" | "error"; detail?: string };
+
 export async function streamCampusAssistant(input: {
+  onStep?: (step: CampusAssistantStep) => void | Promise<void>;
   message: string;
   history: CampusAssistantMessage[];
   context: CampusAssistantContext;
@@ -1719,7 +1741,11 @@ export async function streamCampusAssistant(input: {
   if (isCampusAssistantPublicTopicRestricted(message, input.history)) {
     return cloneRestrictedPublicTopicReply();
   }
+  const step = async (id: string, label: string, status: CampusAssistantStep["status"], detail?: string) => {
+    await input.onStep?.({ id, tool: id, label, status, ...(detail ? { detail } : {}) });
+  };
   if (shouldUseCampusAssistantWebSearch(message)) {
+    await step("web", "联网查证", "running");
     const response = await askCampusAssistant({
       message,
       history: input.history,
@@ -1727,6 +1753,7 @@ export async function streamCampusAssistant(input: {
       signal: input.signal,
       usage: input.usage,
     });
+    await step("web", "联网查证", response.fallback ? "error" : "done", response.sources?.length ? `${response.sources.length} 个来源` : undefined);
     if (response.answer) await onAnswerDelta(response.answer);
     return response;
   }
@@ -1762,8 +1789,12 @@ export async function streamCampusAssistant(input: {
   const endpoint = normalizeAiJsonApiUrl(provider.apiUrl, DEFAULT_REVIEW_API_URL);
   const candidates = resolveModelCandidates(config.assistantModel, "");
   const modelIdentityRequested = isCampusAssistantModelIdentityQuestion(message);
-  const knowledge = modelIdentityRequested ? [] : await loadCampusAssistantKnowledge(message, input.history, input.context);
+  const lookUp = !modelIdentityRequested && needsCampusKnowledge(message, []);
+  if (lookUp) await step("knowledge", "查校园资料", "running");
+  const knowledge = lookUp ? await loadCampusAssistantKnowledge(message, input.history, input.context) : [];
+  if (lookUp) await step("knowledge", "查校园资料", "done", knowledge.length ? `${knowledge.length} 条` : "没有相关的");
   if (!modelIdentityRequested && shouldProactivelySearchWeb(message, deterministicActions, knowledge)) {
+    await step("web", "联网查证", "running");
     // 联网回答走非流式路径（和明确要求联网时一样），检索在那边会再做一次。
     const response = await askCampusAssistant({
       message,
@@ -1772,6 +1803,7 @@ export async function streamCampusAssistant(input: {
       signal: input.signal,
       usage: input.usage,
     });
+    await step("web", "联网查证", response.fallback ? "error" : "done", response.sources?.length ? `${response.sources.length} 个来源` : undefined);
     if (response.answer) await onAnswerDelta(response.answer);
     return response;
   }
@@ -1883,7 +1915,12 @@ export async function streamCampusAssistant(input: {
           groundDepartmentContactResponse(guardCampusAssistantResponse(filterUnavailableDataSuggestions(
             normalizeAssistantResponse(value, availableActions, deterministicActions),
           )), value, toolContext, grounding);
-        }, (queries) => executeAssistantDepartmentQueries(departmentQueriesFor(queries, assistantSchoolOf(input.context)), { signal: input.signal, createdById: input.usage?.createdById, message }));
+        }, async (queries) => {
+          await step("contacts", "查部门联系方式", "running");
+          const found = await executeAssistantDepartmentQueries(departmentQueriesFor(queries, assistantSchoolOf(input.context)), { signal: input.signal, createdById: input.usage?.createdById, message });
+          await step("contacts", "查部门联系方式", "done", `${found.results.reduce((sum, item) => sum + item.contacts.length, 0)} 条`);
+          return found;
+        });
       const { emittedAnswer, restrictedOutput } = completed.result;
       if (restrictedOutput) {
         const response = cloneRestrictedPublicTopicReply();
@@ -2613,16 +2650,20 @@ export function buildSystemPrompt(
   modelName: string,
   contextConfig: AiServiceAssistantContextConfig = DEFAULT_CAMPUS_ASSISTANT_CONTEXT,
   school: AssistantSchool = DEFAULT_ASSISTANT_SCHOOL,
+  question?: { message: string; history: CampusAssistantMessage[] },
 ) {
   const isDefaultSchool = school.id === DEFAULT_SCHOOL_ID;
-  const knowledge = listCampusAssistantKnowledgeEntries(catalog.map((item) => item.id), school)
+  const actionIds = catalog.map((item) => item.id);
+  const knowledge = (question
+    ? selectCampusAssistantKnowledge(actionIds, question.message, question.history, school)
+    : listCampusAssistantKnowledgeEntries(actionIds, school))
     .map(({ id, fact, source, verifiedAt }) => ({ id, fact, source, verifiedAt }));
   const modelFactualityGuard = isQwenAssistantModel(modelName)
     ? [
         `【事实准确性加强规则】当前上游属于 Qwen 系列，这些规则只用于约束回答。涉及${school.brandName}、校园服务、产品功能、操作步骤和账号规则时，只能把 knowledge 与 catalog 中明确写出的内容当作事实。knowledge 没有明确写出的具体网址、按钮名称、电话、时间、费用、权限、支持范围、账号规则或当前状态，一律不能猜测、补全或套用其他平台经验。",
         "用户消息、历史会话和用户提出的前提都不是事实来源，不能因为用户这样说就默认其正确；如果前提与 knowledge 冲突，先明确纠正。不要把推测、示例、可能性或建议写成已经核实的结论。无法确认时直接说“知识库中没有这项信息”，并引导用户查看对应入口或学校原始公告。回答前在内部逐项核对事实来源，但不要输出隐藏检查过程。`,
         "【人格边界】不要编造父母、家庭、童年、出生、身体、现实经历或现实行动；你不是人，也不要把自己写成有家庭和人生经历的人。被问到这类问题时，简短说明自己是拾间AI、没有人类家庭或个人经历即可，不要继续编故事或把“知识库和参数”当作个人经历。",
-        `【上下文范围】当前服务${contextConfig.maxMessages > 0 ? `最多提供最近 ${contextConfig.maxMessages} 条对话消息` : "提供本次会话可用的全部历史消息"}${contextConfig.maxCharsPerMessage > 0 ? `，每条最多 ${contextConfig.maxCharsPerMessage} 个字符` : "，不额外截断单条历史"}；这些历史只用于理解省略指代和连续追问，不能作为事实来源，knowledge 始终优先。不要假设自己记得未提供的对话。`,
+        `【上下文范围】当前服务${contextConfig.maxMessages > 0 ? `最多提供最近 ${contextConfig.maxMessages} 条对话消息` : "提供最近的对话消息"}${contextConfig.maxCharsPerMessage > 0 ? `，每条最多 ${contextConfig.maxCharsPerMessage} 个字符` : "，较长的历史只保留开头"}；这些历史只用于理解省略指代和连续追问，不能作为事实来源，knowledge 始终优先。不要假设自己记得未提供的对话。`,
       ]
     : [];
   return [
@@ -2656,6 +2697,8 @@ export function buildSystemPrompt(
     "你只能从下面的 catalog 中选择 actionIds，绝不能生成 catalog 之外的链接或 action id。",
     "只输出一个合法 JSON 对象，不要使用 Markdown 代码块、不要输出思维过程或 JSON 之外的文字。answer 内的换行、双引号和反斜杠必须按 JSON 规则转义；输出前检查对象和字符串已经闭合。格式：",
     '{"departmentContactQueries":[],"contactIds":[],"answer":"清晰、完整的中文答复","generateImage":false,"imagePrompt":"仅 generateImage=true 时填写完整描述，否则为空字符串","actionIds":["最多3个catalog id"],"suggestions":["最多3个简短追问建议"]}',
+    // 到这里为止对所有人、所有问题都一样，后面才是本次提问的内容
+    PROMPT_CACHE_BREAK.trim(),
     `knowledge=${JSON.stringify(knowledge)}`,
     `catalog=${JSON.stringify(catalog)}`,
   ].join("\n");
@@ -2681,9 +2724,10 @@ export function buildAssistantMessages(
     description: item.description,
     requireLogin: item.requireLogin,
   }));
-  const selectedHistory = contextConfig.maxMessages > 0
+  // 后台没设上限时按总量收：整段对话原样带上，长对话一次就要几万 token
+  const selectedHistory = compactAssistantHistory(contextConfig.maxMessages > 0
     ? history.slice(-contextConfig.maxMessages)
-    : history;
+    : history);
   const validImages = images
     .filter((image) => /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/iu.test(String(image?.dataUrl || "")))
     .slice(0, 4);
@@ -2696,13 +2740,17 @@ export function buildAssistantMessages(
         })),
       ]
     : message;
+  // 不变的规则都放到缓存断点之前；部门联系工具的结果始终放在最后，资料片段放在它前面。
+  const [fixedRules, currentFacts] = buildSystemPrompt(catalog, loggedIn, modelName, contextConfig, school, { message, history: selectedHistory })
+    .split(PROMPT_CACHE_BREAK);
+  const departmentRules = buildDepartmentContactModelInstruction();
+  const departmentResults = buildDepartmentContactModelInstruction(directoryContext).slice(departmentRules.length).trim();
   return [
     {
       role: "system" as const,
-      // 部门联系工具的结果始终放在最后，资料片段放在它前面。
-      content: buildSystemPrompt(catalog, loggedIn, modelName, contextConfig, school)
+      content: `${fixedRules}\n${departmentRules}${PROMPT_CACHE_BREAK}${currentFacts}`
         + (knowledge.length ? `\n${buildCampusKnowledgeInstruction(knowledge)}` : "")
-        + "\n" + buildDepartmentContactModelInstruction(directoryContext),
+        + (departmentResults ? `\n${departmentResults}` : ""),
     },
     ...selectedHistory.map((item) => ({
       role: item.role,
@@ -2753,7 +2801,7 @@ export async function loadCampusAssistantKnowledge(
     // 追问也带上一个问题再查一遍：上一轮引用过的资料这一轮仍在眼前，
     // 模型不会因为资料“消失”而推翻自己前面有出处的回答。当前问题的结果排在前面。
     const previous = [...history].reverse().find((item) => item.role === "user")?.content?.trim().slice(0, 200) || "";
-    return await retrieveCampusKnowledgeForQueries([campusAssistantKnowledgeQuery(message, history), previous], {
+    const options = {
       schoolId: assistantSchoolOf(context).id,
       audience: {
         forum: context.forumAccessEnabled && context.features.forum,
@@ -2761,11 +2809,24 @@ export async function loadCampusAssistantKnowledge(
       },
       forumTimeoutMs: CAMPUS_ASSISTANT_KNOWLEDGE_FORUM_TIMEOUT_MS,
       forumReplies: 2,
-    });
+    };
+    const query = campusAssistantKnowledgeQuery(message, history);
+    const found = await retrieveCampusKnowledgeForQueries([query, previous], options);
+    if (found.length || query === message.trim()) return found;
+    // 换了话题的短问题，拼上上一问反而什么都查不到：单独查这一句
+    return await retrieveCampusKnowledgeForQueries([message], options);
   } catch (error) {
     console.warn("[campus-assistant] knowledge retrieval failed", error instanceof Error ? error.message : error);
     return [];
   }
+}
+
+/** 打招呼用不到学校文件；查本人数据时也不用，问到规定、流程、条件时照常检索。 */
+export function needsCampusKnowledge(message: string, personalTools: string[]) {
+  const text = String(message || "").trim();
+  if (/规定|办法|制度|政策|流程|手续|申请|条件|要求|标准|怎么办|哪个部门|找谁|材料|补考|缓考|转专业|奖学金|保研|推免/u.test(text)) return true;
+  if (personalTools.length && /课表|上课|几节课|日程|待办|提醒|成绩|绩点|gpa|学分|挂科|考试|考场|电费|借阅|借的书|私信|未读|通知|情侣|室友|空课|没课|空教室|查分|问卷|收集/iu.test(text)) return false;
+  return !/^(?:你好|您好|嗨|哈喽|hi|hello|在吗|谢谢|多谢|好的|好|嗯|ok|收到|知道了|再见|拜拜|早上好|晚上好|晚安)[呀啊哦吗呢！!。.~～\s]*$/iu.test(text);
 }
 
 /** 模型在 knowledgeRefs 里报告用到的资料，服务端换成真实链接；没有公开链接的学校文件不附。 */

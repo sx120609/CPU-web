@@ -137,9 +137,8 @@ export function readTokenUsage(payload: any): AiTokenUsage | null {
 export interface AiMeter {
   /** 用点数付的；累计时记进“点数支付”。 */
   paid: boolean;
-  logId: number | null;
-  /** 当前这条日志的用量，写日志时清零。 */
-  log: { input: number; cached: number; output: number; costMicros: number };
+  /** 正在进行的日志，里层的先结束（例如回答过程中另跑一次部门检索）。 */
+  logs: Array<{ id: number | null; input: number; cached: number; output: number; costMicros: number }>;
   /** 整个请求的合计。 */
   costMicros: number;
   webSearches: number;
@@ -149,7 +148,7 @@ export interface AiMeter {
 const meters = new AsyncLocalStorage<AiMeter>();
 
 export function createAiMeter(paid = false): AiMeter {
-  return { paid, logId: null, log: { input: 0, cached: 0, output: 0, costMicros: 0 }, costMicros: 0, webSearches: 0, images: 0 };
+  return { paid, logs: [], costMicros: 0, webSearches: 0, images: 0 };
 }
 
 export function runWithAiMeter<T>(meter: AiMeter, run: () => Promise<T>): Promise<T> {
@@ -158,16 +157,14 @@ export function runWithAiMeter<T>(meter: AiMeter, run: () => Promise<T>): Promis
 
 /** 写日志时带上这次调用的用量。 */
 export function beginMeteredLog(logId: number | null | undefined) {
-  const meter = meters.getStore();
-  if (!meter) return;
-  meter.logId = logId ?? null;
-  meter.log = { input: 0, cached: 0, output: 0, costMicros: 0 };
+  meters.getStore()?.logs.push({ id: logId ?? null, input: 0, cached: 0, output: 0, costMicros: 0 });
 }
 
 export function takeMeteredLog(logId: number) {
   const meter = meters.getStore();
-  if (!meter || meter.logId !== logId) return null;
-  const { input, cached, output, costMicros } = meter.log;
+  const index = meter ? meter.logs.findIndex((item) => item.id === logId) : -1;
+  if (index < 0) return null;
+  const [{ input, cached, output, costMicros }] = meter!.logs.splice(index, 1);
   return costMicros || input || output
     ? { inputTokens: input + cached, cachedTokens: cached, outputTokens: output, costMicros: Math.round(costMicros) }
     : null;
@@ -236,10 +233,13 @@ async function recordTokens(input: { scene: string; model: string; provider: str
   const costMicros = local ? 0 : tokenCostMicros(config, input.model, input.usage) + (input.webSearch ? config.webSearchYuan * 1e6 : 0);
   if (meter) {
     meter.costMicros += costMicros;
-    meter.log.input += input.usage.input;
-    meter.log.cached += input.usage.cached;
-    meter.log.output += input.usage.output;
-    meter.log.costMicros += costMicros;
+    const log = meter.logs.at(-1);
+    if (log) {
+      log.input += input.usage.input;
+      log.cached += input.usage.cached;
+      log.output += input.usage.output;
+      log.costMicros += costMicros;
+    }
     if (input.webSearch) meter.webSearches += 1;
   }
   addPending({
@@ -260,7 +260,8 @@ export async function recordGeneratedImage(model: string, scene = "assistant") {
   if (meter) {
     meter.images += 1;
     meter.costMicros += costMicros;
-    meter.log.costMicros += costMicros;
+    const log = meter.logs.at(-1);
+    if (log) log.costMicros += costMicros;
   }
   addPending({ scene, model, paid: meter?.paid ?? false, inputTokens: 0, cachedTokens: 0, outputTokens: 0, costMicros });
 }

@@ -6,6 +6,7 @@ import {
   restrictedPublicTopicReply,
   type CampusAssistantMessage,
 } from "../campusAssistant";
+import { compactAssistantHistory } from "../assistantPromptBudget";
 import { finishAiReviewLogError, finishAiReviewLogSuccess, startAiReviewLog } from "../aiReviewLog";
 import {
   buildAiPromptCacheKey,
@@ -36,7 +37,8 @@ import { findOrganicLibraryItem } from "./library";
  */
 
 const DEFAULT_API_URL = "https://api.openai.com/v1/chat/completions";
-const MAX_OUTPUT_TOKENS = 6_000;
+// 多步机理（费歇尔吲哚有九步）加上思考要留够
+const MAX_OUTPUT_TOKENS = 14_000;
 const MAX_REPAIRS = 2;
 const TICKET_TTL_MS = 10 * 60_000;
 const TICKET_LIMIT = 500;
@@ -288,7 +290,7 @@ export async function streamOrganicChem(input: {
   }
   const messages: AiJsonMessage[] = [
     { role: "system", content: ORGANIC_SYSTEM_PROMPT },
-    ...input.history.slice(-8).map((item) => ({ role: item.role, content: item.content.slice(0, 2_000) })),
+    ...compactAssistantHistory(input.history).slice(-6),
     { role: "user", content: buildOrganicQuestion(message, input.context) },
   ];
   return produce(input.userId, messages, 0, "拾间AI 有机机理", message, input);

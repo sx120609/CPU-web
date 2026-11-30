@@ -99,9 +99,13 @@ export function renderMarkdown(md: string): string {
       "data-image-count",
       "data-forward-depth",
       "align",
+      "viewBox",
+      "preserveAspectRatio",
+      "d",
     ],
     // 允许学校公告中常见的表格相关标签
-    ADD_TAGS: ["table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col", "sub", "sup", "video", "source"],
+    // svg、path 给 KaTeX 画根号和可伸长的箭头
+    ADD_TAGS: ["svg", "path", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col", "sub", "sup", "video", "source"],
   });
   ensureMarkdownMathStyles(sanitized);
   return normalizeRenderedMarkup(sanitized);
