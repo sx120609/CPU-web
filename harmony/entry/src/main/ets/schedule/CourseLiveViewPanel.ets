@@ -5,12 +5,17 @@ import { LIVE_VIEW_LEADS, liveClock } from './CourseLiveViewTimeline';
 @Component
 export struct CourseLiveViewPanel {
   @ObjectLink model: CourseLiveViewModel;
+  // Huawei's 调测设备管理 lists a phone by its push token: a long press on the title copies it.
+  onCopyToken: (token: string) => void = () => undefined;
 
   build() {
     Scroll() {
       Column({ space: 18 }) {
         Text('上课实况窗').fontSize(20).fontWeight(FontWeight.Bold).fontColor($r('app.color.app_text_primary')).width('100%')
-          .padding({ right: 44 })
+          .padding({ right: 44 }).id('live-view-title')
+          .gesture(LongPressGesture({ duration: 800 }).onAction(() => {
+            void this.model.pushToken().then((token: string) => this.onCopyToken(token));
+          }))
         Column() {
           Row({ space: 12 }) {
             Column({ space: 2 }) {

@@ -260,6 +260,8 @@ export class CourseLiveViewModel {
     this.refresh();
   }
 
+  async pushToken(): Promise<string> { return this.platform ? this.platform.token() : ''; }
+
   async setLead(value: number): Promise<void> {
     if (this.saved.lead === value) return;
     this.saved.lead = value;

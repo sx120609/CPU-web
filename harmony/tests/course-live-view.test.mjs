@@ -338,6 +338,12 @@ test('no push token, no network or another semester on the screen changes nothin
   assert.equal(offline.only('plan').length, plans);
 });
 
+test('the push token of the phone is there to be copied, or is nothing', async () => {
+  assert.equal(await (await setup()).model.pushToken(), 'push-token');
+  assert.equal(await (await setup({ token: '' })).model.pushToken(), '');
+  assert.equal(await new CourseLiveViewModel().pushToken(), '');
+});
+
 test('the routes answer through the page, or not at all', async () => {
   const asked = [];
   const api = new LiveViewRequests(async (method, path, body) => { asked.push([method, path, body]); return path === '/plan' ? '{"remote":false}' : ''; });

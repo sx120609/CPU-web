@@ -2052,7 +2052,9 @@ struct Index {
   @Builder
   private nativePanelSheet() {
     if (this.courseLiveView.visible) {
-      CourseLiveViewPanel({ model: this.courseLiveView })
+      CourseLiveViewPanel({ model: this.courseLiveView,
+        onCopyToken: (token: string) => promptAction.showToast({ message: !token ? '拿不到推送令牌，检查网络后再试'
+          : this.bridge.copyText(token) ? '推送令牌已复制' : '复制失败' }) })
     } else if (this.widgetPanelVisible) {
       this.widgetSettingsPanel()
     } else if (this.editorModel.visible) {
