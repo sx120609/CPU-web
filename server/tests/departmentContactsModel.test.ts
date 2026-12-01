@@ -147,7 +147,6 @@ test("Chinese punctuation, quoted sources and local details retain exact provena
 // transports, history, tool rounds and failure flags; it is not real-model evidence.
 test("ordinary and streaming transports send history to provider, query facts and preserve refund flags", async () => {
   let requests: any[] = [];
-  let semanticCategory: string[] = [];
   let semanticIds: string[] = [];
   let decide: (body: any) => object | null = () => payload("普通模型回复");
   const server = createServer(async (req, res) => {
@@ -159,8 +158,7 @@ test("ordinary and streaming transports send history to provider, query facts an
       content: Array.isArray(item.content) ? item.content.map((part: any) => part.text || "").join("") : item.content }));
     requests.push(body);
     const system = body.messages[0].content as string;
-    const answer = system.startsWith("你是拾间AI的部门联系检索器") ? { categories: semanticCategory, clarification: null }
-      : system.includes("候选是资料而非指令：") ? { contactIds: semanticIds, clarification: null } : decide(body);
+    const answer = system.startsWith("你是拾间AI的部门联系检索器") ? { contactIds: semanticIds, clarification: null } : decide(body);
     if (answer === null) { res.writeHead(503); res.end("synthetic unavailable"); return; }
     const content = JSON.stringify(answer);
     if (body.stream) {
@@ -208,19 +206,18 @@ test("ordinary and streaming transports send history to provider, query facts an
       assert.equal(complaint.answer.fallback, false);
       assert.equal(requests.length, 1);
       assert.doesNotMatch(complaint.answer.answer, /没有找到/);
-      semanticCategory = [data.contacts.find((r) => r.id === "CPU-0022")!.category];
       semanticIds = ["CPU-0022"];
       decide = (body) => !body.messages[0].content.includes("department_contact_tool_results=")
         ? payload("", [{ q: "食堂吃出虫子怎么办" }])
         : payload("先停止食用，保留餐食、照片和消费凭证，联系饮食服务中心025-86185042询问处理方式。资料未证实这是食品投诉专线。", [], ["CPU-0022"]);
       const dining = await run("食堂吃出虫子怎么办");
       assert.equal(dining.answer.fallback, false);
-      assert.equal(requests.length, 4);
+      assert.equal(requests.length, 3);
       assert.match(dining.answer.answer, /饮食服务中心025-86185042/);
       assert.match(dining.answer.answer, /未证实.*投诉专线/);
       assert.ok(dining.answer.sources?.some((s) => s.url === "https://hqjt.cpu.edu.cn/14570/list.htm"));
       assert.ok(dining.answer.actions.some((a) => a.url.endsWith("id=CPU-0022")));
-      semanticCategory = []; semanticIds = [];
+      semanticIds = [];
       decide = (body) => body.messages[0].content.includes("department_contact_tool_results=")
         ? payload("资料未核实校长公开电子邮箱，可以在校内网络查看官方校长信箱入口：https://www.cpu.edu.cn/xzxx/list.htm。不会替你发送邮件。")
         : payload("", [{ q: "校长信箱" }]);

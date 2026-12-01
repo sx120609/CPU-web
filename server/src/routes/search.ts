@@ -323,6 +323,11 @@ searchRouter.post("/assistant/department-contacts",
       const result = await searchDepartmentContactsWithAi({ ...req.body, signal: controller.signal, cache: true,
         usage: { createdById: req.user!.userId, pointCost: reservation?.source === "points" ? 1 : 0 } });
       if (controller.signal.aborted) throw new Error("AI_SEARCH_ABORTED");
+      // The model gave nothing usable and the directory answered instead: no charge.
+      if (result.degraded && reservation) {
+        await refundCampusAssistantQuota(req.user!.userId, reservation).catch(() => {});
+        reservation = null;
+      }
       ok(res, result);
     } catch (error) {
       if (reservation) await refundCampusAssistantQuota(req.user!.userId, reservation).catch(() => {});

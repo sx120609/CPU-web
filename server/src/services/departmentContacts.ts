@@ -50,7 +50,7 @@ export function contactTelephoneUrl(value: string) {
 
 const INTENTS = [
   { id: "campus-card", pattern: /校园卡|一卡通|卡务|饭卡/u, terms: ["校园卡部", "卡务中心"], campusRequired: true },
-  { id: "dorm-repair", pattern: /(?:宿舍|寝室|公寓).*(?:报修|维修|坏|漏水)|(?:报修|维修).*(?:宿舍|寝室|公寓)/u, terms: ["物业服务中心"], campusRequired: true },
+  { id: "dorm-repair", pattern: /(?:宿舍|寝室|公寓).*(?:报修|维修|坏|漏水)|(?:报修|维修).*(?:宿舍|寝室|公寓)/u, terms: ["物业服务中心", "水电保障与维修中心"], campusRequired: true },
   { id: "course-selection", pattern: /选课|退课|补选/u, terms: ["选课其他问题咨询"], campusRequired: false },
   { id: "student-card", pattern: /学生证|乘车区间|火车.*优惠/u, terms: ["学生证"], campusRequired: false },
   { id: "english-exam", pattern: /四六级|四级报名|六级报名/u, terms: ["四六级报名"], campusRequired: false },
@@ -74,7 +74,8 @@ function searchText(record: ContactRecord) {
     record.address, record.contactName, ...record.phones, ...record.emails].join(" "));
 }
 
-function usableDefault(record: ContactRecord) {
+/** Shown without asking for historical and special records. */
+export function isDefaultVisibleContact(record: Pick<ContactRecord, "suggestedDefaultDisplay" | "recordType" | "evidenceStatus">) {
   return record.suggestedDefaultDisplay
     && ["office_or_service", "external_public_hotline"].includes(record.recordType)
     && !/冲突|差异待核验/u.test(record.evidenceStatus);
@@ -107,6 +108,19 @@ export function presentContact(record: ContactRecord) {
 export function getDepartmentContact(id: string) {
   const record = data.contacts.find((contact) => contact.id === id);
   return record ? presentContact(record) : null;
+}
+
+export function listDepartmentContacts(category = "") {
+  return data.contacts.filter((record) => record.contactFieldsPubliclyPublished && (!category || record.category === category));
+}
+
+/** Known holes in the directory that a free-form need names, e.g. “图书馆怎么借书”. */
+export function departmentContactGaps(text: string) {
+  const q = normalizeContactText(text);
+  const direct = queryDepartmentContacts({ q: text, limit: 1 }).gaps;
+  const named = data.gaps.filter((gap) => gap.unit.split(/[／/]/u).map(normalizeContactText).some((unit) => unit.length >= 3 && q.includes(unit)))
+    .map((gap) => ({ ...gap, url: safeContactUrl(gap.url) }));
+  return [...new Map([...direct, ...named].map((gap) => [gap.unit, gap])).values()];
 }
 
 export function isExactDepartmentContactQuery(q: string) {
@@ -159,8 +173,8 @@ export function queryDepartmentContacts(input: ContactQuery = {}) {
     return namedTerms.length ? namedTerms.some((term) => text.includes(term)) && businessTokens.every((token) => text.includes(token))
       : tokens.length > 0 && tokens.every((token) => text.includes(token));
   });
-  const eligible = matches.filter((record) => input.includeSpecial || usableDefault(record));
-  eligible.sort((a, b) => relevance(b) - relevance(a) || Number(usableDefault(b)) - Number(usableDefault(a))
+  const eligible = matches.filter((record) => input.includeSpecial || isDefaultVisibleContact(record));
+  eligible.sort((a, b) => relevance(b) - relevance(a) || Number(isDefaultVisibleContact(b)) - Number(isDefaultVisibleContact(a))
     || Number(b.priority === "高频") - Number(a.priority === "高频")
     || a.id.localeCompare(b.id));
   const limit = Math.max(1, Math.min(50, Math.floor(input.limit || 20)));

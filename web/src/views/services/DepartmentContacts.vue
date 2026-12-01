@@ -88,12 +88,13 @@
     </section>
     <p v-if="detailError" role="alert" class="pk-notice is-danger state-line"><span>{{ detailError }}</span><button data-cpu-button="surface" class="chip" type="button" @click="closeDetail">关闭</button></p>
 
-    <p v-if="loading" role="status" class="pk-card state-line"><span>{{ aiLoading ? "拾间AI正在理解需求并查找实际窗口…" : "正在查询部门联系资料…" }}</span><button data-cpu-button="surface" class="chip" type="button" @click="cancelSearch">取消</button></p>
-    <section v-else-if="error" class="pk-card empty-panel" role="alert"><h2 class="pk-h2">联系资料暂时未能加载</h2><p class="pk-muted">{{ error }}</p><button data-cpu-button="surface" class="chip" type="button" @click="load">重试</button></section>
+    <p v-if="loading" role="status" class="pk-card state-line"><span>{{ aiLoading ? (result ? "先列出直接查到的，拾间AI正在找更合适的窗口…" : "拾间AI正在理解需求并查找实际窗口…") : "正在查询部门联系资料…" }}</span><button data-cpu-button="surface" class="chip" type="button" @click="cancelSearch">取消</button></p>
+    <p v-else-if="result && notice" role="status" class="pk-card state-line"><span>{{ notice }}</span></p>
+    <section v-if="error && !loading" class="pk-card empty-panel" role="alert"><h2 class="pk-h2">联系资料暂时未能加载</h2><p class="pk-muted">{{ error }}</p><button data-cpu-button="surface" class="chip" type="button" @click="load">重试</button></section>
     <template v-else-if="result">
-      <aside v-if="result.clarification" class="clarification"><strong>请确认适用窗口</strong><p>{{ result.clarification }}</p><p>下面是候选窗口，请核对业务和校区再联系。</p></aside>
+      <aside v-if="result.clarification" class="clarification"><strong>{{ result.contacts.length ? '请确认适用窗口' : '需要补充一点信息' }}</strong><p>{{ result.clarification }}</p><p v-if="result.contacts.length">下面是候选窗口，请核对业务和校区再联系。</p></aside>
       <div class="results-head"><h2 class="pk-h2">查询结果 <span>{{ result.total }} 条</span></h2><span>{{ form.includeSpecial ? '含历史、专项及待审查资料' : '默认隐藏历史及特殊资料' }}</span></div>
-      <p v-if="result.hiddenSpecialCount" class="meta-line">另有 {{ result.hiddenSpecialCount }} 条历史、专项或待审查记录，可展开筛选查看。</p>
+      <p v-if="result.hiddenSpecialCount" class="meta-line">另有 {{ result.hiddenSpecialCount }} 条历史、专项或待审查记录，<button class="inline-action" type="button" @click="includeSpecial">一并显示</button></p>
       <section v-if="!result.contacts.length" class="pk-card empty-panel"><h3 class="pk-h2">没有找到符合当前条件的公开窗口</h3><p class="pk-muted">试试部门简称或具体业务，也可清除校区筛选。空结果不表示该单位没有联系方式。</p><button data-cpu-button="surface" class="chip" type="button" @click="reset">清空筛选</button></section>
       <div class="results-grid">
         <article v-for="contact in result.contacts" :key="contact.id" class="pk-card contact-card">
@@ -144,6 +145,7 @@ const form = reactive({ q: "", category: "", campus: "", includeSpecial: false }
 const result = ref<DepartmentQueryResult | null>(null);
 const detail = ref<DepartmentContact | null>(null);
 const error = ref("");
+const notice = ref("");
 const detailError = ref("");
 const loading = ref(false);
 const aiLoading = ref(false);
@@ -165,7 +167,7 @@ async function load() {
   const version = ++requestVersion;
   form.q = text(route.query.q).slice(0, 160); form.category = text(route.query.category); form.campus = text(route.query.campus); form.includeSpecial = route.query.includeSpecial === "1";
   if (form.category || form.campus || form.includeSpecial) showFilters.value = true;
-  loading.value = true; aiLoading.value = false; error.value = ""; detailError.value = ""; detail.value = null; result.value = null;
+  loading.value = true; aiLoading.value = false; error.value = ""; notice.value = ""; detailError.value = ""; detail.value = null; result.value = null;
   const id = text(route.query.id);
   const rawOffset = Number(text(route.query.offset));
   const offset = Number.isInteger(rawOffset) && rawOffset >= 0 && rawOffset <= 10000 ? rawOffset : 0;
@@ -174,12 +176,26 @@ async function load() {
       if (semanticCache?.key === key) return semanticCache.value;
       const direct = await departmentContactsApi.query({ q: form.q, category: form.category, campus: form.campus, includeSpecial: form.includeSpecial ? "1" : "0", offset }, { signal });
       if (!form.q.trim() || direct.exactMatch) return direct;
-      if (!getToken()) throw new Error("请登录后使用拾间AI理解口语需求；也可以输入完整部门名或号码直接查询。");
+      if (!getToken()) {
+        if (!direct.total && !direct.hiddenSpecialCount) throw new Error("没有直接匹配的窗口。登录后可以由拾间AI理解口语需求，也可以输入完整部门名或号码查询。");
+        notice.value = "这是按关键词直接查到的结果，登录后可以由拾间AI按需求查找。";
+        return direct;
+      }
       if (version !== requestVersion || signal.aborted) throw new Error("已取消");
+      // 直接查得准的先显示，不让人对着空白等模型
+      if (direct.contacts.length && (direct.intent || direct.contacts.some((contact) => (contact.relevanceScore ?? 0) >= 60))) result.value = direct;
       aiLoading.value = true;
-      const semantic = await departmentContactsApi.semantic({ q: form.q, category: form.category || undefined, campus: form.campus || undefined, includeSpecial: form.includeSpecial }, { signal });
-      if (version === requestVersion) semanticCache = { key, value: semantic };
-      return semantic;
+      try {
+        const semantic = await departmentContactsApi.semantic({ q: form.q, category: form.category || undefined, campus: form.campus || undefined, includeSpecial: form.includeSpecial }, { signal });
+        if (version !== requestVersion) return semantic;
+        if (semantic.degraded) notice.value = "拾间AI暂时没有响应，这是按关键词直接查到的结果。";
+        else if (semantic.contacts.length) semanticCache = { key, value: semantic };
+        return semantic;
+      } catch (reason) {
+        if (version !== requestVersion || signal.aborted || !direct.contacts.length) throw reason;
+        notice.value = `${errorText(reason)} 这是按关键词直接查到的结果。`;
+        return direct;
+      }
     })(),
     id ? departmentContactsApi.detail(id) : Promise.resolve(null),
   ]);
@@ -192,13 +208,14 @@ async function load() {
   if (detail.value) { await nextTick(); detailPanel.value?.focus(); }
 }
 watch(() => route.query, load, { immediate: true });
-function cancelSearch() { requestVersion++; controller?.abort(); loading.value = false; aiLoading.value = false; inFlightKey = ""; result.value = null; error.value = "已取消查询，可修改需求后重新查询。"; }
+function cancelSearch() { requestVersion++; controller?.abort(); loading.value = false; aiLoading.value = false; inFlightKey = ""; if (!result.value) error.value = "已取消查询，可修改需求后重新查询。"; }
 onBeforeUnmount(() => { requestVersion++; controller?.abort(); });
 function search() {
   const query = { q: form.q.trim() || undefined, category: form.category || undefined, campus: form.campus || undefined, includeSpecial: form.includeSpecial ? "1" : undefined };
   if (route.query.q === query.q && route.query.category === query.category && route.query.campus === query.campus && route.query.includeSpecial === query.includeSpecial && !route.query.offset && !route.query.id) void load();
   else void router.push({ path: route.path, query });
 }
+function includeSpecial() { form.includeSpecial = true; search(); }
 function quickSearch(q: string) { form.q = q; search(); }
 function reset() { showFilters.value = false; form.q = ""; form.category = ""; form.campus = ""; form.includeSpecial = false; search(); }
 function detailLocation(id: string) { return { path: route.path, query: { ...route.query, id } }; }
@@ -306,9 +323,10 @@ function copyDetailLink() { if (detail.value) void copy(new URL(detail.value.det
 
 .state-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); }
 .empty-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.inline-action { padding: 0; border: 0; background: none; color: var(--cpu-primary); font: inherit; cursor: pointer; }
 .clarification { padding: 12px 14px; border: 1px solid var(--cpu-border-soft); border-left: 3px solid var(--cpu-primary); border-radius: var(--cpu-radius-l); background: var(--cpu-surface-soft); font-size: var(--cpu-fs-s); }
 .contacts-page .clarification p { margin-top: 4px; }
-.clarification > p:last-child { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-xs); }
+.clarification > p + p { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-xs); }
 
 .results-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 4px 2px 0; }
 .results-head h2 span { margin-left: 4px; color: var(--cpu-text-muted); font-size: var(--cpu-fs-s); font-weight: 400; }
