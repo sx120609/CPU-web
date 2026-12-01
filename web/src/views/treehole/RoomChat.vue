@@ -13,6 +13,7 @@
         <template #dropdown>
           <el-dropdown-menu>
             <template v-if="detail.canModerate">
+              <el-dropdown-item v-if="detail.room.status === 'active'" command="edit">编辑宣泄室</el-dropdown-item>
               <el-dropdown-item command="members">成员管理</el-dropdown-item>
               <el-dropdown-item v-if="detail.room.status === 'active'" command="close">关闭宣泄室</el-dropdown-item>
             </template>
@@ -69,6 +70,7 @@
       <Composer v-else :send="send" :draft-key="`room-${detail.room.id}`" :max-length="1000" placeholder="在这里说出来，大家都在" @focus="onComposerFocus" />
     </footer>
 
+    <RoomEditor v-if="detail?.canModerate" v-model="editorOpen" :room="detail.room" @saved="onEdited" />
     <el-drawer v-model="membersOpen" title="成员" size="min(100vw, 420px)" append-to-body>
       <div class="th-rows th-drawer-rows">
         <div v-for="member in members" :key="member.id" class="th-row">
@@ -95,10 +97,12 @@ import { ArrowDown, ArrowLeft, MoreFilled } from "@element-plus/icons-vue";
 import {
   treeholeApi,
   type TreeholeRoomDetail,
+  type TreeholeRoomInfo,
   type TreeholeRoomMember,
   type TreeholeRoomMessage,
 } from "@/api/treehole";
 import Composer from "./Composer.vue";
+import RoomEditor from "./RoomEditor.vue";
 import TreeholeImage from "./TreeholeImage.vue";
 import { chatLines, clockText, errorText, timeText, useChatScroll, usePolling } from "./shared";
 import "./treehole.css";
@@ -115,6 +119,7 @@ const loadingOlder = ref(false);
 const error = ref("");
 const body = ref<HTMLElement | null>(null);
 const membersOpen = ref(false);
+const editorOpen = ref(false);
 const members = ref<TreeholeRoomMember[]>([]);
 const rulesExpanded = ref(typeof window !== "undefined" && window.innerWidth >= 640);
 // 群管理员点一下消息才出现“撤回”，不在每条消息下面都摆一个按钮。
@@ -218,7 +223,16 @@ function goBack() {
   else router.push(detail.value?.me?.role === "host" ? "/treehole/host?tab=rooms" : detail.value?.me ? "/treehole/rooms" : "/treehole/admin?tab=rooms");
 }
 
+async function onEdited(result: { id: number } | TreeholeRoomInfo) {
+  if (detail.value && "name" in result) detail.value.room = result;
+  await poll();
+}
+
 async function onCommand(command: string) {
+  if (command === "edit") {
+    editorOpen.value = true;
+    return;
+  }
   if (command === "members") {
     members.value = await treeholeApi.roomMembers(roomId.value);
     membersOpen.value = true;

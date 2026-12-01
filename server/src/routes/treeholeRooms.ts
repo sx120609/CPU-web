@@ -22,6 +22,7 @@ import {
   hostDisplayName,
   looksLikeContactExchange,
   nextRoomSeq,
+  roomInfoChanges,
   roomCategoryLabel,
   DEFAULT_ROOM_RULES,
   roomMemberAlias,
@@ -396,6 +397,7 @@ treeholeRoomRouter.get("/rooms", validate(roomListSchema, "query"), async (req, 
         visitorCount: room.members.filter((member) => member.role === "visitor").length,
         hostCount: room.members.filter((member) => member.role === "host").length,
         joined: room.members.some((member) => member.userId === viewer.userId),
+        canEdit: viewer.isAdmin || (viewer.isHost && room.members.some((member) => member.userId === viewer.userId && member.role === "host")),
         removed: removedRooms.has(room.id),
         lastMessageAt: room.lastMessageAt,
       })),
@@ -405,18 +407,18 @@ treeholeRoomRouter.get("/rooms", validate(roomListSchema, "query"), async (req, 
   }
 });
 
-const createRoomSchema = z.object({
+const roomInfoSchema = z.object({
   name: z.string().trim().min(2, "名称至少 2 个字").max(20, "名称最多 20 个字"),
   category: z.enum(TREEHOLE_ROOM_CATEGORIES),
   intro: z.string().trim().max(120, "简介最多 120 字").optional().default(""),
 });
 
 // 每位小艾绒都可以开设主题宣泄室，开设人和之后进来的小艾绒都是群管理员。
-treeholeRoomRouter.post("/rooms", validate(createRoomSchema), async (req, res, next) => {
+treeholeRoomRouter.post("/rooms", validate(roomInfoSchema), async (req, res, next) => {
   try {
     const viewer = viewerOf(res);
     const staff = requireTreeholeHost(viewer);
-    const body = req.body as z.infer<typeof createRoomSchema>;
+    const body = req.body as z.infer<typeof roomInfoSchema>;
     takeTreeholeRate(`room-create:${viewer.userId}`, 5, 24 * 60 * 60_000, "今天开设的宣泄室有点多了");
     const room = await prisma.$transaction(async (tx) => {
       const created = await tx.treeholeRoom.create({
@@ -430,6 +432,32 @@ treeholeRoomRouter.post("/rooms", validate(createRoomSchema), async (req, res, n
       return created;
     });
     ok(res, { id: room.id });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 改名称、主题、简介：在群里的小艾绒和核心管理员都可以。改名在群里留一条提示，改前改后都进操作日志。
+treeholeRoomRouter.post("/rooms/:id/edit", validate(roomInfoSchema), async (req, res, next) => {
+  try {
+    const viewer = viewerOf(res);
+    const body = req.body as z.infer<typeof roomInfoSchema>;
+    const { room, member, canModerate } = await loadRoomFor(parseTreeholeId(req.params.id, "宣泄室编号"), viewer);
+    if (!canModerate) throw Errors.forbidden("只有群管理员可以编辑宣泄室");
+    if (room.status !== "active") throw Errors.badRequest("宣泄室已经关闭");
+    takeTreeholeRate(`room-edit:${viewer.userId}`, 20, 60 * 60_000, "改得有点频繁，过一会儿再试");
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ROOM_LOCK}::int, ${room.id}::int)`;
+      const before = await tx.treeholeRoom.findUniqueOrThrow({ where: { id: room.id } });
+      if (before.status !== "active") throw Errors.badRequest("宣泄室已经关闭");
+      const changes = roomInfoChanges(before, body);
+      if (!Object.keys(changes).length) return before;
+      const updated = await tx.treeholeRoom.update({ where: { id: room.id }, data: { name: body.name, category: body.category, intro: body.intro } });
+      if (changes.name && member) await postRoomNotice(tx, room.id, member.id, `${member.alias} 把宣泄室改名为「${updated.name}」`);
+      await writeTreeholeAudit({ actor: viewer, action: "room.update", targetType: "room", targetId: room.id, detail: { name: updated.name, changes } }, tx);
+      return updated;
+    });
+    ok(res, serializeRoom(saved));
   } catch (error) {
     next(error);
   }

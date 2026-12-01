@@ -23,11 +23,21 @@ import {
   treeholeSessionRole,
   hostDisplayName,
   normalizeHostNickname,
+  roomInfoChanges,
 } from "../src/services/treeholePolicy";
 
 // 2026-10-26 是周一。北京时间 19:30 = UTC 11:30。
 const mondayEvening = new Date("2026-10-26T11:30:00Z");
 const eveningShift = { weekday: 1, startMinute: 19 * 60, endMinute: 21 * 60 };
+
+test("editing a room records only the fields that changed", () => {
+  const before = { name: "情感畅谈", category: "emotion", intro: "寻找军事出谋划策" };
+  assert.deepEqual(roomInfoChanges(before, { ...before }), {});
+  assert.deepEqual(roomInfoChanges(before, { ...before, intro: "寻找军师出谋划策" }), {
+    intro: { before: "寻找军事出谋划策", after: "寻找军师出谋划策" },
+  });
+  assert.deepEqual(Object.keys(roomInfoChanges(before, { name: "新名字", category: "other", intro: "" })), ["name", "category", "intro"]);
+});
 
 test("clock uses Beijing time regardless of the server time zone", () => {
   assert.deepEqual(

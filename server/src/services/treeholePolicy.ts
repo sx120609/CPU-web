@@ -242,6 +242,17 @@ export function shouldNotifyCounterpart(input: { seenAt?: Date | null; notifiedA
   return now.getTime() - notifiedAt >= TREEHOLE_RENOTIFY_MS;
 }
 
+export type RoomInfo = { name: string; category: string; intro: string };
+
+/** 编辑宣泄室时真正改了哪几项，以及改前改后的内容（写进操作日志）。 */
+export function roomInfoChanges(before: RoomInfo, after: RoomInfo) {
+  const changes: Partial<Record<keyof RoomInfo, { before: string; after: string }>> = {};
+  for (const key of ["name", "category", "intro"] as const) {
+    if (before[key] !== after[key]) changes[key] = { before: before[key], after: after[key] };
+  }
+  return changes;
+}
+
 export function roomCategoryLabel(category: string) {
   switch (category) {
     case "study": return "学业焦虑";

@@ -9,7 +9,7 @@
         <p>按困扰找到同主题的房间，和有相似经历的同学匿名聊聊。房间里只显示虚拟 ID，由小艾绒照看。</p>
       </div>
       <div v-if="isHost" class="th-actions">
-        <el-button type="primary" @click="createOpen = true">开设宣泄室</el-button>
+        <el-button type="primary" @click="openEditor(null)">开设宣泄室</el-button>
       </div>
     </header>
 
@@ -46,6 +46,7 @@
           <el-button v-if="room.joined" type="primary" plain @click="router.push(`/treehole/room/${room.id}`)">进入</el-button>
           <el-button v-else-if="room.removed" disabled>已被移出</el-button>
           <el-button v-else type="primary" @click="openJoin(room)">加入</el-button>
+          <el-button v-if="room.canEdit" @click="openEditor(room)">编辑</el-button>
         </div>
       </article>
     </div>
@@ -62,47 +63,17 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="createOpen" title="开设宣泄室" width="min(92vw, 440px)" append-to-body>
-      <form class="th-form" @submit.prevent="create">
-        <div class="th-field">
-          <span class="th-field-label">主题</span>
-          <div class="th-topic-picker th-create-topics">
-            <button
-              v-for="item in categories"
-              :key="item.value"
-              type="button"
-              class="th-topic"
-              :class="{ 'is-on': form.category === item.value }"
-              @click="form.category = item.value"
-            >
-              {{ item.label }}
-            </button>
-          </div>
-        </div>
-        <div class="th-field">
-          <label for="th-room-name">名称</label>
-          <el-input id="th-room-name" v-model="form.name" maxlength="20" placeholder="例如：期末周互助、实验总失败怎么办" />
-        </div>
-        <div class="th-field">
-          <label for="th-room-intro">简介</label>
-          <el-input id="th-room-intro" v-model="form.intro" type="textarea" :rows="2" maxlength="120" show-word-limit placeholder="同学在列表里会看到" />
-        </div>
-      </form>
-      <p class="th-muted">你会成为这个宣泄室的管理员，之后进来的小艾绒也是管理员。</p>
-      <template #footer>
-        <el-button @click="createOpen = false">取消</el-button>
-        <el-button type="primary" :disabled="form.name.trim().length < 2 || !form.category" :loading="submitting" @click="create">开设</el-button>
-      </template>
-    </el-dialog>
+    <RoomEditor v-model="editorOpen" :room="editing" @saved="onSaved" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { ArrowLeft } from "@element-plus/icons-vue";
-import { treeholeApi, type TreeholeRoomCard } from "@/api/treehole";
+import { treeholeApi, type TreeholeRoomCard, type TreeholeRoomInfo } from "@/api/treehole";
+import RoomEditor from "./RoomEditor.vue";
 import { errorText } from "./shared";
 import "./treehole.css";
 
@@ -118,9 +89,9 @@ const category = ref(typeof route.query.category === "string" ? route.query.cate
 const joinOpen = ref(false);
 const joining = ref<TreeholeRoomCard | null>(null);
 const agreed = ref(false);
-const createOpen = ref(false);
+const editorOpen = ref(false);
+const editing = ref<TreeholeRoomCard | null>(null);
 const submitting = ref(false);
-const form = reactive({ name: "", category: "", intro: "" });
 
 const filtered = computed(() => (category.value ? rooms.value.filter((room) => room.category === category.value) : rooms.value));
 const ruleLines = computed(() => rules.value.split("\n").map((line) => line.trim()).filter(Boolean));
@@ -139,7 +110,6 @@ async function load() {
     rooms.value = result.rooms;
     categories.value = result.categories;
     rules.value = result.rules;
-    if (!form.category) form.category = result.categories[0]?.value ?? "";
     const wanted = Number(route.query.room);
     if (wanted) {
       const room = rooms.value.find((item) => item.id === wanted);
@@ -172,16 +142,17 @@ async function join() {
   }
 }
 
-async function create() {
-  if (form.name.trim().length < 2 || !form.category) return;
-  submitting.value = true;
-  try {
-    const { id } = await treeholeApi.createRoom({ name: form.name.trim(), category: form.category, intro: form.intro.trim() });
-    createOpen.value = false;
-    router.push(`/treehole/room/${id}`);
-  } finally {
-    submitting.value = false;
+function openEditor(room: TreeholeRoomCard | null) {
+  editing.value = room;
+  editorOpen.value = true;
+}
+
+function onSaved(result: { id: number } | TreeholeRoomInfo) {
+  if (!editing.value) {
+    router.push(`/treehole/room/${result.id}`);
+    return;
   }
+  rooms.value = rooms.value.map((room) => (room.id === result.id ? { ...room, ...result } : room));
 }
 
 watch(category, (value) => router.replace({ query: value ? { category: value } : {} }));
@@ -214,5 +185,4 @@ onMounted(load);
   font-size: var(--cpu-fs-s);
   line-height: 1.7;
 }
-.th-create-topics { margin-top: 2px; }
 </style>

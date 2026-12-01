@@ -21,9 +21,11 @@
           </p>
         </div>
         <el-button size="small" @click="router.push(`/treehole/room/${room.id}`)">查看</el-button>
+        <el-button v-if="room.status === 'active'" size="small" @click="openEditor(room)">编辑</el-button>
         <el-button v-if="room.status === 'active'" size="small" type="danger" plain @click="close(room.id, room.name)">关闭</el-button>
       </div>
     </div>
+    <RoomEditor v-model="editorOpen" :room="editing" @saved="load" />
   </section>
 </template>
 
@@ -32,9 +34,17 @@ import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { treeholeApi, type TreeholeAdminRoom } from "@/api/treehole";
+import RoomEditor from "../RoomEditor.vue";
 
 const router = useRouter();
 const rooms = ref<TreeholeAdminRoom[]>([]);
+const editorOpen = ref(false);
+const editing = ref<TreeholeAdminRoom | null>(null);
+
+function openEditor(room: TreeholeAdminRoom) {
+  editing.value = room;
+  editorOpen.value = true;
+}
 
 async function load() {
   rooms.value = await treeholeApi.adminRooms();

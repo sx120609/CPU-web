@@ -235,6 +235,7 @@ export interface TreeholeRoomCard extends TreeholeRoomInfo {
   hostCount: number;
   joined: boolean;
   removed: boolean;
+  canEdit: boolean;
   lastMessageAt: string;
 }
 
@@ -440,6 +441,7 @@ export const treeholeApi = {
   recallRoomMessage: (roomId: number, messageId: number) => request.post<{ recalled: boolean }>(`/treehole/rooms/${roomId}/messages/${messageId}/recall`),
   rooms: (category?: string) => request.get<{ rules: string; categories: Array<{ value: string; label: string }>; rooms: TreeholeRoomCard[] }>("/treehole/rooms", category ? { category } : undefined),
   createRoom: (payload: { name: string; category: string; intro: string }) => request.post<{ id: number }>("/treehole/rooms", payload),
+  editRoom: (id: number, payload: { name: string; category: string; intro: string }) => request.post<TreeholeRoomInfo>(`/treehole/rooms/${id}/edit`, payload),
   joinRoom: (id: number) => request.post<{ memberId: number; alias: string }>(`/treehole/rooms/${id}/join`, { agree: true }),
 
   adminOverview: () => request.get<{ isAdmin: boolean; isSiteAdmin: boolean; counts: { openCases: number; pendingReveals: number; activeSessions: number; activeRooms: number } | null }>("/treehole/admin/overview"),

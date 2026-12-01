@@ -47,6 +47,7 @@ const ACTION_LABELS: Record<string, string> = {
   "staff.update": "修改人员",
   "staff.shifts": "修改排班",
   "room.create": "建成宣泄室",
+  "room.update": "编辑宣泄室",
   "room.view": "查阅宣泄室",
   "room.close": "关闭宣泄室",
   "room.member.remove": "移出群成员",
