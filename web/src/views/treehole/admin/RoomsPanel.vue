@@ -2,9 +2,9 @@
   <section class="th-group th-group--flush">
     <div class="th-group-head">
       <h2 class="th-h2">全部宣泄室</h2>
-      <span class="th-muted">进入可查看聊天记录、入群审核记录，处理违规内容</span>
+      <span class="th-muted">进入可查看聊天记录，处理违规内容</span>
     </div>
-    <div v-if="!rooms.length" class="th-empty"><p>还没有宣泄室。洞主在工作台发起，满 3 名洞主联名后建成。</p></div>
+    <div v-if="!rooms.length" class="th-empty"><p>还没有宣泄室。每位小艾绒都可以在宣泄室列表里开设。</p></div>
     <div v-else class="th-rows">
       <div v-for="room in rooms" :key="room.id" class="th-row">
         <div class="th-row-copy">

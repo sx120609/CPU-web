@@ -865,7 +865,7 @@ export const guideChapters: GuideChapter[] = [
       {
         id: "rooms",
         title: "主题宣泄室",
-        body: ["「主题宣泄室」按主题分房间，大家匿名聊同一件事。进入前需要阅读保密须知；也可以自己开设一间。"],
+        body: ["「主题宣泄室」按主题分房间，大家匿名聊同一件事。进入前需要阅读保密须知。房间由小艾绒开设和照看。"],
         link: { label: "宣泄室", to: "/treehole/rooms" },
       },
     ],

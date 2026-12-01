@@ -252,7 +252,9 @@ async function onCommand(command: string) {
     return;
   }
   if (command === "leave") {
-    const confirmed = await ElMessageBox.confirm("退出后需要洞主重新推荐、审核通过才能再进来。", "退出宣泄室？", {
+    const confirmed = await ElMessageBox.confirm(detail.value?.me?.role === "host"
+      ? "退出后不再是这个宣泄室的管理员，可以从宣泄室列表重新加入。"
+      : "退出后可以从宣泄室列表重新加入，但看不到之前的消息，虚拟 ID 也可能会变。", "退出宣泄室？", {
       confirmButtonText: "退出",
       cancelButtonText: "取消",
     }).then(() => true, () => false);
