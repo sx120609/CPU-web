@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { explainFailures, runMechanism, type RD } from "../src/views/search/chem/engine/index";
 import { mechanismSvg } from "../src/views/search/chem/engine/figure";
+import { mechanismScheme } from "../src/views/search/chem/engine/scheme";
 import { chem } from "../src/views/search/chem/formula";
 import { ORGANIC_LIBRARY } from "../../server/src/services/organicChem/library";
 
@@ -20,6 +21,14 @@ for (const item of ORGANIC_LIBRARY) {
       for (const curve of step.curves) for (const point of [curve.p0, curve.p1, curve.p2, curve.p3]) assert.ok(Number.isFinite(point.x + point.y));
     }
     assert.match(mechanismSvg(result).svg, /^<svg /u);
+    // 完整机理图：每步一格加产物，窄屏换行后仍不超宽
+    for (const width of [24, 12]) {
+      const scheme = mechanismScheme(result, item, width);
+      assert.ok(scheme);
+      assert.equal(scheme.cells.length, result.steps.length + 1);
+      assert.ok(Number.isFinite(scheme.w + scheme.h) && scheme.w > 0 && scheme.h > 0);
+      assert.equal(scheme.cells.at(-1)!.arrow, null);
+    }
   });
 }
 
@@ -34,10 +43,12 @@ test("亚胺离子、质子化羰基失去 α-H 是正常的一步，普通烷�
 });
 
 test("合成路线的净反应步骤不要编号也画得出来，经验规则只提示不拦", () => {
-  const route = runMechanism(rd, { id: "s", title: "由苯合成苯乙酮", steps: [{ title: "傅克酰基化", step_kind: "net", conditions: "AlCl₃", reactants: ["c1ccccc1", "CC(=O)Cl"], products: ["CC(=O)c1ccccc1", "Cl"] }] } as any);
+  const input = { id: "s", title: "由苯合成苯乙酮", steps: [{ title: "傅克酰基化", step_kind: "net", conditions: "AlCl₃", reactants: ["c1ccccc1", "CC(=O)Cl"], products: ["CC(=O)c1ccccc1", "Cl"] }] } as any;
+  const route = runMechanism(rd, input);
   assert.notEqual(route.verdict, "reject", JSON.stringify(explainFailures(route)));
   assert.ok(route.steps[0].before && route.steps[0].after);
   assert.match(mechanismSvg(route).svg, /^<svg /u);
+  assert.equal(mechanismScheme(route, input)?.cells.length, 2);
   const uphill = one(["[CH3:1][CH2:2][H:8]", "[OH2:9]"], ["[CH3:1][CH2-:2]", "[H:8][OH2+:9]"]);
   assert.equal(runMechanism(rd, uphill).verdict, "reject");
   assert.notEqual(runMechanism(rd, uphill, { strictRules: false }).verdict, "reject");

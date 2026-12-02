@@ -18,6 +18,7 @@
   --sj-fill-2: rgba(61, 57, 41, 0.13);
   --sj-hover: rgba(61, 57, 41, 0.045);
   --sj-flow: #d0021b;
+  --sj-aux: #2f63c9;
   --sj-scrim: rgba(31, 30, 29, 0.3);
   --sj-shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   --sj-composer-shadow: 0 4px 24px rgba(31, 30, 29, 0.05);
@@ -40,6 +41,7 @@ html[data-theme="dark"] .sj-theme {
   --sj-fill-2: rgba(250, 249, 245, 0.15);
   --sj-hover: rgba(250, 249, 245, 0.05);
   --sj-flow: #ff6b70;
+  --sj-aux: #8fb0f5;
   --sj-scrim: rgba(0, 0, 0, 0.5);
   --sj-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
   --sj-composer-shadow: none;
