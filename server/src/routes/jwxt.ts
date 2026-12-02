@@ -91,6 +91,8 @@ const JWXT_FREE_ROOMS_CACHE_TTL_MS = 5 * 60_000;
 const JWXT_IAPP_ICON_CACHE_TTL_MS = 7 * 24 * 60 * 60_000;
 const JWXT_IDENTITY_CACHE_REVISION = "probe-v4";
 const JWXT_SOURCE_CACHE_REVISION = "source-v8";
+// 期中成绩改读新站“课程期中成绩查询”（qzcjcx_list_10316）后换一版缓存。
+const JWXT_MIDTERM_CACHE_REVISION = "qzcjcx-10316";
 const GRAD_SCHEDULE_DEBUG_BINDTERM_CANDIDATES = [
   path.resolve(process.cwd(), ".debug", "grad-bindterm.json"),
   path.resolve(process.cwd(), "server", ".debug", "grad-bindterm.json"),
@@ -785,20 +787,22 @@ jwxtRouter.get("/grades", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/** 期中成绩（GET 接口，内部 POST 查询） */
+/** 期中成绩（新站“课程期中成绩查询”）；refresh=1 跳过服务端缓存重新读取。 */
 jwxtRouter.get("/midterm-grades", async (req, res, next) => {
   try {
     const t = getToken(req);
     if (!t) throw Errors.unauthorized("请先登录教务系统");
     const semester = req.query.semester ? String(req.query.semester) : "";
+    const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const cacheId = jwxtTokenCacheId(t);
     const parsed = await withCache(
       "jwxt-midterm-grades",
-      [JWXT_SOURCE_CACHE_REVISION, cacheId, semester || "_"],
+      [JWXT_SOURCE_CACHE_REVISION, JWXT_MIDTERM_CACHE_REVISION, cacheId, semester || "_"],
       JWXT_MIDTERM_CACHE_TTL_MS,
       async () => getMidtermGrades(t, { semester }),
+      { refresh },
     );
-    res.setHeader("Cache-Control", "private, max-age=1800, stale-while-revalidate=604800");
+    res.setHeader("Cache-Control", refresh ? "private, no-store" : "private, max-age=1800, stale-while-revalidate=604800");
     ok(res, { parsed, source: parsed.source });
   } catch (e) { next(e); }
 });

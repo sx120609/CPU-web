@@ -28,6 +28,8 @@ import {
 } from "./types";
 
 const JWXT_SOURCE_CACHE_REVISION = "source-v8";
+// 期中成绩改读新站“课程期中成绩查询”后换一版缓存，和 routes/jwxt.ts 保持一致。
+const JWXT_MIDTERM_CACHE_REVISION = "qzcjcx-10316";
 const GRADES_TTL_MS = 30 * 60_000;
 const EXAMS_TTL_MS = 30 * 60_000;
 const PROGRESS_TTL_MS = 30 * 60_000;
@@ -347,7 +349,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
           wantMidterm
             ? withCache(
               "jwxt-midterm-grades",
-              [JWXT_SOURCE_CACHE_REVISION, cacheId, semester || "_"],
+              [JWXT_SOURCE_CACHE_REVISION, JWXT_MIDTERM_CACHE_REVISION, cacheId, semester || "_"],
               GRADES_TTL_MS,
               () => getMidtermGrades(token, { semester }),
             )
@@ -382,7 +384,9 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
           .filter((item) => item.daysUntil !== null && item.daysUntil < 0)
           .sort((a, b) => (b.daysUntil ?? 0) - (a.daysUntil ?? 0))
           .map(present);
-        const midtermList = midtermSettled.status === "fulfilled" && midtermSettled.value ? midtermSettled.value.list : [];
+        // 列表里是所选学期的全部课程，只有录了期中成绩的才算。
+        const midtermList = (midtermSettled.status === "fulfilled" && midtermSettled.value ? midtermSettled.value.list : [])
+          .filter((row) => String(row.midterm ?? "").trim());
 
         return fitByListLimit((limit) => ({
           today,
@@ -401,9 +405,10 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
               midtermGrades: midtermList.slice(0, limit).map((row) => dropEmptyFields({
                 semester: row.semester || "",
                 courseName: row.courseName,
-                score: row.score,
+                midterm: row.midterm,
                 credits: row.credits ?? 0,
                 courseAttr: row.courseAttr || "",
+                teacher: row.teacher || "",
               })),
             }
             : {}),

@@ -33,7 +33,7 @@ export const cpuSchool: SchoolProfile = {
   ],
   // 药大教务的考试接口各学期都是空的，不列考试安排。
   academicViews: [
-    "schedule", "grades", "levelExams", "transcript", "progress", "graduationAudit", "retake", "studentStatus",
+    "schedule", "grades", "midtermGrades", "levelExams", "transcript", "progress", "graduationAudit", "retake", "studentStatus",
     "pyfa", "selection", "freeRooms", "timetableSearch",
   ],
   academicPortals: {

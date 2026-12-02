@@ -18,6 +18,7 @@ export const ACADEMIC_VIEWS = [
   "schedule",
   "grades",
   "levelExams",
+  "midtermGrades",
   "exams",
   "transcript",
   "progress",

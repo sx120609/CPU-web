@@ -584,6 +584,11 @@ export interface GradeRow {
   courseAttr?: string;
   examType?: string;
   remark?: string;
+  /** 期中成绩列表才有：上课老师、开课单位、课程性质（公共必修课等）、考核方式 */
+  teacher?: string;
+  department?: string;
+  courseNature?: string;
+  assessment?: string;
 }
 
 export interface GradesResult {
@@ -725,6 +730,41 @@ export function normalizeGradesResult(result: GradesResult): GradesResult {
       if (typeof row.gpa === "number") return row;
       return { ...row, gpa: scoreToGpa(row.score) };
     }),
+  };
+}
+
+/**
+ * 新版教务“课程期中成绩查询”（/jsxsd/kscj/qzcjcx_list_10316）。列表给出所选学期的全部课程，
+ * 只有录了期中成绩的课带 qzcj 字段；没有总评、平时和期末。
+ */
+export function parseModernMidtermGrades(text: string): GradesResult & { kind: "midterm-list" } {
+  const envelope = parseModernListEnvelope(text);
+  if (!envelope) throw new Error("期中成绩接口没有返回列表数据");
+  const list = envelope.data!.flatMap((value): GradeRow[] => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    const row = value as Record<string, unknown>;
+    const courseName = textValue(row.kcmc ?? row.kc_mc);
+    if (!courseName) return [];
+    return [{
+      semester: textValue(row.xnxq01id ?? row.xnxqid ?? row.kksj),
+      courseCode: optionalTextValue(row.kch),
+      courseName,
+      score: "",
+      scoreNum: null,
+      midterm: optionalTextValue(row.qzcj),
+      credits: numberValue(row.xf),
+      hours: numberValue(row.zxs),
+      courseAttr: optionalTextValue(row.kclb),
+      courseNature: optionalTextValue(row.kcxz),
+      assessment: optionalTextValue(row.khfs),
+      teacher: optionalTextValue(row.jsxm),
+      department: optionalTextValue(row.kkdw),
+    }];
+  });
+  return {
+    kind: "midterm-list",
+    semesters: semesterOptionsFromValues(list.map((row) => row.semester)),
+    list,
   };
 }
 

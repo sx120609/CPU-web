@@ -6,6 +6,7 @@ import {
   parseExams,
   parseGradeBreakdown,
   parseGrades,
+  parseModernMidtermGrades,
   parseProgress,
   parsePyfa,
   parseSchedule,
@@ -440,4 +441,38 @@ test("schedule scope distinguishes selected all-weeks rules from weekly and unkn
   assert.equal(parseSchedule(`<select id="zc">${options.replace(' selected', '')}</select>${table}`).scope, "semester");
   assert.equal(parseSchedule(table).scope, "unknown");
   assert.equal(parseSchedule(`<select id="zc"><option value="" selected>请选择</option></select>${table}`).scope, "unknown");
+});
+
+test("parseModernMidtermGrades keeps every course and reads qzcj only where it was recorded", () => {
+  const result = parseModernMidtermGrades(JSON.stringify({
+    code: 0,
+    count: 3,
+    data: [
+      { xnxq01id: "2026-2027-1", kch: "1112010039", kcmc: "人体解剖生理学", kkdw: "基础医学与临床药学学院", jsxm: "周老师", xf: 3, zxs: 51, kclb: "必修", kcxz: "专业基础课", khfs: "考试", qzcj: 88, cj0703id: "A" },
+      { xnxq01id: "2026-2027-1", kch: "1112010040", kcmc: "无机化学", xf: 1.5, kclb: "必修", kcxz: "专业基础课", khfs: "考试", cj0703id: "B" },
+      { xnxq01id: "2025-2026-2", kch: "1112010041", kcmc: "高等数学", xf: 4, kclb: "必修", qzcj: "72.5", cj0703id: "C" },
+    ],
+  }));
+
+  assert.equal(result.kind, "midterm-list");
+  assert.deepEqual(result.semesters.map((s) => s.value), ["2026-2027-1", "2025-2026-2"]);
+  assert.equal(result.list.length, 3);
+  assert.deepEqual(result.list[0], {
+    semester: "2026-2027-1",
+    courseCode: "1112010039",
+    courseName: "人体解剖生理学",
+    score: "",
+    scoreNum: null,
+    midterm: "88",
+    credits: 3,
+    hours: 51,
+    courseAttr: "必修",
+    courseNature: "专业基础课",
+    assessment: "考试",
+    teacher: "周老师",
+    department: "基础医学与临床药学学院",
+  });
+  assert.equal(result.list[1]?.midterm, undefined);
+  assert.equal(result.list[2]?.midterm, "72.5");
+  assert.throws(() => parseModernMidtermGrades("<html>未登录</html>"));
 });

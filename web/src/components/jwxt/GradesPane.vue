@@ -128,7 +128,7 @@
           <el-button size="small" :loading="loading" @click="reload">重试</el-button>
         </template>
       </el-alert>
-      <el-empty v-if="!loading && !filteredList.length" description="没有符合条件的成绩" />
+      <el-empty v-if="!loading && !filteredList.length" :description="parsed?.list?.length ? '没有符合条件的成绩' : (emptyHint || '教务还没有公布课程成绩')" />
       <div v-else>
         <div v-for="(rows, semKey) in groupedBySem" :key="semKey" class="sem-block">
           <div class="sem-head">
@@ -271,7 +271,8 @@ const statModeOptions: Array<{ value: StatMode; label: string }> = [
   { value: "exclude", label: "排除选中" },
 ];
 
-const props = defineProps<{ data: any; loading?: boolean }>();
+// emptyHint：一门成绩都没有时（例如新生期末还没出分）告诉学生还能去哪里看。
+const props = defineProps<{ data: any; loading?: boolean; emptyHint?: string }>();
 const jwxt = useJwxtStore();
 const parsed = ref<any>(props.data?.parsed ?? null);
 const loading = ref(props.loading ?? false);
