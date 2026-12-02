@@ -110,7 +110,7 @@ function roles(r: Graph, p: Graph, arrows: Arrow[]): Record<number, string> {
 export function runMechanism(rd: RD, input: MechanismInput, opts: { verifyOnly?: boolean; strictRules?: boolean; drawUnverified?: boolean; skipLayout?: boolean } = {}): MechanismResult {
   const now = () => performance.now();
   const t0 = now(); const timing = { parse: 0, solve: 0, layout: 0, route: 0, total: 0 };
-  const steps: StepResult[] = []; const findings: Finding[] = []; const graphs: { r: Graph; p: Graph }[] = [];
+  const steps: StepResult[] = []; const findings: Finding[] = []; const graphs: { r: Graph; p: Graph; at: number }[] = [];
   let prevPos: Map<number, Pt> | null = null, prevP: Graph | null = null;
   let prevProducts: Species[] = [], prevWasNet = false, nextUnmappedId = -1;
   const resetContinuity = () => { prevPos = null; prevP = null; prevProducts = []; prevWasNet = false; };
@@ -187,7 +187,7 @@ export function runMechanism(rd: RD, input: MechanismInput, opts: { verifyOnly?:
       if (stereo) res.checks.push(stereo);
       res.findings = stepRules(sol.r, sol.p, sol.arrows, (id) => pre.rs.findIndex((s) => s.atoms.some((a) => a.id === id)));
       res.roles = roles(sol.r, sol.p, sol.arrows);
-      graphs.push({ r: sol.r, p: sol.p });
+      graphs.push({ r: sol.r, p: sol.p, at });
     }
     if (before) {
       let c: string | null;
@@ -229,7 +229,7 @@ export function runMechanism(rd: RD, input: MechanismInput, opts: { verifyOnly?:
     const stays = (s: Species) => (nextIds.size ? s.atoms.some((a) => a.el !== "H" && nextIds.has(a.id)) : res.main.includes(s.atoms[0].id));
     res.byproducts = pre.ps.filter((s) => !stays(s)).map(formula);
   }
-  findings.push(...mediumRules(graphs));
+  findings.push(...mediumRules(graphs, inputs.map((s) => s.conditions ?? "")));
   if (opts.strictRules === false) {
     findings.length = 0;
     for (const s of steps) s.findings = [];

@@ -146,17 +146,61 @@ export function stepRules(r: Graph, p: Graph, arrows: Arrow[], fragOf: (id: numb
   return out;
 }
 
-/** 整条机理的介质是否自相矛盾。 */
-export function mediumRules(steps: { r: Graph; p: Graph }[]): Finding[] {
-  const acid: string[] = [], base: string[] = [], atoms: number[] = [];
-  for (const { r, p } of steps) for (const g of [r, p]) for (const a of g.atoms.values()) {
-    if (a.el !== "O") continue;
-    if (a.charge > 0 && hCount(g, a.id) && !neighbors(g, a.id).some((n) => el(g, n.id) === "N")) acid.push(atomName(g, a.id));
-    const ns = heavy(g, a.id);
-    const soft = ns.some((n) => carbonyl(g, n.id) || ["S", "P", "N"].includes(el(g, n.id)) || neighbors(g, n.id).some((m) => m.order === 2));
-    const tetra = ns.some((n) => heavy(g, n.id).filter((m) => ["O", "N"].includes(el(g, m.id))).length >= 2);
-    if (a.charge < 0 && !soft && !tetra) { base.push(atomName(g, a.id)); atoms.push(a.id); }
+/** 条件里写明的酸化后处理：H₃O⁺、稀酸、酸化、后处理、workup 等。 */
+const WORKUP = /H3O\+|稀(?:盐|硫|硝)?酸|酸化|后处理|work-?up|aq\.?\s*(?:HCl|H2SO4)|(?:HCl|H2SO4)\s*\(?aq|NH4Cl/iu;
+function isAcidWorkup(conditions: string | undefined) {
+  const text = (conditions ?? "").replace(/[₀-₉]/gu, (d) => String(d.charCodeAt(0) - 0x2080)).replace(/⁺/gu, "+").replace(/\s+/gu, " ").trim();
+  return WORKUP.test(text);
+}
+
+/**
+ * 末尾的酸化后处理从哪一步开始：某步条件写明后处理，且它之后的步骤条件要么空着、要么也是后处理。
+ * 第一步就“后处理”不算（前面没有碱性阶段可言）。
+ */
+function workupStart(conditions: string[]) {
+  for (let k = 1; k < conditions.length; k += 1) {
+    if (!isAcidWorkup(conditions[k])) continue;
+    if (conditions.slice(k + 1).every((c) => !c.trim() || isAcidWorkup(c))) return k;
   }
-  if (acid.length && base.length) return [{ level: "error", code: "medium", title: "酸性物种和强碱同时出现", detail: `同一条机理里既有 ${acid[0]} 又有游离的 ${base[0]}。酸性条件下应写成水或醇，碱性条件下不会有质子化的氧。`, atoms }];
+  return conditions.length;
+}
+
+/**
+ * 整条机理的介质是否自相矛盾。
+ * 碱性条件下的各步之后单独加一步酸化后处理（条件写 H₃O⁺ / 稀酸 / 后处理）是常规写法，不算矛盾；
+ * 但后处理那一步里不能留着游离的强碱氧负离子（被质子化掉的那个除外），碱性阶段里也不能出现质子化的氧。
+ */
+export function mediumRules(steps: { r: Graph; p: Graph; at?: number }[], conditions: string[] = []): Finding[] {
+  const scan = (g: Graph) => {
+    const acid: number[] = [], base: number[] = [];
+    for (const a of g.atoms.values()) {
+      if (a.el !== "O") continue;
+      if (a.charge > 0 && hCount(g, a.id) && !neighbors(g, a.id).some((n) => el(g, n.id) === "N")) acid.push(a.id);
+      const ns = heavy(g, a.id);
+      const soft = ns.some((n) => carbonyl(g, n.id) || ["S", "P", "N"].includes(el(g, n.id)) || neighbors(g, n.id).some((m) => m.order === 2));
+      const tetra = ns.some((n) => heavy(g, n.id).filter((m) => ["O", "N"].includes(el(g, m.id))).length >= 2);
+      if (a.charge < 0 && !soft && !tetra) base.push(a.id);
+    }
+    return { acid, base };
+  };
+  const start = workupStart(conditions);
+  const acid: string[] = [], base: string[] = [], atoms: number[] = [];
+  const workupAcid: string[] = [], leftover: { name: string; id: number }[] = [];
+  for (const { r, p, at } of steps) {
+    const [sr, sp] = [scan(r), scan(p)];
+    if ((at ?? 0) < start) {
+      for (const [g, s] of [[r, sr], [p, sp]] as const) {
+        acid.push(...s.acid.map((i) => atomName(g, i)));
+        base.push(...s.base.map((i) => atomName(g, i))); atoms.push(...s.base);
+      }
+      continue;
+    }
+    // 后处理阶段：反应物里的氧负离子被质子化是“淬灭”；加酸之后又生成的、或到最后还留着的，就是酸碱并存
+    workupAcid.push(...sr.acid.map((i) => atomName(r, i)), ...sp.acid.map((i) => atomName(p, i)));
+    const last = at === conditions.length - 1;
+    for (const i of sp.base) if (last || !sr.base.includes(i)) leftover.push({ name: atomName(p, i), id: i });
+  }
+  if (acid.length && base.length) return [{ level: "error", code: "medium", title: "酸性物种和强碱同时出现", detail: `同一条机理里既有 ${acid[0]} 又有游离的 ${base[0]}。酸性条件下应写成水或醇，碱性条件下不会有质子化的氧。若最后是酸化后处理，请单独成一步，并在条件里写明 H₃O⁺ 或后处理。`, atoms }];
+  if (workupAcid.length && leftover.length) return [{ level: "error", code: "medium", title: "酸性物种和强碱同时出现", detail: `酸化后处理（第 ${start + 1} 步起）里既有 ${workupAcid[0]} 又有游离的 ${leftover[0].name}。加酸之后氧负离子应当被质子化，不会再生成或留下。`, atoms: leftover.map((x) => x.id) }];
   return [];
 }
