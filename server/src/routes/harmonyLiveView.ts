@@ -18,7 +18,7 @@ harmonyLiveViewRouter.use(authRequired);
 harmonyLiveViewRouter.get("/", async (req, res, next) => {
   try {
     const config = await getHarmonyLiveViewConfig();
-    const available = harmonyLiveViewAudience(config, req.user!.role);
+    const available = harmonyLiveViewAudience(config, req.user!);
     ok(res, { available, remote: available && config.configured });
   } catch (error) { next(error); }
 });
@@ -26,7 +26,7 @@ harmonyLiveViewRouter.get("/", async (req, res, next) => {
 harmonyLiveViewRouter.put("/plan", async (req, res, next) => {
   try {
     const config = await getHarmonyLiveViewConfig();
-    if (!harmonyLiveViewAudience(config, req.user!.role)) throw Errors.forbidden("实况窗尚未开放");
+    if (!harmonyLiveViewAudience(config, req.user!)) throw Errors.forbidden("实况窗尚未开放");
     if (!config.configured) { ok(res, { remote: false }); return; }
     let result: Awaited<ReturnType<typeof syncHarmonyLiveView>>;
     try { result = await syncHarmonyLiveView(req.user!.userId, req.body); }

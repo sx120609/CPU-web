@@ -136,10 +136,11 @@ test("plans are checked, and their days replace only those days", () => {
   assert.deepEqual(kept.map((item) => item.name), ["新", "后"]);
 });
 
-test("it is offered to nobody, administrators or everyone", () => {
-  const config = (mode: HarmonyLiveViewConfig["mode"]): HarmonyLiveViewConfig => ({ mode, keyPath: "", testMessage: true, configured: false });
-  assert.deepEqual((["off", "admin", "on"] as const).map((mode) => [harmonyLiveViewAudience(config(mode), "admin"), harmonyLiveViewAudience(config(mode), "user")]),
-    [[false, false], [true, false], [true, true]]);
+test("it is offered to nobody, administrators and testers, or everyone", () => {
+  const config = (mode: HarmonyLiveViewConfig["mode"]): HarmonyLiveViewConfig => ({ mode, testers: [7], keyPath: "", testMessage: true, configured: false });
+  const admin = { role: "admin", userId: 1 }, tester = { role: "user", userId: 7 }, user = { role: "user", userId: 8 };
+  assert.deepEqual((["off", "admin", "on"] as const).map((mode) => [admin, tester, user].map((who) => harmonyLiveViewAudience(config(mode), who))),
+    [[false, false, false], [true, true, false], [true, true, true]]);
 });
 
 test("the service account signs a PS256 token Huawei can check", () => {

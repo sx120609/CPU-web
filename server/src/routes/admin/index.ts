@@ -2,7 +2,7 @@ import { aiCostConfigSchema, getAiCostOverview, saveAiCostConfig } from "../../s
 import { holidayPreviewSchema, previewRequestedHolidays } from "../../services/publicHolidayCalendar";
 import { ensureApnsChannels } from "../../services/apnsChannels";
 import { getApnsConfig, normalizeApnsConfig, saveApnsConfig } from "../../services/apnsConfig";
-import { getHarmonyLiveViewConfig, saveHarmonyLiveViewConfig } from "../../services/harmonyPush";
+import { describeTesters, getHarmonyLiveViewConfig, saveHarmonyLiveViewConfig } from "../../services/harmonyPush";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
@@ -282,6 +282,7 @@ const harmonyLiveViewConfigSchema = z.object({
   mode: z.enum(["off", "admin", "on"]),
   keyPath: z.string().trim().max(500),
   testMessage: z.boolean(),
+  testers: z.array(z.string().trim().max(64)).max(50).optional(),
 }).strict();
 
 adminRouter.get("/harmony-live-view", adminOnly, async (_req, res, next) => {
@@ -291,12 +292,15 @@ adminRouter.get("/harmony-live-view", adminOnly, async (_req, res, next) => {
       prisma.harmonyLiveViewDevice.count({ where: { enabled: true } }),
       prisma.harmonyLiveViewDevice.findFirst({ where: { lastError: { not: null } }, orderBy: { updatedAt: "desc" }, select: { lastError: true, updatedAt: true } }),
     ]);
-    ok(res, { ...config, devices, lastError: failing?.lastError ?? null, lastErrorAt: failing?.updatedAt ?? null });
+    ok(res, { ...config, testers: await describeTesters(config.testers), devices, lastError: failing?.lastError ?? null, lastErrorAt: failing?.updatedAt ?? null });
   } catch (error) { next(error); }
 });
 
 adminRouter.patch("/harmony-live-view", adminOnly, validate(harmonyLiveViewConfigSchema), async (req, res, next) => {
-  try { ok(res, await saveHarmonyLiveViewConfig(req.body)); }
+  try {
+    const config = await saveHarmonyLiveViewConfig(req.body);
+    ok(res, { ...config, testers: await describeTesters(config.testers) });
+  }
   catch (error) { next(Errors.badRequest(error instanceof Error ? error.message : "实况窗配置无效")); }
 });
 

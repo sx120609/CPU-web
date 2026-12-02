@@ -1462,8 +1462,15 @@ export interface AdminSchoolList {
 
 export type AdminSchoolInput = Partial<Pick<AdminSchool, "id" | "name" | "shortName" | "brandName" | "tagline" | "enabled">>;
 
+export interface HarmonyLiveViewTester {
+  id: number;
+  username: string;
+  nickname: string;
+}
+
 export interface HarmonyLiveViewSettings {
   mode: "off" | "admin" | "on";
+  testers: HarmonyLiveViewTester[];
   keyPath: string;
   testMessage: boolean;
   configured: boolean;
@@ -1476,7 +1483,7 @@ export const adminApi = {
   aiCost: () => request.get<AiCostOverview>("/admin/ai-cost", undefined, { cacheTtlMs: 0 }),
   saveAiCost: (config: AiCostConfig) => request.put<AiCostConfig>("/admin/ai-cost", config),
   harmonyLiveView: (options?: RequestOptions) => request.get<HarmonyLiveViewSettings>("/admin/harmony-live-view", undefined, options),
-  updateHarmonyLiveView: (payload: Pick<HarmonyLiveViewSettings, "mode" | "keyPath" | "testMessage">) =>
+  updateHarmonyLiveView: (payload: Pick<HarmonyLiveViewSettings, "mode" | "keyPath" | "testMessage"> & { testers: string[] }) =>
     request.patch<Partial<HarmonyLiveViewSettings>>("/admin/harmony-live-view", payload),
   apnsConfig: (options?: RequestOptions) => request.get<ApnsConfig>("/admin/apns-config", undefined, options),
   updateApnsConfig: (payload: Pick<ApnsConfig, "keyPath" | "keyID" | "teamID" | "bundleID" | "tickSeconds">) =>

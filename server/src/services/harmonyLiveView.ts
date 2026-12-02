@@ -134,8 +134,8 @@ export function liveStep(plan: LivePlan, active: LiveActive | null, generation: 
 
 // ---- What the app sends ----
 
-export function harmonyLiveViewAudience(config: HarmonyLiveViewConfig, role: string | undefined) {
-  return config.mode === "on" || (config.mode === "admin" && role === "admin");
+export function harmonyLiveViewAudience(config: HarmonyLiveViewConfig, user: { role?: string; userId: number }) {
+  return config.mode === "on" || (config.mode === "admin" && (user.role === "admin" || config.testers.includes(user.userId)));
 }
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");

@@ -8,8 +8,10 @@ import { prisma } from "../prisma";
  */
 export type HarmonyLiveViewMode = "off" | "admin" | "on";
 export type HarmonyLiveViewConfig = {
-  /** Who is offered the live view: nobody, administrators (before Huawei's formal approval), everyone. */
+  /** Who is offered the live view: nobody, administrators and testers (before Huawei's formal approval), everyone. */
   mode: HarmonyLiveViewMode;
+  /** Accounts offered it like administrators: whoever tests on a borrowed phone. */
+  testers: number[];
   /** The service account key file on this server. Empty: the app keeps its live view up to date itself. */
   keyPath: string;
   /** Sends messages marked as test ones, all Huawei allows before the formal approval. */
@@ -19,9 +21,16 @@ export type HarmonyLiveViewConfig = {
 export type HarmonyServiceAccount = { projectId: string; keyId: string; subAccount: string; privateKey: string };
 export type HarmonyPushResult = { ok: boolean; retry: boolean; tokenInvalid: boolean; unknown: boolean; detail: string };
 
-const KEYS = { mode: "harmonyLiveView.mode", keyPath: "harmonyLiveView.keyPath", testMessage: "harmonyLiveView.testMessage" } as const;
+const KEYS = { mode: "harmonyLiveView.mode", keyPath: "harmonyLiveView.keyPath", testMessage: "harmonyLiveView.testMessage", testers: "harmonyLiveView.testers" } as const;
 const TOKEN_AUDIENCE = "https://oauth-login.cloud.huawei.com/oauth2/v3/token";
 const TOKEN_LIFE_S = 3600;
+
+function testersOf(value: unknown): number[] {
+  try {
+    const list = JSON.parse(String(value ?? "[]")) as unknown;
+    return Array.isArray(list) ? list.filter((id): id is number => Number.isSafeInteger(id) && (id as number) > 0) : [];
+  } catch { return []; }
+}
 
 function modeOf(value: unknown): HarmonyLiveViewMode {
   return value === "on" || value === "admin" ? value : "off";
@@ -33,6 +42,7 @@ export async function getHarmonyLiveViewConfig(): Promise<HarmonyLiveViewConfig>
   const keyPath = String(values.get(KEYS.keyPath) ?? process.env.HUAWEI_PUSH_KEY_PATH ?? "").trim();
   return {
     mode: modeOf(values.get(KEYS.mode) ?? process.env.HARMONY_LIVE_VIEW_MODE),
+    testers: testersOf(values.get(KEYS.testers)),
     keyPath,
     testMessage: (values.get(KEYS.testMessage) ?? "true") === "true",
     configured: Boolean(keyPath),
@@ -52,7 +62,33 @@ export function parseServiceAccount(raw: string): HarmonyServiceAccount {
   return account;
 }
 
-export async function saveHarmonyLiveViewConfig(input: { mode: HarmonyLiveViewMode; keyPath: string; testMessage: boolean }) {
+/**
+ * Testers as the administrator writes them: login names (学号), or #id. Each must be an account;
+ * a login name used at two schools stands for both.
+ */
+export async function resolveTesters(entries: string[]) {
+  const ids = new Set<number>();
+  for (const raw of entries) {
+    const entry = raw.trim();
+    if (!entry) continue;
+    const byId = /^#(\d{1,10})$/.exec(entry);
+    const users = byId
+      ? await prisma.user.findMany({ where: { id: Number(byId[1]) }, select: { id: true } })
+      : await prisma.user.findMany({ where: { username: entry }, select: { id: true } });
+    if (!users.length) throw new Error(`找不到账号 ${entry}`);
+    for (const user of users) ids.add(user.id);
+  }
+  if (ids.size > 50) throw new Error("测试账号最多 50 个");
+  return [...ids].sort((a, b) => a - b);
+}
+
+/** The testers as the admin pane lists them. */
+export async function describeTesters(ids: number[]) {
+  const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, nickname: true } }) : [];
+  return users.map((user) => ({ id: user.id, username: user.username, nickname: user.nickname }));
+}
+
+export async function saveHarmonyLiveViewConfig(input: { mode: HarmonyLiveViewMode; keyPath: string; testMessage: boolean; testers?: string[] }) {
   const keyPath = input.keyPath.trim();
   if (keyPath) {
     let raw: string;
@@ -60,6 +96,7 @@ export async function saveHarmonyLiveViewConfig(input: { mode: HarmonyLiveViewMo
     parseServiceAccount(raw);
   }
   const entries: Array<[string, string]> = [[KEYS.mode, modeOf(input.mode)], [KEYS.keyPath, keyPath], [KEYS.testMessage, String(input.testMessage)]];
+  if (input.testers) entries.push([KEYS.testers, JSON.stringify(await resolveTesters(input.testers))]);
   await prisma.$transaction(entries.map(([key, value]) => prisma.siteSetting.upsert({ where: { key }, create: { key, value }, update: { value } })));
   accountCache = undefined;
   return getHarmonyLiveViewConfig();
