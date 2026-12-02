@@ -398,8 +398,13 @@ private fun WidgetReliabilitySection(activity: MainActivity) {
     val batteryFree = remember(resumed) { BatterySettings.unrestricted(activity) }
     val brand = remember { VendorSettings.current() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val miss = remember(resumed) { WidgetRefreshWatch.lastMiss(activity) }
     SettingsSection("保持小组件准时")
-    Text("部分手机会停掉后台应用，小组件可能停在前一天。", fontSize = 12.sp, color = muted)
+    Text("部分手机会停掉后台应用，小组件可能停在前一天，倒计时会数成负数。", fontSize = 12.sp, color = muted)
+    if (miss != null) {
+        Spacer(Modifier.height(4.dp))
+        Text("最近一次没按时刷新：${WidgetRefreshWatch.describe(miss)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+    }
     Spacer(Modifier.height(4.dp))
     ReliabilityRow(
         "电池优化",
@@ -429,6 +434,77 @@ private fun ReliabilityRow(title: String, detail: String, action: String, attent
         }
         Spacer(Modifier.width(12.dp))
         Text(action, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/**
+ * 桌面上的倒计时靠到点重画收掉；系统不让 App 在后台跑时（多见于国产系统没开自启动），到点没人重画，
+ * 系统的 Chronometer 就接着数成「−3:25:52」，整张小组件也停在旧的一刻。打开 App 时查一次：
+ * 有数过头的就马上重画，晚了不少的再提醒去开自启动和后台运行（一周最多提醒一次）。
+ */
+object WidgetRefreshWatch {
+    private const val PREFS = "schedule_widget"
+    private const val KEY_MISSED_DUE = "missed_due"
+    private const val KEY_MISSED_SEEN = "missed_seen"
+    private const val KEY_NOTICE_SNOOZED = "missed_notice_until"
+    /** 晚了这么久才提醒：屏幕关着时到点的刷新会在亮屏那一刻补上，刚亮屏就点开 App 的不算。 */
+    private const val NOTICE_AFTER_MILLIS = 10L * 60L * 1000L
+    private const val SNOOZE_MILLIS = 7L * 24L * 60L * 60L * 1000L
+
+    data class Miss(val due: Long, val seenAt: Long)
+
+    @Volatile private var captured = 0L
+
+    /**
+     * App 一启动就先记下数过头的倒计时：启动时同步课表会重画小组件、换掉记录，等到 onResume 就看不到了。
+     * 亮屏时系统补发的刷新在点开 App 之前就画完了，所以这里还看得到的，是系统一直没让它刷新。
+     */
+    fun capture(context: Context) {
+        val due = ScheduleWidgetProvider.missedCountdownDue(context)
+        if (due > 0L) captured = due
+    }
+
+    /** App 回到前台时调用：重画数过头的小组件；该提醒时返回这一次没按时刷新的情况。 */
+    fun onResume(context: Context): Miss? {
+        val due = ScheduleWidgetProvider.missedCountdownDue(context).takeIf { it > 0L } ?: captured
+        captured = 0L
+        if (due <= 0L) return null
+        ScheduleWidgetProvider.updateAll(context)
+        val now = ScheduleWidgetClock.millis()
+        if (now - due < NOTICE_AFTER_MILLIS) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putLong(KEY_MISSED_DUE, due).putLong(KEY_MISSED_SEEN, now).apply()
+        if (prefs.getLong(KEY_NOTICE_SNOOZED, 0L) > now) return null
+        return Miss(due, now)
+    }
+
+    /** 提醒过了：一周之内不再弹。 */
+    fun snooze(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_NOTICE_SNOOZED, ScheduleWidgetClock.millis() + SNOOZE_MILLIS).apply()
+    }
+
+    /** 最近一次查到的没按时刷新（30 天内）；没有返回 null。 */
+    fun lastMiss(context: Context): Miss? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val due = prefs.getLong(KEY_MISSED_DUE, 0L)
+        val seen = prefs.getLong(KEY_MISSED_SEEN, 0L)
+        if (due <= 0L || ScheduleWidgetClock.millis() - seen > 30L * 24L * 60L * 60L * 1000L) return null
+        return Miss(due, seen)
+    }
+
+    /** 「12月2日 15:10 该刷新，18:35 还停着」。 */
+    fun describe(miss: Miss): String {
+        val day = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(miss.due))
+        val seen = java.text.SimpleDateFormat(
+            if (sameDay(miss.due, miss.seenAt)) "HH:mm" else "M月d日 HH:mm", java.util.Locale.CHINA,
+        ).format(java.util.Date(miss.seenAt))
+        return "$day 该刷新，到 $seen 还停着"
+    }
+
+    private fun sameDay(a: Long, b: Long): Boolean {
+        val format = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+        return format.format(java.util.Date(a)) == format.format(java.util.Date(b))
     }
 }
 

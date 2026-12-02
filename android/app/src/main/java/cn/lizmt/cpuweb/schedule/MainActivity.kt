@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity(), WebSessionHost {
     lateinit var dorm: ScheduleDormRoom
     /** A sheet a launcher shortcut asked for; the timetable clears it when it shows it. */
     var shortcutSheet by mutableStateOf<String?>(null)
+    /** 桌面小组件没按时刷新、该提醒一下；课表页显示提醒后清掉。 */
+    var widgetMissNotice by mutableStateOf<WidgetRefreshWatch.Miss?>(null)
     /** 上课闹钟's switches. */
     lateinit var alarms: RoutineAlarmSettings
         private set
@@ -162,6 +164,8 @@ class MainActivity : ComponentActivity(), WebSessionHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // 先看一眼桌面上的倒计时：下面同步课表会重画小组件，把过期的记录换掉。
+        WidgetRefreshWatch.capture(this)
         val coldStart = savedInstanceState == null && ClientStats.claimColdStart()
         val preferences = getSharedPreferences(SHELL_PREFS, MODE_PRIVATE)
         welcomeSeen = preferences.getBoolean(KEY_WELCOME_SEEN, false)
@@ -440,6 +444,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         web.webView.onResume()
         legacyBridge.resumePendingInstall()
         widgets.refreshForNightMode()
+        WidgetRefreshWatch.onResume(this)?.let { widgetMissNotice = it }
         if (reportsClientStats) clientStats.report()
         agenda.refresh()
     }

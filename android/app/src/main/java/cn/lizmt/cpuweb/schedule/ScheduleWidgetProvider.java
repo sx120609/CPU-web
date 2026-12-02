@@ -90,7 +90,10 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onDeleted(Context context, int[] ids) {
-        for (int id : ids) ScheduleWidgetOptions.remove(context, id);
+        for (int id : ids) {
+            ScheduleWidgetOptions.remove(context, id);
+            recordCountdownDue(context, id, 0L);
+        }
     }
 
     @Override
@@ -821,7 +824,61 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             float heightDp = height > 0f && width > 0f ? height : family.height;
             showCountdown(views, first.countdown, second == null ? null : second.countdown,
                     first.palette, heightDp, drawnAt);
+            recordCountdownDue(context, appWidgetId,
+                    first.countdown == null ? 0L : countdownDueAt(first.countdown.targetSecond, drawnAt));
         }
+    }
+
+    // MARK: 没按时重画
+
+    private static final String DUE_PREFS = "schedule_widget";
+    private static final String DUE_KEY = "countdown_due_";
+    /** 倒计时数到头后这么久还没重画，就算这一次没按时刷新（正常逼近最晚晚 3 秒）。 */
+    static final long MISSED_GRACE_MILLIS = 2L * 60L * 1000L;
+
+    /** 倒计时数到头的时刻（小组件的时钟）：画的那一刻加上还剩的时间。 */
+    static long countdownDueAt(int targetSecond, long drawnAt) {
+        Calendar clock = Calendar.getInstance();
+        clock.setTimeInMillis(drawnAt);
+        long ofDay = ((clock.get(Calendar.HOUR_OF_DAY) * 60L + clock.get(Calendar.MINUTE)) * 60L + clock.get(Calendar.SECOND)) * 1000L
+                + clock.get(Calendar.MILLISECOND);
+        return drawnAt + targetSecond * 1000L - ofDay;
+    }
+
+    /**
+     * 记下这个小组件上的倒计时什么时候数到头（0 是没有倒计时）。数到头时本该重画、换掉这条记录；
+     * 打开 App 时还留着一条早已过期的，说明系统没让小组件按时刷新，桌面上的 Chronometer 正往负数数。
+     */
+    private static void recordCountdownDue(Context context, int appWidgetId, long due) {
+        android.content.SharedPreferences.Editor editor =
+                context.getSharedPreferences(DUE_PREFS, Context.MODE_PRIVATE).edit();
+        if (due > 0L) editor.putLong(DUE_KEY + appWidgetId, due);
+        else editor.remove(DUE_KEY + appWidgetId);
+        editor.apply();
+    }
+
+    /** 桌面上倒计时已经数过头、却没被重画的最早时刻；都正常返回 0。 */
+    static long missedCountdownDue(Context context) {
+        ScheduleWidgetClock.load(context);
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        if (manager == null) return 0L;
+        android.content.SharedPreferences prefs = context.getSharedPreferences(DUE_PREFS, Context.MODE_PRIVATE);
+        List<Long> dues = new ArrayList<>();
+        for (Class<?> provider : new Class<?>[]{ScheduleWidgetProvider.class, ScheduleWidgetProviderWide.class}) {
+            int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
+            if (ids == null) continue;
+            for (int id : ids) dues.add(prefs.getLong(DUE_KEY + id, 0L));
+        }
+        return missedDue(dues, ScheduleWidgetClock.millis());
+    }
+
+    static long missedDue(List<Long> dues, long now) {
+        long earliest = 0L;
+        for (Long due : dues) {
+            if (due == null || due <= 0L || now - due < MISSED_GRACE_MILLIS) continue;
+            if (earliest == 0L || due < earliest) earliest = due;
+        }
+        return earliest;
     }
 
     /**
@@ -846,11 +903,7 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
             views.setViewVisibility(id, id == shown ? View.VISIBLE : View.GONE);
             if (id != shown) views.setChronometer(id, 0L, null, false);
         }
-        Calendar clock = Calendar.getInstance();
-        clock.setTimeInMillis(drawnAt);
-        long ofDay = ((clock.get(Calendar.HOUR_OF_DAY) * 60L + clock.get(Calendar.MINUTE)) * 60L + clock.get(Calendar.SECOND)) * 1000L
-                + clock.get(Calendar.MILLISECOND);
-        long remaining = light.targetSecond * 1000L - ofDay - (ScheduleWidgetClock.millis() - drawnAt);
+        long remaining = countdownDueAt(light.targetSecond, drawnAt) - ScheduleWidgetClock.millis();
         views.setChronometerCountDown(shown, true);
         views.setChronometer(shown, SystemClock.elapsedRealtime() + remaining, null, true);
         views.setTextViewTextSize(shown, TypedValue.COMPLEX_UNIT_DIP, light.size * heightDp);

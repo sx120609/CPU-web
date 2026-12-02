@@ -114,4 +114,32 @@ public class ScheduleWidgetRefreshAlarmsTest {
         assertFalse(ScheduleWidgetProvider.redrawsWidgets(ScheduleWidgetCelebration.ACTION));
         assertFalse(ScheduleWidgetProvider.redrawsWidgets(null));
     }
+
+    @Test
+    public void countdownIsDueAtItsSecondOfTheDrawingDay() {
+        Calendar drawn = Calendar.getInstance();
+        drawn.set(2026, Calendar.DECEMBER, 2, 13, 32, 10);
+        drawn.set(Calendar.MILLISECOND, 250);
+        Calendar due = Calendar.getInstance();
+        due.setTimeInMillis(drawn.getTimeInMillis());
+        due.set(Calendar.HOUR_OF_DAY, 15);
+        due.set(Calendar.MINUTE, 10);
+        due.set(Calendar.SECOND, 0);
+        due.set(Calendar.MILLISECOND, 0);
+
+        assertEquals(due.getTimeInMillis(),
+                ScheduleWidgetProvider.countdownDueAt(15 * 3600 + 10 * 60, drawn.getTimeInMillis()));
+    }
+
+    @Test
+    public void aCountdownLeftPastItsEndCountsAsMissed() {
+        long due = 1_800_000_000_000L;
+        // 正常逼近：到点前后几秒内就重画了，不算。
+        assertEquals(0L, ScheduleWidgetProvider.missedDue(java.util.Arrays.asList(due), due + 3_000L));
+        assertEquals(0L, ScheduleWidgetProvider.missedDue(java.util.Arrays.asList(0L, due + 60_000L), due + 120_000L));
+        // 截图里那样：15:10 该收掉的倒计时，三个多小时后还挂着。
+        assertEquals(due, ScheduleWidgetProvider.missedDue(
+                java.util.Arrays.asList(0L, due + 600_000L, due), due + 12_352_000L));
+        assertEquals(0L, ScheduleWidgetProvider.missedDue(new java.util.ArrayList<>(), due));
+    }
 }

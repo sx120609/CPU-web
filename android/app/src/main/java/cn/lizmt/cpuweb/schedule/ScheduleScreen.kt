@@ -259,6 +259,25 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
             confirmButton = { TextButton(onClick = { overlap = null }) { Text("知道了") } },
         )
     }
+    // 桌面小组件到点没被重画（系统拦了后台）：已经重画好，提醒去开自启动和后台运行。
+    val widgetMiss = activity.widgetMissNotice
+    if (!store.readOnly && widgetMiss != null && overlap == null) {
+        fun close(openSettings: Boolean) {
+            WidgetRefreshWatch.snooze(activity)
+            activity.widgetMissNotice = null
+            if (openSettings) sheet = ScheduleSheet.Widgets
+        }
+        CpuAlertDialog(
+            onDismissRequest = { close(false) },
+            title = { Text("桌面小组件没能按时刷新") },
+            text = {
+                Text("${WidgetRefreshWatch.describe(widgetMiss)}，倒计时因此数成了负数，现在已重新画好。" +
+                    "这是系统停掉了后台的${VendorSettings.appLabel(activity)}：在“保持小组件准时”里打开自启动和后台运行即可。")
+            },
+            confirmButton = { TextButton(onClick = { close(true) }) { Text("去设置") } },
+            dismissButton = { TextButton(onClick = { close(false) }) { Text("知道了") } },
+        )
+    }
 
     // The couple timetable belongs to the user's own grid; a shared timetable shows one person only.
     // 日程 asked for elsewhere (a Web link, the list) open over the user's own grid.
