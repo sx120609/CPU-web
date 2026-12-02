@@ -2363,6 +2363,19 @@ export function guardCampusAssistantResponse(response: CampusAssistantResponse) 
 
 /** 数学公式所在的区间：$…$、$$…$$。 */
 const MATH_SPAN_PATTERN = /\$\$[\s\S]{1,2000}?\$\$|\$(?!\s)[^$\n]{1,600}?\$/gu;
+const DOUBLED_LATEX_COMMAND = /\\\\(?:[dt]?frac|times|cdots?|div|text|math(?:rm|bf|it)|operatorname|(?:long)?(?:right|left)arrow|rightleftharpoons|sqrt|sum|prod|int|lim|log|ln|lg|exp|left|right|approx|pm|le|leq|ge|geq|ne|neq|circ|degree|quad|qquad|begin|end|ce|infty|partial|overline|underline|hat|bar|vec|alpha|beta|gamma|delta|Delta|epsilon|varepsilon|theta|lambda|mu|nu|pi|rho|sigma|tau|phi|omega|Omega)(?![A-Za-z])/u;
+/**
+ * 模型把公式里的每个反斜杠都写成了两个（`\\times`、`\\frac`），在纯文本回答里没有 JSON 解码，
+ * 原样进了页面。只有所有公式里的反斜杠都成对出现、并且确实有 `\\命令` 时才减半；
+ * 正常的换行 `\\`（与单反斜杠命令同在）不动。
+ */
+export function collapseDoubledLatexBackslashes(source: string) {
+  const spans = source.match(MATH_SPAN_PATTERN) ?? [];
+  if (!spans.some((span) => DOUBLED_LATEX_COMMAND.test(span))) return source;
+  if (!spans.every((span) => (span.match(/\\+/gu) ?? []).every((run) => run.length % 2 === 0))) return source;
+  return source.replace(MATH_SPAN_PATTERN, (span) => span.replace(/\\\\/gu, "\\"));
+}
+
 /**
  * 模型在 JSON 里少写一个反斜杠时，`\rightarrow`、`\times`、`\frac` 的开头会被当成回车、制表符、
  * 换页符吃掉，公式只剩 “ightarrow”“imes”“rac”。只在公式里，按剩下的字母认出来再补回去。
@@ -2383,7 +2396,7 @@ function mathRanges(source: string) {
 }
 
 export function normalizeCampusAssistantAnswerText(value: string) {
-  const source = restoreSwallowedLatexEscapes(String(value || "")).replace(/\r\n?/g, "\n");
+  const source = restoreSwallowedLatexEscapes(collapseDoubledLatexBackslashes(String(value || ""))).replace(/\r\n?/g, "\n");
   const math = mathRanges(source);
   let normalized = "";
   for (let index = 0; index < source.length; index += 1) {

@@ -13,7 +13,7 @@ import {
   type PersonalAgentRecordRow,
   type PersonalAgentStorageAdapter,
 } from "../src/services/personalAgent/store";
-import { buildPersonalAgentSystemPrompt, coerceToolArgs, countDroppedProposals, finishedStepLabel, parseAgentModelOutput, sanitizePersonalAgentProposals, resolveToolName, siteSourcesFromToolResults, stripEmbeddedJsonFromAnswer, shouldDelegateToCampusAssistant, splitRequestedToolCalls, streamCampusPersonalAgent } from "../src/services/personalAgent/engine";
+import { buildPersonalAgentSystemPrompt, coerceToolArgs, countDroppedProposals, finishedStepLabel, parseAgentModelOutput, sanitizePersonalAgentProposals, resolveToolName, siteSourcesFromToolResults, stripEmbeddedJsonFromAnswer, shouldDelegateToCampusAssistant, splitRequestedToolCalls, streamableAgentAnswer, streamCampusPersonalAgent } from "../src/services/personalAgent/engine";
 import { JwxtReauthRequiredError, type PersonalAgentStepEvent, type PersonalAgentToolContext } from "../src/services/personalAgent/types";
 import { getFeatures } from "../src/services/siteSettings";
 
@@ -564,4 +564,33 @@ test("a lost-item card without contact or time is kept so the user can fill it i
     type: "lostfound.post", kind: "lost", itemName: "黑色保温杯", description: "", campus: "江宁校区", location: "图书馆三楼", contact: "",
   }], baseToolContext());
   assert.equal(kept.filter((item) => item.type === "lostfound.post").length, 1);
+});
+
+test("Claude 不按 JSON、直接写正文时也逐字推送；JSON 照旧等 toolCalls 闭合为空", () => {
+  // JSON：toolCalls 闭合为空数组后才推 answer
+  assert.equal(streamableAgentAnswer('{"toolCalls":[', true), null);
+  assert.equal(streamableAgentAnswer('{"toolCalls":[],"answer":"三种方法\\n的区别', true), "三种方法\n的区别");
+  assert.equal(streamableAgentAnswer('{"toolCalls":[{"tool":"schedule.today"', true), null);
+  // 正文：允许纯文本答复的模型直接推，推到代码块或另起一行的 JSON 为止
+  assert.equal(streamableAgentAnswer("  三种方法的核心区别在于**有没有分离**。", true), "三种方法的核心区别在于**有没有分离**。");
+  assert.equal(streamableAgentAnswer("已经准备好了。\n```json\n{\"proposals\":", true), "已经准备好了。\n");
+  assert.equal(streamableAgentAnswer("已经准备好了。\n{\"toolCalls\":[]", true), null);
+  assert.equal(streamableAgentAnswer("公式 $\\frac{A_X}{A_R}$ 照推", true), "公式 $\\frac{A_X}{A_R}$ 照推");
+  // 开头是 JSON / 代码块，或者模型不允许纯文本：不按正文推
+  for (const raw of ['{"answer":"', "```json\n{", '"{\\"toolCalls\\"']) assert.equal(streamableAgentAnswer(raw, true), null);
+  assert.equal(streamableAgentAnswer("三种方法的核心区别", false), null);
+});
+
+test("个人模式提示词不再让模型把 LaTeX 反斜杠写成两个", () => {
+  const prompt = buildPersonalAgentSystemPrompt({
+    schoolContext: { schoolId: "cpu" },
+    ctx: baseToolContext(),
+    memories: [],
+    catalog: [],
+    knowledgeText: "",
+    executedRounds: [],
+    allowMoreTools: false,
+  });
+  assert.doesNotMatch(prompt, /每个反斜杠都写两个/u);
+  assert.ok(prompt.includes("LaTeX 命令本身只有一个反斜杠，如 \\rightarrow；写进 JSON 字符串时按 JSON 规则转义成 \\\\rightarrow"));
 });

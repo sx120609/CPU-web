@@ -638,7 +638,7 @@ export function buildPersonalAgentSystemPrompt(input: {
     "- 先给结论，再分点列明细；列课表、成绩、空课方案时层次清楚，不说空话套话，不要自称“Agent”或“智能体”，不用表情符号。",
     "- 站内功能、入口和规则以 knowledge 为准，knowledge 没写的细节不要按别的产品补造。",
     "- 只有用户需要打开某个页面时才从 catalog 里挑最多 3 个 actionIds，不能编造 catalog 以外的 id。",
-    "- 涉及数学、化学、药学公式时用标准 LaTeX：行内 $...$，独立 $$...$$（独占一行）；JSON 字符串里每个反斜杠都写两个，如 \\\\rightarrow。",
+    "- 涉及数学、化学、药学公式时用标准 LaTeX：行内 $...$，独立 $$...$$（独占一行）；LaTeX 命令本身只有一个反斜杠，如 \\rightarrow；写进 JSON 字符串时按 JSON 规则转义成 \\\\rightarrow，解析后仍是一个，不要再多写。",
     "- 遵守中国法律法规；不提供违法违规内容，不讨论政治敏感议题和敏感历史事件。",
     "- 用户明确要你现在画、生成一张新图片时 generateImage 写 true，imagePrompt 写可以直接交给图像模型的完整中文描述；其他情况 generateImage 为 false、imagePrompt 为空。不要主动推荐生图。",
     "- 卡片只写在 proposals 字段里，answer 正文里不要贴 JSON 或代码块，也不要复述卡片的字段清单，用一两句话说明准备了什么即可。",
@@ -667,6 +667,21 @@ export function buildPersonalAgentSystemPrompt(input: {
 function canStreamAnswerFromRawJson(raw: string): boolean {
   // 只有确认 "toolCalls" 已经闭合为空数组 [] 时，才实时向前端流式推送 "answer" 字段，避免工具轮闪出半截过渡话术。
   return /^\s*\{\s*"toolCalls"\s*:\s*\[\s*\]/u.test(raw);
+}
+
+/**
+ * 模型输出到目前为止、可以实时推给前端的答复；还不能推时返回 null。
+ * 按约定是 JSON，"toolCalls" 闭合为空数组后推 "answer" 字段。允许纯文本答复的模型（Claude）偶尔不按 JSON、
+ * 直接写正文，最后也按纯文本收下（parseAssistantJson 的 allowPlainText）；这时开头既不是 JSON 也不是代码块，
+ * 正文本身就是答复，照样逐字推，推到代码块或另起一行的 JSON 为止。
+ */
+export function streamableAgentAnswer(raw: string, allowPlainText: boolean): string | null {
+  if (canStreamAnswerFromRawJson(raw)) return extractPartialJsonStringValue(raw, "answer") || "";
+  if (!allowPlainText) return null;
+  const text = raw.replace(/^\uFEFF/u, "").trimStart();
+  if (!text || /^[{["`]/u.test(text) || /"toolCalls"\s*:/u.test(text)) return null;
+  const end = text.search(/```|\n\s*\{/u);
+  return end >= 0 ? text.slice(0, end) : text;
 }
 
 function truncateToolResultJson(value: unknown, maxChars = 9_000): unknown {
@@ -818,11 +833,12 @@ export async function streamCampusPersonalAgent(
     let raw = "";
     let emitted = "";
     let restricted = false;
+    let plainText = allowsPlainTextAssistantAnswer(candidates[0] || "");
 
     const handleRawDelta = async (delta: string) => {
       raw += delta;
-      if (!canStreamAnswerFromRawJson(raw)) return;
-      const visible = extractPartialJsonStringValue(raw, "answer") || "";
+      const visible = streamableAgentAnswer(raw, plainText);
+      if (visible === null) return;
       if (containsRestrictedPublicTopic(visible)) restricted = true;
       if (restricted) return;
       if (visible.startsWith(emitted) && visible.length > emitted.length) {
@@ -848,6 +864,7 @@ export async function streamCampusPersonalAgent(
       raw = "";
       emitted = "";
       restricted = false;
+      plainText = allowsPlainTextAssistantAnswer(model);
       try {
         const stream = !isQwenAssistantModel(model);
         const upstream = await sendAiJsonRequestWithProviderFallback({
