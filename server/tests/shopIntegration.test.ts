@@ -258,7 +258,7 @@ test("no-ai quota endpoints consume all-or-nothing and refund what they reserved
   // 日额度 2 次、没有点数的用户
   let used = 0;
   replace(prisma.user, "findUnique", async () => ({ id: 7, status: "active", reputation: 0, reputationLevel: 0, assistantPoints: 0, role: "user" }));
-  replace(prisma.campusAssistantDailyUsage, "upsert", async () => ({}));
+  replace(prisma.campusAssistantDailyUsage, "createMany", async () => ({ count: 0 }));
   replace(prisma.campusAssistantDailyUsage, "findUnique", async () => ({ used }));
   replace(prisma.campusAssistantDailyUsage, "updateMany", async ({ where, data }: any) => {
     if (data.used.increment) { if (used !== where.used) return { count: 0 }; used += data.used.increment; return { count: 1 }; }

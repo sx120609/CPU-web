@@ -109,10 +109,11 @@ export async function getCampusAssistantQuotaStatus(userId: number, date = new D
 /** 从日额度里占 units 次，不够就占剩下的；返回占到的次数。 */
 async function takeDailyUnits(userId: number, dateKey: string, dailyQuota: number, units: number) {
   if (dailyQuota <= 0) return 0;
-  await prisma.campusAssistantDailyUsage.upsert({
-    where: { userId_dateKey: { userId, dateKey } },
-    update: {},
-    create: { userId, dateKey, used: 0 },
+  // 当天第一次提问才建这一行。同时发几个提问时 upsert 会先查后建、互相撞上唯一约束（P2002，接口回 500），
+  // 这里用 INSERT … ON CONFLICT DO NOTHING，已经有了就跳过。
+  await prisma.campusAssistantDailyUsage.createMany({
+    data: [{ userId, dateKey, used: 0 }],
+    skipDuplicates: true,
   });
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const usage = await prisma.campusAssistantDailyUsage.findUnique({
