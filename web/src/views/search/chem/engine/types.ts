@@ -12,8 +12,13 @@ export type Site = { kind: "lp"; atom: number } | { kind: "rad"; atom: number } 
 export interface Arrow { from: Site; to: Site; focus: number; text: string; e: 1 | 2 }
 export interface Finding { level: Level; code: string; title: string; detail: string; atoms: number[] }
 export interface Check { key: string; title: string; ok: boolean; detail: string }
-export interface StepInput { title: string; reactants: string[]; products: string[]; why?: string; conditions?: string }
-export interface MechanismInput { id: string; title: string; subtitle?: string; steps: StepInput[]; answer?: string }
+export interface StepInput {
+  title: string; titleEn?: string; reactants: string[]; products: string[]; why?: string;
+  conditions?: string; conditionsEn?: string; step_kind?: "net"; showProtonTransfer?: true;
+  arrow_kind?: "resonance" | "equilibrium" | "reaction";
+  singlet_carbenes?: number[]; // Atom-map numbers, on either side of the step.
+}
+export interface MechanismInput { id: string; title: string; titleEn?: string; subtitle?: string; steps: StepInput[]; answer?: string }
 export interface Pt { x: number; y: number }
 export interface PlacedAtom { id: number; el: string; charge: number; h: number; lp: number; rad: number; x: number; y: number; frag: number; hidden: boolean }
 export interface PlacedBond { a: number; b: number; order: number; wedge: 0 | 1 | -1 }
@@ -22,6 +27,7 @@ export interface Scene { atoms: PlacedAtom[]; bonds: PlacedBond[] }
 export interface Curve { p0: Pt; p1: Pt; p2: Pt; p3: Pt; dots: Pt[]; e: 1 | 2 }
 export interface StepResult {
   title: string; why: string; conditions: string;
+  step_kind?: "net";
   ok: boolean; arrows: Arrow[]; curves: Curve[]; before: Scene | null; after: Scene | null;
   main: number[]; checks: Check[]; findings: Finding[]; roles: Record<number, string>; byproducts: string[];
 }

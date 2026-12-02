@@ -6,6 +6,7 @@ import { compactAssistantHistory, selectRelevantKnowledge } from "../src/service
 import { buildAssistantMessages, listCampusAssistantActions, loadCampusAssistantKnowledge, needsCampusKnowledge, selectCampusAssistantKnowledge } from "../src/services/campusAssistant";
 import { getFeatures } from "../src/services/siteSettings";
 import { findOrganicLibraryItem } from "../src/services/organicChem/library";
+import { organicQuestionKind, parseOrganicReply } from "../src/services/organicChem/contract";
 import { mayNeedOrganicMechanism, parseOrganicTriage } from "../src/services/organicChem/triage";
 import { createAiMeter, beginMeteredLog, meterAiResponse, resetAiCostForTests, runWithAiMeter, takeMeteredLog } from "../src/services/aiCost";
 
@@ -110,4 +111,19 @@ test("费歇尔吲哚走机理库，换了底物不算命中", () => {
   for (const q of ["写出乙酸乙酯在乙醇钠作用下克莱森酯缩合的机理", "介绍一下克莱森酯缩合", "乙酸和乙醇的费歇尔酯化机理", "费歇尔投影式怎么看", "丙酮的羰基还原", "丙烯和溴的加成"]) assert.equal(findOrganicLibraryItem(q), null, q);
   assert.equal(findOrganicLibraryItem("费歇尔吲哚合成有什么应用"), null);
   assert.equal(findOrganicLibraryItem("乙酸乙酯的皂化机理")?.id, "saponification");
+});
+
+test("合成路线换成净反应步骤来画，填空题逐空写进回答，题型提示照上游判断", () => {
+  const route = parseOrganicReply(JSON.stringify({ answer: "**两步**", suggestions: [], mechanism: null, synthesis: {
+    title: "由苯合成苯乙酮", retrosynthesis: [{ target: "CC(=O)c1ccccc1", precursors: ["c1ccccc1", "CC(=O)Cl"], note: "傅克酰基化" }],
+    steps: [{ title: "傅克酰基化", reactants: ["c1ccccc1", "CC(=O)Cl"], products: ["CC(=O)c1ccccc1", "Cl"], reagents: "AlCl₃", conditions: "Δ" }] } }))!;
+  assert.equal(route.mechanism?.steps[0].step_kind, "net");
+  assert.equal(route.mechanism?.steps[0].conditions, "AlCl₃，Δ");
+  assert.match(route.answer, /逆合成[\s\S]*\{\{mol:CC\(=O\)c1ccccc1\}\} ⇒/u);
+  const fill = parseOrganicReply(JSON.stringify({ answer: "", suggestions: [], mechanism: null, synthesis: null, blanks: [{ label: "空1", value: "{{mol:CCO}}", reason: "还原" }] }))!;
+  assert.equal(fill.answer, "- **空1**：{{mol:CCO}}\n  还原");
+  assert.equal(organicQuestionKind("如何由苯合成间硝基苯乙酮"), "synthesis");
+  assert.equal(organicQuestionKind("完成下列反应式：CH3CH2Br + NaCN → ?"), "fill");
+  assert.equal(organicQuestionKind("黄鸣龙还原的机理"), "named-mechanism");
+  assert.equal(organicQuestionKind("SN2 和 SN1 的区别"), "general");
 });

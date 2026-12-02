@@ -63,9 +63,10 @@ function ensure() {
   return ready;
 }
 
-export async function runMechanism(input: MechanismInput): Promise<MechanismResult> {
+/** 经验规则只提示、不拦（上游的做法）：守恒、电子流和步骤衔接才算没过。 */
+export async function runMechanism(input: MechanismInput, opts: { strictRules?: boolean; drawUnverified?: boolean } = { strictRules: false }): Promise<MechanismResult> {
   await ensure();
-  return call<MechanismResult>("run", [input]);
+  return call<MechanismResult>("run", [input, opts]);
 }
 
 const drawn = new Map<string, Promise<{ scene: Scene; formula: string }>>();

@@ -121,6 +121,8 @@ const assistantHistoryChemSchema = z.object({
       reactants: z.array(z.string().max(400)).max(6),
       products: z.array(z.string().max(400)).max(6),
       why: z.string().max(600).optional(),
+      step_kind: z.literal("net").optional(),
+      showProtonTransfer: z.literal(true).optional(),
     }).strict()).min(1).max(20),
   }).strict().nullable(),
 }).strict();

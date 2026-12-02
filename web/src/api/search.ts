@@ -193,7 +193,7 @@ export interface OrganicMechanism {
   id: string;
   title: string;
   subtitle?: string;
-  steps: Array<{ title: string; reactants: string[]; products: string[]; why?: string; conditions?: string }>;
+  steps: Array<{ title: string; reactants: string[]; products: string[]; why?: string; conditions?: string; step_kind?: "net"; showProtonTransfer?: true }>;
 }
 
 /** 有机机理：模型写的中间体，箭头由浏览器推出并核对；ticket 用来要求修改。 */

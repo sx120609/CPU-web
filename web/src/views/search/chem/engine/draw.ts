@@ -126,11 +126,11 @@ export function bondPrims(c: Ctx): Prim[] {
     if (s + e >= len - 0.05) continue;
     const ref = bkey(b.a, b.b);
     const seg = (off: number, ta = 0, tb = 0) => out.push({ k: "line", x1: A.x + ux * (s + ta) + nx * off, y1: A.y + uy * (s + ta) + ny * off, x2: B.x - ux * (e + tb) + nx * off, y2: B.y - uy * (e + tb) + ny * off, ref });
-    if (b.wedge === 1) {
+    if (b.order === 1 && b.wedge === 1) {
       const w = 0.085, x2 = B.x - ux * e, y2 = B.y - uy * e;
       out.push({ k: "poly", pts: `${A.x + ux * s},${A.y + uy * s} ${x2 + nx * w},${y2 + ny * w} ${x2 - nx * w},${y2 - ny * w}`, ref }); continue;
     }
-    if (b.wedge === -1) {
+    if (b.order === 1 && b.wedge === -1) {
       const n = 6, L = len - s - e;
       for (let i = 1; i <= n; i++) { const t = s + (L * i) / n, w = (0.09 * i) / n; out.push({ k: "line", x1: A.x + ux * t + nx * w, y1: A.y + uy * t + ny * w, x2: A.x + ux * t - nx * w, y2: A.y + uy * t - ny * w, ref }); }
       continue;
@@ -161,7 +161,7 @@ export const curvePath = (c: Curve) => `M${f3(c.p0.x)},${f3(c.p0.y)} C${f3(c.p1.
 const f3 = (n: number) => n.toFixed(3);
 export function curveAt(c: Curve, t: number): Pt { const u = 1 - t; return { x: u * u * u * c.p0.x + 3 * u * u * t * c.p1.x + 3 * u * t * t * c.p2.x + t * t * t * c.p3.x, y: u * u * u * c.p0.y + 3 * u * u * t * c.p1.y + 3 * u * t * t * c.p2.y + t * t * t * c.p3.y }; }
 /** 双钩箭头的三个点：一翼、尖、另一翼 */
-export function headPoints(c: Curve, size = 0.17): string {
+export function headPoints(c: Curve, size = 0.136): string {
   let t = 0.97; let q = curveAt(c, t);
   while (Math.hypot(q.x - c.p3.x, q.y - c.p3.y) < size * 0.75 && t > 0.5) { t -= 0.02; q = curveAt(c, t); }
   const a = Math.atan2(c.p3.y - q.y, c.p3.x - q.x), w = 0.46;
@@ -186,7 +186,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 export function sceneSvg(scene: Scene, curves: Curve[], ink: string, flow: string): string {
   const c = context(scene); let s = "";
   for (const p of bondPrims(c)) s += p.k === "line" ? `<line x1="${f3(p.x1)}" y1="${f3(p.y1)}" x2="${f3(p.x2)}" y2="${f3(p.y2)}" stroke="${ink}" stroke-width=".052" stroke-linecap="round"/>` : p.k === "poly" ? `<polygon points="${p.pts}" fill="${ink}"/>` : "";
-  for (const p of labelPrims(c)) if (p.k === "dot") s += `<circle cx="${f3(p.x)}" cy="${f3(p.y)}" r=".045" fill="${ink}"/>`; else if (p.k === "text") s += `<text x="${f3(p.x)}" y="${f3(p.y)}" font-size="${f3(p.size)}" fill="${ink}" font-family="Arial,Helvetica,sans-serif">${esc(p.s)}</text>`;
+  for (const p of labelPrims(c)) if (p.k === "dot") s += `<circle cx="${f3(p.x)}" cy="${f3(p.y)}" r=".045" fill="${ink}"/>`; else if (p.k === "text") s += `<text x="${f3(p.x)}" y="${f3(p.y)}" font-size="${f3(p.size)}" fill="${ink}" font-family="'Microsoft YaHei','微软雅黑',sans-serif">${esc(p.s)}</text>`;
   for (const k of curves) {
     for (const d of k.dots) s += `<circle cx="${f3(d.x)}" cy="${f3(d.y)}" r=".035" fill="${ink}"/>`;
     s += `<path d="${curvePath(k)}" fill="none" stroke="${flow}" stroke-width=".045" stroke-linecap="round"/><polyline points="${headPoints(k)}" fill="none" stroke="${flow}" stroke-width=".05" stroke-linecap="round" stroke-linejoin="round"/>`;

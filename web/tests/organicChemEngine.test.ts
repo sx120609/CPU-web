@@ -33,6 +33,16 @@ test("亚胺离子、质子化羰基失去 α-H 是正常的一步，普通烷�
   assert.equal(runMechanism(rd, one(["[CH3:1][CH2:2][H:8]", water[0]], ["[CH3:1][CH2-:2]", water[1]])).verdict, "reject");
 });
 
+test("合成路线的净反应步骤不要编号也画得出来，经验规则只提示不拦", () => {
+  const route = runMechanism(rd, { id: "s", title: "由苯合成苯乙酮", steps: [{ title: "傅克酰基化", step_kind: "net", conditions: "AlCl₃", reactants: ["c1ccccc1", "CC(=O)Cl"], products: ["CC(=O)c1ccccc1", "Cl"] }] } as any);
+  assert.notEqual(route.verdict, "reject", JSON.stringify(explainFailures(route)));
+  assert.ok(route.steps[0].before && route.steps[0].after);
+  assert.match(mechanismSvg(route).svg, /^<svg /u);
+  const uphill = one(["[CH3:1][CH2:2][H:8]", "[OH2:9]"], ["[CH3:1][CH2-:2]", "[H:8][OH2+:9]"]);
+  assert.equal(runMechanism(rd, uphill).verdict, "reject");
+  assert.notEqual(runMechanism(rd, uphill, { strictRules: false }).verdict, "reject");
+});
+
 test("错误的机理要被拦下", () => {
   const cases: Array<[string, string[], string[]]> = [
     ["五价碳", ["[OH-:1]", "[CH3:2][Br:3]"], ["[OH:1][CH3-:2][Br:3]"]],

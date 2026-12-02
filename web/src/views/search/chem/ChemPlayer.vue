@@ -7,6 +7,8 @@ import { ElMessage } from "element-plus";
 import { hasNativeImageSaveBridge } from "@/utils/nativeBridge";
 import { openImageGallery } from "@/utils/imageViewer";
 import { bounds } from "./engine/draw";
+import { mechanismDisplay } from "./engine/mechanism-display";
+import { mechanismFigureStep } from "./engine/mechanism-figure-layout";
 import { FIGURE_FONT, mechanismFigure } from "./engine/figure";
 import { chem } from "./formula";
 import Canvas from "./ChemCanvas.vue";
@@ -19,6 +21,12 @@ const i = ref(0), t = ref(0), playing = ref(false), active = ref<number | null>(
 const track = ref<HTMLElement>(), menuEl = ref<HTMLElement>();
 const steps = computed(() => props.result.steps);
 const step = computed(() => steps.value[i.value]);
+// 一帧画成教材里的一步：反应物、反应箭头、产物；旁观的分子不画
+const drawingSteps = computed(() => {
+  const roles = mechanismDisplay(props.input, props.result);
+  return steps.value.map((s, k) => mechanismFigureStep(s, roles[k]));
+});
+const drawingStep = computed(() => drawingSteps.value[i.value]);
 // 一步的时间轴（秒）：引入 0.5，每支箭头 0.9，停 0.5，变形 1.1，停 0.6
 const morphOf = (k: number) => 0.5 + steps.value[k].arrows.length * 0.9 + 0.5;
 const morphAt = computed(() => morphOf(i.value));
@@ -28,15 +36,15 @@ const grow = computed(() => step.value.arrows.map((_, k) => Math.max(0, Math.min
 const morph = computed(() => Math.max(0, Math.min(1, (t.value - morphAt.value) / 1.1)));
 const intro = computed(() => {
   if (!i.value || t.value > 0.5) return null;
-  const prev = steps.value[i.value - 1].after, b = step.value.before;
+  const prev = drawingSteps.value[i.value - 1]?.after, b = drawingStep.value?.before;
   if (!prev || !b) return null;
   const seen = new Set(prev.atoms.map((a) => a.id));
-  return { ids: new Set(b.atoms.filter((a) => !seen.has(a.id)).map((a) => a.id)), t: t.value / 0.5 };
+  return { ids: new Set(b.atoms.filter((a) => !seen.has(a.id)).map((a) => a.id)), t: t.value / 0.5, prev };
 });
 // 整条机理用同一个画框：换步时键长不变，也不留大片空白
 const frame = computed(() => {
   let w = 6.4, h = 3.2;
-  for (const s of steps.value) if (s.before) { const b = bounds(s.after ? [s.before, s.after] : [s.before], s.curves, 0.4); w = Math.max(w, b.w); h = Math.max(h, b.h); }
+  for (const s of drawingSteps.value) if (s) { const b = bounds([s.before, s.after], s.curves, 0.4); w = Math.max(w, b.w); h = Math.max(h, b.h); }
   return { w, h };
 });
 const wrong = (k: number) => !steps.value[k].ok || steps.value[k].findings.some((f) => f.level === "error");
@@ -138,11 +146,11 @@ const dataUrl = (blob: Blob) => new Promise<string>((ok, no) => { const r = new 
         <div class="chem-stage">
           <div class="chem-stage-top"><b>{{ chem(step.title) }}</b><span v-if="tag" class="chem-tag" :class="tag.c">{{ tag.t }}</span><button type="button" class="chem-icon-btn" :aria-label="lecture ? '退出全屏' : '全屏'" :title="lecture ? '退出' : '全屏'" @click="lecture = !lecture"><Icon :name="lecture ? 'x' : 'full'" /></button></div>
           <div class="chem-view" :style="{ '--ratio': (frame.w / frame.h).toFixed(3) }" @touchstart.passive="down" @touchend.passive="up">
-            <Canvas v-if="step.before && step.after" :before="step.before" :after="step.after" :frame="frame" :curves="step.curves" :grow="grow" :morph="morph" :active="active" :intro="intro" :halo="halo" :bad="result.verdict === 'reject' ? bad : []" :selected="atom" @atom="pickAtom" />
+            <Canvas v-if="drawingStep" :before="drawingStep.before" :after="drawingStep.after" :reaction-arrow="drawingStep.arrow" :frame="frame" :curves="drawingStep.curves" :grow="drawingStep.curveIndices.map((k) => grow[k])" :morph="morph" :active="active === null ? null : drawingStep.curveIndices.indexOf(active)" :intro="intro" :halo="halo" :bad="result.verdict === 'reject' ? bad : []" :selected="atom" @atom="pickAtom" />
             <div v-else class="chem-canvas chem-canvas-empty">画不出这一步</div>
           </div>
           <div class="chem-ctl">
-            <button type="button" class="chem-play" :aria-label="playing ? '暂停' : '播放'" :disabled="!step.before" @click="play"><Icon :name="playing ? 'pause' : 'play'" /></button>
+            <button type="button" class="chem-play" :aria-label="playing ? '暂停' : '播放'" :disabled="!drawingStep" @click="play"><Icon :name="playing ? 'pause' : 'play'" /></button>
             <div ref="track" class="chem-track" role="slider" tabindex="0" aria-label="步骤" :aria-valuemin="1" :aria-valuemax="steps.length" :aria-valuenow="i + 1" :aria-valuetext="`第 ${i + 1} 步`" @pointerdown="grab" @pointermove="drag" @keydown="trackKeys"><span v-for="(_, k) in steps" :key="k" :class="{ bad: wrong(k) }"><i :style="{ width: pct(k) + '%' }" /></span></div>
             <span v-if="steps.length > 1" class="chem-count">{{ i + 1 }}/{{ steps.length }}</span>
             <div v-if="!lecture" ref="menuEl" class="chem-menu"><button type="button" class="chem-icon-btn" aria-label="导出" :aria-expanded="menu" @click="menu = !menu"><Icon name="share2" /></button><div v-if="menu" class="chem-menu-pop" role="menu"><button type="button" role="menuitem" @click="exportAs('copy')">复制图片</button><button type="button" role="menuitem" @click="exportAs('png')">存为图片</button></div></div>

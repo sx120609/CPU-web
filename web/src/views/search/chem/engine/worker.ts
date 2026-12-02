@@ -5,7 +5,7 @@ import { routeArrows } from "./route";
 let rd: RD | null = null;
 type Msg = { id: number; op: string; args: unknown[] };
 const ops: Record<string, (...a: never[]) => unknown> = {
-  run: (input: never) => runMechanism(rd!, input),
+  run: (input: never, opts?: never) => runMechanism(rd!, input, opts),
   depict: (smi: never) => depict(rd!, smi),
   grade: (input: never, i: never, arrows: never) => gradeStep(rd!, input, i, arrows),
   route: (scene: never, arrows: never) => routeArrows(scene, arrows),

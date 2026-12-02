@@ -1,7 +1,7 @@
 // 从“带编号的反应前后结构”反推电子转移箭头，再把箭头施加回去核对。
 import type { Arrow, Atom, Bond, Check, Graph, Site, Species } from "./types";
-import { bkey, siteAtoms } from "./types";
-import { VALENCE, lonePairs } from "./parse";
+import { bkey, siteAtoms, siteKey } from "./types";
+import { VALENCE, lonePairs, permutationParity, potentialStereoCenters, type ParsedSpecies, type RD } from "./parse";
 
 export function toGraph(species: Species[], forms?: number[]): Graph {
   const atoms = new Map<number, Atom>(); const bonds = new Map<string, Bond>();
@@ -185,6 +185,51 @@ function solveRadical(r: Graph, p: Graph): Arrow[] | null {
   });
 }
 
+// Hofmann-type migration: an N lone pair forms C=N while the adjacent
+// C–C bond migrates to N and the N–leaving-group bond cleaves.
+function migrationLeavingGroup(r: Graph, p: Graph, migrating: number, carbon: number, nitrogen: number): number | undefined {
+  if (r.atoms.get(migrating)?.el !== "C" || r.atoms.get(carbon)?.el !== "C" || r.atoms.get(nitrogen)?.el !== "N") return;
+  const shift = bkey(migrating, carbon), newBond = bkey(migrating, nitrogen), imine = bkey(carbon, nitrogen);
+  if (orderOf(r, shift) !== 1 || orderOf(p, shift) !== 0 || orderOf(r, newBond) !== 0 || orderOf(p, newBond) !== 1) return;
+  if (orderOf(r, imine) !== 1 || orderOf(p, imine) !== 2 || r.atoms.get(nitrogen)!.lp <= p.atoms.get(nitrogen)!.lp) return;
+  return neighbors(r, nitrogen).find(({ id, order }) => order === 1 && orderOf(p, bkey(nitrogen, id)) === 0
+    && p.atoms.get(id)!.lp > r.atoms.get(id)!.lp)?.id;
+}
+
+function migrationScore(r: Graph, p: Graph, src: Site[], snk: Site[], matching: number[]): number {
+  const follows = (from: string, to: string) => matching.some((j, i) => siteKey(src[i]) === from && siteKey(snk[j]) === to);
+  let score = 0;
+  for (const [i, j] of matching.entries()) {
+    const from = src[i], to = snk[j];
+    if (from.kind !== "bond" || to.kind !== "bond") continue;
+    const migrating = siteAtoms(from).find((id) => id === to.a || id === to.b);
+    if (migrating === undefined) continue;
+    const carbon = from.a === migrating ? from.b : from.a;
+    const nitrogen = to.a === migrating ? to.b : to.a;
+    const leaving = migrationLeavingGroup(r, p, migrating, carbon, nitrogen);
+    if (leaving !== undefined && follows(`lp${nitrogen}`, `b${bkey(carbon, nitrogen)}`)
+      && follows(`b${bkey(nitrogen, leaving)}`, `lp${leaving}`)) score++;
+  }
+  return score;
+}
+
+// The unannotated alpha-elimination has a closed-shell electron flow: the
+// carbon keeps its lone pair and the leaving atom receives the bond pair.
+function inferAlphaEliminationCarbenes(r: Graph, p: Graph) {
+  for (const a of p.atoms.values()) {
+    const before = r.atoms.get(a.id);
+    if (a.el !== "C" || a.charge !== 0 || a.rad !== 2 || before?.charge !== -1 || before.lp !== 1 || before.rad !== 0 || before.h !== a.h) continue;
+    if (orderSum(p, a.id) + a.h !== 2) continue;
+    const changed = neighbors(r, a.id).filter(({ id, order }) => orderOf(p, bkey(a.id, id)) !== order);
+    if (changed.length !== 1 || changed[0].order !== 1) continue;
+    const leaving = changed[0].id;
+    if (orderOf(p, bkey(a.id, leaving)) !== 0 || orderSum(r, a.id) - orderSum(p, a.id) !== 1) continue;
+    if ((p.atoms.get(leaving)?.lp ?? 0) !== r.atoms.get(leaving)!.lp + 1) continue;
+    a.rad = 0;
+    a.lp = 1;
+  }
+}
+
 export interface Solution { arrows: Arrow[]; r: Graph; p: Graph; forms: { r: number[]; p: number[] } }
 /** carried：上一步产物选定的 Kekulé 写法，这一步的反应物尽量沿用。 */
 export function solve(rs: Species[], ps: Species[], carried?: (s: Species) => number | null): Solution | null {
@@ -194,6 +239,7 @@ export function solve(rs: Species[], ps: Species[], carried?: (s: Species) => nu
   const cap = (xs: Species[]) => { let n = 1; return xs.map((s) => { const k = n * s.kekule.length <= 36 ? s.kekule.length : 1; n *= k; return k; }); };
   for (const fr of product(cap(rs))) for (const fp of product(cap(ps))) {
     const r = toGraph(rs, fr), p = toGraph(ps, fp);
+    inferAlphaEliminationCarbenes(r, p);
     if ([...r.atoms.values()].some((a) => a.rad !== p.atoms.get(a.id)!.rad)) {
       const arrows = solveRadical(r, p); const cost = (arrows?.length ?? 0) * 10;
       if (arrows && (!best || cost < best.cost)) best = { cost, sol: { arrows: orderArrows(arrows), r, p, forms: { r: fr, p: fp } } };
@@ -206,7 +252,12 @@ export function solve(rs: Species[], ps: Species[], carried?: (s: Species) => nu
     if (src.length > 8) continue;
     const ms = matchings(src, snk);
     if (!ms.length) continue;
-    const arrows = ms[0].map((j, i): Arrow => {
+    let chosen = ms[0], score = 0;
+    if (ms.length > 1) for (const matching of ms) {
+      const candidate = migrationScore(r, p, src, snk, matching);
+      if (candidate > score) { chosen = matching; score = candidate; }
+    }
+    const arrows = chosen.map((j, i): Arrow => {
       const from = src[i], to = snk[j], focus = focusOf(r, from, to);
       return { from, to, focus, text: describe(r, from, to, focus), e: 2 };
     });
@@ -241,26 +292,14 @@ export function sameGraph(x: Graph, y: Graph): string | null {
   return null;
 }
 
-/** 手性中心的旋向：四个取代基按 rank 排列后的行列式符号；隐式氢排最后。 */
-export function chirality(s: Species, center: number, rank: (id: number) => number = (i) => i): number {
-  const ns = s.bonds.filter((b) => b.a === center || b.b === center);
-  if (!ns.some((b) => b.wedge && b.a === center)) return 0;
-  const c = s.atoms.find((a) => a.id === center)!;
-  const pos = ns.map((b) => {
-    const id = b.a === center ? b.b : b.a;
-    const a = s.atoms.find((k) => k.id === id)!;
-    return { id, x: a.x - c.x, y: -(a.y - c.y), z: b.a === center ? b.wedge as number : 0 };
-  });
-  if (pos.length === 3) pos.push({ id: 1e6, x: -pos.reduce((t, p) => t + p.x, 0), y: -pos.reduce((t, p) => t + p.y, 0), z: -pos.reduce((t, p) => t + p.z, 0) });
-  if (pos.length !== 4) return 0;
-  pos.sort((a, b) => rank(a.id) - rank(b.id));
-  const e = pos[3];
-  const [A, B, D] = pos.slice(0, 3).map((p) => [p.x - e.x, p.y - e.y, p.z - e.z]);
-  const det = A[0] * (B[1] * D[2] - B[2] * D[1]) - A[1] * (B[0] * D[2] - B[2] * D[0]) + A[2] * (B[0] * D[1] - B[1] * D[0]);
-  return Math.abs(det) < 1e-6 ? 0 : Math.sign(det);
+/** 手性中心的旋向：按映射编号排列取代基，隐式氢排最后。 */
+export function chirality(s: ParsedSpecies, center: number, rank: (id: number) => number = (i) => i): number {
+  const tetrahedron = s.tetrahedra?.get(center);
+  return tetrahedron ? tetrahedron.parity * permutationParity(tetrahedron.neighbors.map(rank)) : 0;
 }
-export function stereoCheck(rs: Species[], ps: Species[], r: Graph, p: Graph): Check | null {
+export function stereoCheck(rd: RD, rs: Species[], ps: Species[], r: Graph, p: Graph): Check | null {
   let seen = false; const bad: string[] = []; const good: string[] = [];
+  const productCenters = new Map<Species, Set<number> | null>();
   for (const s of rs) for (const a of s.atoms) {
     const c0 = chirality(s, a.id);
     if (!c0) continue;
@@ -268,14 +307,29 @@ export function stereoCheck(rs: Species[], ps: Species[], r: Graph, p: Graph): C
     if (!q) continue;
     const n0 = neighbors(r, a.id).map((n) => n.id), n1 = neighbors(p, a.id).map((n) => n.id);
     const gone = n0.filter((i) => !n1.includes(i)), came = n1.filter((i) => !n0.includes(i));
-    if (n1.length < n0.length || gone.length > 1) continue;
+    if (n1.length !== n0.length || gone.length > 1) continue;
     seen = true;
-    const c1 = chirality(q, a.id, (id) => (came.length && id === came[0] ? gone[0] : id));
-    const want = gone.length ? -c0 : c0;
+    if (!productCenters.has(q)) productCenters.set(q, potentialStereoCenters(rd, q));
+    const centers = productCenters.get(q);
+    if (centers && !centers.has(a.id)) {
+      good.push(`${a.el}:${a.id} 在产物中不再是立体中心`);
+      continue;
+    }
+    const c1 = chirality(q, a.id, (id) => (id === came[0] ? gone[0] : id));
+    const [leaving] = gone, [incoming] = came;
+    const migration = gone.length === 1 && migrationLeavingGroup(r, p, a.id, leaving, incoming) !== undefined;
+    const invert = gone.length === 1 && !migration && a.el === "C"
+      && orderOf(r, bkey(a.id, leaving)) === 1 && orderOf(p, bkey(a.id, incoming)) === 1
+      && p.atoms.get(leaving)!.lp > r.atoms.get(leaving)!.lp && p.atoms.get(incoming)!.lp < r.atoms.get(incoming)!.lp;
+    const want = invert ? -c0 : migration || !gone.length ? c0 : 0;
     const tag = q.cip[a.id] && s.cip[a.id] ? `（${s.cip[a.id]} → ${q.cip[a.id]}）` : "";
     if (!c1) bad.push(`${a.el}:${a.id} 的构型在产物里没有写`);
-    else if (c1 !== want) bad.push(gone.length ? `${a.el}:${a.id} 背面进攻应当翻转，这里写成了保持${tag}` : `${a.el}:${a.id} 没有参与反应，构型却变了${tag}`);
-    else good.push(gone.length ? `${a.el}:${a.id} 构型翻转${tag}` : `${a.el}:${a.id} 构型保持`);
+    else if (want && c1 !== want) {
+      if (invert) bad.push(`${a.el}:${a.id} 背面进攻应当翻转，这里写成了保持${tag}`);
+      else if (migration) bad.push(`${a.el}:${a.id} 迁移时应保持构型，这里写成了翻转${tag}`);
+      else bad.push(`${a.el}:${a.id} 没有参与反应，构型却变了${tag}`);
+    } else if (!want) good.push(`${a.el}:${a.id} 已标注构型`);
+    else good.push(invert ? `${a.el}:${a.id} 构型翻转${tag}` : `${a.el}:${a.id} 构型保持`);
   }
   return seen ? { key: "stereo", title: "立体化学", ok: !bad.length, detail: (bad.length ? bad : good).join("；") } : null;
 }

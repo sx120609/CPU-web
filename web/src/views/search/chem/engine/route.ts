@@ -5,10 +5,11 @@ import { context, curveAt, exit } from "./draw";
 
 interface End { p: Pt; dir: Pt; cost: number; dots: Pt[] }
 interface Disc { x: number; y: number; r: number; id: number }
+interface Segment { x1: number; y1: number; x2: number; y2: number }
 const TAU = Math.PI * 2;
 const diff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-export function routeArrows(scene: Scene, arrows: (Pick<Arrow, "from" | "to" | "focus"> & { e?: 1 | 2 })[]): Curve[] {
+export function routeArrows(scene: Scene, arrows: (Pick<Arrow, "from" | "to" | "focus"> & { e?: 1 | 2 })[], avoid?: Segment): Curve[] {
   const c = context(scene);
   const discs: Disc[] = [];
   for (const a of scene.atoms) { if (a.hidden) continue; const l = c.labels.get(a.id)!; if (!l.show) discs.push({ x: a.x, y: a.y, r: 0.09, id: a.id }); for (const d of l.discs) discs.push({ x: a.x + d.x, y: a.y + d.y, r: d.r + 0.03, id: a.id }); }
@@ -32,7 +33,7 @@ export function routeArrows(scene: Scene, arrows: (Pick<Arrow, "from" | "to" | "
       const own = l.discs.slice(1);
       for (const d of own) { const z = Math.hypot(mid.x - a.x - d.x, mid.y - a.y - d.y) - d.r; const need = tail ? 0.17 : 0.08; if (z < need) cost += (need - z) * 14; }
       for (const s of spots) { const z = Math.hypot(p.x - s.x, p.y - s.y); if (z < 0.3) cost += (0.3 - z) * 6; }
-      const dots = tail ? [{ x: mid.x - dy * 0.075, y: mid.y + dx * 0.075 }, { x: mid.x + dy * 0.075, y: mid.y - dx * 0.075 }] : [];
+      const dots = tail && a.charge >= 0 ? [{ x: mid.x - dy * 0.075, y: mid.y + dx * 0.075 }, { x: mid.x + dy * 0.075, y: mid.y - dx * 0.075 }] : [];
       list.push({ p, dir: tail ? { x: dx, y: dy } : { x: -dx, y: -dy }, cost, dots });
     }
     return list.sort((x, y) => x.cost - y.cost).slice(0, 9);
@@ -91,6 +92,7 @@ export function routeArrows(scene: Scene, arrows: (Pick<Arrow, "from" | "to" | "
         for (let i = 0; i < pts.length && (!best || cost < best.cost); i++) {
           const q = pts[i];
           for (const d of discs) { const z = Math.hypot(q.x - d.x, q.y - d.y) - d.r; if (z < 0) cost += 0.9 + -z * 4; else if (z < 0.06) cost += 0.12; }
+          if (i && avoid && cross(pts[i - 1], q, avoid)) cost += 32;
           if (i) for (const s of segs) if (!(skipSeg.has(s.k) && (i < 3 || i > 16)) && cross(pts[i - 1], q, s)) cost += 1.7;
           for (const o of done) for (const z of o) { const d = Math.hypot(q.x - z.x, q.y - z.y); if (d < 0.16) cost += (0.16 - d) * 4; }
         }
@@ -103,7 +105,7 @@ export function routeArrows(scene: Scene, arrows: (Pick<Arrow, "from" | "to" | "
   }
   return out;
 }
-function cross(a: Pt, b: Pt, s: { x1: number; y1: number; x2: number; y2: number }): boolean {
+function cross(a: Pt, b: Pt, s: Segment): boolean {
   const o = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number) => (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
   return o(a.x, a.y, b.x, b.y, s.x1, s.y1) * o(a.x, a.y, b.x, b.y, s.x2, s.y2) < 0 && o(s.x1, s.y1, s.x2, s.y2, a.x, a.y) * o(s.x1, s.y1, s.x2, s.y2, b.x, b.y) < 0;
 }

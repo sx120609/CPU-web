@@ -131,7 +131,8 @@ export function stepRules(r: Graph, p: Graph, arrows: Arrow[], fragOf: (id: numb
     if (!donor || radical) continue;
     const concerted = broken.some(([m, n]) => m !== h && n !== h && neighbors(r, donor).some((k) => k.id === m || k.id === n));
     const pi = el(r, c) === "C" && unsat(r, c) && r.atoms.get(c)!.charge === 0;
-    if (concerted || pi) continue;
+    const quenchesCation = el(r, donor) === "C" && [...r.atoms.values()].some((a) => a.el === "C" && a.charge > 0 && fragOf(a.id) === fragOf(donor) && (p.atoms.get(a.id)?.charge ?? 0) <= 0);
+    if (concerted || pi || quenchesCation) continue;
     const d = pKa(r, donor), b = pKa(p, c);
     if (!d || !b) continue;
     const up = d.v - b.v;

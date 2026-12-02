@@ -4,12 +4,20 @@ import { computed, ref, watch } from "vue";
 import type { Curve, Scene, Site } from "./engine/types";
 import { bkey } from "./engine/types";
 import { bondPrims, bounds, context, curveAt, curvePath, headPoints, labelPrims, type Prim } from "./engine/draw";
+import { reactionArrowPath, type ReactionArrow } from "./engine/mechanism-figure-layout";
 
-const props = defineProps<{ before: Scene; after?: Scene | null; curves: Curve[]; morph?: number; grow?: number[]; active?: number | null; intro?: { ids: Set<number>; t: number } | null; halo?: number[]; bad?: number[]; selected?: number | null; pickable?: boolean; picked?: Site | null; hint?: number[]; frame?: { w: number; h: number } }>();
+const props = defineProps<{ before: Scene; after?: Scene | null; curves: Curve[]; reactionArrow?: ReactionArrow; morph?: number; grow?: number[]; active?: number | null; intro?: { ids: Set<number>; t: number; prev?: Scene | null } | null; halo?: number[]; bad?: number[]; selected?: number | null; pickable?: boolean; picked?: Site | null; hint?: number[]; frame?: { w: number; h: number } }>();
 const emit = defineEmits<{ atom: [id: number]; bond: [a: number, b: number] }>();
 
 const m = computed(() => { const t = props.morph ?? 0; return t * t * (3 - 2 * t); });
+const iu = computed(() => { const t = props.intro?.t ?? 1; return t * t * (3 - 2 * t); });
+// 换步时上一步留下来的原子从原位置滑到新位置
 const lerped = (s: Scene): Scene => {
+  if (props.intro?.prev && props.intro.t < 1 && !m.value) {
+    const u = iu.value;
+    const P = new Map(props.intro.prev.atoms.map((a) => [a.id, a]));
+    return { bonds: s.bonds, atoms: s.atoms.map((a) => { const p = P.get(a.id); return p ? { ...a, x: p.x + (a.x - p.x) * u, y: p.y + (a.y - p.y) * u } : a; }) };
+  }
   if (!props.after || !m.value) return s;
   const A = new Map(props.before.atoms.map((a) => [a.id, a])), B = new Map(props.after.atoms.map((a) => [a.id, a]));
   return { bonds: s.bonds, atoms: s.atoms.map((a) => { const p = A.get(a.id) ?? a, q = B.get(a.id) ?? a; return { ...a, x: p.x + (q.x - p.x) * m.value, y: p.y + (q.y - p.y) * m.value }; }) };
@@ -17,7 +25,19 @@ const lerped = (s: Scene): Scene => {
 const prims = computed(() => {
   const a = context(lerped(props.before));
   const pa = [...bondPrims(a), ...labelPrims(a)];
-  if (!props.after || !m.value) return pa.map((p) => ({ p, o: 1 }));
+  if (!props.after || !m.value) {
+    const out = pa.map((p) => ({ p, o: 1 }));
+    // 上一步离开的分子淡出
+    if (props.intro?.prev && props.intro.t < 1) {
+      const keep = new Set(props.before.atoms.map((x) => x.id));
+      const leaving = new Set(props.intro.prev.atoms.filter((x) => !keep.has(x.id)).map((x) => x.id));
+      if (leaving.size) {
+        const pc = context(props.intro.prev);
+        for (const p of [...bondPrims(pc), ...labelPrims(pc)]) if (p.ref.split("-").some((x) => leaving.has(+x))) out.push({ p, o: 1 - iu.value });
+      }
+    }
+    return out;
+  }
   const b = context(lerped(props.after));
   const pb = [...bondPrims(b), ...labelPrims(b)];
   const group = (l: Prim[]) => { const g = new Map<string, Prim[]>(); for (const p of l) { const k = (p.k === "text" ? "t" : p.k === "dot" ? "d" : "b") + p.ref; g.set(k, [...(g.get(k) ?? []), p]); } return g; };
@@ -27,7 +47,7 @@ const prims = computed(() => {
   for (const [k, l] of gb) if (sig(l) !== sig(ga.get(k))) for (const p of l) out.push({ p, o: m.value });
   return out;
 });
-const fade = (ref: string) => { const i = props.intro; if (!i || i.t >= 1) return 1; return ref.split("-").some((x) => i.ids.has(+x)) ? i.t : 1; };
+const fade = (ref: string) => { const i = props.intro; if (!i || i.t >= 1) return 1; return ref.split("-").some((x) => i.ids.has(+x)) ? iu.value : 1; };
 // 分子很小时不要放得太大，保持键长和线宽比例接近教材
 const target = computed(() => {
   const b = bounds(props.after ? [props.before, props.after] : [props.before], props.curves, 0.4);
@@ -52,8 +72,9 @@ const partial = (c: Curve, t: number) => { if (t >= 1) return curvePath(c); let 
 
 <template>
   <svg class="chem-canvas" :viewBox="`${vb.x} ${vb.y} ${vb.w} ${vb.h}`" preserveAspectRatio="xMidYMid meet" role="img" aria-label="反应机理图">
-    <circle v-for="id in halo" :key="'h' + id" class="halo" :cx="at.get(id)?.x" :cy="at.get(id)?.y" r=".36" />
-    <circle v-for="id in bad" :key="'x' + id" class="halo bad" :cx="at.get(id)?.x" :cy="at.get(id)?.y" r=".36" />
+    <path v-if="reactionArrow" class="reaction-arrow" :d="reactionArrowPath(reactionArrow)" fill="none" stroke="currentColor" stroke-width=".05" stroke-linecap="round" stroke-linejoin="round" />
+    <circle v-for="id in halo?.filter((x) => at.has(x))" :key="'h' + id" class="halo" :cx="at.get(id)?.x" :cy="at.get(id)?.y" r=".36" />
+    <circle v-for="id in bad?.filter((x) => at.has(x))" :key="'x' + id" class="halo bad" :cx="at.get(id)?.x" :cy="at.get(id)?.y" r=".36" />
     <circle v-for="id in hint" :key="'t' + id" class="halo hint" :cx="at.get(id)?.x" :cy="at.get(id)?.y" r=".36" />
     <line v-if="pickedBond" class="pickb" :x1="pickedBond.a.x" :y1="pickedBond.a.y" :x2="pickedBond.b.x" :y2="pickedBond.b.y" />
     <template v-for="({ p, o }, i) in prims" :key="i">
