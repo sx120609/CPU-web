@@ -1032,6 +1032,10 @@ function normalizePostLoadError(error: unknown) {
   return getRequestMessage(error) || "发帖页加载失败，请稍后重试";
 }
 
+function isCourseReviewBoardSlug(slug: string) {
+  return Boolean(slug) && boards.value.some((b) => b.slug === slug && b.type === "coursereview");
+}
+
 function normalizeSelectedBoard() {
   if (!form.boardSlug) return;
   if (!boards.value.length) return;
@@ -1112,7 +1116,8 @@ function restoreFormDraft() {
     if (!raw) return;
     const draft = JSON.parse(raw);
     if (typeof draft.title === "string" && !form.title && draft.publishMode !== "say") form.title = draft.title;
-    if (typeof draft.boardSlug === "string" && !form.boardSlug) form.boardSlug = draft.boardSlug;
+    // 课评板块只是转去课评写作页的入口，不能从草稿里恢复，否则每次打开发帖页都会被转走。
+    if (typeof draft.boardSlug === "string" && !form.boardSlug && !isCourseReviewBoardSlug(draft.boardSlug)) form.boardSlug = draft.boardSlug;
     if (typeof draft.anonymous === "boolean") form.anonymous = draft.anonymous;
     if (draft.meta && typeof draft.meta === "object") Object.assign(meta, draft.meta);
     const savedMode = normalizeEditorMode(draft.editorMode ?? draft.meta?._editorMode);
@@ -1151,7 +1156,7 @@ function scheduleFormDraftSave() {
   window.clearTimeout(formDraftTimer);
   pendingFormDraftKey = key;
   pendingFormDraftPayload = JSON.stringify({
-    boardSlug: form.boardSlug,
+    boardSlug: isCourseReviewBoardSlug(form.boardSlug) ? "" : form.boardSlug,
     title: form.title,
     anonymous: form.anonymous,
     editorMode: editorMode.value,
