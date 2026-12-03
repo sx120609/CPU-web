@@ -1454,7 +1454,8 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.match(combined, /AI回答通过微信客服接口以和 QQBot 相同风格的图片发送/);
   assert.match(combined, /服务号自定义菜单包含课表、教务、校园服务、论坛/);
   assert.doesNotMatch(combined, /个人中心可绑定 QQBot/);
-  assert.match(combined, /QQBot 将逐步退出身份绑定功能/);
+  assert.doesNotMatch(combined, /QQBot 将逐步退出身份绑定功能/);
+  assert.match(combined, /在 QQ 里私聊机器人发送“绑定 绑定码”/);
   assert.match(combined, /学生自主开发维护的独立、非官方校园服务站点/);
   assert.match(combined, /不是中国药科大学官方平台/);
   assert.match(combined, /不代表学校/);
@@ -1465,7 +1466,8 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.match(combined, /尚未创建账号/);
   assert.match(combined, /超星学习通、知到智慧树、智慧职教 \/ MOOC、职教云、中国大学 MOOC 和雨课堂/);
   assert.match(combined, /解题(?:功能|效果).*不保证/);
-  assert.match(combined, /安全微伴可使用 QQ 用户群群文件中的安全微伴助手程序/);
+  assert.match(combined, /安全微伴也已内置在桌面客户端里/);
+  assert.doesNotMatch(combined, /安全微伴可使用 QQ 用户群群文件/);
   assert.match(combined, /安全微伴账号和密码均为学号/);
   assert.match(combined, /不要笼统回复“不能协助自动刷课、代答或绕过学习要求”/);
   assert.match(combined, /704825850/);
@@ -1486,7 +1488,7 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.doesNotMatch(combined, /先在中国建设银行 APP/);
   assert.match(combined, /清除已保存账号/);
   assert.match(combined, /课表需要先完成教务授权/);
-  assert.match(combined, /同步我的课程/);
+  assert.match(combined, /点“从教务导入”，会把课表里的课程和老师带进来/);
   assert.match(combined, /发布捡到的信息时必须填写物品实际存放位置/);
   assert.match(combined, /二手交流.*论坛/);
   assert.match(combined, /不生成订单、不处理付款，也不提供交易担保/);
@@ -1502,7 +1504,9 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.match(combined, /不要写入密码、完整证件号/);
   assert.match(combined, /临时调课、放假调整或补充通知仍应以学校最新公告为准/);
   assert.match(combined, /查询结果中的“地址”会显示当前账号关联的校区\/区域、楼栋、楼层和宿舍号/);
-  assert.match(combined, /单独的“期中成绩”标签目前暂时停用/);
+  assert.doesNotMatch(combined, /期中成绩”标签目前暂时停用/);
+  assert.match(combined, /“成绩”里另有“期中成绩”视图/);
+  assert.match(combined, /开启“个人模式”并勾选授权的数据/);
   assert.match(combined, /不带电子签章的预览件/);
   assert.match(combined, /不能在站内选课、退课、报名重修或申请转专业/);
   assert.match(combined, /空教室可选今天、明天、后天或指定日期/);
