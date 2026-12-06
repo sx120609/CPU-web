@@ -2,7 +2,7 @@ import instance, { request, type RequestOptions } from "./request";
 
 // 艾绒树洞接口。树洞的响应不进通用 GET 缓存（见 request.ts 的 defaultGetCacheTtl）。
 
-export const TREEHOLE_CONSENT_VERSION = "2026-10-25";
+export const TREEHOLE_CONSENT_VERSION = "2026-12-06";
 
 export type TreeholeMode = "async" | "live";
 export type TreeholeClaimStatus = "unclaimed" | "claimed" | "replied";
@@ -383,6 +383,7 @@ export interface TreeholeConfig extends TreeholeHelp {
   bookingPlace: string;
   roomRules: string;
   roomBlockedWords: string;
+  roomAiReview: boolean;
 }
 
 type Page<T> = { total: number; page: number; size: number; list: T[] };

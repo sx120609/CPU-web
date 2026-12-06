@@ -35,6 +35,8 @@ export type TreeholeConfig = {
   roomRules: string;
   /** 社群屏蔽词，一行一个；只有核心管理员能看到。 */
   roomBlockedWords: string;
+  /** 来访者在社群发的文字是否再交给 AI 审核一遍；全站 AI 审核没开时不起作用。 */
+  roomAiReview: boolean;
 };
 
 export const DEFAULT_TREEHOLE_CONFIG: TreeholeConfig = {
@@ -49,9 +51,10 @@ export const DEFAULT_TREEHOLE_CONFIG: TreeholeConfig = {
   bookingPlace: "",
   roomRules: "",
   roomBlockedWords: "",
+  roomAiReview: true,
 };
 
-const CONFIG_LIMITS: Record<Exclude<keyof TreeholeConfig, "open" | "studentOnly">, number> = {
+const CONFIG_LIMITS: Record<Exclude<keyof TreeholeConfig, "open" | "studentOnly" | "roomAiReview">, number> = {
   centerName: 40,
   centerHotline: 120,
   centerLocation: 120,
@@ -68,6 +71,7 @@ export function normalizeTreeholeConfig(raw: unknown): TreeholeConfig {
   const config = { ...DEFAULT_TREEHOLE_CONFIG };
   if (typeof source.open === "boolean") config.open = source.open;
   if (typeof source.studentOnly === "boolean") config.studentOnly = source.studentOnly;
+  if (typeof source.roomAiReview === "boolean") config.roomAiReview = source.roomAiReview;
   for (const [key, limit] of Object.entries(CONFIG_LIMITS) as Array<[keyof typeof CONFIG_LIMITS, number]>) {
     if (typeof source[key] === "string") config[key] = String(source[key]).trim().slice(0, limit);
   }

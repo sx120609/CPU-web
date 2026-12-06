@@ -22,6 +22,7 @@ import {
   hostDisplayName,
   looksLikeContactExchange,
   nextRoomSeq,
+  roomAiBlockMessage,
   roomInfoChanges,
   roomMessageBlockReason,
   roomCategoryLabel,
@@ -29,6 +30,7 @@ import {
   roomMemberAlias,
   TREEHOLE_ROOM_CATEGORIES,
 } from "../services/treeholePolicy";
+import { reviewRoomMessageWithAi } from "../services/treeholeRoomReview";
 
 // 心理支持社群：多人实时聊天室。学生按主题找房间，读过保密与伦理须知后直接进入，群内只显示虚拟 ID。
 
@@ -186,13 +188,19 @@ treeholeRoomRouter.post("/rooms/:id/messages", validate(sendSchema), async (req,
     if (member.role === "visitor" && looksLikeContactExchange(body.content)) {
       throw Errors.badRequest("社群里不能交换联系方式或互加好友，保护好彼此的匿名");
     }
-    if (member.role === "visitor" && body.content) {
-      const config = await loadTreeholeConfig(viewer.schoolId);
-      if (roomMessageBlockReason(body.content, config.roomBlockedWords)) {
-        throw Errors.badRequest("这条消息里有不适合发在社群里的用语，换个说法再发吧");
-      }
+    const config = member.role === "visitor" && body.content ? await loadTreeholeConfig(viewer.schoolId) : null;
+    if (config && roomMessageBlockReason(body.content, config.roomBlockedWords)) {
+      throw Errors.badRequest("这条消息里有不适合发在社群里的用语，换个说法再发吧");
     }
     takeTreeholeRate(`room-message:${viewer.userId}`, 20, 60_000, "发得太快了，慢一点也没关系");
+    if (config?.roomAiReview) {
+      const verdict = await reviewRoomMessageWithAi(body.content);
+      if (verdict.blocked) throw Errors.badRequest(roomAiBlockMessage(verdict.category));
+      // 审核要等几秒，这期间可能已经被移出或者社群关了。
+      const current = await loadRoomFor(room.id, viewer);
+      if (!current.member) throw Errors.forbidden("你不在这个社群里");
+      if (current.room.status !== "active") throw Errors.badRequest("这个社群已经关闭");
+    }
     const message = await prisma.$transaction(async (tx) => {
       const image = body.imageId ? await claimTreeholeImage(tx, body.imageId, viewer.userId) : null;
       const created = await tx.treeholeRoomMessage.create({

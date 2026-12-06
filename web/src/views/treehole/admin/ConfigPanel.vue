@@ -47,6 +47,10 @@
         <el-input id="th-config-blocked" v-model="form.roomBlockedWords" type="textarea" :rows="5" maxlength="3000" show-word-limit placeholder="一行一个，至少两个字" />
         <p class="th-sub">同学在社群里发的消息带有这些词就发不出去，会提示换个说法。常见粗口和全站违禁词已经内置，这里补充社团自己要拦的词；不分大小写，夹在词中间的空格和符号不影响。小艾绒发的消息不受限制。</p>
       </div>
+      <div class="th-field">
+        <el-checkbox v-model="form.roomAiReview">同学在社群发的文字再交给 AI 审核一遍</el-checkbox>
+        <p class="th-sub">用来拦词库拦不住的内容：政治敏感话题、变着写法的辱骂、色情和广告。倾诉里的消极情绪、否定自己和想伤害自己的话不会拦。审核时只发送这条消息的文字，不带身份信息，也不留 AI 日志；发送会多等一两秒，审核服务出问题时直接放行。</p>
+      </div>
       <div class="th-actions">
         <el-button type="primary" native-type="submit" :loading="saving">保存设置</el-button>
       </div>

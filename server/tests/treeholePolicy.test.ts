@@ -26,6 +26,9 @@ import {
   roomInfoChanges,
   parseRoomBlockedWords,
   roomMessageBlockReason,
+  parseRoomAiVerdict,
+  roomAiBlockMessage,
+  ROOM_AI_REVIEW_SYSTEM_PROMPT,
 } from "../src/services/treeholePolicy";
 
 test("room messages with profanity are held back, however they are spaced or cased", () => {
@@ -60,6 +63,27 @@ test("admins' blocked words apply after trimming, and one-character words are ig
   assert.equal(roomMessageBlockReason("被逼无奈", words), null);
   assert.equal(roomMessageBlockReason("今天还行", words), null);
   assert.equal(roomMessageBlockReason("", words), null);
+});
+
+test("the AI verdict is read strictly, and anything unreadable counts as no verdict", () => {
+  assert.deepEqual(parseRoomAiVerdict('{"decision":"pass","category":"none"}'), { blocked: false });
+  assert.deepEqual(parseRoomAiVerdict('好的。{"decision":"block","category":"political"}'), { blocked: true, category: "political" });
+  assert.deepEqual(parseRoomAiVerdict({ decision: " BLOCK ", category: "Abuse" }), { blocked: true, category: "abuse" });
+  assert.deepEqual(parseRoomAiVerdict('{"decision":"block","category":"other"}'), { blocked: true, category: null });
+  for (const unreadable of ["", "无法判断", '{"decision":"maybe"}', "{not json}", null, 42]) {
+    assert.equal(parseRoomAiVerdict(unreadable), null, String(unreadable));
+  }
+});
+
+test("the sender is told why in fixed words, never in the model's own", () => {
+  assert.match(roomAiBlockMessage("political"), /政治/u);
+  assert.match(roomAiBlockMessage("abuse"), /换个说法/u);
+  assert.equal(roomAiBlockMessage("ads"), roomAiBlockMessage(null));
+});
+
+test("the review prompt keeps distress and self-blame out of the blocked list", () => {
+  assert.match(ROOM_AI_REVIEW_SYSTEM_PROMPT, /想死、不想活、想伤害自己。这些话需要被看见和回应，绝对不能拦/u);
+  assert.match(ROOM_AI_REVIEW_SYSTEM_PROMPT, /拿不准的时候放行/u);
 });
 
 test("site-wide prohibited keywords also stop a room message", () => {
