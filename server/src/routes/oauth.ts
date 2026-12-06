@@ -35,6 +35,7 @@ import { Errors, ok } from "../utils/response";
 import { isServiceOAuthClientId, serviceOAuthClient, oauthClientIsValid, oauthScopesAllowed } from "../services/oauthClients";
 import { buildCpudateUserInfo } from "../services/cpudateOAuth";
 import { getSiteOrigin } from "../services/siteSettings";
+import { registerPersonalNodeRoutes } from "./personalNode";
 
 export const oauthRouter = Router();
 
@@ -300,6 +301,8 @@ oauthRouter.post("/v1/responses", securityRateLimit("oauth-ai", 20, 60_000), asy
     next(error);
   }
 });
+
+registerPersonalNodeRoutes(oauthRouter, loadAccessToken);
 
 export function buildOAuthAiRequestBody(body: LearningAssistantAiBody, model: string, endpoint: string) {
   return buildLearningAssistantAiRequestBody(body, model, endpoint);

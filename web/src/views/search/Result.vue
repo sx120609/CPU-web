@@ -19,7 +19,7 @@
         <span class="sj-brand"><SparkMark /><b>拾间AI</b></span>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="关闭历史对话" @click="historyOpen = false"><SjIcon name="x" /></button>
       </div>
-      <button type="button" class="sj-side-new" @click="startNewConversation"><SjIcon name="plus" />新对话</button>
+      <button type="button" class="sj-side-new" @click="tasksOpen = false; startNewConversation()"><SjIcon name="plus" />新对话</button>
       <label v-if="sessions.length > 4" class="sj-side-search">
         <SjIcon name="search" />
         <input v-model="historyQuery" type="search" aria-label="搜索对话" placeholder="搜索" />
@@ -44,7 +44,7 @@
               />
             </form>
             <template v-else>
-              <button type="button" class="sj-side-open" :title="session.title" @click="openConversation(session.id)">{{ session.title }}</button>
+              <button type="button" class="sj-side-open" :title="session.title" @click="tasksOpen = false; openConversation(session.id)">{{ session.title }}</button>
               <button type="button" class="sj-side-tool" aria-label="重命名" title="重命名" @click="startRename(session)"><SjIcon name="edit" /></button>
               <button type="button" class="sj-side-tool" aria-label="删除此对话" title="删除" @click="deleteConversation(session.id)"><SjIcon name="trash" /></button>
             </template>
@@ -58,13 +58,29 @@
       <div v-if="auth.isLoggedIn && historyOpen && !historyDocked" class="sj-scrim" aria-hidden="true" @click="historyOpen = false"></div>
     </transition>
 
-    <section class="sj-main">
+    <AgentTaskPanel v-if="tasksOpen" @close="tasksOpen = false" @active="activeTaskCount = $event">
+      <template #result="{ text }">
+        <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
+      </template>
+    </AgentTaskPanel>
+
+    <section v-show="!tasksOpen" class="sj-main">
       <header class="sj-head">
         <template v-if="!historyDocked">
           <button type="button" class="sj-icon-btn" aria-label="查看历史对话" :disabled="!auth.isLoggedIn" @click="historyOpen = true"><SjIcon name="menu" /></button>
           <h1 class="sj-brand"><SparkMark /><b>拾间AI</b></h1>
         </template>
         <span class="sj-gap"></span>
+        <button
+          v-if="tasksAvailable"
+          type="button"
+          class="sj-mode sj-tasks"
+          :aria-label="activeTaskCount ? `任务，${activeTaskCount} 个正在进行` : '任务'"
+          title="交给拾间AI 一件要做很多步的事"
+          @click="openTasks"
+        >
+          <SjIcon name="task" /><span>任务</span><em v-if="activeTaskCount">{{ activeTaskCount }}</em>
+        </button>
         <button
           v-if="auth.isLoggedIn && agentStateLoaded"
           type="button"
@@ -322,6 +338,7 @@ import { useSiteStore } from "@/stores/site";
 import PersonalAgentCards from "@/views/search/PersonalAgentCards.vue";
 import SjIcon from "@/views/search/SjIcon.vue";
 import PersonalAgentDrawers from "@/views/search/PersonalAgentDrawers.vue";
+import { agentTaskApi } from "@/api/agentTask";
 import PersonalAgentConsentDialog from "@/views/search/PersonalAgentConsentDialog.vue";
 import JwxtReauthDialog from "@/components/jwxt/JwxtReauthDialog.vue";
 import { getFormFactor } from "@/utils/formFactor";
@@ -335,6 +352,7 @@ import { normalizeAiTextControlEscapes } from "@/utils/markdownNormalize";
 // 机理的引擎和播放器只在真的要画机理时才下载
 const ChemAnswer = defineAsyncComponent(() => import("@/views/search/chem/ChemAnswer.vue"));
 const ChemRich = defineAsyncComponent(() => import("@/views/search/chem/ChemRich.vue"));
+const AgentTaskPanel = defineAsyncComponent(() => import("@/views/search/AgentTaskPanel.vue"));
 
 const { embedded = false } = defineProps<{
   embedded?: boolean;
@@ -425,6 +443,10 @@ const reauthDialogOpen = ref(false);
 let reauthMessageId: number | null = null;
 /** 授权状态从服务器读到之前不显示个人模式相关的内容，免得先闪一下默认值。 */
 const agentStateLoaded = ref(false);
+// 任务：只在完整页面里露出入口，悬浮窗太小放不下
+const tasksAvailable = ref(false);
+const tasksOpen = ref(false);
+const activeTaskCount = ref(0);
 const agentPermissions = ref<PersonalAgentPermissions>({
   enabled: true,
   schedule: true,
@@ -611,6 +633,7 @@ onMounted(() => {
     void hydrateCloudSessions();
     void loadAssistantQuota();
     void loadPersonalAgentState();
+    void loadTaskEntry();
   }
   window.visualViewport?.addEventListener("resize", handleComposerViewportChange);
   dockedHistoryMedia?.addEventListener("change", handleDockedHistoryMediaChange);
@@ -630,6 +653,9 @@ watch(() => auth.isLoggedIn, (loggedIn) => {
     assistantQuota.value = null;
     agentMemories.value = [];
     agentStateLoaded.value = false;
+    tasksAvailable.value = false;
+    tasksOpen.value = false;
+    activeTaskCount.value = 0;
     historyOpen.value = false;
     permissionsOpen.value = false;
     memoriesOpen.value = false;
@@ -645,6 +671,7 @@ watch(() => auth.isLoggedIn, (loggedIn) => {
   void resumePendingRun();
   void loadAssistantQuota();
   void loadPersonalAgentState();
+  void loadTaskEntry();
 });
 
 watch(() => route.query.q, async (value) => {
@@ -1157,6 +1184,22 @@ function requestConsent() {
 }
 
 /** 顶部胶囊和欢迎页的“开启个人模式”：没同意过说明时先弹说明，否则打开授权面板。 */
+async function loadTaskEntry() {
+  if (embedded) return;
+  try {
+    const options = await agentTaskApi.options({ suppressErrorMessage: true, suppressAuthRedirect: true, suppressAuthMessage: true });
+    tasksAvailable.value = options.enabled;
+    activeTaskCount.value = options.openTasks;
+  } catch {
+    tasksAvailable.value = false;
+  }
+}
+
+function openTasks() {
+  historyOpen.value = false;
+  tasksOpen.value = true;
+}
+
 function openPersonalMode() {
   if (consentRequired.value && consentVersion.value) requestConsent();
   else permissionsOpen.value = true;

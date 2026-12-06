@@ -187,6 +187,10 @@ export async function sendAiJsonRequest(input: {
   timeoutMs?: number;
   /** 成本归到哪个场景。 */
   scene?: string;
+  /** 长对话（任务）用：让上游把到最后一条消息为止的内容也缓存下来，下一轮只为新增的部分付全价。 */
+  cacheConversation?: boolean;
+  /** 流式的 Chat Completions 默认不报用量；要它在最后一帧带上，计费才按真实 token 算。 */
+  includeUsage?: boolean;
 }): Promise<SendAiJsonRequestResult> {
   if (input.preferNativeOllama && !input.stream && isOllamaProvider(input.provider)) {
     return retryBusyOllamaRequest(input, () => sendNativeOllamaJsonRequest(input));
@@ -201,6 +205,7 @@ export async function sendAiJsonRequest(input: {
       messages: input.messages,
       stream: input.stream,
       webSearch,
+      includeUsage: input.includeUsage,
     });
     if (mode === "anthropic_messages" && input.claude) Object.assign(body, claudeThinkingFields(input.model, input.claude));
     const result = await retryBusyOllamaRequest(input, () => sendAiUpstreamRequest({
@@ -215,6 +220,7 @@ export async function sendAiJsonRequest(input: {
       timeoutMs: input.timeoutMs,
       scene: input.scene,
       webSearch,
+      cacheConversation: input.cacheConversation,
     }));
     return {
       ...result,
@@ -288,6 +294,8 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
   timeoutMs?: number;
   /** Give a congested primary Ollama route a short budget before trying a configured remote fallback. */
   primaryOllamaTimeoutMs?: number;
+  cacheConversation?: boolean;
+  includeUsage?: boolean;
 }): Promise<SendAiJsonRequestWithFallbackResult> {
   let lastError: unknown = null;
   let lastResponseResult: SendAiJsonRequestWithFallbackResult | null = null;
@@ -335,6 +343,8 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         timeoutMs: input.timeoutMs,
         scene: provider.scene,
         claude: input.claude,
+        cacheConversation: input.cacheConversation,
+        includeUsage: input.includeUsage,
       });
       if (result.response.ok || index >= providers.length - 1) {
         return { ...result, provider, endpoint };
@@ -526,6 +536,7 @@ export async function sendAiUpstreamRequest(input: {
   /** 成本归到哪个场景。 */
   scene?: string;
   webSearch?: boolean;
+  cacheConversation?: boolean;
 }): Promise<SendAiJsonRequestResult> {
   // Reject malformed payloads before entering the Ollama queue. Otherwise an
   // invalid image/message request can wait behind a long model task and be
@@ -536,7 +547,10 @@ export async function sendAiUpstreamRequest(input: {
   const upstreamInput = mode === "anthropic_messages"
     ? {
         ...input,
-        body: toAnthropicMessagesBody(input.body, { cacheSystemPrompt: Boolean(String(input.promptCacheKey || "").trim()) }),
+        body: toAnthropicMessagesBody(input.body, {
+          cacheSystemPrompt: Boolean(String(input.promptCacheKey || "").trim()),
+          cacheConversation: input.cacheConversation === true,
+        }),
       }
     : { ...input, body: stripPromptCacheBreaksFromBody(input.body) };
   const shouldSerializeResponse = isOllamaEndpoint(input.provider, input.endpoint);
@@ -558,6 +572,7 @@ export async function sendAiUpstreamRequest(input: {
     scene: input.scene || "other",
     model: String(input.body.model || ""),
     provider: input.provider || "",
+    endpoint: input.endpoint,
     requestText: () => requestTextForEstimate(input.body),
     webSearch: input.webSearch === true,
   });
@@ -843,6 +858,7 @@ function buildAiJsonRequestBody(input: {
   messages: AiJsonMessage[];
   stream?: boolean;
   webSearch?: boolean;
+  includeUsage?: boolean;
 }) {
   const body: Record<string, unknown> = {
     model: input.model,
@@ -879,6 +895,7 @@ function buildAiJsonRequestBody(input: {
   } else {
     body.messages = input.messages.map(toChatCompletionsMessage);
     body.response_format = { type: "json_object" };
+    if (input.stream && input.includeUsage && input.mode === "chat_completions") body.stream_options = { include_usage: true };
     if (input.webSearch) {
       body.web_search_options = {
         search_context_size: "medium",
@@ -1448,7 +1465,7 @@ export function claudeThinkingFields(model: string, options: ClaudeRequestOption
  */
 export function toAnthropicMessagesBody(
   body: Record<string, unknown>,
-  options: { cacheSystemPrompt?: boolean } = {},
+  options: { cacheSystemPrompt?: boolean; cacheConversation?: boolean } = {},
 ): Record<string, unknown> {
   const source: any[] = Array.isArray(body.messages) ? body.messages : Array.isArray(body.input) ? body.input : [];
   const systemTexts: string[] = [];
@@ -1494,6 +1511,11 @@ export function toAnthropicMessagesBody(
       text,
       ...(options.cacheSystemPrompt && (blocks.length === 1 || index < blocks.length - 1) ? { cache_control: { type: "ephemeral" } } : {}),
     }));
+  }
+  if (options.cacheConversation && turns.length > 1) {
+    // 断点打在最后一条消息的末尾：这一轮写进缓存，下一轮从这里往前都按缓存价读
+    const lastBlock = turns[turns.length - 1].content.at(-1);
+    if (lastBlock) (lastBlock as Record<string, unknown>).cache_control = { type: "ephemeral" };
   }
   if (body.stream === true) result.stream = true;
   if (body.output_config) result.output_config = body.output_config;

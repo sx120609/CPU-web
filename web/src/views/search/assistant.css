@@ -54,6 +54,9 @@
 .sj-mode i { width: 7px; height: 7px; border-radius: 50%; background: var(--cpu-primary); }
 .sj-mode.is-off { color: var(--cpu-text-muted); }
 .sj-mode.is-off i { background: none; box-shadow: inset 0 0 0 1.5px var(--cpu-text-muted); }
+.sj-tasks { margin-right: 4px; }
+.sj-tasks svg { font-size: 14px; }
+.sj-tasks em { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; color: var(--cpu-button-on-primary); background: var(--cpu-primary); font-size: 12px; font-style: normal; line-height: 16px; text-align: center; }
 
 /* ---------- 空状态 ---------- */
 .sj-stage { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: 24px var(--sj-pad); text-align: center; }
@@ -245,6 +248,8 @@
   .sj-thread::-webkit-scrollbar { display: none; }
   .sj-thread-inner { gap: 24px; padding-bottom: 44px; }
   .sj-head { height: 48px; padding: 0 8px; }
+  .sj-tasks { padding: 0 10px; }
+  .sj-tasks span { display: none; }
   .sj-hello { font-size: 28px; gap: 10px; }
   .sj-hello svg { width: 26px; height: 26px; }
   .sj-user-bubble { max-width: 86%; }

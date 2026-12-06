@@ -799,6 +799,61 @@ export interface AiCostConfig {
   maxUnitsPerQuestion: number;
 }
 
+export interface AgentTaskAdminConfig {
+  audience: "off" | "admin" | "all";
+  serviceId: string;
+  model: string;
+  budgetChoices: number[];
+  maxBudgetUnits: number;
+  tokensPerUnit: number;
+  markup: number;
+  minUnitsPerCall: number;
+  reserveUnits: number;
+  maxSteps: number;
+  maxMinutes: number;
+  maxConcurrent: number;
+  dailyTasksPerUser: number;
+}
+
+export interface AgentTaskAdminPricing {
+  ready: boolean;
+  model: string;
+  serviceName: string;
+  tokensPerUnit: number;
+  unitYuan: number;
+  price: { match: string; input: number; cached: number; output: number };
+}
+
+export interface AgentTaskAdminRow {
+  id: string;
+  user: { id: number; nickname: string };
+  title: string;
+  status: string;
+  pauseReason: string;
+  model: string;
+  budgetUnits: number;
+  chargedUnits: number;
+  chargedPoints: number;
+  usedUnits: number;
+  costYuan: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  modelCalls: number;
+  stepCount: number;
+  usesNode: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface AgentTaskAdminOverview {
+  config: AgentTaskAdminConfig;
+  pricing: AgentTaskAdminPricing;
+  tasks: AgentTaskAdminRow[];
+  services: Array<{ id: string; name: string; disabled: boolean }>;
+  assistantModel: string;
+}
+
 export interface AiCostOverview {
   config: AiCostConfig;
   rows: Array<{ dateKey: string; scene: string; model: string; paid: boolean; calls: number; inputTokens: number; cachedTokens: number; outputTokens: number; costMicros: number }>;
@@ -1482,6 +1537,9 @@ export interface HarmonyLiveViewSettings {
 export const adminApi = {
   aiCost: () => request.get<AiCostOverview>("/admin/ai-cost", undefined, { cacheTtlMs: 0 }),
   saveAiCost: (config: AiCostConfig) => request.put<AiCostConfig>("/admin/ai-cost", config),
+  aiAgentTasks: () => request.get<AgentTaskAdminOverview>("/admin/ai-agent-tasks", undefined, { cacheTtlMs: 0 }),
+  saveAiAgentTaskConfig: (config: AgentTaskAdminConfig) =>
+    request.put<{ config: AgentTaskAdminConfig; pricing: AgentTaskAdminPricing }>("/admin/ai-agent-tasks/config", config),
   harmonyLiveView: (options?: RequestOptions) => request.get<HarmonyLiveViewSettings>("/admin/harmony-live-view", undefined, options),
   updateHarmonyLiveView: (payload: Pick<HarmonyLiveViewSettings, "mode" | "keyPath" | "testMessage"> & { testers: string[] }) =>
     request.patch<Partial<HarmonyLiveViewSettings>>("/admin/harmony-live-view", payload),

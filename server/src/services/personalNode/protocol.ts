@@ -1,0 +1,92 @@
+import { z } from "zod";
+
+/**
+ * 拾间节点：用户在自己电脑上（桌面端里）开的一个小后端，只主动连出来，替本人的拾间AI 任务
+ * 打开网页、读内容、往指定文件夹里存文件。主站是大脑，节点只执行下面这几种动作。
+ *
+ * 连接走普通 HTTPS：节点 POST /api/oauth/node/stream 拿到一条事件流收指令，
+ * 做完 POST /api/oauth/node/result 交回结果。不用 WebSocket，反代不需要另外配置。
+ */
+export const PERSONAL_NODE_PROTOCOL_VERSION = 1;
+
+/** 协议号不变的前提下后加的能力；节点握手时报出自己会哪些，主站只派它会的。 */
+export const PERSONAL_NODE_FEATURES = ["browser.read", "files"] as const;
+export type PersonalNodeFeature = typeof PERSONAL_NODE_FEATURES[number];
+
+export const personalNodeHelloSchema = z.object({
+  protocol: z.number().int().min(1).max(99),
+  /** 这台设备自己生成的编号，重装前不变。 */
+  nodeId: z.string().regex(/^[\w-]{8,64}$/u),
+  deviceName: z.string().trim().max(60).default(""),
+  platform: z.string().trim().max(20).default(""),
+  appVersion: z.string().trim().max(30).default(""),
+  features: z.array(z.string().trim().min(1).max(40)).max(40).default([]),
+}).strict();
+export type PersonalNodeHello = z.infer<typeof personalNodeHelloSchema>;
+
+export interface PersonalNodePage {
+  url: string;
+  title: string;
+  /** 这一段正文（从 offset 起）。 */
+  text: string;
+  offset: number;
+  /** 整页正文的总字数；比 offset + text.length 大说明还有后文。 */
+  totalChars: number;
+}
+
+export interface PersonalNodeLink { text: string; url: string }
+
+export type PersonalNodeActionMap = {
+  /** 打开网址并读正文开头。只做跳转和读取，不点按钮、不填表。 */
+  "browser.open": { input: { url: string; maxChars?: number }; output: PersonalNodePage };
+  /** 接着读当前页面 offset 之后的正文。 */
+  "browser.read": { input: { offset: number; maxChars?: number }; output: PersonalNodePage };
+  /** 当前页面上的链接。 */
+  "browser.links": { input: { filter?: string; limit?: number }; output: { url: string; title: string; links: PersonalNodeLink[] } };
+  /** 往工作文件夹里存一个文本文件；重名时自动改名，不覆盖。 */
+  "files.write": { input: { name: string; content: string }; output: { name: string; bytes: number } };
+  "files.read": { input: { name: string; maxChars?: number }; output: { name: string; content: string; truncated: boolean } };
+  "files.list": { input: Record<string, never>; output: { files: Array<{ name: string; bytes: number; modifiedAt: string }> } };
+};
+export type PersonalNodeAction = keyof PersonalNodeActionMap;
+
+/** 每个动作要节点具备哪项能力。 */
+export const PERSONAL_NODE_ACTION_FEATURE: Record<PersonalNodeAction, PersonalNodeFeature> = {
+  "browser.open": "browser.read",
+  "browser.read": "browser.read",
+  "browser.links": "browser.read",
+  "files.write": "files",
+  "files.read": "files",
+  "files.list": "files",
+};
+
+export const personalNodeResultSchema = z.object({
+  nodeId: z.string().regex(/^[\w-]{8,64}$/u),
+  id: z.string().regex(/^[\w-]{8,64}$/u),
+  ok: z.boolean(),
+  output: z.unknown().optional(),
+  error: z.object({
+    code: z.string().trim().max(40).default("NODE_ERROR"),
+    message: z.string().trim().max(300).default(""),
+  }).optional(),
+}).strict();
+export type PersonalNodeResult = z.infer<typeof personalNodeResultSchema>;
+
+/** 节点能存的文件类型：都是文本。 */
+export const PERSONAL_NODE_FILE_EXTENSIONS = ["md", "txt", "csv", "html", "json"] as const;
+export const PERSONAL_NODE_MAX_FILE_CHARS = 400_000;
+
+export class PersonalNodeError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = "PersonalNodeError";
+  }
+}
+
+export const PersonalNodeErrorCode = {
+  offline: "NODE_OFFLINE",
+  unsupported: "NODE_UNSUPPORTED",
+  timeout: "NODE_TIMEOUT",
+  replaced: "NODE_REPLACED",
+  cancelled: "NODE_CANCELLED",
+} as const;

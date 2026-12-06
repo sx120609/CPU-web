@@ -61,6 +61,7 @@ import { isCampusAssistantDestination, shouldHideHarmonyAssistant } from "../uti
 import { readCachedDepartmentContactSearch, searchDepartmentContactsWithAi } from "../services/departmentContactSearch";
 import { isDepartmentContactCampus } from "../services/departmentContacts";
 import { applySchoolToSiteFeatures, requestSchoolId, requireSchoolModule } from "../schools/modules";
+import { agentTaskRouter } from "./agentTasks";
 
 export const searchRouter = Router();
 
@@ -256,6 +257,8 @@ searchRouter.use("/assistant", requireSchoolModule("assistant"), authRequired, (
   }
   next();
 });
+
+searchRouter.use("/assistant/tasks", agentTaskRouter);
 
 searchRouter.get("/assistant/quota", async (req, res, next) => {
   try {

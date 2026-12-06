@@ -188,7 +188,7 @@ const renderTabs = () => {
 
 /* ------------------------------------------------------------ 工具页分区 */
 
-const PANES = ["overview", "assistant", "campus", "account", "general", "about"];
+const PANES = ["overview", "assistant", "node", "campus", "account", "general", "about"];
 const PANE_KEY = "cpu-desktop:tools-pane";
 
 const readStoredPane = () => {
@@ -877,6 +877,78 @@ const bindCampus = () => {
   });
 };
 
+/* ------------------------------------------------------------ 拾间节点 */
+
+const NODE_PHASE = {
+  off: ["未开启", ""],
+  "signed-out": ["等待登录", "warn"],
+  connecting: ["正在连接", "warn"],
+  online: ["已连接", "ok"],
+  unavailable: ["暂未开放", "bad"],
+  outdated: ["需要更新", "bad"],
+  replaced: ["已让给另一台电脑", "warn"],
+  retrying: ["正在重连", "warn"]
+};
+const NODE_HINT = {
+  online: "现在可以在拾间AI 里发起任务了",
+  "signed-out": "在首页登录后会自动连接"
+};
+
+const renderNodeState = (state) => {
+  if (!state) return;
+  const [label, tone] = NODE_PHASE[state.phase] || NODE_PHASE.off;
+  el("node-enabled").checked = Boolean(state.enabled);
+  el("node-body").hidden = !state.enabled;
+  el("node-pill").textContent = label;
+  el("node-pill").dataset.state = tone;
+  el("node-hint").textContent = state.enabled ? state.message || NODE_HINT[state.phase] || "" : "";
+  el("node-reconnect").hidden = state.phase !== "replaced";
+  el("node-workspace").textContent = state.workspace || "—";
+  el("node-workspace-reset").hidden = Boolean(state.usingDefaultWorkspace);
+  const recent = Array.isArray(state.recent) ? state.recent : [];
+  el("node-recent").textContent = recent.length
+    ? recent.map((entry) => `${new Date(entry.at).toLocaleTimeString("zh-CN", { hour12: false })}  ${entry.ok ? "" : "没成功：" }${entry.text}`).join("\n")
+    : "还没有任务用过这台电脑。";
+};
+
+const bindNode = () => {
+  const act = (id, run, failure) => el(id).addEventListener("click", async () => {
+    try {
+      await run();
+    } catch (error) {
+      say(errorText(error, failure), true);
+    }
+  });
+  el("node-enabled").addEventListener("change", async () => {
+    const enabled = el("node-enabled").checked;
+    el("node-body").hidden = !enabled;
+    try {
+      renderNodeState(await shell.personalNode.setEnabled(enabled));
+      say(enabled ? "拾间节点已开启。" : "拾间节点已关闭。");
+    } catch (error) {
+      el("node-enabled").checked = !enabled;
+      say(errorText(error, "没改成，请再试一次。"), true);
+    }
+  });
+  act("node-reconnect", async () => { await shell.personalNode.reconnect(); }, "没连上，请再试一次。");
+  act("node-workspace-choose", async () => renderNodeState(await shell.personalNode.chooseWorkspace()), "没换成，请再试一次。");
+  act("node-workspace-reset", async () => renderNodeState(await shell.personalNode.resetWorkspace()), "没改成，请再试一次。");
+  act("node-workspace-open", () => shell.personalNode.openWorkspace(), "文件夹打不开。");
+  const openBrowser = async (url) => {
+    const result = await shell.personalNode.openBrowser(url);
+    if (result && !result.ok) say(result.message || "这个网址打不开。", true);
+  };
+  act("node-browser-open", () => openBrowser(el("node-url").value), "浏览器打不开。");
+  act("node-browser-show", () => openBrowser(""), "浏览器打不开。");
+  el("node-url").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") el("node-browser-open").click();
+  });
+  act("node-browser-clear", async () => {
+    await shell.personalNode.clearBrowserData();
+    say("节点浏览器里的登录都已退出。");
+  }, "没清掉，请再试一次。");
+};
+
 const renderAssistantState = (state) => {
   const labels = {chaoxing:"学习通",multiplatform:"多平台",weban:"安全微伴",zhihuishu:"智慧树"};
   el("assistant-update-status").textContent = `${labels[state.kind] || "助手"} · ${state.message}`;
@@ -1105,6 +1177,9 @@ const afterOnboarding = async () => {
     renderCampusLogs(await shell.campusNet.getLogs(120));
   } catch { /* 忽略 */ }
   try {
+    renderNodeState(await shell.personalNode.getState());
+  } catch { /* 忽略 */ }
+  try {
     scriptConfig = await shell.script.getConfig();
     renderScriptConfig();
     renderScriptActivity(await shell.script.getActivity(80));
@@ -1127,6 +1202,7 @@ const boot = async () => {
   bindChrome();
   bindAuth();
   bindCampus();
+  bindNode();
   bindScript();
   bindManualUpdate();
   bindOffline();
@@ -1141,6 +1217,7 @@ const boot = async () => {
     }
   });
   shell.campusNet.onState(renderCampusState);
+  shell.personalNode.onState(renderNodeState);
   // 主站登录后会静默换到新 token，这里不用轮询，等推送即可
   shell.auth.onChange?.(renderAuth);
   shell.learningCredentials.onState(renderLearningPlatforms);

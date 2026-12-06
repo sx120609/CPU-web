@@ -78,7 +78,7 @@
       </section>
 
       <section class="settings-card">
-        <div class="section-head"><div><h3>单价</h3><p>元 / 百万 token，照中转站的账单填。模型名包含左边的文字就用那一行，越长越优先；最后一行是默认价，删不掉。默认填的是偏高的估计。</p></div></div>
+        <div class="section-head"><div><h3>单价</h3><p>元 / 百万 token，照中转站的账单填。模型名包含左边的文字就用那一行，越长越优先；同一个模型在不同线路上价格不一样时，写成“模型名@域名”（例如 sonnet@relay.example.com），只对那条线路生效。最后一行是默认价，删不掉。默认填的是偏高的估计。</p></div></div>
         <div class="price-head"><span>模型名包含</span><span>输入</span><span>命中缓存</span><span>输出</span><span></span></div>
         <div v-for="(row, index) in form.prices" :key="index" class="price-row">
           <el-input v-if="row.match || index < form.prices.length - 1" v-model="row.match" placeholder="例如 sonnet" maxlength="80" />
@@ -108,6 +108,7 @@ import { adminApi, type AiCostConfig, type AiCostOverview } from "@/api/admin";
 
 const SCENES: Record<string, string> = {
   assistant: "拾间AI",
+  "agent-task": "拾间AI 任务",
   "learning-assistant": "学习通答题",
   "smart-post": "智慧发帖",
   "song-review": "歌曲审核",

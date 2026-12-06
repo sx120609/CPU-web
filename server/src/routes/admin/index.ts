@@ -1,4 +1,6 @@
 import { aiCostConfigSchema, getAiCostOverview, saveAiCostConfig } from "../../services/aiCost";
+import { agentTaskConfigSchema, getAgentTaskConfig, saveAgentTaskConfig } from "../../services/agentTask/config";
+import { describeAgentTaskPricing, listAgentTasksForAdmin } from "../../services/agentTask/service";
 import { holidayPreviewSchema, previewRequestedHolidays } from "../../services/publicHolidayCalendar";
 import { ensureApnsChannels } from "../../services/apnsChannels";
 import { getApnsConfig, normalizeApnsConfig, saveApnsConfig } from "../../services/apnsConfig";
@@ -3605,6 +3607,28 @@ adminRouter.get("/ai-review/logs", adminOnly, async (req, res, next) => {
       prisma.aiReviewLog.count({ where }),
     ]);
     ok(res, { page, size, total, list });
+  } catch (e) { next(e); }
+});
+
+adminRouter.get("/ai-agent-tasks", adminOnly, async (_req, res, next) => {
+  try {
+    const [config, tasks, pricing] = await Promise.all([getAgentTaskConfig(), listAgentTasksForAdmin(60), describeAgentTaskPricing()]);
+    const site = getSiteConfig();
+    ok(res, {
+      config,
+      tasks,
+      pricing,
+      // 选线路用：只给编号和名字，不带地址和密钥
+      services: site.aiServices.map((service) => ({ id: service.id, name: service.name, disabled: service.disabled === true })),
+      assistantModel: site.assistantModel,
+    });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put("/ai-agent-tasks/config", adminOnly, validate(agentTaskConfigSchema), async (req, res, next) => {
+  try {
+    const config = await saveAgentTaskConfig(req.body);
+    ok(res, { config, pricing: await describeAgentTaskPricing() });
   } catch (e) { next(e); }
 });
 

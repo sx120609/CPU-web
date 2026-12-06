@@ -16,7 +16,11 @@ const CHINA_TIME_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 const yuan = z.number().finite().min(0).max(100_000);
 const priceSchema = z.object({
-  /** 模型名里包含这段文字就用这一行；空串是默认价。 */
+  /**
+   * 模型名里包含这段文字就用这一行；空串是默认价。
+   * 同一个模型在不同上游价钱不同（比如中转站）时写成“模型@域名”，如 opus-5-5@relay.example.com，
+   * 只对发往那个域名的请求生效，比不带域名的行优先。
+   */
   match: z.string().trim().max(80),
   /** 元 / 百万 token。 */
   input: yuan,
@@ -87,16 +91,31 @@ export async function saveAiCostConfig(input: AiCostConfig) {
 export interface AiTokenUsage { input: number; cached: number; output: number; estimated: boolean }
 
 /** 更具体（更长）的匹配优先；没有命中的用默认行。 */
-export function priceFor(config: Pick<AiCostConfig, "prices">, model: string) {
+export function priceFor(config: Pick<AiCostConfig, "prices">, model: string, endpoint = "") {
   const name = String(model || "").toLowerCase();
+  const host = endpointHost(endpoint);
+  const matches = (match: string) => {
+    if (!match) return true;
+    const at = match.lastIndexOf("@");
+    if (at < 0) return name.includes(match.toLowerCase());
+    const hostPart = match.slice(at + 1).trim().toLowerCase();
+    return Boolean(host && hostPart) && host.includes(hostPart) && name.includes(match.slice(0, at).trim().toLowerCase());
+  };
+  // 带域名的行先于不带的；同类里更具体（更长）的优先
+  const rank = (match: string) => (match.includes("@") ? 1_000 : 0) + match.length;
   return [...config.prices]
-    .sort((a, b) => b.match.length - a.match.length)
-    .find((item) => !item.match || name.includes(item.match.toLowerCase())) ?? DEFAULT_AI_COST_CONFIG.prices.at(-1)!;
+    .sort((a, b) => rank(b.match) - rank(a.match))
+    .find((item) => matches(item.match)) ?? DEFAULT_AI_COST_CONFIG.prices.at(-1)!;
+}
+
+function endpointHost(endpoint: string) {
+  if (!endpoint) return "";
+  try { return new URL(endpoint).hostname.toLowerCase(); } catch { return ""; }
 }
 
 /** 元 / 百万 token 正好等于微元 / token。 */
-export function tokenCostMicros(config: Pick<AiCostConfig, "prices">, model: string, usage: AiTokenUsage) {
-  const price = priceFor(config, model);
+export function tokenCostMicros(config: Pick<AiCostConfig, "prices">, model: string, usage: AiTokenUsage, endpoint = "") {
+  const price = priceFor(config, model, endpoint);
   return usage.input * price.input + usage.cached * price.cached + usage.output * price.output;
 }
 
@@ -139,6 +158,8 @@ export interface AiMeter {
   costMicros: number;
   webSearches: number;
   images: number;
+  /** 上游没报用量、按字数估出来的调用次数。 */
+  estimatedCalls?: number;
 }
 
 const meters = new AsyncLocalStorage<AiMeter>();
@@ -221,14 +242,15 @@ export async function flushAiCost() {
   }
 }
 
-async function recordTokens(input: { scene: string; model: string; provider: string; usage: AiTokenUsage; webSearch: boolean }) {
+async function recordTokens(input: { scene: string; model: string; provider: string; endpoint?: string; usage: AiTokenUsage; webSearch: boolean }) {
   const config = await getAiCostConfig();
   const meter = meters.getStore();
   // 自己机器上的 Ollama 不花钱，只记次数
   const local = input.provider.toLowerCase() === "ollama";
-  const costMicros = local ? 0 : tokenCostMicros(config, input.model, input.usage) + (input.webSearch ? config.webSearchYuan * 1e6 : 0);
+  const costMicros = local ? 0 : tokenCostMicros(config, input.model, input.usage, input.endpoint) + (input.webSearch ? config.webSearchYuan * 1e6 : 0);
   if (meter) {
     meter.costMicros += costMicros;
+    if (input.usage.estimated) meter.estimatedCalls = (meter.estimatedCalls ?? 0) + 1;
     const log = meter.logs.at(-1);
     if (log) {
       log.input += input.usage.input;
@@ -266,7 +288,7 @@ export async function recordGeneratedImage(model: string, scene = "assistant") {
  * 接在上游响应外面读用量：JSON 响应整段读完再原样交出去，流式响应边过边看。
  * 调用方中途取消时按已经收到的内容估。
  */
-export async function meterAiResponse(response: Response, context: { scene: string; model: string; provider: string; requestText: () => string; webSearch: boolean }): Promise<Response> {
+export async function meterAiResponse(response: Response, context: { scene: string; model: string; provider: string; endpoint?: string; requestText: () => string; webSearch: boolean }): Promise<Response> {
   if (!response.ok || !response.body) return response;
   const settle = async (usage: AiTokenUsage | null, outputText: string) => {
     const final = usage ?? { input: estimateTokens(context.requestText()), cached: 0, output: estimateTokens(outputText), estimated: true };

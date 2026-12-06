@@ -53,6 +53,19 @@ contextBridge.exposeInMainWorld("cpuShell", {
     onLog: (callback: (entry: any) => void) => on("campus:log", callback)
   },
 
+  // 拾间节点：让拾间AI 的任务借这台电脑打开网页、存文件
+  personalNode: {
+    getState: () => ipcRenderer.invoke("personal-node:state"),
+    setEnabled: (enabled: boolean) => ipcRenderer.invoke("personal-node:set-enabled", enabled),
+    chooseWorkspace: () => ipcRenderer.invoke("personal-node:choose-workspace"),
+    resetWorkspace: () => ipcRenderer.invoke("personal-node:reset-workspace"),
+    openWorkspace: () => ipcRenderer.invoke("personal-node:open-workspace"),
+    openBrowser: (url?: string) => ipcRenderer.invoke("personal-node:open-browser", url),
+    clearBrowserData: () => ipcRenderer.invoke("personal-node:clear-browser-data"),
+    reconnect: () => ipcRenderer.invoke("personal-node:reconnect"),
+    onState: (callback: (state: any) => void) => on("personal-node:state-changed", callback)
+  },
+
   chaoxing: {
     getState: () => ipcRenderer.invoke("chaoxing:state"),
     setRemember: (value: boolean) => ipcRenderer.invoke("chaoxing:set-remember", value),

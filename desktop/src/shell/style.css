@@ -544,6 +544,7 @@ a:hover { text-decoration: underline; }
 .row-dot { margin-right: -4px; }
 
 .row-actions { justify-content: flex-end; gap: 8px; min-height: 56px; }
+.row-path { word-break: break-all; }
 .row-actions .btn-danger { margin-right: auto; margin-left: -10px; }
 
 .row-profile { min-height: 72px; gap: 14px; }

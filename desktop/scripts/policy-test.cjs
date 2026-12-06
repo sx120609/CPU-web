@@ -286,4 +286,13 @@ check("学习通助手品牌、版本和进入课程引导已写入内置回退�
 });
 
 console.log(`\n${passed} 项通过，${failed} 项失败。`);
-process.exit(failed === 0 ? 0 : 1);
+if (failed !== 0) process.exit(1);
+
+// 拾间节点的地址与连接规则在另一个文件里。package.json 一改就会触发发版流程，
+// 所以先挂在这里跟着 npm test 一起跑。
+const nodeTest = require("node:child_process").spawnSync(
+  process.execPath,
+  [path.join(__dirname, "personal-node-test.cjs")],
+  { stdio: "inherit" }
+);
+process.exit(nodeTest.status ?? 1);

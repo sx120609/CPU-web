@@ -174,6 +174,7 @@ model User {
   lostFoundClaims              LostFoundClaim[]              @relation("LostFoundClaimant")
   campusAssistantConversations CampusAssistantConversation[]
   nextSyncRecords              NextSyncRecord[]
+  agentTasks                   AgentTask[]
   oauthAuthorizationCodes      OAuthAuthorizationCode[]
   oauthAccessTokens            OAuthAccessToken[]
   workshopWorks                WorkshopWork[]
@@ -320,6 +321,68 @@ model NextSyncRecord {
   @@id([userId, collection, id])
   @@index([userId, updatedAt])
   @@index([userId, collection, deletedAt, clientUpdatedAt])
+}
+
+/// 拾间AI 任务：一个目标跑很多步。过程、花费和续跑要用的上下文都落库，部署重启后接着跑。
+model AgentTask {
+  id           String    @id
+  userId       Int
+  schoolId     String    @default("")
+  goal         String
+  /// queued / running / paused / done / failed / stopped
+  status       String    @default("queued")
+  /// 暂停的原因：budget（到了本次上限）/ quota（额度和点数不够）/ node（电脑离线）/ restart（服务重启后等接上）
+  pauseReason  String    @default("")
+  model        String    @default("")
+  /// 用户同意的上限（次）和已经扣的次数。
+  budgetUnits  Int       @default(0)
+  chargedUnits Int       @default(0)
+  /// 其中从点数里扣的点数，退还时用。
+  chargedPoints Float    @default(0)
+  costMicros   Float     @default(0)
+  inputTokens  Float     @default(0)
+  cachedTokens Float     @default(0)
+  outputTokens Float     @default(0)
+  modelCalls   Int       @default(0)
+  stepCount    Int       @default(0)
+  /// 是否用到这台电脑；用到的任务在电脑离线时暂停。
+  usesNode     Boolean   @default(false)
+  title        String    @default("")
+  result       String    @default("")
+  /// JSON：产出的文件 [{ name, bytes, kind }]
+  artifacts    String    @default("[]")
+  /// JSON：续跑要用的模型上下文（压缩过的）。
+  context      String    @default("")
+  error        String    @default("")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps AgentTaskStep[]
+
+  @@index([userId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model AgentTaskStep {
+  id        Int      @id @default(autoincrement())
+  taskId    String
+  seq       Int
+  /// note（模型这一步打算做什么）/ tool / charge / system
+  kind      String
+  tool      String   @default("")
+  label     String
+  /// running / done / error / blocked
+  status    String   @default("done")
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task AgentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, seq])
 }
 
 model CampusAssistantDailyUsage {

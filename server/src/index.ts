@@ -3,6 +3,7 @@ import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { createApp, startAppWorkers } from "./app";
 import { getAndroidUpdateRequirement } from "./services/androidUpdateRequirement";
 import { waitForBackgroundOwnership } from "./utils/deploymentWorkers";
+import { startAgentTaskRunner } from "./services/agentTask/service";
 import { config } from "./config";
 import { ensureBuiltinBoards } from "./services/defaultBoards";
 import { ensureCollegeFeedSources } from "./services/collegeFeedSources";
@@ -129,6 +130,7 @@ async function start() {
     console.log(`   药苑之声:           http://localhost:${config.port}${voiceHubProxyConfig.path}`);
     console.log("   宿舍电费查询:       远程校园 Agent");
     waitForBackgroundOwnership(() => {
+      startAgentTaskRunner();
       startAppWorkers();
       startScheduler();
       startAccountDeletionWorker();

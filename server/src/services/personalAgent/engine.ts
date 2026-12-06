@@ -544,12 +544,17 @@ function describeZodParam(key: string, type: z.ZodTypeAny) {
   return `${key}${optional}:${kind}${note ? `（${note}）` : ""}`;
 }
 
-function summarizeToolCatalogPrompt() {
-  return ALL_PERSONAL_AGENT_TOOLS.map((tool) => {
+/** 工具清单写进提示词的样子；任务模式的工具也用这个格式。 */
+export function describeAgentTools(tools: Array<{ name: string; description: string; schema: z.ZodTypeAny; scope?: string }>) {
+  return tools.map((tool) => {
     const shape = Object.entries(zodObjectShape(tool.schema) ?? {});
     const params = shape.length ? shape.map(([key, type]) => describeZodParam(key, type)).join("; ") : "无，传 {}";
-    return `- ${tool.name}［授权:${tool.scope}］${tool.description} 参数：${params}`;
+    return `- ${tool.name}${tool.scope ? `［授权:${tool.scope}］` : ""}${tool.description} 参数：${params}`;
   }).join("\n");
+}
+
+function summarizeToolCatalogPrompt() {
+  return describeAgentTools(ALL_PERSONAL_AGENT_TOOLS);
 }
 
 /**

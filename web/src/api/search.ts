@@ -385,7 +385,7 @@ export const searchApi = {
     request.post<{ ok: boolean }>("/search/assistant/feedback", { logId, rating }, options),
 };
 
-function buildSseHeaders() {
+export function buildSseHeaders() {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Accept: "text/event-stream",
@@ -403,7 +403,7 @@ function buildSseHeaders() {
   return headers;
 }
 
-async function consumeSseResponse(
+export async function consumeSseResponse(
   response: Response,
   onEvent: (event: string, payload: any) => void,
 ) {

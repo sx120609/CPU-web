@@ -6,6 +6,7 @@ import { FetchTextResult, isHostAllowed, parseHttpsUrl, parseWebUrl, UserScript 
 import { asInjectableUrl, asNavigableUrl, asSiteUrl, createAuthNavigationRule, scriptMatchesUrl } from "./policy";
 import { abortOAuthLogin, AuthorizeOpener, ensureOAuthSession, getOAuthStatus, logoutOAuth, OAuthStatus, startOAuthLogin } from "./oauth";
 import { readOAuthSession } from "./oauth-store";
+import { createPersonalNode, PersonalNodeService } from "./personal-node";
 import { applyLaunchOnLogin, deleteScriptPreference, readPreferences, writePreferences } from "./preferences";
 import { buildScriptConfig, EDITABLE_KEYS } from "./script-config";
 import { CampusNetService, CampusState } from "./campus-net/service";
@@ -71,6 +72,7 @@ let exitPreparationStarted = false;
 let siteLoaded = false;
 let closeToTray = true;
 let campusNet: CampusNetService | undefined;
+let personalNode: PersonalNodeService | undefined;
 let tabs: TabManager | undefined;
 let siteError = "";
 const supportsAutomaticInstallerUpdates = process.platform === "win32";
@@ -79,6 +81,8 @@ const flushBrowserSession = async (): Promise<void> => {
   try {
     await flushPersistentSession(session.defaultSession);
     await flushPersistentSession(session.fromPartition("persist:cpu-zhihuishu-workbench"));
+    // 节点浏览器里用户自己登录过的网站
+    if (personalNode) await flushPersistentSession(session.fromPartition(personalNode.partition));
   } catch (error) {
     // 落盘失败不应把用户困在应用里，但必须留下证据，便于定位系统级存储异常。
     console.error("保存网站登录状态失败：", error);
@@ -982,6 +986,9 @@ const syncAuth = async (options: { force?: boolean } = {}): Promise<OAuthStatus>
     const before = await getOAuthStatus({ refreshUser: false });
     const after = await requestAuthSync(options);
     if (authStatusChanged(before, after)) broadcast("oauth:changed", after);
+    // 换了登录状态，节点的旧连接不能留着；只是续了令牌就让它醒一下
+    if (before.loggedIn !== after.loggedIn) personalNode?.authChanged();
+    else if (after.loggedIn) personalNode?.reconnect();
     return after;
   } catch (error) {
     console.error("同步登录状态失败", error);
@@ -1379,6 +1386,13 @@ const buildApplicationMenu = (): void => {
 
 const applyNavigationPolicy = (contents: Electron.WebContents): void => {
   const guard = (event: Electron.Event, url: string): void => {
+    // 拾间节点的浏览器有自己的一套规则（只去公网网页），不走下面的站点白名单，
+    // 被拦下的地址也绝不能改开成应用里的标签
+    const nodeVerdict = personalNode?.judgeNavigation(contents.id, url);
+    if (nodeVerdict) {
+      if (nodeVerdict === "deny") event.preventDefault();
+      return;
+    }
     // 外壳自己用 file:// 加载，不受站点白名单约束
     if (url.startsWith("file://")) return;
     if (navigationOverrides.get(contents.id)?.(url)) return;
@@ -1401,6 +1415,7 @@ const applyNavigationPolicy = (contents: Electron.WebContents): void => {
   contents.on("will-navigate", guard);
   contents.on("will-redirect", guard);
   contents.setWindowOpenHandler(({ url }) => {
+    if (personalNode?.handleWindowOpen(contents.id, url)) return { action: "deny" };
     // 授权窗口里的跳转按自己的规则留在原窗口，不另开
     if (navigationOverrides.get(contents.id)?.(url)) return { action: "allow" };
     routeUrl(url);
@@ -2059,12 +2074,40 @@ if (installMode || uninstallMode) {
       return learningPageActions.perform(event.sender, action);
     });
 
-    ipcMain.handle("oauth:login", () => startOAuthLogin(openAuthorizeWindow).then((session) => ({
-      loggedIn: true,
-      expiresAt: session.expiresAt,
-      scope: session.scope,
-      user: session.user
-    })));
+    const node = createPersonalNode({
+      origin: oauthConfig.origin,
+      siteHost: new URL(oauthConfig.origin).hostname.toLowerCase(),
+      getToken: async () => {
+        const current = await readOAuthSession();
+        if (current) return current.accessToken;
+        // 令牌过期了就顺手静默续一次（有冷却，不会反复开授权窗口）
+        await syncAuth();
+        return (await readOAuthSession())?.accessToken ?? null;
+      },
+      onUnauthorized: async () => { await syncAuth({ force: true }); },
+      onChange: (state) => broadcast("personal-node:state-changed", state),
+      parentWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined)
+    });
+    personalNode = node;
+    ipcMain.handle("personal-node:state", () => node.getState());
+    ipcMain.handle("personal-node:set-enabled", (_event, enabled: unknown) => node.setEnabled(enabled === true));
+    ipcMain.handle("personal-node:choose-workspace", () => node.chooseWorkspace());
+    ipcMain.handle("personal-node:reset-workspace", () => node.resetWorkspace());
+    ipcMain.handle("personal-node:open-workspace", () => node.openWorkspace());
+    ipcMain.handle("personal-node:open-browser", (_event, url: unknown) => node.openBrowser(url));
+    ipcMain.handle("personal-node:clear-browser-data", () => node.clearBrowserData());
+    ipcMain.handle("personal-node:reconnect", () => node.reconnect());
+    void node.start().catch((error) => console.error("拾间节点启动失败：", error));
+
+    ipcMain.handle("oauth:login", () => startOAuthLogin(openAuthorizeWindow).then((session) => {
+      node.authChanged();
+      return {
+        loggedIn: true,
+        expiresAt: session.expiresAt,
+        scope: session.scope,
+        user: session.user
+      };
+    }));
     ipcMain.handle("oauth:status", () => getOAuthStatus());
     ipcMain.handle("oauth:sync", (_event, force: unknown) => syncAuth({ force: force === true }));
     // 额度规则由服务端下发：档位与系数都能被后台改，写死在客户端就会变成误导
@@ -2098,6 +2141,7 @@ if (installMode || uninstallMode) {
     ipcMain.handle("oauth:logout", async () => {
       shutdownZhihuishu();
       await logoutOAuth();
+      node.authChanged();
       tabs?.closeAllLearningTabs();
       grants.clear();
     });
@@ -2138,6 +2182,7 @@ if (installMode || uninstallMode) {
     quitting = true;
     campusNet?.stop();
     shutdownZhihuishu();
+    personalNode?.shutdown();
     if (exitPreparationStarted) return;
 
     // Chromium 会延迟写 Cookie 与 localStorage。这里先拦住退出并完成落盘。
