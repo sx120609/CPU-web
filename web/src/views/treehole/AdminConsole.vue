@@ -65,7 +65,7 @@ const tabs = computed(() => {
     { key: "cases" as const, label: "高危工单", badge: (counts?.openCases ?? 0) + (counts?.pendingReveals ?? 0) },
     { key: "sessions" as const, label: "留言日志", badge: 0 },
     { key: "bookings" as const, label: "预约记录", badge: 0 },
-    { key: "rooms" as const, label: "宣泄室", badge: 0 },
+    { key: "rooms" as const, label: "社群", badge: 0 },
     { key: "staff" as const, label: "人员与排班", badge: 0 },
     { key: "stats" as const, label: "数据统计", badge: 0 },
     { key: "audit" as const, label: "操作日志", badge: 0 },

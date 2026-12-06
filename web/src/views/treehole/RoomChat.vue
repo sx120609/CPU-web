@@ -5,7 +5,7 @@
         <el-icon><ArrowLeft /></el-icon>
       </button>
       <div class="th-chat-title">
-        <strong>{{ detail?.room.name || "宣泄室" }}<em v-if="detail" class="th-chip is-brand">{{ detail.room.categoryLabel }}</em></strong>
+        <strong>{{ detail?.room.name || "社群" }}<em v-if="detail" class="th-chip is-brand">{{ detail.room.categoryLabel }}</em></strong>
         <span v-if="detail">{{ detail.visitorCount }} 位同学 · {{ detail.hostCount }} 位小艾绒<template v-if="detail.me"> · 我是 {{ detail.me.alias }}</template></span>
       </div>
       <el-dropdown v-if="detail" trigger="click" @command="onCommand">
@@ -13,11 +13,11 @@
         <template #dropdown>
           <el-dropdown-menu>
             <template v-if="detail.canModerate">
-              <el-dropdown-item v-if="detail.room.status === 'active'" command="edit">编辑宣泄室</el-dropdown-item>
+              <el-dropdown-item v-if="detail.room.status === 'active'" command="edit">编辑社群</el-dropdown-item>
               <el-dropdown-item command="members">成员管理</el-dropdown-item>
-              <el-dropdown-item v-if="detail.room.status === 'active'" command="close">关闭宣泄室</el-dropdown-item>
+              <el-dropdown-item v-if="detail.room.status === 'active'" command="close">关闭社群</el-dropdown-item>
             </template>
-            <el-dropdown-item v-if="detail.me" command="leave" :divided="detail.canModerate">退出宣泄室</el-dropdown-item>
+            <el-dropdown-item v-if="detail.me" command="leave" :divided="detail.canModerate">退出社群</el-dropdown-item>
             <el-dropdown-item v-if="!detail.me && !detail.canModerate" command="noop" disabled>只读查看</el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -65,7 +65,7 @@
     </button>
 
     <footer v-if="detail" class="th-chat-foot">
-      <div v-if="detail.room.status !== 'active'" class="th-chat-closed">宣泄室已关闭{{ detail.room.closeReason ? `：${detail.room.closeReason}` : "" }}</div>
+      <div v-if="detail.room.status !== 'active'" class="th-chat-closed">社群已关闭{{ detail.room.closeReason ? `：${detail.room.closeReason}` : "" }}</div>
       <div v-else-if="!detail.me" class="th-chat-closed">你正在以核心管理员身份查阅，查阅已记入操作日志。</div>
       <Composer v-else :send="send" :draft-key="`room-${detail.room.id}`" :max-length="1000" placeholder="在这里说出来，大家都在" @focus="onComposerFocus" />
     </footer>
@@ -172,7 +172,7 @@ async function load() {
     stopResizeTracking();
     stopResizeTracking = scroller.keepBottomOnResize();
   } catch (cause) {
-    error.value = errorText(cause, "宣泄室不存在或你不在群里");
+    error.value = errorText(cause, "社群不存在或你不在群里");
     loading.value = false;
   }
 }
@@ -184,7 +184,7 @@ async function poll() {
   detail.value.room = result.room;
   if (!result.memberActive && detail.value.me) {
     detail.value.me = null;
-    ElMessage.warning("你已不在这个宣泄室里");
+    ElMessage.warning("你已不在这个社群里");
   }
   if (result.recalledIds.length) {
     const recalled = new Set(result.recalledIds);
@@ -239,7 +239,7 @@ async function onCommand(command: string) {
     return;
   }
   if (command === "close") {
-    const result = await ElMessageBox.prompt("关闭后成员都无法再进入，聊天记录会留存在后台。", "关闭宣泄室", {
+    const result = await ElMessageBox.prompt("关闭后成员都无法再进入，聊天记录会留存在后台。", "关闭社群", {
       confirmButtonText: "关闭",
       cancelButtonText: "取消",
       inputPlaceholder: "关闭原因",
@@ -247,14 +247,14 @@ async function onCommand(command: string) {
     }).catch(() => null);
     if (!result) return;
     await treeholeApi.closeRoom(roomId.value, String(result.value).trim());
-    ElMessage.success("宣泄室已关闭");
+    ElMessage.success("社群已关闭");
     await load();
     return;
   }
   if (command === "leave") {
     const confirmed = await ElMessageBox.confirm(detail.value?.me?.role === "host"
-      ? "退出后不再是这个宣泄室的管理员，可以从宣泄室列表重新加入。"
-      : "退出后可以从宣泄室列表重新加入，但看不到之前的消息，虚拟 ID 也可能会变。", "退出宣泄室？", {
+      ? "退出后不再是这个社群的管理员，可以从社群列表重新加入。"
+      : "退出后可以从社群列表重新加入，但看不到之前的消息，虚拟 ID 也可能会变。", "退出社群？", {
       confirmButtonText: "退出",
       cancelButtonText: "取消",
     }).then(() => true, () => false);
@@ -277,7 +277,7 @@ async function recall(messageId: number) {
 }
 
 async function removeMember(memberId: number, alias: string) {
-  const result = await ElMessageBox.prompt(`把 ${alias} 移出宣泄室，核心管理员会收到违规记录。`, "移出成员", {
+  const result = await ElMessageBox.prompt(`把 ${alias} 移出社群，核心管理员会收到违规记录。`, "移出成员", {
     confirmButtonText: "移出",
     cancelButtonText: "取消",
     inputPlaceholder: "移出原因",

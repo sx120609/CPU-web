@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="open" :title="room ? '编辑宣泄室' : '开设宣泄室'" width="min(92vw, 440px)" append-to-body @open="reset">
+  <el-dialog v-model="open" :title="room ? '编辑社群' : '开设社群'" width="min(92vw, 440px)" append-to-body @open="reset">
     <form class="th-form" @submit.prevent="save">
       <div class="th-field">
         <span class="th-field-label">主题</span>
@@ -26,7 +26,7 @@
         <el-input id="th-room-intro" v-model="form.intro" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" maxlength="120" show-word-limit placeholder="同学在列表里会看到" />
       </div>
     </form>
-    <p v-if="!room" class="th-muted">你会成为这个宣泄室的管理员，之后进来的小艾绒也是管理员。</p>
+    <p v-if="!room" class="th-muted">你会成为这个社群的管理员，之后进来的小艾绒也是管理员。</p>
     <template #footer>
       <el-button @click="open = false">取消</el-button>
       <el-button type="primary" :disabled="!valid || (Boolean(room) && !changed)" :loading="saving" @click="save">{{ room ? "保存" : "开设" }}</el-button>
@@ -58,7 +58,7 @@ async function reset() {
   form.intro = props.room?.intro ?? "";
   form.category = props.room?.category ?? "";
   if (!categories.value.length) categories.value = (await treeholeApi.rooms()).categories;
-  // 旧宣泄室的主题可能已经不在列表里，编辑时要重新选一个。
+  // 旧社群的主题可能已经不在列表里，编辑时要重新选一个。
   if (!categories.value.some((item) => item.value === form.category)) form.category = props.room ? "" : categories.value[0]?.value ?? "";
 }
 

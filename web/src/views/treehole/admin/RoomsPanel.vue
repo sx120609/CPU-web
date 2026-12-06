@@ -1,10 +1,10 @@
 <template>
   <section class="th-group th-group--flush">
     <div class="th-group-head">
-      <h2 class="th-h2">全部宣泄室</h2>
+      <h2 class="th-h2">全部社群</h2>
       <span class="th-muted">进入可查看聊天记录，处理违规内容</span>
     </div>
-    <div v-if="!rooms.length" class="th-empty"><p>还没有宣泄室。每位小艾绒都可以在宣泄室列表里开设。</p></div>
+    <div v-if="!rooms.length" class="th-empty"><p>还没有社群。每位小艾绒都可以在社群列表里开设。</p></div>
     <div v-else class="th-rows">
       <div v-for="room in rooms" :key="room.id" class="th-row">
         <div class="th-row-copy">
@@ -51,7 +51,7 @@ async function load() {
 }
 
 async function close(id: number, name: string) {
-  const result = await ElMessageBox.prompt(`关闭「${name}」后成员都无法再进入，记录留存在后台。`, "关闭宣泄室", {
+  const result = await ElMessageBox.prompt(`关闭「${name}」后成员都无法再进入，记录留存在后台。`, "关闭社群", {
     confirmButtonText: "关闭",
     cancelButtonText: "取消",
     inputPlaceholder: "关闭原因",

@@ -1,24 +1,24 @@
 import { randomInt } from "node:crypto";
 
-// 树洞的纯规则：在岗判定、虚拟 ID、宣泄室编号、溯源审批和提醒节流。数据库读写在 treehole.ts。
+// 树洞的纯规则：在岗判定、虚拟 ID、社群编号、溯源审批和提醒节流。数据库读写在 treehole.ts。
 
 export const TREEHOLE_CONSENT_VERSION = "2026-10-25";
 export const TREEHOLE_SESSION_MODES = ["async", "live"] as const;
 export const TREEHOLE_SESSION_TAGS = ["normal", "focus", "crisis"] as const;
 export const TREEHOLE_CRISIS_URGENCIES = ["normal", "high", "urgent"] as const;
-// 宣泄室主题。旧数据里还有 praise / vent / cry / relax，标签见 roomCategoryLabel。
+// 社群主题。旧数据里还有 praise / vent / cry / relax，标签见 roomCategoryLabel。
 export const TREEHOLE_ROOM_CATEGORIES = ["study", "research", "social", "emotion", "family", "growth", "relax", "other"] as const;
 // 留言标签，学生提交时可选、洞主可改，后台按它统计。
 export const TREEHOLE_TOPICS = ["学业压力", "科研受阻", "情感", "人际关系", "家庭", "就业与未来", "身心健康", "其他"] as const;
 export const TREEHOLE_BOOKING_SLOT_MINUTES = 30;
-// 进宣泄室前要同意的保密与伦理须知；后台“设置”里可以改写。
+// 进社群前要同意的保密与伦理须知；后台“设置”里可以改写。
 export const DEFAULT_ROOM_RULES = [
   "这里只显示虚拟 ID。不要打听、猜测或透露任何人的真实身份。",
   "群里听到的事留在群里：不截图、不转述、不外传。",
   "不交换手机号、QQ、微信等联系方式，不私下加好友。",
   "尊重每个人的感受，不评判、不说教、不嘲笑，不发广告和无关内容。",
   "这里是同学间的互助陪伴，不能代替专业心理咨询。如果你或群里有人有伤害自己的想法，请马上联系小艾绒或学校心理发展中心。",
-  "违反须知的消息会被撤回，严重的会被移出宣泄室。",
+  "违反须知的消息会被撤回，严重的会被移出社群。",
 ].join("\n");
 export const TREEHOLE_BOOKING_DAYS = 14;
 // 至少提前这么久预约；之后的档位才开放。
@@ -189,7 +189,7 @@ export function normalizeHostNickname(raw: string): { value: string } | { error:
   return { value };
 }
 
-/** 宣泄室次序编号：优先复用在群成员没有占用的最小号，没有空号就顺延。 */
+/** 社群次序编号：优先复用在群成员没有占用的最小号，没有空号就顺延。 */
 export function nextRoomSeq(usedSeqs: Iterable<number | null | undefined>) {
   const used = new Set<number>();
   for (const seq of usedSeqs) if (typeof seq === "number" && seq > 0) used.add(seq);
@@ -198,7 +198,7 @@ export function nextRoomSeq(usedSeqs: Iterable<number | null | undefined>) {
   return seq;
 }
 
-/** 宣泄室虚拟 ID = 推荐洞主编号后两位 + 次序编号（至少两位），例如 01 + 67 = 0167。 */
+/** 社群虚拟 ID = 推荐洞主编号后两位 + 次序编号（至少两位），例如 01 + 67 = 0167。 */
 export function roomVisitorAlias(hostCode: string, seq: number) {
   return `${hostCode.slice(-2).padStart(2, "0")}${String(seq).padStart(2, "0")}`;
 }
@@ -207,7 +207,7 @@ const PHONE_PATTERN = /(?<!\d)1[3-9]\d{9}(?!\d)/u;
 const CONTACT_HANDLE_PATTERN = /(?:qq|扣扣|企鹅|vx|wx|v信|微信|威信|wechat|weixin|手机号?|电话|tel)\s*(?:号|号码)?\s*[:：是为]?\s*[a-z0-9_-]{5,}/iu;
 const ADD_FRIEND_PATTERN = /(?:加|➕|\+)\s*(?:我|一下|个)?\s*(?:qq|vx|wx|v信|微信|好友|联系方式)/iu;
 
-/** 宣泄室禁止互加好友和私下联系：拦下手机号、QQ/微信号和“加我微信”一类的话。 */
+/** 社群禁止互加好友和私下联系：拦下手机号、QQ/微信号和“加我微信”一类的话。 */
 export function looksLikeContactExchange(text: string) {
   const compact = String(text || "").replace(/[\s​-‍]+/gu, "");
   return PHONE_PATTERN.test(compact) || CONTACT_HANDLE_PATTERN.test(compact) || ADD_FRIEND_PATTERN.test(compact);
@@ -244,7 +244,7 @@ export function shouldNotifyCounterpart(input: { seenAt?: Date | null; notifiedA
 
 export type RoomInfo = { name: string; category: string; intro: string };
 
-/** 编辑宣泄室时真正改了哪几项，以及改前改后的内容（写进操作日志）。 */
+/** 编辑社群时真正改了哪几项，以及改前改后的内容（写进操作日志）。 */
 export function roomInfoChanges(before: RoomInfo, after: RoomInfo) {
   const changes: Partial<Record<keyof RoomInfo, { before: string; after: string }>> = {};
   for (const key of ["name", "category", "intro"] as const) {
@@ -269,7 +269,7 @@ export function roomCategoryLabel(category: string) {
   }
 }
 
-/** 宣泄室里来访者的虚拟 ID，按群内次序编号，例如“同学 07”。 */
+/** 社群里来访者的虚拟 ID，按群内次序编号，例如“同学 07”。 */
 export function roomMemberAlias(seq: number) {
   return `同学 ${String(seq).padStart(2, "0")}`;
 }

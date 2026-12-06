@@ -3172,7 +3172,7 @@ model TreeholeStaff {
   userId                Int       @unique
   isHost                Boolean   @default(false)
   isAdmin               Boolean   @default(false)
-  hostCode              String? // 两位洞主编号，例如 "01"，同校内唯一；宣泄室虚拟 ID 取它做前缀
+  hostCode              String? // 两位洞主编号，例如 "01"，同校内唯一；社群虚拟 ID 取它做前缀
   intro                 String    @default("")
   // 洞主自定的昵称，例如“轻轻”，展示为“小艾绒［轻轻］”；空串时展示“小艾绒 01”
   hostNickname          String    @default("")
@@ -3257,7 +3257,7 @@ model TreeholeMessage {
   kind      String   @default("text") // text / image / room-invite / notice
   content   String   @default("")
   imageId   Int?
-  roomId    Int? // room-invite 卡片指向的宣泄室
+  roomId    Int? // room-invite 卡片指向的社群
   createdAt DateTime @default(now())
 
   session TreeholeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -3266,7 +3266,7 @@ model TreeholeMessage {
   @@index([imageId])
 }
 
-// 树洞图片只存在服务器私有目录（runtime/treehole-images），按会话和宣泄室成员身份鉴权读取。
+// 树洞图片只存在服务器私有目录（runtime/treehole-images），按会话和社群成员身份鉴权读取。
 model TreeholeImage {
   id         Int       @id @default(autoincrement())
   uploaderId Int
@@ -3349,7 +3349,7 @@ model TreeholeRoom {
   name          String
   category      String // 主题：study 学业焦虑 / research 科研受阻 / social 人际关系 …（见 treeholePolicy）
   intro         String    @default("")
-  createdById   Int? // 创建这个宣泄室的洞主（TreeholeStaff.id）
+  createdById   Int? // 创建这个社群的洞主（TreeholeStaff.id）
   status        String    @default("active") // active / closed
   closedAt      DateTime?
   closedById    Int? // 关闭人的 userId
@@ -3366,7 +3366,7 @@ model TreeholeRoom {
   @@index([status, lastMessageAt])
 }
 
-// 新建宣泄室要至少三名洞主联名；第三人签名时自动建群，签名的洞主都成为群管理员。
+// 新建社群要至少三名洞主联名；第三人签名时自动建群，签名的洞主都成为群管理员。
 model TreeholeRoomProposal {
   id         Int      @id @default(autoincrement())
   schoolId   String   @default("cpu")
@@ -3403,7 +3403,7 @@ model TreeholeRoomMember {
   userId          Int
   role            String // host（群管理员）/ visitor
   staffId         Int?
-  seq             Int? // 来访者进群次序编号；同一宣泄室在群成员不重复，退群后空出的号优先复用
+  seq             Int? // 来访者进群次序编号；同一社群在群成员不重复，退群后空出的号优先复用
   alias           String // 群内虚拟 ID：“同学 07”（旧数据为推荐洞主编号 + 次序编号，例如 0167）
   recommendedById Int? // 推荐进群的洞主（TreeholeStaff.id）
   sessionId       Int? // 来访者从哪次一对一会话被推荐进群

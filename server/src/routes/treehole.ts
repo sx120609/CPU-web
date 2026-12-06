@@ -55,7 +55,7 @@ import { treeholeRoomRouter } from "./treeholeRooms";
 import { treeholeAdminRouter } from "./treeholeAdmin";
 import { treeholeBookingRouter } from "./treeholeBookings";
 
-// 艾绒树洞：来访者、洞主共用的一对一会话接口；宣泄室和后台在各自的文件里。
+// 艾绒树洞：来访者、洞主共用的一对一会话接口；社群和后台在各自的文件里。
 
 export const treeholeRouter = Router();
 
@@ -677,10 +677,10 @@ treeholeRouter.post("/sessions/:id/room-invites", validate(inviteSchema), async 
   try {
     const viewer = viewerOf(res);
     const { session, role } = await loadSessionFor(parseTreeholeId(req.params.id, "会话编号"), viewer);
-    if (role !== "host") throw Errors.forbidden("只有接待这次会话的洞主可以推荐宣泄室");
+    if (role !== "host") throw Errors.forbidden("只有接待这次会话的洞主可以推荐社群");
     if (session.status !== "active") throw Errors.badRequest("这次倾诉已经结束了");
     const room = await prisma.treeholeRoom.findUnique({ where: { id: req.body.roomId } });
-    if (!room || room.schoolId !== viewer.schoolId || room.status !== "active") throw Errors.badRequest("这个宣泄室已关闭");
+    if (!room || room.schoolId !== viewer.schoolId || room.status !== "active") throw Errors.badRequest("这个社群已关闭");
     const message = await prisma.$transaction(async (tx) => {
       const created = await tx.treeholeMessage.create({
         data: { sessionId: session.id, sender: "host", kind: "room-invite", content: room.name, roomId: room.id },

@@ -178,7 +178,7 @@ export const serviceTools: ServiceTool[] = [
   {
     slug: "treehole",
     name: "艾绒树洞",
-    summary: "匿名留言倾诉、预约线下一对一、按主题进宣泄室",
+    summary: "匿名留言倾诉、预约线下一对一、心理支持社群",
     description: "艾绒朋辈心理社的匿名倾听陪伴。不属于专业心理咨询，遇到危机会引导联系学校心理发展中心。",
     icon: "chat",
     status: "ready",

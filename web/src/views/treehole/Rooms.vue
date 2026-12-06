@@ -5,11 +5,11 @@
     </router-link>
     <header class="th-head">
       <div class="th-head-copy">
-        <h1>主题宣泄室</h1>
+        <h1>心理支持社群</h1>
         <p>按困扰找到同主题的房间，和有相似经历的同学匿名聊聊。房间里只显示虚拟 ID，由小艾绒照看。</p>
       </div>
       <div v-if="isHost" class="th-actions">
-        <el-button type="primary" @click="openEditor(null)">开设宣泄室</el-button>
+        <el-button type="primary" @click="openEditor(null)">开设社群</el-button>
       </div>
     </header>
 
@@ -31,7 +31,7 @@
     <div v-if="loading && !rooms.length" class="th-group" role="status"><el-skeleton :rows="4" animated /></div>
     <div v-else-if="error" class="th-group th-empty" role="alert"><p>{{ error }}</p><el-button @click="load">重试</el-button></div>
     <div v-else-if="!filtered.length" class="th-group th-empty">
-      <p>{{ category ? "这个主题还没有宣泄室。" : "还没有开放的宣泄室。" }}</p>
+      <p>{{ category ? "这个主题还没有社群。" : "还没有开放的社群。" }}</p>
       <p v-if="!isHost" class="th-muted">也可以先写一条留言，小艾绒会陪你聊。</p>
     </div>
     <div v-else class="th-room-grid">
@@ -51,7 +51,7 @@
       </article>
     </div>
 
-    <el-dialog v-model="joinOpen" :title="joining ? `加入「${joining.name}」` : '加入宣泄室'" width="min(92vw, 460px)" append-to-body>
+    <el-dialog v-model="joinOpen" :title="joining ? `加入「${joining.name}」` : '加入社群'" width="min(92vw, 460px)" append-to-body>
       <h3 class="th-rules-title">保密与伦理须知</h3>
       <ol class="th-rules">
         <li v-for="(line, index) in ruleLines" :key="index">{{ line }}</li>
@@ -59,7 +59,7 @@
       <el-checkbox v-model="agreed">我已阅读，并会遵守以上须知</el-checkbox>
       <template #footer>
         <el-button @click="joinOpen = false">再看看</el-button>
-        <el-button type="primary" :disabled="!agreed" :loading="submitting" @click="join">进入宣泄室</el-button>
+        <el-button type="primary" :disabled="!agreed" :loading="submitting" @click="join">进入社群</el-button>
       </template>
     </el-dialog>
 

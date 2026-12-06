@@ -134,10 +134,10 @@
       <template v-else-if="tab === 'rooms'">
         <section class="th-group th-group--flush">
           <div class="th-group-head">
-            <h2 class="th-h2">主题宣泄室</h2>
+            <h2 class="th-h2">心理支持社群</h2>
             <el-button size="small" type="primary" @click="router.push('/treehole/rooms')">开设或浏览</el-button>
           </div>
-          <div v-if="!overview.rooms.length" class="th-empty"><p>还没有宣泄室。每位小艾绒都可以开设主题宣泄室并担任管理员。</p></div>
+          <div v-if="!overview.rooms.length" class="th-empty"><p>还没有社群。每位小艾绒都可以开设心理支持社群并担任管理员。</p></div>
           <div v-else class="th-rows">
             <div v-for="room in overview.rooms" :key="room.id" class="th-row">
               <div class="th-row-copy">
@@ -268,7 +268,7 @@ const tabs = computed(() => {
     { key: "pool" as const, label: "待认领", badge: value?.poolCount ?? 0 },
     { key: "sessions" as const, label: "我的留言", badge: unread },
     { key: "bookings" as const, label: "预约", badge: value?.pendingBookings ?? 0 },
-    { key: "rooms" as const, label: "宣泄室", badge: 0 },
+    { key: "rooms" as const, label: "社群", badge: 0 },
     { key: "me" as const, label: "排班与资料", badge: 0 },
   ];
 });

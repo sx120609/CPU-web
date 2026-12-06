@@ -114,7 +114,7 @@ export type TreeholeStaffWithShifts = TreeholeStaff & { shifts: TreeholeShift[] 
 
 export type TreeholeViewer = {
   userId: number;
-  /** 所属学校：只看得到、只能接触本校的洞主、会话、宣泄室和管理数据。 */
+  /** 所属学校：只看得到、只能接触本校的洞主、会话、社群和管理数据。 */
   schoolId: string;
   siteRole: string;
   staff: TreeholeStaffWithShifts | null;
@@ -377,7 +377,7 @@ export async function checkedHostNickname(tx: Prisma.TransactionClient, schoolId
   return result.value;
 }
 
-/** 洞主改名后，同步他在宣泄室里的群内名字。 */
+/** 洞主改名后，同步他在社群里的群内名字。 */
 export async function syncHostRoomAlias(tx: Prisma.TransactionClient, staff: Pick<TreeholeStaff, "id" | "hostCode" | "hostNickname">) {
   await tx.treeholeRoomMember.updateMany({
     where: { staffId: staff.id, role: "host" },

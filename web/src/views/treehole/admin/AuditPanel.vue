@@ -46,10 +46,10 @@ const ACTION_LABELS: Record<string, string> = {
   "staff.appoint": "任命人员",
   "staff.update": "修改人员",
   "staff.shifts": "修改排班",
-  "room.create": "建成宣泄室",
-  "room.update": "编辑宣泄室",
-  "room.view": "查阅宣泄室",
-  "room.close": "关闭宣泄室",
+  "room.create": "建成社群",
+  "room.update": "编辑社群",
+  "room.view": "查阅社群",
+  "room.close": "关闭社群",
   "room.member.remove": "移出群成员",
   "room.message.recall": "撤回群消息",
   "room.application.approve": "通过入群申请",
@@ -63,7 +63,7 @@ const ACTION_GROUPS = [
   { value: "case", label: "工单" },
   { value: "crisis", label: "高危上报" },
   { value: "staff", label: "人员与排班" },
-  { value: "room", label: "宣泄室" },
+  { value: "room", label: "社群" },
   { value: "config", label: "设置" },
 ];
 
@@ -77,7 +77,7 @@ function actionLabel(value: string) {
 }
 
 function targetText(row: TreeholeAuditRow) {
-  const type = { session: "会话", case: "工单", staff: "人员", room: "宣泄室", config: "设置" }[row.targetType] ?? row.targetType;
+  const type = { session: "会话", case: "工单", staff: "人员", room: "社群", config: "设置" }[row.targetType] ?? row.targetType;
   return row.targetId ? `${type} #${row.targetId}` : type;
 }
 

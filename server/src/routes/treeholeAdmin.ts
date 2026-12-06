@@ -579,7 +579,7 @@ treeholeAdminRouter.put("/staff/:id/shifts", validate(shiftsSchema), async (req,
   }
 });
 
-// ---- 宣泄室 ----
+// ---- 社群 ----
 
 treeholeAdminRouter.get("/rooms", async (_req, res, next) => {
   try {

@@ -71,10 +71,10 @@
                 <el-icon aria-hidden="true"><ChatLineRound /></el-icon>{{ message.room.name }}
                 <em class="th-chip is-brand">{{ message.room.categoryLabel }}</em>
               </div>
-              <p>{{ message.room.intro || "小艾绒推荐你来这个主题宣泄室看看。" }}</p>
+              <p>{{ message.room.intro || "小艾绒推荐你来这个心理支持社群看看。" }}</p>
               <template v-if="session?.role === 'visitor'">
-                <span v-if="message.room.status !== 'active'" class="th-muted">这个宣泄室已关闭</span>
-                <el-button v-else-if="message.room.joined" size="small" type="primary" @click="router.push(`/treehole/room/${message.room.id}`)">进入宣泄室</el-button>
+                <span v-if="message.room.status !== 'active'" class="th-muted">这个社群已关闭</span>
+                <el-button v-else-if="message.room.joined" size="small" type="primary" @click="router.push(`/treehole/room/${message.room.id}`)">进入社群</el-button>
                 <el-button v-else size="small" type="primary" @click="router.push({ path: '/treehole/rooms', query: { room: message.room.id } })">去看看</el-button>
               </template>
               <span v-else class="th-muted">已推荐给来访者</span>
@@ -126,9 +126,9 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="inviteOpen" title="推荐宣泄室" width="min(92vw, 420px)" append-to-body>
+    <el-dialog v-model="inviteOpen" title="推荐社群" width="min(92vw, 420px)" append-to-body>
       <p class="th-sub">来访者会收到一张卡片，读过保密与伦理须知后就能进入。</p>
-      <div v-if="!inviteRooms.length" class="th-empty"><p>还没有开放的宣泄室。</p></div>
+      <div v-if="!inviteRooms.length" class="th-empty"><p>还没有开放的社群。</p></div>
       <div v-else class="th-rows th-invite-list">
         <button v-for="room in inviteRooms" :key="room.id" type="button" class="th-row" @click="sendInvite(room.id)">
           <div class="th-row-copy">
@@ -205,7 +205,7 @@ const menuItems = computed<MenuItem[]>(() => {
       { command: "tag:focus", label: `标记：${tagLabel("focus")}`, disabled: locked || value.tag === "focus" },
       { command: "tag:crisis", label: locked ? "已提交高危转介" : "标记：高危转介…", disabled: locked },
       { command: "topics", label: "修改留言标签", divided: true },
-      ...(value.status === "active" ? [{ command: "invite", label: "推荐宣泄室…" }] : []),
+      ...(value.status === "active" ? [{ command: "invite", label: "推荐社群…" }] : []),
       ...(value.status === "active" && value.claimStatus === "claimed" ? [{ command: "release", label: "放回待认领" }] : []),
     ];
   }

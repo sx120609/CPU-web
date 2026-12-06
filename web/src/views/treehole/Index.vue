@@ -20,7 +20,7 @@
     </div>
 
     <template v-else-if="me">
-      <!-- 知情同意：不勾选不能留言、预约和进宣泄室 -->
+      <!-- 知情同意：不勾选不能留言、预约和进社群 -->
       <section v-if="!me.consent.agreed" class="th-group th-consent">
         <h2 class="th-h2">进入树洞前，请先了解这些</h2>
         <ul>
@@ -71,7 +71,7 @@
           <button type="button" class="th-start-card" @click="router.push('/treehole/rooms')">
             <span class="th-start-icon" data-hue="amber"><el-icon><ChatLineRound /></el-icon></span>
             <span class="th-start-copy">
-              <strong>主题宣泄室</strong>
+              <strong>心理支持社群</strong>
               <span>按困扰找到同主题的房间，和有相似经历的同学匿名聊聊。</span>
             </span>
             <el-icon class="th-start-arrow" aria-hidden="true"><ArrowRight /></el-icon>
@@ -98,7 +98,7 @@
 
         <section v-if="me.rooms.length" class="th-group th-group--flush">
           <div class="th-group-head">
-            <h2 class="th-h2">我的宣泄室</h2>
+            <h2 class="th-h2">我的社群</h2>
             <router-link class="th-muted" to="/treehole/rooms">找更多主题</router-link>
           </div>
           <div class="th-rows">

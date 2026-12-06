@@ -155,7 +155,7 @@ async function unreadBySession(sessions: Array<{ id: number; visitorReadId: numb
 function messagePreview(message: { kind: string; content: string } | undefined) {
   if (!message) return "";
   if (message.kind === "image") return "[图片]";
-  if (message.kind === "room-invite") return "[宣泄室邀请]";
+  if (message.kind === "room-invite") return "[社群邀请]";
   return message.content.replace(/\s+/gu, " ").slice(0, 40);
 }
 
