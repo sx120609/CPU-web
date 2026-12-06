@@ -16,7 +16,10 @@ import {
 } from "../personalNode/protocol";
 import { checkNodeBrowserUrl } from "../personalNode/urlPolicy";
 import { getSiteOrigin } from "../siteSettings";
+import { ASSISTANT_TASK_TOOLS } from "./assistantTools";
 import { DocumentTextError, extractDocumentText } from "./docText";
+import type { AgentTaskScheduleView } from "./schedules";
+import { ServerWebError, serverFetch, serverOpenPage, serverSearch, type ServerPage } from "./serverWeb";
 
 /**
  * 任务里能用的工具：个人模式原有的站内工具（照原来的分项授权），加上经由用户电脑上的拾间节点
@@ -37,6 +40,14 @@ export interface AgentTaskToolContext {
   docs?: Map<string, { kind: string; text: string }>;
   /** 最近一次看到的页面元素：ref → 名字，用来拦住不该点的按钮。 */
   elements?: Map<string, string>;
+  /** 最近一次读网页走的哪条路：电脑不在线时由服务器代读，接着读、找链接都对着那一页。 */
+  web?: { via: "node" | "server"; page?: ServerPage };
+  /** 正在跑的这个任务。 */
+  task?: { id: string; scheduleId: string; model: string; keySource: string; schoolId: string };
+  /** 按这个任务的模型和密钥建一个定时任务。 */
+  createSchedule?: (input: { goal: string; kind: "daily" | "weekly"; timeOfDay: string; weekdays: number[] }) => Promise<AgentTaskScheduleView>;
+  /** 这一段运行里已经发给用户的消息，防止一轮轮重复发。 */
+  notices?: string[];
 }
 
 export interface AgentTaskTool<TArgs extends z.ZodTypeAny = z.ZodTypeAny> {
@@ -46,6 +57,8 @@ export interface AgentTaskTool<TArgs extends z.ZodTypeAny = z.ZodTypeAny> {
   label: (args: z.infer<TArgs>) => string;
   /** 要用到用户的电脑。 */
   usesNode: boolean;
+  /** 电脑不在线时由服务器代办（只读公开网页），不必因为电脑掉线就拦下。 */
+  nodeOptional?: boolean;
   /** 站内工具对应的授权项，用于写进工具清单。 */
   scope?: string;
   execute: (args: z.infer<TArgs>, ctx: AgentTaskToolContext) => Promise<unknown>;
@@ -109,18 +122,72 @@ function pageResult(page: PersonalNodeActionMap["browser.open"]["output"]) {
   };
 }
 
+function nodeUnavailable(error: unknown) {
+  return error instanceof PersonalNodeError
+    && (error.code === PersonalNodeErrorCode.offline || error.code === PersonalNodeErrorCode.replaced);
+}
+
+/** 电脑在线就在节点浏览器里做（带着用户的登录状态）；不在线由服务器代读公开网页。 */
+async function nodeOrServer<T, S>(ctx: AgentTaskToolContext, viaNode: () => Promise<T>, viaServer: () => Promise<S>): Promise<T | S> {
+  if (ctx.node || getPersonalNodeState(ctx.userId).online) {
+    try {
+      const result = await viaNode();
+      ctx.web = { via: "node" };
+      return result;
+    } catch (error) {
+      if (!nodeUnavailable(error)) throw error;
+    }
+  }
+  return viaServer();
+}
+
+const SERVER_HINT = "用户的电脑不在线，这是服务器代为打开的公开网页：要登录才能看的内容读不到，点按钮、填表单也做不了";
+
+function serverFailure(error: unknown) {
+  if (error instanceof ServerWebError) return { ok: false, errorCode: error.code, message: error.message, via: "server" };
+  throw error;
+}
+
+function serverPageResult(page: ServerPage, offset: number) {
+  const start = Math.min(offset, page.text.length);
+  const text = page.text.slice(start, start + PAGE_CHARS);
+  const nextOffset = start + text.length;
+  return {
+    ok: true,
+    via: "server",
+    url: page.url,
+    title: page.title,
+    text,
+    totalChars: page.text.length,
+    ...(nextOffset < page.text.length ? { nextOffset } : {}),
+    hint: nextOffset < page.text.length ? `${SERVER_HINT}。正文还有后文，需要时用 web_read_more 从 nextOffset 接着读` : SERVER_HINT,
+  };
+}
+
 const webSearchSchema = z.object({
   query: z.string().trim().min(1).max(120).describe("搜索词，像平时用搜索引擎那样写"),
 }).strict();
 
 const webSearchTool: AgentTaskTool<typeof webSearchSchema> = {
   name: "web_search",
-  description: "在用户电脑上的节点浏览器里用搜索引擎搜索，返回结果的标题和网址。拿到网址后用 web_open 读正文。",
+  description: "用搜索引擎搜索，返回结果的标题和网址。拿到网址后用 web_open 读正文。电脑在线时在节点浏览器里搜，不在线由服务器代搜。",
   schema: webSearchSchema,
   usesNode: true,
+  nodeOptional: true,
   label: (args) => `搜索「${args?.query || ""}」`,
   async execute(args, ctx) {
     if (leaksIdentity(ctx, args.query)) return { ok: false, errorCode: "PRIVACY", message: IDENTITY_MESSAGE };
+    return nodeOrServer(ctx, () => searchOnNode(args.query, ctx), async () => {
+      const results = await serverSearch(args.query, { signal: ctx.signal });
+      if (!results.length) return { ok: false, errorCode: "NO_RESULTS", via: "server", message: "搜索引擎这次没给出结果，换个搜索词，或直接用 web_open 打开已知的网址" };
+      return { ok: true, via: "server", query: args.query, results };
+    });
+  },
+};
+
+async function searchOnNode(query: string, ctx: AgentTaskToolContext) {
+  {
+    const args = { query };
     let best: { results: Array<{ title: string; url: string }>; pageText: string } = { results: [], pageText: "" };
     for (const engine of SEARCH_ENGINES) {
       const page = await callNode(ctx, "browser.open", { url: engine.url(args.query), maxChars: 3_000 });
@@ -143,8 +210,8 @@ const webSearchTool: AgentTaskTool<typeof webSearchSchema> = {
       return { ok: false, errorCode: "NO_RESULTS", message: "搜索引擎这次没给出结果，换个搜索词，或直接用 web_open 打开已知的网址" };
     }
     return { ok: true, query: args.query, results: best.results, pageText: best.pageText };
-  },
-};
+  }
+}
 
 const webOpenSchema = z.object({
   url: z.string().trim().min(8).max(2_000).describe("完整网址，https:// 开头"),
@@ -152,9 +219,10 @@ const webOpenSchema = z.object({
 
 const webOpenTool: AgentTaskTool<typeof webOpenSchema> = {
   name: "web_open",
-  description: `在用户电脑上的节点浏览器里打开一个网页并读正文开头（约 ${PAGE_CHARS} 字）。用户在节点浏览器里登录过的网站能读到登录后的内容。网址指向 PDF、Word 这类文档时改用 doc_read。`,
+  description: `打开一个网页并读正文开头（约 ${PAGE_CHARS} 字）。电脑在线时在节点浏览器里打开，用户在那里登录过的网站能读到登录后的内容；不在线由服务器代读公开网页。网址指向 PDF、Word 这类文档时改用 doc_read。`,
   schema: webOpenSchema,
   usesNode: true,
+  nodeOptional: true,
   label: (args) => {
     try { return `打开 ${new URL(args?.url || "").hostname}`; } catch { return "打开网页"; }
   },
@@ -162,9 +230,26 @@ const webOpenTool: AgentTaskTool<typeof webOpenSchema> = {
     if (leaksIdentity(ctx, args.url)) return { ok: false, errorCode: "PRIVACY", message: IDENTITY_MESSAGE };
     const checked = checkNodeBrowserUrl(args.url, { siteHosts: siteHosts() });
     if (!checked.ok) return { ok: false, errorCode: "URL_NOT_ALLOWED", message: checked.message };
-    return pageResult(await callNode(ctx, "browser.open", { url: checked.url, maxChars: PAGE_CHARS }));
+    return nodeOrServer(
+      ctx,
+      async () => pageResult(await callNode(ctx, "browser.open", { url: checked.url, maxChars: PAGE_CHARS })),
+      async () => {
+        try {
+          const page = await serverOpenPage(checked.url, { siteHosts: siteHosts(), signal: ctx.signal });
+          ctx.web = { via: "server", page };
+          return serverPageResult(page, 0);
+        } catch (error) {
+          return serverFailure(error);
+        }
+      },
+    );
   },
 };
+
+/** 上一页是服务器代读的：接着读、找链接都用它。 */
+function serverPage(ctx: AgentTaskToolContext) {
+  return ctx.web?.via === "server" ? ctx.web.page ?? null : null;
+}
 
 const webReadMoreSchema = z.object({
   offset: z.number().int().min(0).max(5_000_000).describe("从正文的第几个字接着读，取上一次结果里的 nextOffset"),
@@ -172,12 +257,19 @@ const webReadMoreSchema = z.object({
 
 const webReadMoreTool: AgentTaskTool<typeof webReadMoreSchema> = {
   name: "web_read_more",
-  description: "接着读节点浏览器当前这个网页的后文。",
+  description: "接着读刚才 web_open 打开的那个网页的后文。",
   schema: webReadMoreSchema,
   usesNode: true,
+  nodeOptional: true,
   label: () => "接着往下读",
   async execute(args, ctx) {
-    return pageResult(await callNode(ctx, "browser.read", { offset: args.offset, maxChars: PAGE_CHARS }));
+    const page = serverPage(ctx);
+    if (page) return serverPageResult(page, args.offset);
+    return nodeOrServer(
+      ctx,
+      async () => pageResult(await callNode(ctx, "browser.read", { offset: args.offset, maxChars: PAGE_CHARS })),
+      async () => ({ ok: false, errorCode: "NO_PAGE", via: "server", message: "电脑不在线，先用 web_open 重新打开那个网址，再接着读" }),
+    );
   },
 };
 
@@ -187,13 +279,26 @@ const webLinksSchema = z.object({
 
 const webLinksTool: AgentTaskTool<typeof webLinksSchema> = {
   name: "web_links",
-  description: "列出节点浏览器当前网页上的链接（文字和网址），用来找下一页、正文页或附件页。",
+  description: "列出刚才打开的网页上的链接（文字和网址），用来找下一页、正文页或附件页。",
   schema: webLinksSchema,
   usesNode: true,
+  nodeOptional: true,
   label: (args) => (args?.filter ? `找页面上含「${args.filter}」的链接` : "看页面上的链接"),
   async execute(args, ctx) {
-    const result = await callNode(ctx, "browser.links", { ...(args.filter ? { filter: args.filter } : {}), limit: 60 });
-    return { ok: true, url: result.url, title: result.title, links: result.links.map((link) => ({ text: link.text.slice(0, 80), url: link.url })) };
+    const page = serverPage(ctx);
+    if (page) {
+      const filter = (args.filter || "").toLowerCase();
+      const links = page.links.filter((link) => !filter || link.text.toLowerCase().includes(filter) || link.url.toLowerCase().includes(filter));
+      return { ok: true, via: "server", url: page.url, title: page.title, links: links.slice(0, 60).map((link) => ({ text: link.text.slice(0, 80), url: link.url })) };
+    }
+    return nodeOrServer(
+      ctx,
+      async () => {
+        const result = await callNode(ctx, "browser.links", { ...(args.filter ? { filter: args.filter } : {}), limit: 60 });
+        return { ok: true, url: result.url, title: result.title, links: result.links.map((link) => ({ text: link.text.slice(0, 80), url: link.url })) };
+      },
+      async () => ({ ok: false, errorCode: "NO_PAGE", via: "server", message: "电脑不在线，先用 web_open 打开要看的网址" }),
+    );
   },
 };
 
@@ -385,9 +490,10 @@ const docReadSchema = z.object({
 
 const docReadTool: AgentTaskTool<typeof docReadSchema> = {
   name: "doc_read",
-  description: `读一份文档里的文字：PDF、Word（.docx）、PPT（.pptx）、Excel（.xlsx）和纯文本。可以给网址（用节点浏览器的登录状态去取），也可以给工作文件夹里的文件名。一次约 ${DOC_CHARS} 字，长文档用 offset 接着读。扫描件（纯图片的 PDF）读不出字。`,
+  description: `读一份文档里的文字：PDF、Word（.docx）、PPT（.pptx）、Excel（.xlsx）和纯文本。可以给网址（电脑在线时用节点浏览器的登录状态去取，不在线由服务器代取公开文件），也可以给工作文件夹里的文件名（要电脑在线）。一次约 ${DOC_CHARS} 字，长文档用 offset 接着读。扫描件（纯图片的 PDF）读不出字。`,
   schema: docReadSchema,
   usesNode: true,
+  nodeOptional: true,
   label: (args) => {
     if (args?.name) return `读文档 ${args.name}`;
     try { return `读 ${new URL(args?.url || "").hostname} 上的文档`; } catch { return "读文档"; }
@@ -403,10 +509,19 @@ const docReadTool: AgentTaskTool<typeof docReadSchema> = {
       const url = checked.url;
       key = `url:${url}`;
       load = async () => {
-        const file = await callNode(ctx, "browser.fetch", { url, maxBytes: PERSONAL_NODE_MAX_BINARY_BYTES });
         let name = "document";
         try { name = decodeURIComponent(new URL(url).pathname.split("/").pop() || name); } catch { /* 网址里的文件名解不出来就用默认的 */ }
-        return { buffer: Buffer.from(file.base64 || "", "base64"), name };
+        return nodeOrServer(
+          ctx,
+          async () => {
+            const file = await callNode(ctx, "browser.fetch", { url, maxBytes: PERSONAL_NODE_MAX_BINARY_BYTES });
+            return { buffer: Buffer.from(file.base64 || "", "base64"), name };
+          },
+          async () => {
+            const fetched = await serverFetch(url, { siteHosts: siteHosts(), signal: ctx.signal, maxBytes: PERSONAL_NODE_MAX_BINARY_BYTES });
+            return { buffer: fetched.body, name };
+          },
+        );
       };
     } else {
       const name = args.name!;
@@ -419,7 +534,12 @@ const docReadTool: AgentTaskTool<typeof docReadSchema> = {
     ctx.docs ??= new Map();
     let doc = ctx.docs.get(key);
     if (!doc) {
-      const file = await load();
+      let file: { buffer: Buffer; name: string };
+      try {
+        file = await load();
+      } catch (error) {
+        return serverFailure(error);
+      }
       try {
         doc = await extractDocumentText(file);
       } catch (error) {
@@ -618,7 +738,7 @@ const SITE_TASK_TOOLS: AgentTaskTool<any>[] = ALL_PERSONAL_AGENT_TOOLS.map((tool
   },
 }));
 
-export const ALL_AGENT_TASK_TOOLS: AgentTaskTool<any>[] = [...NODE_TASK_TOOLS, ...SITE_TASK_TOOLS];
+export const ALL_AGENT_TASK_TOOLS: AgentTaskTool<any>[] = [...ASSISTANT_TASK_TOOLS, ...SITE_TASK_TOOLS, ...NODE_TASK_TOOLS];
 
 export const AGENT_TASK_TOOL_MAP = new Map(ALL_AGENT_TASK_TOOLS.map((tool) => [tool.name, tool]));
 

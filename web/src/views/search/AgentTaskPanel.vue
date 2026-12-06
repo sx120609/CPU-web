@@ -653,6 +653,11 @@ function rowIcon(step: AgentTaskStep) {
   if (step.kind === "system") return "info";
   if (step.status === "error" || step.status === "blocked") return "x";
   const tool = step.tool;
+  if (tool === "notify_me") return "up";
+  if (tool.startsWith("task_schedule_")) return "repeat";
+  if (tool.startsWith("agenda_")) return "task";
+  if (tool === "campus_knowledge_search") return "search";
+  if (tool.startsWith("memory_")) return "lib";
   if (tool === "web_search") return "search";
   if (tool.startsWith("web_") || tool === "page_back") return "link";
   if (tool.startsWith("page_")) return "edit";
@@ -1188,6 +1193,10 @@ async function followTask(id: string) {
         onStep: (step) => {
           const stick = nearEnd();
           putStep(step);
+          // 任务自己设了、改了、删了定时任务：定时列表跟着变
+          if (step.kind === "tool" && step.status === "done" && /^task_schedule_(?:create|update|delete)$/u.test(step.tool)) {
+            void agentTaskApi.schedules(quiet).then((result) => { schedules.value = result.schedules; }).catch(() => undefined);
+          }
           if (stick) void scrollToEnd(true);
         },
       }, controller.signal);

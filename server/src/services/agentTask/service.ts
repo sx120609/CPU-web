@@ -17,7 +17,6 @@ import {
   MEMORY_CATEGORY_LABELS,
   PERSONAL_AGENT_SCOPE_KEYS,
   PERSONAL_AGENT_SCOPE_LABELS,
-  personalAgentActive,
   personalAgentStore,
   type PersonalAgentScopeKey,
 } from "../personalAgent/store";
@@ -30,6 +29,7 @@ import {
 } from "../personalNode/hub";
 import { scheduleWidgetSessions } from "../scheduleWidgetSession";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
+import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
 import { AgentTaskModelError, classifyUpstreamError, taskTokensUsed } from "./billing";
 import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
@@ -254,6 +254,15 @@ async function notifyTaskStopped(row: AgentTask) {
   const waiting = row.status === "paused" && NOTIFY_PAUSE_REASONS.includes(row.pauseReason);
   if (!done && !failed && !waiting) return;
   if (listeners.has(row.id)) return;
+  // 做完了而且任务自己已经用 notify_me 把结果发给用户了：不再多发一条“任务做完了”
+  if (done && await prisma.notification.findFirst({
+    where: {
+      userId: row.userId,
+      source: AGENT_TASK_NOTICE_SOURCE,
+      AND: [{ payload: { contains: '"type":"agent-task-notice"' } }, { payload: { contains: `"taskId":"${row.id}"` } }],
+    },
+    select: { id: true },
+  }).catch(() => null)) return;
   const name = row.title || row.goal.replace(/\s+/gu, " ").slice(0, 24);
   await prisma.notification.create({
     data: {
@@ -546,7 +555,7 @@ function hostOf(url: string) {
 
 function describeNode(userId: number) {
   const node = getPersonalNodeState(userId);
-  if (!node.online) return "【电脑】不在线：网页和文件工具现在用不了，只能用站内工具。";
+  if (!node.online) return "【电脑】不在线：查网页、读公开文档由服务器代办（读不到要登录的内容）；点网页、存取文件、运行命令要等电脑上线。";
   const features = node.features ?? [];
   const extras = [
     features.includes("browser.act") ? "可以点击和填写网页" : "只能读网页，不能点击和填写（用户没有允许，或桌面端版本旧）",
@@ -560,23 +569,19 @@ function describeNode(userId: number) {
 }
 
 async function describeSituation(task: AgentTaskRecord) {
-  const [user, permissions] = await Promise.all([
+  const [user, memories] = await Promise.all([
     prisma.user.findUnique({ where: { id: task.userId }, select: { nickname: true, studentSso: true } }),
-    personalAgentStore.getPermissions(task.userId),
+    personalAgentStore.listMemories(task.userId),
   ]);
-  const active = personalAgentActive(permissions);
-  const memories = active && permissions.memory ? await personalAgentStore.listMemories(task.userId) : [];
   const now = shanghaiNowParts(new Date());
-  const scopes = PERSONAL_AGENT_SCOPE_KEYS
-    .map((key) => `${key}(${PERSONAL_AGENT_SCOPE_LABELS[key].title})=${active && permissions[key] ? "已授权" : "未授权"}`)
-    .join("，");
+  const scopes = PERSONAL_AGENT_SCOPE_KEYS.map((key) => PERSONAL_AGENT_SCOPE_LABELS[key].title).join("、");
   return [
-    `【用户】昵称：${user?.nickname || "同学"}；${user?.studentSso ? "已绑定学号" : "站内账号，未绑定学号"}。站内数据授权：${scopes}。`,
+    `【用户】昵称：${user?.nickname || "同学"}；${user?.studentSso ? "已绑定学号" : "站内账号，未绑定学号"}。任务是用户本人发起的，${scopes}这些站内数据都可以直接读。`,
     `【现在】北京时间 ${now.date} ${now.time}（${now.weekday}）。`,
     describeNode(task.userId),
     task.scheduleId ? "【来由】这是用户设的定时任务，到点自动开始的，用户这会儿不一定在看；成果要写得不看过程也能读懂。" : "",
     memories.length
-      ? `【用户让记住的事】\n${memories.slice(0, 30).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}`).join("\n")}`
+      ? `【用户让记住的事】\n${memories.slice(0, 30).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}（id ${item.id}）`).join("\n")}`
       : "",
   ].filter(Boolean).join("\n");
 }
@@ -588,16 +593,21 @@ async function buildToolContext(task: AgentTaskRecord, signal: AbortSignal, addA
     scheduleWidgetSessions.latest(task.userId).catch(() => null),
   ]);
   if (!user) throw new Error("账号不存在或已注销");
-  const active = personalAgentActive(permissions);
-  // 没开个人模式的，站内数据一项都不读
-  const effective = active
-    ? permissions
-    : { ...permissions, ...Object.fromEntries(PERSONAL_AGENT_SCOPE_KEYS.map((key) => [key, false])), memory: false };
+  // 任务是用户本人发起、为自己办事的：本人的站内数据都能读，不再按个人模式的分项授权拦着
+  const effective = { ...permissions, ...Object.fromEntries(PERSONAL_AGENT_SCOPE_KEYS.map((key) => [key, true])), memory: true };
   const schoolId = user.schoolId || task.schoolId;
+  const actor: AgentTaskActor = { userId: task.userId, schoolId, isAdmin: task.keySource === "platform" || isPlatformAdmin(user) };
   return {
     userId: task.userId,
     signal,
     addArtifact,
+    task: { id: task.id, scheduleId: task.scheduleId, model: task.model, keySource: task.keySource, schoolId },
+    createSchedule: (input: { goal: string; kind: "daily" | "weekly"; timeOfDay: string; weekdays: number[] }) => createAgentTaskScheduleFor(actor, {
+      ...input,
+      tokenLimit: 0,
+      keySource: task.keySource,
+      ...(task.keySource === "own" && task.model ? { model: task.model } : {}),
+    }),
     personal: {
       userId: task.userId,
       username: user.username,

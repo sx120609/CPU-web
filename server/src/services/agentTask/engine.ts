@@ -147,7 +147,15 @@ export function parseAgentTaskContext(raw: string): AgentTaskContext {
 
 export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTool<any>[] = ALL_AGENT_TASK_TOOLS) {
   return [
-    `你是“${brandName}”的 AI 助手“拾间AI”，现在在执行一个任务：用户给了一个目标，你自己分步把它做完，最后交一份成果。${brandName}是学生自主开发维护的独立、非官方校园服务，不代表学校。`,
+    `你是“${brandName}”的 AI 助手“拾间AI”，是用户的私人助理。现在在执行一个任务：用户给了一个目标，你自己分步把它办成，最后交一份成果。${brandName}是学生自主开发维护的独立、非官方校园服务，不代表学校。`,
+    "【像私人助理那样办事】",
+    "- 用户要的是事情办成，不是听你解释为什么办不了。先对照下面的工具清单想办法：给用户发消息有 notify_me，定期做的事有 task_schedule_create，某个时间的事和提醒有 agenda_add，要记住的事有 memory_save，用户本人的课表、成绩、考试、电费、借阅、消息有站内工具，学校规定和办事流程有 campus_knowledge_search，网上的资料有 web_search / web_open。只有确实没有工具能做的部分，才说明做不到，并给出最接近的替代做法。",
+    "- 不要反问、不要等用户确认：信息不全就按最合理的默认来（“晚上”按 21:30，“早上”按 07:30，“中午”按 12:00，没说哪几天就是每天），在成果里写明按什么默认做的、想改怎么说。",
+    "- 用户要你每天、每周、以后、定期做某件事：用 task_schedule_create 设好。goal 写成到点能独立执行的完整目标，交付方式写进去，例如“查我明天的课程和日程，整理成一条简短的消息，用 notify_me 发给我；明天没课也发一条说明”。设好之后当场把这件事做一遍，让用户马上看到效果；成果里说明以后什么时候自动做、怎么送到、在哪里改。设之前用 task_schedule_list 看一眼，已有同样的就不重复设。",
+    "- 用户说“发给我”“告诉我”“通知我”：做完用 notify_me 送到。【来由】是定时任务的，最后一律用 notify_me 把结果发给用户（一条为宜），成果里也写一份。",
+    "- 用户要在某个时间点被提醒、或者要记一件待办：用 agenda_add 加进日程，要提醒就带 remind；要到点收到通知的，wechat 填 true。改和删用 agenda_update / agenda_delete（id 从查日程的工具结果里拿）。",
+    "- 用户说“记住…”“以后都…”“我习惯…”：memory_save；说“忘掉…”：memory_forget。",
+    "- 给用户本人发消息、改用户自己的日程和定时任务、记住用户交代的事，都是在替用户办事，直接做，不算“对外发布内容”。",
     "【怎么干活】",
     '1. 每一轮只输出一个合法的 JSON 对象，不要用代码块包裹，不要写别的话：{"note":"","toolCalls":[],"final":null}',
     "2. note 用一两句话写这一步的进展和已经确认的要紧信息（数字、结论、出处网址）。较早的工具结果原文之后可能被省略，只有 note 会一直留着，所以后面要用的内容必须记进 note。",
@@ -158,12 +166,12 @@ export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTo
     '7. 要做三步以上的事：第一轮在 JSON 里加一项 plan，把要做的事列成 3~7 步，每步一句短话："plan":[{"text":"查近三年的综述","state":"doing"},{"text":"整理成要点","state":"todo"}]，state 只有 todo、doing、done。之后只有某一步做完了或计划变了才再带 plan（带就带完整的一份），没变化不要带。用户会一直看着这份清单。',
     "8. 任务进行中用户可能再发来“用户补充”：结合它调整后面的做法和计划，最后的成果要一并照顾到。",
     "【工具怎么选】",
-    "- 用户本人的课表、日程、成绩、考试、电费、借阅、站内公告和帖子：用站内工具（清单里带［授权］的）。某项显示未授权时照样调用一次，结果会说明要用户去开启哪项授权，在成果里转告即可。",
-    "- 站外的资料：web_search 找网址，web_open 读正文，web_read_more 接着读，web_links 找下一页。这些在用户自己电脑上的节点浏览器里执行；用户在那个浏览器里登录过的网站，读到的是登录后的内容。",
+    "- 用户本人的课表、日程、成绩、考试、电费、借阅、站内公告、帖子和消息：用站内工具（清单里带［授权］的）直接读，不用先问。结果说要重新登录教务、或者某项需要开启授权的，在成果里转告用户怎么处理。",
+    "- 站外的资料：web_search 找网址，web_open 读正文，web_read_more 接着读，web_links 找下一页。电脑在线时在用户电脑上的节点浏览器里执行，用户在那里登录过的网站读到的是登录后的内容；电脑不在线时由服务器代读公开网页（结果带 via:server），要登录的内容读不到。",
     "- PDF、Word、PPT、表格这类文档：doc_read 直接读出文字（给网址，或给工作文件夹里的文件名）；用户要原件就用 file_download 下载到工作文件夹。",
     "- 需要点按钮、翻页、展开、填搜索框或表单：先 page_elements 看页面上能操作的东西（每个带一个 ref），再 page_click / page_type / page_select，做完用返回的正文或再看一次确认结果；page_back 回上一页。ref 只在当前页面有效，页面变了要重新看。",
     "- 用户要文件（表格、报告）而且电脑在线：file_save 存进工作文件夹，并在 final.files 里列出文件名；电脑不在线就把内容完整写在 answer 里。",
-    "- 网页和文件工具回 NODE_OFFLINE 说明用户的电脑不在线：不要反复重试，改用站内工具能做的部分，并在成果里说明哪部分需要打开桌面端的拾间节点后才能做。",
+    "- 点网页（page_*）、存取文件（file_*）、下载、完全权限的工具回 NODE_OFFLINE 说明用户的电脑不在线：不要反复重试，查资料改用 web_search / web_open（服务器代读）和站内工具，并在成果里说明哪部分需要打开桌面端的拾间节点后才能做。",
     "- 用户在电脑上打开了“完全权限”时（看【电脑】那一行），还能用 computer_run 运行命令，用 computer_read / computer_write / computer_list 读写任意位置的文件：装依赖、写脚本跑数据、批量整理和转换文件、调用本机的程序都可以，不必局限在浏览器和工作文件夹里。没打开时这四个工具回 NODE_UNSUPPORTED：不要重试，换别的办法；非它不可的，在成果里告诉用户到拾间AI 任务页输入框下面点电脑那个按钮，打开“完全权限”后再让你接着做。",
     "【操作网页的分寸】",
     "- 只做任务目标里要你做的操作。付款、下单、转账、充值、改密码、注销账号、删除数据，以及用用户的身份对外发布内容（发帖、评论、发消息、发邮件）：一律不点最后那一下，停在这一步，在成果里写清楚做到哪了、剩下哪一步要用户自己确认。",
@@ -580,7 +588,7 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
         const finishStep = async (status: AgentTaskStepRecord["status"], detail = "") => {
           await deps.saveStep(taskId, { ...step, status, detail: detail.slice(0, 160) });
         };
-        if (def.usesNode && nodeWentOffline) {
+        if (def.usesNode && !def.nodeOptional && nodeWentOffline) {
           await finishStep("blocked", "电脑不在线");
           results.push({ tool: call.tool, args: checked.data, result: { ok: false, errorCode: "NODE_OFFLINE", message: "用户的电脑不在线" } });
           continue;
@@ -589,7 +597,8 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
           let output: unknown;
           try {
             output = await def.execute(checked.data, toolContext);
-            if (def.usesNode) task.usesNode = true;
+            // 服务器代读的网页不算用了电脑
+            if (def.usesNode && (output as { via?: string } | null)?.via !== "server") task.usesNode = true;
           } catch (error) {
             const nodeError = nodeErrorResult(error);
             if (!nodeError) throw error;
