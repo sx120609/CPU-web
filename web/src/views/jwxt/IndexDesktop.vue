@@ -186,11 +186,11 @@
           <SchedulePane :data="schedule" :loading="tabLoading" :source="isGraduateIdentity ? 'graduate' : 'jwxt'" />
           <ScheduleUsageNotice v-if="tab === 'schedule'" />
         </el-tab-pane>
-        <el-tab-pane v-if="!isGraduateIdentity" name="grades" lazy>
+        <el-tab-pane v-if="!isGraduateIdentity && availableDataTabs.includes('grades')" name="grades" lazy>
           <template #label><AppIcon name="chart" /> 成绩</template>
           <GradesTab :data="grades" :loading="tabLoading" :active="tab === 'grades'" />
         </el-tab-pane>
-        <el-tab-pane v-if="!isGraduateIdentity" name="progress" lazy>
+        <el-tab-pane v-if="!isGraduateIdentity && availableDataTabs.includes('progress')" name="progress" lazy>
           <template #label><AppIcon name="school" /> 学业</template>
           <ProgressTab :data="progress" :loading="tabLoading" :active="tab === 'progress'" />
         </el-tab-pane>
@@ -268,6 +268,7 @@ const {
   snapping,
   snapResult,
   isDev,
+  availableDataTabs,
   showPyfaTab,
   showSelectionTab,
   showLookupTab,

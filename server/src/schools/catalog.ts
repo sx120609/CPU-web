@@ -29,8 +29,8 @@ export const SCHOOL_MODULES: readonly SchoolModuleDefinition[] = [
     key: "academic",
     label: "教务与课表",
     isolation: "school",
-    // 有教务驱动的学校：药大（强智 jsxsd）、南医（正方 V9，见 schools/njmu）、南中医（树维，见 schools/njucm）。
-    implementedFor: ["cpu", "njmu", "njucm"],
+    // 有教务驱动的学校：药大（强智 jsxsd）、南医（正方 V9，见 schools/njmu）、南中医（树维，见 schools/njucm）、东大（经 WebVPN 的金智 EMAP，见 schools/neu）。
+    implementedFor: ["cpu", "njmu", "njucm", "neu"],
     routes: ["/jwxt", "/schedule-shares", "/couple"],
     pages: ["/jwxt", "/schedule"],
   },

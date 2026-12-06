@@ -47,6 +47,13 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
   const academicViews = useAcademicViews();
   const academicPortals = useAcademicPortals();
   const showPyfaTab = computed(() => academicViews.value.has("pyfa"));
+  // 页首说明里“成绩和……”的后半句按本校接了哪些视图说，没有学业数据的学校不提学业情况。
+  const studyRecordLabel = computed(() => (
+    showPyfaTab.value ? "培养方案"
+      : academicViews.value.has("progress") ? "学业情况"
+      : academicViews.value.has("exams") ? "考试安排"
+      : "学业情况"
+  ));
   const showScheduleTab = computed(() => layout.value === "desktop");
   const tab = ref<JwxtTab>(showScheduleTab.value ? "schedule" : "grades");
   const schedule = ref<any>(null);
@@ -112,8 +119,8 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
         ? "通过学校统一认证查看研究生课表，信息会整理成更方便阅读的样子。"
         : "通过学校统一认证连接研究生入口，移动端课表请使用单独课表页。"
       : showScheduleTab.value
-        ? `通过学校统一认证查看课表、成绩和${showPyfaTab.value ? "培养方案" : "学业情况"}，信息会整理成更方便阅读的样子。`
-        : `通过学校统一认证查看成绩和${showPyfaTab.value ? "培养方案" : "学业情况"}，移动端课表请使用单独课表页。`
+        ? `通过学校统一认证查看课表、成绩和${studyRecordLabel.value}，信息会整理成更方便阅读的样子。`
+        : `通过学校统一认证查看成绩和${studyRecordLabel.value}，移动端课表请使用单独课表页。`
   ));
   // 本科生 / 研究生两种入口只在有研究生系统的学校里讲。
   const loginCardHintText = computed(() => (
