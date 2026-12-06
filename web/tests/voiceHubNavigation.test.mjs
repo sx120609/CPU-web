@@ -28,8 +28,6 @@ function mainGuard(user) {
     hidesClientDownloads: () => false,
     openNativeIosSponsor: () => false,
     isNativeScheduleShell: () => false,
-    // 普通浏览器里没有桌面端的标签桥，这条守卫不改路由。
-    routeForDesktopTabs: () => undefined,
     // 普通浏览器中不存在原生壳的内网限制账号，也不会隐藏小游戏入口。
     isNativeForumIntranetOnlyAccount: () => false,
     shouldHideNativeMiniGames: () => false,

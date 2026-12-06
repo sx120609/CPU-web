@@ -346,14 +346,19 @@ function routeForDesktopTabs(to: RouteLocationNormalized, from: RouteLocationNor
   return undefined;
 }
 
+// 桌面端两个标签之间的交接单独挂一条守卫，排在主守卫前面。主守卫的源码被几处测试整段取出来单独运行，
+// 不能引用它外面的函数。
+function installDesktopTabRouting(target: typeof router) {
+  target.beforeEach((to, from) => routeForDesktopTabs(to, from));
+}
+installDesktopTabRouting(router);
+
 // Registered ahead of the guard below, so a layout flip while that guard awaits never cancels the navigation.
 installForumListLayoutSync(router, forumListRouteOptions);
 
 router.beforeEach(async (to, from) => {
   const legacyInvite = legacyHarmonyInviteLocation(to.path, to.query);
   if (legacyInvite) return { ...legacyInvite, replace: true };
-  const desktopRoute = routeForDesktopTabs(to, from);
-  if (desktopRoute !== undefined) return desktopRoute;
   if (hidesClientDownloads() && /^\/downloads?(\/|$)/.test(to.path)) {
     return { path: "/services", replace: true };
   }
