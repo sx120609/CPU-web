@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, net, session, shell } from "electron";
+import { app, dialog, net, session, shell } from "electron";
+import type { BrowserWindow } from "electron";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -6,6 +7,7 @@ import path from "node:path";
 
 import { createNodeClient, NODE_PROTOCOL_VERSION, NodeActionError, NodeClient, NodeStatus } from "./personal-node-client";
 import {
+  addressFromTyped,
   checkNodeUrl,
   checkRedirectHop,
   clampInt,
@@ -39,12 +41,13 @@ import {
 import { readPreferences, writePreferences } from "./preferences";
 
 // 拾间节点：桌面端里的一个小后端，开启后只主动连主站，替本人的拾间AI 任务做几类事 ——
-// 在一个独立的浏览器窗口里打开、读取、操作网页，把文件下载到工作文件夹，在那里读写文件。
+// 在主窗口的“AI 浏览器”标签里打开、读取、操作网页，把文件下载到工作文件夹，在那里读写文件。
 //
-// 这个浏览器和主站、网课标签都不共用登录状态（单独的 partition），没有预加载脚本、
+// 这个标签和主站、网课标签都不共用登录状态（单独的 partition），没有预加载脚本、
 // 没有任何特权桥。它能点、能填、能下载（点和填可以由用户关掉），但密码、验证码、
 // 支付信息和文件选择框不代填；网页自己发起的下载一律取消，下载只走 files.download。
-// 用户想让任务读到登录后才有的内容，就自己在这个窗口里把网站登上。
+// 用户想让任务读到登录后才有的内容，就自己在这个标签里把网站登上；任务操作时用户
+// 随时可以接手。标签本身由 tabs.ts 管，这里通过 browserHost 拿它的页面。
 
 const PARTITION = "persist:cpu-agent-browser";
 const LOAD_TIMEOUT_MS = 30_000;
@@ -67,7 +70,21 @@ export type PersonalNodeState = {
   workspace: string;
   usingDefaultWorkspace: boolean;
   deviceName: string;
+  /** 任务此刻正在用浏览器，以及在做哪一步。 */
+  browsing: boolean;
+  activity: string;
   recent: PersonalNodeActivity[];
+};
+
+/** AI 浏览器标签。标签在主窗口里，由主进程交给节点用。 */
+export type NodeBrowserHost = {
+  /** 取标签里的页面；没有标签就开一个（不切过去）。 */
+  ensure: (target: Electron.Session) => Promise<Electron.WebContents>;
+  current: () => Electron.WebContents | undefined;
+  /** 把标签切到前台给用户看。 */
+  reveal: () => void;
+  /** 任务开始、结束操作浏览器时告诉外壳，标签上和地址栏里有提示。 */
+  setActivity: (busy: boolean, text: string) => void;
 };
 
 export type PersonalNodeDeps = {
@@ -77,6 +94,7 @@ export type PersonalNodeDeps = {
   onUnauthorized: () => Promise<void>;
   onChange: (state: PersonalNodeState) => void;
   parentWindow: () => BrowserWindow | undefined;
+  browserHost: NodeBrowserHost;
 };
 
 export type PersonalNodeService = {
@@ -93,9 +111,9 @@ export type PersonalNodeService = {
   reconnect: () => void;
   /** 桌面端登录、退出登录之后调用：换了人或没了令牌，旧连接不能留着。 */
   authChanged: () => void;
-  /** 主进程的导航守卫问：这个 webContents 是不是节点浏览器的，这次跳转放不放。 */
+  /** 主进程的导航守卫问：这个 webContents 是不是 AI 浏览器的，这次跳转放不放。 */
   judgeNavigation: (contentsId: number, url: string) => "allow" | "deny" | undefined;
-  /** 节点浏览器里的网页想开新窗口：不开，改成在原窗口里跳。 */
+  /** AI 浏览器里的网页想开新窗口：不开，改成在原标签里跳。 */
   handleWindowOpen: (contentsId: number, url: string) => boolean;
   partition: string;
   shutdown: () => void;
@@ -304,6 +322,51 @@ const LOCATE_PAGE = `(args) => {
 }`;
 
 /** 真实的鼠标键盘事件到了没有。页面已经换了（没有记录）返回 null。 */
+/**
+ * 任务要点、要填哪个元素，先在它外面画一圈，再放一个光点。纯提示：不拦鼠标、没有文字、
+ * 挂在 <html> 上而不是 <body> 里，读网页正文时读不到它，一秒内自己消失。
+ */
+const SPOTLIGHT_PAGE = `(args) => {
+  ${PAGE_HELPERS}
+  const el = find(args.ref);
+  if (!el) return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 1 || rect.height < 1) return false;
+  const make = (styles) => {
+    const node = document.createElement("div");
+    node.setAttribute("aria-hidden", "true");
+    for (const key of Object.keys(styles)) node.style.setProperty(key, styles[key], "important");
+    // 透明度不能带 important：带了就压过动画，圈永远是透明的
+    node.style.opacity = "0";
+    return node;
+  };
+  const pad = 4;
+  const ring = make({
+    position: "fixed", "z-index": "2147483647", "pointer-events": "none", "box-sizing": "border-box",
+    left: (rect.left - pad) + "px", top: (rect.top - pad) + "px",
+    width: (rect.width + pad * 2) + "px", height: (rect.height + pad * 2) + "px",
+    border: "2px solid #12b886", "border-radius": "8px",
+    "box-shadow": "0 0 0 4px rgba(18,184,134,0.22), 0 0 18px rgba(18,184,134,0.45)",
+    background: "rgba(18,184,134,0.08)", margin: "0", padding: "0"
+  });
+  const dot = make({
+    position: "fixed", "z-index": "2147483647", "pointer-events": "none",
+    left: (rect.left + rect.width / 2 - 7) + "px", top: (rect.top + rect.height / 2 - 7) + "px",
+    width: "14px", height: "14px", "border-radius": "50%", background: "#12b886",
+    "box-shadow": "0 0 0 3px rgba(255,255,255,0.9), 0 2px 8px rgba(0,0,0,0.3)", margin: "0", padding: "0"
+  });
+  const host = document.documentElement;
+  host.append(ring, dot);
+  // 整段匀速走：前 150 毫秒落下来，停住大半秒让人看清点的是哪儿，最后淡出
+  const life = 1100;
+  try {
+    ring.animate([{ opacity: 0, transform: "scale(1.12)" }, { opacity: 1, transform: "scale(1)", offset: 0.14 }, { opacity: 1, offset: 0.78 }, { opacity: 0 }], { duration: life, easing: "linear" });
+    dot.animate([{ opacity: 0, transform: "scale(2.2)" }, { opacity: 1, transform: "scale(1)", offset: 0.14 }, { opacity: 1, transform: "scale(0.82)", offset: 0.3 }, { opacity: 1, transform: "scale(1)", offset: 0.78 }, { opacity: 0, transform: "scale(1.5)" }], { duration: life, easing: "linear" });
+  } catch (error) { /* 页面禁了动画就不画 */ }
+  setTimeout(() => { ring.remove(); dot.remove(); }, life);
+  return true;
+}`;
+
 const INPUT_ARRIVED_PAGE = `() => {
   const box = globalThis.__sjn;
   return box ? box.input > 0 : null;
@@ -429,12 +492,6 @@ const SELECT_PAGE = `(args) => {
   return { state: "ok", value: String(option.value).slice(0, 200), label: labelOf(option).slice(0, 80) };
 }`;
 
-const WELCOME_PAGE = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>拾间节点浏览器</title>
-<body style="margin:0;display:grid;place-items:center;height:100vh;font:14px/1.7 system-ui,'Microsoft YaHei',sans-serif;color:#334155;background:#f8fafc">
-<div style="max-width:440px;padding:24px"><h1 style="font-size:18px;margin:0 0 8px;color:#0f172a">拾间节点浏览器</h1>
-<p style="margin:0 0 8px">拾间AI 做任务时在这个窗口里打开网页、读内容，也可以点击、填写和下载文件。密码、验证码和支付信息它不会代填，要你自己在这里填。</p>
-<p style="margin:0">想让任务读到登录后才有的内容，回到「拾间节点」页填上网址打开，在这里自己登录一次就行。这里的登录状态和主站、网课互不相通。</p></div></body>`)}`;
-
 const ACTION_TEXT: Record<string, string> = {
   "browser.open": "打开网页",
   "browser.read": "接着读网页",
@@ -484,10 +541,12 @@ const withTimeout = <T>(task: Promise<T>, ms: number, fallback: T): Promise<T> =
   Promise.race([task, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 
 export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService => {
-  let browser: BrowserWindow | undefined;
-  let browserContentsId = -1;
+  /** 上一次用的是哪个页面。标签被关掉重开以后是新的页面，旧的快照不能接着用。 */
+  let lastPageId = -1;
   let sessionReady = false;
-  let quitting = false;
+  /** 任务正在用浏览器时不为空；停手几秒后清掉。 */
+  let busyText = "";
+  let idleTimer: NodeJS.Timeout | undefined;
   let snapshot: { url: string; title: string; text: string } | undefined;
   let blockedDuringLoad = false;
   /** 有任务正在点击、填写时不为空。 */
@@ -513,6 +572,8 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       workspace: workspaceOf(personalNode.workspace),
       usingDefaultWorkspace: !personalNode.workspace,
       deviceName: os.hostname().slice(0, 60),
+      browsing: personalNode.enabled && Boolean(busyText),
+      activity: personalNode.enabled ? busyText : "",
       recent: [...recent]
     };
   };
@@ -542,7 +603,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     // 页面里的每个请求都过一道：公网网页不该借这个浏览器去够本机和局域网
     target.webRequest.onBeforeRequest((details, callback) => {
       const pass = isNodeRequestAllowed(details.url);
-      if (pass && watch && details.webContentsId === browserContentsId && SETTLE_RESOURCES.has(details.resourceType)) {
+      if (pass && watch && details.webContentsId === pageId() && SETTLE_RESOURCES.has(details.resourceType)) {
         pendingRequests.add(details.id);
       }
       callback({ cancel: !pass });
@@ -560,46 +621,44 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     return target;
   };
 
-  const ensureBrowser = (): BrowserWindow => {
-    if (browser && !browser.isDestroyed()) return browser;
-    const target = prepareSession();
-    const created = new BrowserWindow({
-      width: 1120,
-      height: 780,
-      show: false,
-      title: "拾间节点浏览器",
-      backgroundColor: "#f8fafc",
-      autoHideMenuBar: true,
-      webPreferences: {
-        session: target,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        webSecurity: true,
-        webviewTag: false,
-        // 窗口收起来以后页面里的定时器不能被压到一秒一跳，不然点完按钮页面迟迟不动
-        backgroundThrottling: false
-      }
-    });
-    browser = created;
-    browserContentsId = created.webContents.id;
-    created.webContents.setAudioMuted(true);
-    created.removeMenu();
-    // 关窗只是收起来：任务随时可能要用，登录状态也在里面
-    created.on("close", (event) => {
-      if (quitting) return;
-      event.preventDefault();
-      created.hide();
-    });
-    created.on("closed", () => {
-      if (browser === created) {
-        browser = undefined;
-        browserContentsId = -1;
-        snapshot = undefined;
-      }
-    });
-    created.on("page-title-updated", (event) => event.preventDefault());
-    return created;
+  const livePage = (): Electron.WebContents | undefined => {
+    const contents = deps.browserHost.current();
+    return contents && !contents.isDestroyed() ? contents : undefined;
+  };
+
+  const pageId = (): number => livePage()?.id ?? -1;
+
+  const ensurePage = async (): Promise<Electron.WebContents> => {
+    const contents = await deps.browserHost.ensure(prepareSession());
+    if (contents.id !== lastPageId) {
+      lastPageId = contents.id;
+      snapshot = undefined;
+      contents.setAudioMuted(true);
+      // 标签是刚开的：外壳还不知道任务正在用它
+      if (busyText) deps.browserHost.setActivity(true, busyText);
+    }
+    return contents;
+  };
+
+  const markBusy = (text: string): void => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = undefined;
+    if (busyText === text) return;
+    busyText = text;
+    deps.browserHost.setActivity(true, text);
+    publish();
+  };
+
+  /** 两步之间模型要想一会儿，隔几秒没有下一步才算停手，免得提示一闪一闪。 */
+  const markIdleSoon = (): void => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      if (!busyText) return;
+      busyText = "";
+      deps.browserHost.setActivity(false, "");
+      publish();
+    }, 8000);
   };
 
   const allowed = (url: string): boolean => checkNodeUrl(url, [deps.siteHost]).ok;
@@ -700,7 +759,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     const checked = checkNodeUrl(input.url, [deps.siteHost]);
     if (!checked.ok) throw new NodeActionError("URL_NOT_ALLOWED", checked.message);
     await assertPublicHost(new URL(checked.url).hostname);
-    const contents = ensureBrowser().webContents;
+    const contents = await ensurePage();
     snapshot = undefined;
     await loadPage(contents, checked.url, signal);
     const page = await capture(contents);
@@ -708,10 +767,15 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   };
 
   const currentContents = (): Electron.WebContents => {
-    if (!browser || browser.isDestroyed() || !/^https?:/iu.test(browser.webContents.getURL())) {
-      throw new NodeActionError("NO_PAGE", "节点浏览器里还没有打开网页，先打开一个");
+    const contents = livePage();
+    if (!contents || !/^https?:/iu.test(contents.getURL())) {
+      throw new NodeActionError("NO_PAGE", "浏览器里还没有打开网页，先打开一个");
     }
-    return browser.webContents;
+    if (contents.id !== lastPageId) {
+      lastPageId = contents.id;
+      snapshot = undefined;
+    }
+    return contents;
   };
 
   const browserRead = async (input: { offset?: unknown; maxChars?: unknown }): Promise<unknown> => {
@@ -752,6 +816,12 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       8000,
       fallback
     );
+
+  /** 在要操作的元素上画一圈提示，停一下再动手，用户看着的时候跟得上。 */
+  const spotlight = async (contents: Electron.WebContents, ref: string): Promise<void> => {
+    const drawn = await inPage<boolean>(contents, SPOTLIGHT_PAGE, { ref }, false);
+    if (drawn) await wait(220);
+  };
 
   /** 刚发出去的真实鼠标、键盘事件，页面收到了没有。页面已经换掉也算收到。 */
   const inputArrived = async (contents: Electron.WebContents): Promise<boolean> => {
@@ -867,6 +937,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
         contents, LOCATE_PAGE, { ref }, { state: "failed" }
       );
       ensureElement(spot.state);
+      await spotlight(contents, ref);
       let arrived = false;
       if (spot.usable) {
         // 按真实的鼠标操作来点：页面分辨不出和人点的区别，悬停、按下、抬起的事件都有
@@ -917,6 +988,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
         throw new NodeActionError("NODE_ACTION_FAILED", field.tag === "SELECT" ? "这是下拉框，要用选择下拉项来选" : "这个元素不是填字的地方");
       }
       if (field.locked) throw new NodeActionError("NODE_ACTION_FAILED", "这个输入框现在是只读或禁用的，填不了");
+      await spotlight(contents, ref);
       // 单行输入框里没有换行
       const text = field.tag === "INPUT" ? raw.replace(/[\r\n]+/gu, " ") : raw;
       const typed = await inPage<{ state: string; value?: string }>(contents, TYPE_PAGE, { ref, text, clear, mode }, { state: "failed" });
@@ -942,6 +1014,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     if (!wanted.trim()) throw new NodeActionError("NODE_ACTION_FAILED", "没说要选哪一项");
     let chosen = { value: "", label: "" };
     await act(contents, signal, 3000, async () => {
+      await spotlight(contents, ref);
       const picked = await inPage<{ state: string; value?: string; label?: string; options?: unknown }>(
         contents, SELECT_PAGE, { ref, value: wanted }, { state: "failed" }
       );
@@ -957,8 +1030,8 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   };
 
   const browserBack = async (signal: AbortSignal): Promise<unknown> => {
-    if (!browser || browser.isDestroyed()) throw new NodeActionError("NO_PAGE", "节点浏览器里还没有打开网页，先打开一个");
-    const contents = browser.webContents;
+    const contents = livePage();
+    if (!contents) throw new NodeActionError("NO_PAGE", "浏览器里还没有打开网页，先打开一个");
     const history = contents.navigationHistory;
     // 每次打开网页前都先回到空白页，历史里夹着空白页，往回找最近的一个真网页
     let target = -1;
@@ -982,7 +1055,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     url: string, referer: string, signal: AbortSignal
   ): Promise<{ redirect: string } | { response: Electron.IncomingMessage; abort: () => void }> =>
     new Promise((resolve, reject) => {
-      // 走节点浏览器的会话：用户在那里登录过的网站，这里带着同一份登录状态
+      // 走 AI 浏览器的会话：用户在那里登录过的网站，这里带着同一份登录状态
       const request = net.request({ method: "GET", url, session: prepareSession(), redirect: "manual", useSessionCookies: true });
       let settled = false;
       const finish = (run: () => void): void => {
@@ -1013,7 +1086,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   const openRemote = async (rawUrl: unknown, signal: AbortSignal): Promise<RemoteFile> => {
     const checked = checkNodeUrl(rawUrl, [deps.siteHost]);
     if (!checked.ok) throw new NodeActionError("URL_NOT_ALLOWED", checked.message);
-    const page = browser && !browser.isDestroyed() ? browser.webContents.getURL() : "";
+    const page = livePage()?.getURL() ?? "";
     let url = checked.url;
     for (let hop = 1; ; hop += 1) {
       await assertPublicHost(new URL(url).hostname);
@@ -1026,7 +1099,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
           throw new NodeActionError(
             "NODE_ACTION_FAILED",
             status === 401 || status === 403
-              ? `这个地址不让取（HTTP ${status}），可能要先在节点浏览器里登录`
+              ? `这个地址不让取（HTTP ${status}），可能要用户先在 AI 浏览器标签里登录这个网站`
               : `这个地址取不到东西（HTTP ${status}）`
           );
         }
@@ -1252,7 +1325,9 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   // 浏览器只有一个，指令一条一条来
   const execute = (action: string, rawInput: unknown, signal: AbortSignal): Promise<unknown> => {
     const input = (rawInput && typeof rawInput === "object" ? rawInput : {}) as Record<string, unknown>;
+    const usesBrowser = action.startsWith("browser.");
     const task = queue.then(async () => {
+      if (usesBrowser) markBusy(describe(action, input));
       try {
         const output = await run(action, input, signal);
         note(describe(action, input), true);
@@ -1260,6 +1335,8 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       } catch (error) {
         note(describe(action, input), false);
         throw error;
+      } finally {
+        if (usesBrowser) markIdleSoon();
       }
     });
     queue = task.catch(() => undefined);
@@ -1302,7 +1379,12 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       client.start();
     } else {
       client.stop();
-      if (browser && !browser.isDestroyed()) browser.hide();
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = undefined;
+      if (busyText) {
+        busyText = "";
+        deps.browserHost.setActivity(false, "");
+      }
     }
     const state = await buildState();
     deps.onChange(state);
@@ -1364,22 +1446,25 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       await shell.openPath(dir);
     },
     openBrowser: async (url) => {
-      const typed = typeof url === "string" ? url.trim() : "";
+      const typed = addressFromTyped(url);
       let target = "";
       if (typed) {
-        const checked = checkNodeUrl(/^[a-z][a-z\d+.-]*:\/\//iu.test(typed) ? typed : `https://${typed}`, [deps.siteHost]);
-        if (!checked.ok) return { ok: false, message: checked.message };
+        const checked = checkNodeUrl(typed, [deps.siteHost]);
+        if (!checked.ok) {
+          // 那句“用站内工具查”是说给任务听的，人在地址栏里输站内地址时换个说法
+          let host = "";
+          try { host = new URL(typed).hostname.toLowerCase(); } catch { /* 不是网址 */ }
+          const onSite = host === deps.siteHost || host.endsWith(`.${deps.siteHost}`);
+          return { ok: false, message: onSite ? "站内页面在“药大拾间”标签里看，这里是给任务上网用的" : checked.message };
+        }
         target = checked.url;
       }
-      const window = ensureBrowser();
+      const contents = await ensurePage();
       if (target) {
         snapshot = undefined;
-        window.webContents.loadURL(target).catch(() => undefined);
-      } else if (!window.webContents.getURL()) {
-        window.webContents.loadURL(WELCOME_PAGE).catch(() => undefined);
+        contents.loadURL(target).catch(() => undefined);
       }
-      window.show();
-      window.focus();
+      deps.browserHost.reveal();
       return { ok: true, message: "" };
     },
     clearBrowserData: async () => {
@@ -1387,7 +1472,12 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       await target.clearStorageData();
       await target.clearCache();
       snapshot = undefined;
-      if (browser && !browser.isDestroyed()) browser.webContents.loadURL(WELCOME_PAGE).catch(() => undefined);
+      // 回到起始页：登录状态没了，停在原来的页面上会让人以为还登着
+      const contents = livePage();
+      if (contents) {
+        contents.navigationHistory.clear();
+        contents.loadURL("about:blank").catch(() => undefined);
+      }
     },
     reconnect: () => client.poke(),
     authChanged: () => {
@@ -1398,28 +1488,30 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       });
     },
     judgeNavigation: (contentsId, url) => {
-      if (contentsId !== browserContentsId) return undefined;
+      if (contentsId !== pageId()) return undefined;
+      // 起始页就是空白页；任务打开新网页前也会先回到这里
+      if (url === "about:blank") return "allow";
       // 网页自己跳的地址（统一认证、第三方登录）常常很长，长度只卡任务给的网址
       if (checkNodeUrl(url, [deps.siteHost], NODE_MAX_NAVIGATION_URL_CHARS).ok) return "allow";
       blockedDuringLoad = true;
       return "deny";
     },
     handleWindowOpen: (contentsId, url) => {
-      if (contentsId !== browserContentsId) return false;
+      if (contentsId !== pageId()) return false;
+      const contents = livePage();
       if (watch) {
         // 任务点出来的新窗口：地址交给那条指令，由它按正常的打开流程去
         if (allowed(url)) watch.popupUrl = url;
         else blockedDuringLoad = true;
-      } else if (allowed(url) && browser && !browser.isDestroyed()) {
+      } else if (allowed(url) && contents) {
         snapshot = undefined;
-        browser.webContents.loadURL(url).catch(() => undefined);
+        contents.loadURL(url).catch(() => undefined);
       }
       return true;
     },
     shutdown: () => {
-      quitting = true;
+      if (idleTimer) clearTimeout(idleTimer);
       client.stop();
-      if (browser && !browser.isDestroyed()) browser.destroy();
     }
   };
 };

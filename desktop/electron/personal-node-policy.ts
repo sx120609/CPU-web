@@ -64,6 +64,24 @@ export const checkNodeUrl = (
   return { ok: true, url: url.href };
 };
 
+/**
+ * 用户在 AI 浏览器地址栏里打的字：像网址的补上 https://，不像的拿去搜。
+ * 只负责把字变成地址，放不放行仍由 checkNodeUrl 定。
+ */
+export const addressFromTyped = (input: unknown): string => {
+  const text = String(input ?? "").trim().slice(0, 1000);
+  if (!text) return "";
+  if (/^https?:\/\//iu.test(text)) return text;
+  const looksLikeHost = !/\s/u.test(text)
+    && /^(?:[a-z\d\u00a1-\uffff](?:[a-z\d\u00a1-\uffff-]*[a-z\d\u00a1-\uffff])?\.)+[a-z\u00a1-\uffff]{2,}(?::\d{1,5})?(?:[/?#].*)?$/iu.test(text);
+  // 数字地址和 localhost 也当网址：让网址检查去说“不能打开本机或局域网里的地址”，而不是拿去搜
+  const looksLikeAddress = /^(?:(?:\d{1,3}\.){3}\d{1,3}|localhost|\[[\da-f:]+\])(?::\d{1,5})?(?:[/?#]\S*)?$/iu.test(text);
+  if (looksLikeHost || looksLikeAddress) return `https://${text}`;
+  // 带别的协议头的（javascript:、file:、ftp:…）不去猜，原样交给检查去拒绝
+  if (/^[a-z][a-z\d+.-]*:(?!\d)/iu.test(text) && !/\s/u.test(text)) return text;
+  return `https://cn.bing.com/search?q=${encodeURIComponent(text)}`;
+};
+
 /** 节点浏览器里发出的每一个请求（含图片、脚本、接口）都过这一道：公网网页不该去够内网。 */
 export const isNodeRequestAllowed = (requestUrl: string): boolean => {
   let url: URL;

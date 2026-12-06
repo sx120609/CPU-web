@@ -106,9 +106,9 @@ test("密钥：去掉 Bearer 前缀和首尾空白，太短或带空格的不收
   assert.equal(relayKeyHint("sk-abcdefghijklmnopqrstuvwxyz"), "sk-ab…wxyz");
 });
 
-test("Claude 走 Messages 接口，别的走 Chat Completions；地址末尾的斜杠不碍事", () => {
+test("Claude 走 Messages 接口，OpenAI 系走 Responses，别的走 Chat Completions；地址末尾的斜杠不碍事", () => {
   assert.equal(relayEndpointFor({ baseUrl: "https://api.mugua.link" }, "claude-opus-5-5"), "https://api.mugua.link/v1/messages");
-  assert.equal(relayEndpointFor({ baseUrl: "https://api.mugua.link/" }, "gpt-6-sol"), "https://api.mugua.link/v1/chat/completions");
+  assert.equal(relayEndpointFor({ baseUrl: "https://api.mugua.link/" }, "gpt-6-sol"), "https://api.mugua.link/v1/responses");
   assert.equal(relayEndpointFor({ baseUrl: "https://api.mugua.link" }, "deepseek-v4-pro"), "https://api.mugua.link/v1/chat/completions");
 });
 

@@ -9,6 +9,7 @@
       'layout-root--bare-header': bareHeader,
       'layout-root--assistant': route.name === 'search' || chatPage,
       'layout-root--sj': route.name === 'search',
+      'layout-root--desktop-app': assistantApp,
       'layout-root--native-shell': useFlutterShell,
       'layout-root--ios-next': useIosNextShell,
       'layout-root--tabbar-fallback': showWebTabbar,
@@ -19,7 +20,7 @@
     :style="layoutStyle"
   >
     <!-- Native shells supply their own navigation; detail pages own theirs. -->
-    <header v-if="(!hideChrome || bareHeader) && !useNativeShell && !mobileTopicChrome && !mobileChatChrome && !immersivePage" class="topbar">
+    <header v-if="(!hideChrome || bareHeader) && !useNativeShell && !mobileTopicChrome && !mobileChatChrome && !immersivePage && !assistantApp" class="topbar">
       <div class="topbar-inner">
         <router-link to="/home" class="brand">
           <img
@@ -422,7 +423,7 @@ import { useAppearanceStore, type AppearanceMode } from "@/stores/appearance";
 import { preloadSiteThemeStyles, siteThemeOptions, useSiteThemeStore } from "@/stores/siteTheme";
 import { iosRouteTransitionEnabled } from "@/router";
 import { freezeLeavingPage, releaseLeavingPage } from "@/utils/routeTransition";
-import { canOfferDesktopClient, hidesClientDownloads, isAndroidNativeApp, isCampusAssistantDestination, isFlutterNativeShell, isIosNextNativeShell, isLikelyIosDevice, hidesNativeCommerce, shouldHideHarmonyAssistant } from "@/utils/clientInfo";
+import { canOfferDesktopClient, hidesClientDownloads, isAndroidNativeApp, isDesktopAssistantSurface, openInDesktopSite, isCampusAssistantDestination, isFlutterNativeShell, isIosNextNativeShell, isLikelyIosDevice, hidesNativeCommerce, shouldHideHarmonyAssistant } from "@/utils/clientInfo";
 import { keepsSiteHeaderOnBarePages, useFormFactor } from "@/utils/formFactor";
 import {
   assumesKeyboardOnFocus,
@@ -509,6 +510,10 @@ const bareHeader = computed(() => hideChrome.value
 // 铺满全屏的页面（小游戏）不渲染站点顶栏：页面本来就盖住了它，而鸿蒙壳是按网页里有没有这条顶栏
 // 来决定显不显示自己的顶栏和底栏的，不渲染它，游戏在鸿蒙里才是全屏。
 const immersivePage = computed(() => Boolean(route.meta?.immersive));
+// 桌面端常驻的“拾间AI”标签：页面按应用界面显示，没有站点顶栏、页脚、底栏和全站弹窗，
+// 这些都在旁边的主站标签里。
+const desktopAssistantSurface = isDesktopAssistantSurface();
+const assistantApp = computed(() => desktopAssistantSurface && route.name === "search");
 const fullWidthContent = computed(() => Boolean(route.meta?.fullWidthContent));
 const fullHeightContent = computed(() => Boolean(route.meta?.fullHeightContent));
 // 聊天页（meta.chatPage）自带顶栏和输入框：手机上不显示站点顶栏和底部标签栏，悬浮按钮也不显示。
@@ -705,7 +710,8 @@ const nicknameReviewProblem = computed(() => {
   return "";
 });
 
-const shouldAskNickname = computed(() => auth.isLoggedIn && auth.needSetupNickname && !auth.needDataAuthAgreement);
+// 桌面端的“拾间AI”标签不弹：主站标签里会弹同一个框
+const shouldAskNickname = computed(() => auth.isLoggedIn && auth.needSetupNickname && !auth.needDataAuthAgreement && !desktopAssistantSurface);
 watch(shouldAskNickname, (v) => {
   if (v) showNicknameDialog.value = true;
   else showNicknameDialog.value = false;
@@ -738,6 +744,33 @@ function scheduleNicknameReviewPoll() {
     nicknameReviewPollDelay = Math.min(nicknameReviewPollDelay * 2, NICKNAME_REVIEW_POLL_MAX_MS);
     scheduleNicknameReviewPoll();
   }, nicknameReviewPollDelay);
+}
+
+/**
+ * 桌面端“拾间AI”标签里，普通的站内链接（回答正文里的、不开新窗口的）交给主站标签打开，
+ * 不让这个标签整页跳走。router-link 自己会拦下点击，走路由守卫，这里不管。
+ */
+function routeDesktopAssistantLink(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+  if (!anchor || anchor.hasAttribute("download")) return;
+  if ((anchor.getAttribute("target") || "").toLowerCase() === "_blank") return;
+  let url: URL;
+  try {
+    url = new URL(anchor.href, window.location.href);
+  } catch {
+    return;
+  }
+  if (url.origin !== window.location.origin) return;
+  // 同一页里的锚点照常滚动
+  if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
+  if (openInDesktopSite(`${url.pathname}${url.search}${url.hash}`)) event.preventDefault();
+}
+
+/** 登录是在主站标签里做的：回到这个标签时如果还显示未登录，重新认一次会话。 */
+function recheckDesktopAssistantSession() {
+  if (document.hidden || auth.isLoggedIn) return;
+  void auth.fetchMe({ probe: true });
 }
 
 function handleNicknameReviewVisibilityChange() {
@@ -783,6 +816,11 @@ onMounted(async () => {
     document.addEventListener("focusin", handleFocusIn);
     document.addEventListener("focusout", handleFocusOut);
     document.addEventListener("visibilitychange", handleNicknameReviewVisibilityChange);
+    if (desktopAssistantSurface) {
+      document.addEventListener("click", routeDesktopAssistantLink);
+      document.addEventListener("visibilitychange", recheckDesktopAssistantSession);
+      window.addEventListener("focus", recheckDesktopAssistantSession);
+    }
   }
   if (auth.token && !auth.user) await auth.fetchMe();
   if (disposed) return;
@@ -810,6 +848,9 @@ onBeforeUnmount(() => {
     document.removeEventListener("focusin", handleFocusIn);
     document.removeEventListener("focusout", handleFocusOut);
     document.removeEventListener("visibilitychange", handleNicknameReviewVisibilityChange);
+    document.removeEventListener("click", routeDesktopAssistantLink);
+    document.removeEventListener("visibilitychange", recheckDesktopAssistantSession);
+    window.removeEventListener("focus", recheckDesktopAssistantSession);
   }
 });
 

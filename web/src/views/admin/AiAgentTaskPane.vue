@@ -44,7 +44,7 @@
           <label><span>接口地址（不带 /v1）</span><el-input v-model="form.relay.baseUrl" maxlength="300" placeholder="https://api.mugua.link" /></label>
         </div>
         <div class="field-grid is-wide">
-          <label><span>注册链接（填邀请链接）</span><el-input v-model="form.relay.signupUrl" maxlength="300" placeholder="https://api.mugua.link/register?aff=你的邀请码" /></label>
+          <label><span>注册链接（填邀请链接）</span><el-input v-model="form.relay.signupUrl" maxlength="300" placeholder="https://api.mugua.link/sign-up?aff=你的邀请码" /></label>
           <label><span>建密钥的页面</span><el-input v-model="form.relay.keyUrl" maxlength="300" /></label>
           <label><span>充值的页面</span><el-input v-model="form.relay.topupUrl" maxlength="300" /></label>
         </div>

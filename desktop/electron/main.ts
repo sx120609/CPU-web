@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, session, shell, Tray, webContents } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, session, shell, Tray, webContents } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -6,7 +6,7 @@ import { FetchTextResult, isHostAllowed, parseHttpsUrl, parseWebUrl, UserScript 
 import { asInjectableUrl, asNavigableUrl, asSiteUrl, createAuthNavigationRule, scriptMatchesUrl } from "./policy";
 import { abortOAuthLogin, AuthorizeOpener, ensureOAuthSession, getOAuthStatus, logoutOAuth, OAuthStatus, startOAuthLogin } from "./oauth";
 import { readOAuthSession } from "./oauth-store";
-import { createPersonalNode, PersonalNodeService } from "./personal-node";
+import { createPersonalNode, NodeBrowserHost, PersonalNodeService, PersonalNodeState } from "./personal-node";
 import { applyLaunchOnLogin, deleteScriptPreference, readPreferences, writePreferences } from "./preferences";
 import { buildScriptConfig, EDITABLE_KEYS } from "./script-config";
 import { CampusNetService, CampusState } from "./campus-net/service";
@@ -101,6 +101,10 @@ const navigationOverrides = new Map<number, (url: string) => boolean>();
 // 每个内容视图属于哪种标签。导航策略要按这个区分：学习通标签里页面自身的跳转
 // 不能拦（超星登录会连跳好几个白名单外的域名），主站标签则必须锁在白名单内。
 const contentsKind = new Map<number, TabKind>();
+/** 给弹窗做中转的隐藏窗口（tabs.ts 的 createLearningPopupBridge），它们的跳转不走下面的分流。 */
+const popupBridges = new Set<number>();
+/** 任务此刻是不是正在用 AI 浏览器。标签可能还没开，先记着。 */
+let agentActivity = { busy: false, text: "" };
 const contentsLearningPlatform = new Map<number, LearningPlatformId>();
 const learningPageActions = new LearningPageActions();
 const injectedLearningScopes = new Map<number, string>();
@@ -274,6 +278,37 @@ const openExternally = (value: string): void => {
   } catch {
     // 非法地址直接丢弃，不做任何处理
   }
+};
+
+/** 拾间AI 页的地址。给了路径也只认 /search 这一页，别的一律回到默认。 */
+const assistantUrl = (pathValue?: unknown): string => {
+  const base = new URL("/search", oauthConfig.origin);
+  if (typeof pathValue !== "string" || pathValue.length > 600) return base.href;
+  try {
+    const next = new URL(pathValue, oauthConfig.origin);
+    return next.origin === base.origin && next.pathname === "/search" ? next.href : base.href;
+  } catch {
+    return base.href;
+  }
+};
+
+/** 网页给的站内路径（/forum/123?x=1#y）换成完整地址；不是站内路径就不要。 */
+const sitePathUrl = (pathValue: unknown): string | undefined => {
+  if (typeof pathValue !== "string" || !pathValue.startsWith("/") || pathValue.startsWith("//") || pathValue.length > 2000) return undefined;
+  try {
+    const next = new URL(pathValue, oauthConfig.origin);
+    return next.origin === new URL(oauthConfig.origin).origin ? next.href : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** 站内地址该去哪个标签：拾间AI 页去拾间AI 标签，其余去主站标签。 */
+const openSiteUrl = (value: string): void => {
+  let url: URL;
+  try { url = new URL(value); } catch { return; }
+  if (url.pathname === "/search" && tabs?.showAssistant(url.href)) return;
+  void tabs?.navigateSite(url.href);
 };
 
 // 主站链接留在主窗口，其余网页地址一律开成应用内标签。
@@ -989,6 +1024,10 @@ const syncAuth = async (options: { force?: boolean } = {}): Promise<OAuthStatus>
     // 换了登录状态，节点的旧连接不能留着；只是续了令牌就让它醒一下
     if (before.loggedIn !== after.loggedIn) personalNode?.authChanged();
     else if (after.loggedIn) personalNode?.reconnect();
+    // 拾间AI 标签和主站共用登录状态，但页面是各开各的：主站那边登录、换号之后，这边重新读一遍
+    if (before.loggedIn !== after.loggedIn || JSON.stringify(before.user) !== JSON.stringify(after.user)) {
+      tabs?.reloadAssistant();
+    }
     return after;
   } catch (error) {
     console.error("同步登录状态失败", error);
@@ -1110,6 +1149,13 @@ const createTabManager = (window: BrowserWindow): TabManager => new TabManager(w
     if (kind === "learning" && contents) learningPageActions.attach(contents);
   },
   openExternally,
+  onWindowOpen: (kind, url) => {
+    // 拾间AI 标签里点出来的站内链接，去主站标签看
+    if (kind !== "assistant" || !asSiteUrl(url)) return false;
+    openSiteUrl(url);
+    return true;
+  },
+  registerPopupBridge: (webContentsId) => { popupBridges.add(webContentsId); },
   onNavigation: noteSiteNavigation,
   onInPageNavigation: recoverLearningAssistantAfterSpaNavigation,
   onDidFinishLoad: (contents) => {
@@ -1196,10 +1242,43 @@ const openMainWindow = async (options: { show?: boolean } = {}): Promise<void> =
   if (onboarded) await createTabs(window);
 };
 
+// 拾间AI 标签第一次切过去才加载。加载不出来就收回，人回到主站标签看离线提示，下次再切过来重试。
+const loadAssistant = async (contents: Electron.WebContents): Promise<void> => {
+  try {
+    await contents.loadURL(assistantUrl());
+  } catch (error) {
+    const reason = error as { code?: string; errno?: number };
+    // 页面自己又跳了一下也以 ERR_ABORTED 收尾，不算失败
+    if (reason?.code === "ERR_ABORTED" || reason?.errno === -3) return;
+    console.error("拾间AI 标签加载失败：", error);
+    tabs?.resetAssistant();
+  }
+};
+
+/** 节点要用的 AI 浏览器就是主窗口里的一个标签。主窗口被关掉了（macOS）就先悄悄建回来。 */
+const nodeBrowserHost: NodeBrowserHost = {
+  ensure: async (target) => {
+    if (!mainWindow || mainWindow.isDestroyed()) await openMainWindow({ show: false });
+    if (!tabs) throw new Error("桌面端窗口还没准备好");
+    const contents = tabs.ensureAgentTab(target);
+    tabs.setAgentActivity(agentActivity.busy, agentActivity.text);
+    return contents;
+  },
+  current: () => tabs?.agentContents(),
+  reveal: () => {
+    void openMainWindow().then(() => tabs?.revealAgentTab());
+  },
+  setActivity: (busy, text) => {
+    agentActivity = { busy, text };
+    tabs?.setAgentActivity(busy, text);
+  }
+};
+
 const createTabs = async (window: BrowserWindow): Promise<void> => {
   if (tabs) return;
   tabs = createTabManager(window);
   tabs.openToolsTab();
+  tabs.openAssistantTab(loadAssistant);
   await tabs.openSiteTab(loadSite);
 };
 
@@ -1393,8 +1472,19 @@ const applyNavigationPolicy = (contents: Electron.WebContents): void => {
       if (nodeVerdict === "deny") event.preventDefault();
       return;
     }
+    // 弹窗中转窗口只是用来拿最终地址的，它跳到哪都不替它另开标签
+    if (popupBridges.has(contents.id)) return;
     // 外壳自己用 file:// 加载，不受站点白名单约束
     if (url.startsWith("file://")) return;
+    // 拾间AI 标签只待在 /search：整页跳去站内别处的，改到主站标签
+    if (contentsKind.get(contents.id) === "assistant") {
+      const site = asSiteUrl(url);
+      if (site && site.pathname !== "/search") {
+        event.preventDefault();
+        void tabs?.navigateSite(site.href);
+        return;
+      }
+    }
     if (navigationOverrides.get(contents.id)?.(url)) return;
     // 学习通标签里页面自身的跳转全部放行：超星登录会连跳好几个白名单外的域名，
     // 把它踢去外部浏览器会直接把会话断在半路。
@@ -1425,6 +1515,7 @@ const applyNavigationPolicy = (contents: Electron.WebContents): void => {
   contents.on("destroyed", () => {
     revokeGrants(contents.id);
     learningPageActions.detach(contents.id);
+    popupBridges.delete(contents.id);
     contentsKind.delete(contents.id);
     contentsLearningPlatform.delete(contents.id);
     injectedLearningScopes.delete(contents.id);
@@ -1638,6 +1729,9 @@ if (installMode || uninstallMode) {
     ipcMain.handle("tabs:close", (_event, id: unknown) => { if (typeof id === "string") tabs?.close(id); });
     ipcMain.handle("tabs:reload", (_event, id: unknown) => { if (typeof id === "string") tabs?.reload(id); });
     ipcMain.handle("tabs:go-back", (_event, id: unknown) => { if (typeof id === "string") tabs?.goBack(id); });
+    ipcMain.handle("tabs:go-forward", (_event, id: unknown) => { if (typeof id === "string") tabs?.goForward(id); });
+    ipcMain.handle("tabs:stop", (_event, id: unknown) => { if (typeof id === "string") tabs?.stop(id); });
+    ipcMain.handle("tabs:open-assistant", () => tabs?.showAssistant() ?? false);
     ipcMain.handle("tabs:open-home", () => tabs?.navigateSite(new URL("/", oauthConfig.origin).href) ?? false);
     ipcMain.handle("tabs:set-muted", (_event, id: unknown, muted: unknown) => {
       if (typeof id === "string" && typeof muted === "boolean") tabs?.setMuted(id, muted);
@@ -2085,10 +2179,76 @@ if (installMode || uninstallMode) {
         return (await readOAuthSession())?.accessToken ?? null;
       },
       onUnauthorized: async () => { await syncAuth({ force: true }); },
-      onChange: (state) => broadcast("personal-node:state-changed", state),
-      parentWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined)
+      onChange: (state) => {
+        broadcast("personal-node:state-changed", state);
+        pushNodeStateToSite(state);
+      },
+      parentWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined),
+      browserHost: nodeBrowserHost
     });
     personalNode = node;
+
+    /* ---- 主站页面（主站标签、拾间AI 标签）能看到、能做的那一小部分 ---- */
+    // 只给状态，不给工作文件夹路径和操作记录；开启要过一道系统确认框，网页自己开不了。
+    const siteNodeState = (state: PersonalNodeState) => ({
+      enabled: state.enabled,
+      phase: state.phase,
+      message: state.message,
+      interactive: state.interactive,
+      deviceName: state.deviceName,
+      browsing: state.browsing,
+      activity: state.activity
+    });
+    const sitePages = (): Electron.WebContents[] => [
+      ...(tabs?.contentsOfKind("site") ?? []),
+      ...(tabs?.contentsOfKind("assistant") ?? [])
+    ].filter((contents) => !contents.isDestroyed() && Boolean(asSiteUrl(contents.getURL())));
+    function pushNodeStateToSite(state: PersonalNodeState): void {
+      const payload = siteNodeState(state);
+      for (const contents of sitePages()) contents.send("site:node-state-changed", payload);
+    }
+    /** 这次调用是不是来自主站页面自己（顶层框架、地址在主站上）。 */
+    const fromSitePage = (event: Electron.IpcMainInvokeEvent): boolean => {
+      const kind = contentsKind.get(event.sender.id);
+      if (kind !== "site" && kind !== "assistant") return false;
+      const frame = event.senderFrame;
+      return Boolean(frame) && frame === event.sender.mainFrame && Boolean(asSiteUrl(frame!.url));
+    };
+    ipcMain.handle("site:node-state", async (event) => (fromSitePage(event) ? siteNodeState(await node.getState()) : null));
+    ipcMain.handle("site:node-enable", async (event) => {
+      if (!fromSitePage(event)) return null;
+      const current = await node.getState();
+      if (current.enabled) return siteNodeState(current);
+      const options: Electron.MessageBoxOptions = {
+        type: "question",
+        buttons: ["开启", "取消"],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+        title: "开启拾间节点",
+        message: "让拾间AI 的任务使用这台电脑？",
+        detail: "开启后，你账号下的拾间AI 任务可以在“AI 浏览器”标签里打开和操作网页，并在工作文件夹里读写文件。\n\n密码、验证码和支付信息不会代填。随时可以在“工具 → 拾间节点”里关掉。"
+      };
+      const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const choice = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+      if (choice.response !== 0) return siteNodeState(await node.getState());
+      return siteNodeState(await node.setEnabled(true));
+    });
+    ipcMain.handle("site:node-open-settings", (event) => {
+      if (!fromSitePage(event)) return;
+      tabs?.openToolsTab();
+      broadcast("tools:show-pane", "node");
+    });
+    ipcMain.handle("site:node-show-browser", (event) => { if (fromSitePage(event)) void node.openBrowser(); });
+    ipcMain.handle("site:node-open-workspace", (event) => { if (fromSitePage(event)) void node.openWorkspace(); });
+    ipcMain.handle("site:open-in-site", (event, pathValue: unknown) => {
+      if (!fromSitePage(event)) return;
+      const url = sitePathUrl(pathValue);
+      if (url) openSiteUrl(url);
+    });
+    ipcMain.handle("site:open-assistant", (event, pathValue: unknown) => {
+      if (fromSitePage(event)) tabs?.showAssistant(assistantUrl(pathValue));
+    });
     ipcMain.handle("personal-node:state", () => node.getState());
     ipcMain.handle("personal-node:set-enabled", (_event, enabled: unknown) => node.setEnabled(enabled === true));
     ipcMain.handle("personal-node:set-interactive", (_event, enabled: unknown) => node.setInteractive(enabled === true));

@@ -16,6 +16,8 @@ const argumentValue = (name: string): string => {
 };
 
 const versionName = argumentValue("cpu-desktop-version");
+// 这个页面在哪个标签里："site" 是主站标签，"assistant" 是拾间AI 标签（页面不画站点顶栏）
+const surface = argumentValue("cpu-desktop-surface") === "assistant" ? "assistant" : "site";
 // clientInfo.ts 的 getVersionCode 语义是整数，用主版本号
 const versionCode = Number.parseInt(versionName.split(".")[0] || "0", 10) || 0;
 
@@ -35,7 +37,40 @@ contextBridge.exposeInMainWorld("CPUDesktop", {
   // 站点可以请求打开受支持的网课平台标签，但不能读写客户端设置或凭据。
   // 平台 ID 仍由主进程白名单校验，网页不能借此导航到任意地址。
   openLearning: (platformId?: string) => ipcRenderer.invoke("learning:open", platformId),
-  getAuthStatus: () => ipcRenderer.invoke("oauth:status")
+  getAuthStatus: () => ipcRenderer.invoke("oauth:status"),
+
+  surface,
+  /** 在主站标签里打开一个站内路径（拾间AI 标签里点到站内别的页面时用）。 */
+  openInSite: (path: string) => {
+    void ipcRenderer.invoke("site:open-in-site", path);
+  },
+  /** 切到拾间AI 标签，可以带上 /search?task=… 这样的路径。 */
+  openAssistant: (path?: string) => {
+    void ipcRenderer.invoke("site:open-assistant", path);
+  },
+
+  // 拾间节点：页面只能看状态、请求开启（主进程会弹系统确认框）、叫出 AI 浏览器和工作文件夹。
+  // 关闭节点、换文件夹、清登录这些仍然只在工具页里。
+  node: {
+    getState: () => ipcRenderer.invoke("site:node-state"),
+    enable: () => ipcRenderer.invoke("site:node-enable"),
+    openSettings: () => {
+      void ipcRenderer.invoke("site:node-open-settings");
+    },
+    showBrowser: () => {
+      void ipcRenderer.invoke("site:node-show-browser");
+    },
+    openWorkspace: () => {
+      void ipcRenderer.invoke("site:node-open-workspace");
+    },
+    onState: (callback: (state: unknown) => void) => {
+      const listener = (_event: unknown, state: unknown): void => callback(state);
+      ipcRenderer.on("site:node-state-changed", listener);
+      return () => {
+        ipcRenderer.removeListener("site:node-state-changed", listener);
+      };
+    }
+  }
 });
 
 if (process.isMainFrame && window.top === window && location.origin === "https://cputime.cn") {

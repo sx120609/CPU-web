@@ -17,6 +17,9 @@ function isRelayUrl(value: string) {
   return process.env.NODE_ENV !== "production" && /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/|$)/iu.test(value);
 }
 
+const DEFAULT_SIGNUP_URL = "https://api.mugua.link/sign-up?aff=z13C";
+const LEGACY_SIGNUP_URL = "https://api.mugua.link/register";
+
 const httpsUrl = z.string().trim().max(300).refine((value) => !value || isRelayUrl(value), "要填 https:// 开头的网址");
 
 export const agentTaskRelaySchema = z.object({
@@ -25,7 +28,7 @@ export const agentTaskRelaySchema = z.object({
   /** 接口根地址，不带 /v1。要兼容 OpenAI 的 /v1/chat/completions 和 /v1/models。 */
   baseUrl: httpsUrl.default("https://api.mugua.link"),
   /** 用户去注册的链接：填站长自己的邀请链接。 */
-  signupUrl: httpsUrl.default("https://api.mugua.link/register"),
+  signupUrl: httpsUrl.default(DEFAULT_SIGNUP_URL),
   /** 用户去建密钥的页面。 */
   keyUrl: httpsUrl.default("https://api.mugua.link/console/token"),
   /** 用户去充值的页面。 */
@@ -86,9 +89,11 @@ export async function getAgentTaskConfig(): Promise<AgentTaskConfig> {
 function normalize(config: AgentTaskConfig): AgentTaskConfig {
   const limited = [...new Set(config.tokenLimitChoices.filter((item) => item > 0))].sort((a, b) => a - b);
   const choices = config.tokenLimitChoices.includes(0) ? [...limited, 0] : limited;
+  // 早先的默认注册链接不带邀请码；后台保存过一次就会把它存下来，这里换成现在的默认链接
+  const signupUrl = config.relay.signupUrl.replace(/\/+$/u, "") === LEGACY_SIGNUP_URL ? DEFAULT_SIGNUP_URL : config.relay.signupUrl;
   return {
     ...config,
-    relay: { ...config.relay, baseUrl: config.relay.baseUrl.replace(/\/+$/u, "").replace(/\/v1$/iu, ""), models: [...new Set(config.relay.models)] },
+    relay: { ...config.relay, signupUrl, baseUrl: config.relay.baseUrl.replace(/\/+$/u, "").replace(/\/v1$/iu, ""), models: [...new Set(config.relay.models)] },
     tokenLimitChoices: choices.length ? choices : DEFAULT_AGENT_TASK_CONFIG.tokenLimitChoices,
   };
 }

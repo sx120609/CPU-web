@@ -277,15 +277,72 @@ export function isDesktopNativeApp(ua = navigator.userAgent) {
     || resolveClientOverride() === "desktop";
 }
 
+/** 桌面端“拾间节点”的状态，由桌面端经桥推给网页。 */
+export type DesktopNodeState = {
+  enabled: boolean;
+  /** "off" | "connecting" | "online"，其余是没登录、被别的电脑接管、出错等 */
+  phase: string;
+  /** phase 不是 online 时给人看的一句话，可能为空 */
+  message: string;
+  /** “允许操作网页”开关 */
+  interactive: boolean;
+  deviceName: string;
+  /** 任务此刻正在用浏览器 */
+  browsing: boolean;
+  /** 正在做的那一步，例如“点击网页”，可能为空 */
+  activity: string;
+};
+
+export type DesktopNodeBridge = {
+  getState: () => Promise<DesktopNodeState>;
+  /** 桌面端会弹系统确认框；用户取消时返回的 enabled 仍是 false */
+  enable: () => Promise<DesktopNodeState>;
+  openSettings: () => void;
+  showBrowser: () => void;
+  openWorkspace: () => void;
+  onState: (callback: (state: DesktopNodeState) => void) => () => void;
+};
+
+// surface 往下的字段是新版桌面端才有的，旧版没有，用之前都要逐个判断。
 export type DesktopBridge = {
   platform?: string;
   getVersionName?: () => string;
   openLearning?: (platformId?: string) => Promise<void>;
+  /** 这个页面在桌面端的哪个标签里。"assistant" 是常驻的“拾间AI”标签，页面按应用界面显示 */
+  surface?: "site" | "assistant";
+  /** 在“药大拾间”主站标签里打开站内路径（含 query、hash） */
+  openInSite?: (path: string) => void;
+  /** 切到“拾间AI”标签，可带 "/search?task=…" 这样的路径 */
+  openAssistant?: (path?: string) => void;
+  node?: DesktopNodeBridge;
 };
 
 export function getDesktopBridge(): DesktopBridge | null {
   if (typeof window === "undefined") return null;
   return ((window as any).CPUDesktop ?? null) as DesktopBridge | null;
+}
+
+/** 页面开在桌面端常驻的“拾间AI”标签里：不显示站点顶栏、页脚和全站弹窗，别的页面交给主站标签。 */
+export function isDesktopAssistantSurface() {
+  return getDesktopBridge()?.surface === "assistant";
+}
+
+/** 页面开在桌面端的主站标签里，而且这一版桌面端有单独的“拾间AI”标签。 */
+export function hasDesktopAssistantTab() {
+  const bridge = getDesktopBridge();
+  return bridge?.surface === "site" && typeof bridge.openAssistant === "function";
+}
+
+/** 应用模式下把站内路径交给主站标签；不在应用模式或桥不全时返回 false，调用方照常处理。 */
+export function openInDesktopSite(path: string) {
+  const bridge = getDesktopBridge();
+  if (bridge?.surface !== "assistant" || typeof bridge.openInSite !== "function") return false;
+  try {
+    bridge.openInSite(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function isFlutterNativeShell(ua = navigator.userAgent) {

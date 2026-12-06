@@ -347,6 +347,10 @@ model AgentTask {
   chargedUnits Int       @default(0)
   chargedPoints Float    @default(0)
   costMicros   Float     @default(0)
+  /// 用自己的密钥时这次任务在中转站大约花的美元：任务前后密钥额度的差。查不到额度的是 0。
+  relayCostUsd Float     @default(0)
+  /// 用自己的密钥时按中转站标价（分组倍率 1）估的美元；中转站没有公开价目的是 0。
+  relayListCostUsd Float @default(0)
   inputTokens  Float     @default(0)
   cachedTokens Float     @default(0)
   outputTokens Float     @default(0)

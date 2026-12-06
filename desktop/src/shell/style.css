@@ -358,6 +358,199 @@ a:hover { text-decoration: underline; }
 .dot[data-state="offline"] { background: var(--warn); }
 .dot[data-state="paused"] { background: var(--danger); }
 
+/* ============================================================ AI 浏览器 */
+
+/* 拾间AI 标签和工具标签一样不随标签栏伸缩；AI 浏览器标签和网课标签一样会被挤窄 */
+.tab[data-kind="assistant"] { flex: none; width: auto; padding-right: 14px; }
+.tab[data-kind="assistant"] .tab-icon { color: var(--brand); }
+.tab[data-kind="agent"] { container-type: inline-size; min-width: 44px; }
+.tab[data-kind="agent"][data-busy="true"] .tab-icon { color: var(--brand); animation: agent-pulse 1.2s ease-in-out infinite; }
+
+@keyframes agent-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+
+.browser {
+  --browser-bar-height: 44px;
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.browser-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--browser-bar-height);
+  padding: 0 10px;
+  background: var(--tab-active);
+  border-bottom: 1px solid var(--line);
+}
+
+.browser-address {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  margin: 0 4px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-3);
+  transition: box-shadow 0.15s, background-color 0.15s;
+}
+
+.browser-address:focus-within { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.browser-address .icon { width: 14px; height: 14px; flex: none; }
+
+.browser-address input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-s);
+}
+
+.browser-address input::placeholder { color: var(--text-3); }
+
+.browser-activity {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.browser-activity .icon { width: 14px; height: 14px; flex: none; animation: agent-pulse 1.2s ease-in-out infinite; }
+.browser-activity span { overflow: hidden; text-overflow: ellipsis; }
+
+/* 加载中：地址栏底边一条来回走的细线 */
+.browser-progress {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--browser-bar-height) - 2px);
+  left: 0;
+  right: 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.browser-progress::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  border-radius: 2px;
+  background: var(--brand);
+  animation: browser-progress 1.1s ease-in-out infinite;
+}
+
+@keyframes browser-progress {
+  from { left: -30%; }
+  to { left: 100%; }
+}
+
+/* 任务正在操作：地址栏底边换成一条流动的彩线。提示只画在地址栏上，不去挤页面 */
+.browser[data-busy="true"] .browser-bar { border-bottom-color: transparent; }
+
+.browser[data-busy="true"] .browser-bar::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--browser-bar-height) - 2px);
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--brand), #4f8cff, #8b6cff, var(--brand));
+  background-size: 300% 100%;
+  animation: browser-frame 3s linear infinite;
+}
+
+@keyframes browser-frame {
+  from { background-position: 0% 0; }
+  to { background-position: 300% 0; }
+}
+
+/* 内容视图盖在这一块上面 */
+.browser-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.browser-start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 32px 24px;
+  background: var(--page);
+}
+
+.browser-start-inner { width: min(560px, 100%); text-align: center; }
+
+.browser-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-l);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.browser-mark .icon { width: 26px; height: 26px; }
+.browser-start h1 { margin-top: 14px; font-size: var(--fs-xxl); font-weight: 700; }
+.browser-lead { margin-top: 6px; color: var(--text-2); line-height: 1.7; text-wrap: balance; }
+
+.browser-search { display: flex; gap: 8px; margin-top: 22px; }
+.browser-search .control { flex: 1 1 auto; width: auto; height: 40px; padding: 0 14px; border-radius: var(--r-m); font-size: var(--fs-m); text-align: left; }
+.browser-search .btn { height: 40px; min-width: 76px; border-radius: var(--r-m); font-size: var(--fs-m); }
+
+.browser-error { margin-top: 10px; color: var(--danger); font-size: var(--fs-s); text-align: left; }
+.browser-facts { margin-top: 22px; text-align: left; }
+
+.browser-node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab[data-kind="agent"][data-busy="true"] .tab-icon,
+  .browser-activity .icon,
+  .browser[data-busy="true"] .browser-bar::after { animation: none; }
+}
+
+body[data-onboarding="1"] .browser { display: none !important; }
+
 /* ================================================================ 工具页 */
 
 .workspace {

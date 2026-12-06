@@ -75,7 +75,10 @@
 /* ---------- 对话 ---------- */
 .sj-thread { /* scrollConversation 用 offsetTop 定位最后一条消息，必须以滚动容器为 offsetParent */ position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--sj-fill-2) transparent; scrollbar-gutter: stable both-edges; }
 .sj-thread-inner { display: flex; flex-direction: column; gap: 28px; max-width: var(--sj-column); box-sizing: border-box; margin: 0 auto; padding: 28px var(--sj-pad) 52px; }
-.sj--docked .sj-thread-inner { padding-top: 44px; }
+/* 停靠布局下顶栏浮在对话上面：第一条消息从顶栏下面开始，往上滚的消息在顶栏那一条里淡出，
+   不会垫在“任务”“个人模式”两个胶囊后面。右边留出滚动条的位置。 */
+.sj--docked .sj-thread-inner { padding-top: 62px; }
+.sj--docked .sj-main::before { content: ""; position: absolute; z-index: 2; top: 0; right: 14px; left: 0; height: 66px; background: linear-gradient(to bottom, var(--cpu-bg) 46px, color-mix(in srgb, var(--cpu-bg) 0%, transparent)); pointer-events: none; }
 .sj-msg--user { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .sj-user-bubble { max-width: min(80%, 580px); padding: 10px 16px; border-radius: 16px; background: var(--sj-inset); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sj-user-bubble small { display: block; margin-bottom: 2px; color: var(--cpu-text-muted); font-size: 12px; }

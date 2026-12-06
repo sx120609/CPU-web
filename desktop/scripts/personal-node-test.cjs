@@ -27,7 +27,8 @@ const {
   tidyPageText, slicePage, tidyLinks, unwrapSearchRedirect, createEventStreamParser, reconnectDelayMs,
   NODE_DOWNLOAD_EXTENSIONS, NODE_BINARY_EXTENSIONS, NODE_WORKSPACE_EXTENSIONS, NODE_MAX_REDIRECTS,
   cleanMime, mimeOfExtension, extensionOfMime, fileNameFromContentDisposition, deriveDownloadName, fetchKindOf,
-  checkRedirectHop, refererFor, nodeFeatures, isNodeRef, sensitiveFieldReason, typingModeOf, tidySnapshot
+  checkRedirectHop, refererFor, nodeFeatures, isNodeRef, sensitiveFieldReason, typingModeOf, tidySnapshot,
+  addressFromTyped
 } = policy;
 const { createNodeClient, NodeActionError } = clientModule;
 
@@ -53,6 +54,26 @@ const check = (name, fn) => {
 };
 
 /* ------------------------------------------------------------------ 网址 */
+
+check("地址栏里打的字：像网址的补协议，不像的拿去搜", () => {
+  assert.equal(addressFromTyped("  "), "");
+  assert.equal(addressFromTyped("https://www.cnki.net/kns"), "https://www.cnki.net/kns");
+  assert.equal(addressFromTyped("HTTP://example.com"), "HTTP://example.com");
+  assert.equal(addressFromTyped("www.cnki.net"), "https://www.cnki.net");
+  assert.equal(addressFromTyped("lib.cpu.edu.cn/search?q=1"), "https://lib.cpu.edu.cn/search?q=1");
+  assert.equal(addressFromTyped("example.com:8443/a"), "https://example.com:8443/a");
+  assert.equal(addressFromTyped("中国药科大学 图书馆"), `https://cn.bing.com/search?q=${encodeURIComponent("中国药科大学 图书馆")}`);
+  assert.equal(addressFromTyped("阿司匹林"), `https://cn.bing.com/search?q=${encodeURIComponent("阿司匹林")}`);
+  assert.equal(addressFromTyped("what is 3.14"), `https://cn.bing.com/search?q=${encodeURIComponent("what is 3.14")}`);
+  // 别的协议不去猜，原样交出去，由网址检查拒绝
+  for (const odd of ["javascript:alert(1)", "file:///C:/Windows/win.ini", "ftp://example.com/a"]) {
+    assert.equal(addressFromTyped(odd), odd);
+    assert.equal(checkNodeUrl(addressFromTyped(odd), []).ok, false, odd);
+  }
+  // 补完协议以后内网地址照样过不了检查
+  assert.equal(checkNodeUrl(addressFromTyped("192.168.1.1"), []).ok, false);
+  assert.equal(checkNodeUrl(addressFromTyped("localhost:3000"), []).ok, false);
+});
 
 check("公网网页放行", () => {
   assert.equal(checkNodeUrl("https://www.cnki.net/kns?x=1", ["cputime.cn"]).ok, true);

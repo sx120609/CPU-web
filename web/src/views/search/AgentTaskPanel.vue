@@ -92,11 +92,12 @@
               <div class="at-row">
                 <select v-model="model" class="at-select" aria-label="模型" :disabled="!models.length">
                   <option v-if="!models.length" :value="model">{{ model || "正在读取…" }}</option>
-                  <option v-for="item in models" :key="item" :value="item">{{ item }}</option>
+                  <option v-for="item in models" :key="item" :value="item">{{ modelLabel(item) }}</option>
                 </select>
                 <button type="button" class="at-icon-btn" aria-label="重新读取模型列表" title="重新读取" :disabled="modelsLoading" @click="loadModels(true)"><SjIcon name="repeat" /></button>
               </div>
               <p v-if="modelsMessage" class="at-fine is-warn">{{ modelsMessage }}</p>
+              <p v-else-if="modelPriceText" class="at-fine">{{ modelPriceText }}</p>
             </template>
           </template>
 
@@ -134,15 +135,32 @@
           </div>
 
           <ul class="at-facts">
-            <li :class="options.node.online ? 'is-ok' : 'is-off'">
+            <li :class="options.node.online ? 'is-ok' : localNodeConnecting ? 'is-warn' : 'is-off'">
               <i></i>
-              <span v-if="options.node.online">电脑已连接{{ options.node.deviceName ? `（${options.node.deviceName}）` : "" }}：{{ nodeAbilities }}</span>
+              <span v-if="options.node.online">
+                电脑已连接{{ options.node.deviceName ? `（${options.node.deviceName}）` : "" }}：{{ nodeAbilities }}
+                <button v-if="localNodeOnline" type="button" class="at-text-btn" @click="desktopNode.openWorkspace">打开工作文件夹</button>
+              </span>
+              <!-- 页面开在新版桌面端里：这台电脑的节点状态直接读得到，也能在这里开 -->
+              <span v-else-if="nodeState && !nodeState.enabled">
+                这台电脑还没接上，这次只能用站内数据。开启拾间节点后可以上网查资料、读文档、存文件
+                <button type="button" class="at-text-btn" :disabled="nodeEnabling" @click="enableNode">{{ nodeEnabling ? "等你确认…" : "开启" }}</button>
+              </span>
+              <span v-else-if="nodeState && localNodeConnecting && nodeUnseen">
+                这台电脑的节点开着，但这个账号下没看到它。确认桌面端登录的是同一个账号
+                <button type="button" class="at-text-btn" @click="desktopNode.openSettings">去设置</button>
+              </span>
+              <span v-else-if="nodeState && localNodeConnecting">正在连接这台电脑…</span>
+              <span v-else-if="nodeState">
+                {{ nodeState.message || "这台电脑没连上" }}，这次只能用站内数据
+                <button type="button" class="at-text-btn" @click="desktopNode.openSettings">去设置</button>
+              </span>
               <span v-else>电脑没有连接，这次只能用站内数据。要上网查资料，在桌面端“工具 → 拾间节点”里开启</span>
             </li>
             <li v-if="keySource === 'own' && options.key" class="is-ok">
               <i></i>
               <span>
-                {{ options.relay.name }}密钥 {{ options.key.hint }}<template v-if="balance !== null"> · 余额约 ${{ balance.toFixed(2) }}</template>
+                {{ options.relay.name }}密钥 {{ options.key.hint }}<template v-if="keyStatusText"> · {{ keyStatusText }}</template><template v-if="keyExpiryText"> · <em class="at-key-date" :class="{ 'is-warn': keyExpiringSoon }">{{ keyExpiryText }}</em></template>
                 <button type="button" class="at-text-btn" @click="openKey('new')">更换</button>
                 <a class="at-text-btn" :href="options.relay.topupUrl" target="_blank" rel="noopener">充值</a>
               </span>
@@ -215,6 +233,11 @@
             <p class="at-state-meta">{{ current.keySource === "platform" ? "站内线路" : options.relay.name }} · {{ current.model }}</p>
           </div>
 
+          <div v-if="isActive(current.status) && localNodeOnline && nodeState" class="at-card is-browser">
+            <p>{{ nodeState.browsing ? `正在用浏览器${nodeState.activity ? `：${nodeState.activity}` : ""}` : "要上网时，它用的是这个窗口里的浏览器标签页" }}</p>
+            <button type="button" class="at-secondary" @click="desktopNode.showBrowser">看它操作</button>
+          </div>
+
           <details v-if="steps.length" class="at-steps" :open="stepsOpen" @toggle="stepsOpen = ($event.target as HTMLDetailsElement).open">
             <summary>{{ isActive(current.status) ? "正在做" : "过程" }}（{{ toolStepCount }} 步）<SjIcon name="chev" /></summary>
             <ol>
@@ -255,10 +278,24 @@
               <a v-else class="at-secondary" :href="options.relay.topupUrl" target="_blank" rel="noopener">去充值</a>
             </div>
 
+            <div v-if="current.pauseReason === 'node' && nodeState && !localNodeOnline" class="at-card">
+              <template v-if="!nodeState.enabled">
+                <p>这一步要用电脑，这台电脑的拾间节点还没开。开启后会从停下的地方接着做。</p>
+                <button type="button" class="at-secondary" :disabled="nodeEnabling" @click="enableNode">{{ nodeEnabling ? "等你确认…" : "开启这台电脑的节点" }}</button>
+              </template>
+              <template v-else-if="localNodeConnecting">
+                <p>正在连接这台电脑，连上后会从停下的地方接着做。</p>
+              </template>
+              <template v-else>
+                <p>{{ nodeState.message || "这台电脑没连上" }}。连上后会从停下的地方接着做。</p>
+                <button type="button" class="at-secondary" @click="desktopNode.openSettings">去设置</button>
+              </template>
+            </div>
+
             <div v-if="current.pauseReason === 'model' && current.keySource === 'own'" class="at-row">
               <select v-model="resumeModel" class="at-select" aria-label="换一个模型" :disabled="!models.length">
                 <option v-if="!models.length" :value="resumeModel">{{ resumeModel || "正在读取…" }}</option>
-                <option v-for="item in models" :key="item" :value="item">{{ item }}</option>
+                <option v-for="item in models" :key="item" :value="item">{{ modelLabel(item) }}</option>
               </select>
             </div>
 
@@ -306,11 +343,14 @@ import {
   followAgentTask,
   formatTokens,
   type AgentTask,
+  type AgentTaskBalance,
   type AgentTaskKeySource,
+  type AgentTaskModelDetail,
   type AgentTaskOptions,
   type AgentTaskSchedule,
   type AgentTaskStep,
 } from "@/api/agentTask";
+import { useDesktopNode } from "@/utils/desktopNode";
 import SjIcon from "./SjIcon.vue";
 
 const props = defineProps<{
@@ -351,6 +391,8 @@ const models = ref<string[]>([]);
 const modelsMessage = ref("");
 const modelsLoading = ref(false);
 const balance = ref<number | null>(null);
+const keyStatus = ref<AgentTaskBalance | null>(null);
+const modelDetails = ref<Record<string, AgentTaskModelDetail>>({});
 const keyInput = ref("");
 const repeat = ref(false);
 const repeatKind = ref<"daily" | "weekly">("daily");
@@ -390,6 +432,51 @@ const canCreate = computed(() => {
   }
   return value.openTasks < value.maxOpenTasks;
 });
+// 页面开在新版桌面端里时，这台电脑的节点状态由桌面端直接给，不用等服务器那边的在线状态。
+// 旧版桌面端和普通浏览器里 nodeState 一直是 null，界面照原样。
+let nodeSyncTimer = 0;
+const nodeUnseen = ref(false);
+const desktopNode = useDesktopNode((next, previous) => {
+  // 节点刚连上或刚断开：服务器记的在线状态要重新读一次才跟着变
+  const online = next.phase === "online";
+  if (previous && (previous.phase === "online") === online) return;
+  syncNodeOptions(online, 3);
+});
+
+/** 服务器那边认到这台电脑可能比桌面端晚一拍，没对上就隔一会儿再读，最多几次。 */
+function syncNodeOptions(online: boolean, attempts: number) {
+  window.clearTimeout(nodeSyncTimer);
+  if (!options.value || options.value.node.online === online) {
+    nodeUnseen.value = false;
+    return;
+  }
+  if (attempts <= 0) {
+    // 桌面端说连上了，读了几次服务器都没认到：多半是桌面端登录的不是这个账号
+    nodeUnseen.value = online;
+    return;
+  }
+  nodeSyncTimer = window.setTimeout(() => {
+    void loadOptions().catch(() => undefined).then(() => {
+      if ((nodeState.value?.phase === "online") === online) syncNodeOptions(online, attempts - 1);
+    });
+  }, attempts === 3 ? 800 : 2500);
+}
+const nodeState = desktopNode.state;
+const nodeEnabling = desktopNode.enabling;
+const localNodeOnline = computed(() => nodeState.value?.phase === "online");
+// 桌面端说连上了、服务器还没认到的那一小会儿也算“正在连接”
+const localNodeConnecting = computed(() => Boolean(nodeState.value?.enabled) && (nodeState.value?.phase === "connecting" || nodeState.value?.phase === "online"));
+// 选项是后读到的（面板刚打开）：那时桌面端早就连上了，不会再有状态变化来触发核对，这里补上
+const nodeMismatch = computed(() => Boolean(options.value) && localNodeOnline.value && !options.value?.node.online);
+watch(nodeMismatch, (mismatch) => {
+  if (mismatch) syncNodeOptions(true, 3);
+  else nodeUnseen.value = false;
+});
+
+async function enableNode() {
+  await desktopNode.enable();
+}
+
 const nodeAbilities = computed(() => {
   const features = options.value?.node.features ?? [];
   const list = ["上网查资料", "存文件"];
@@ -428,14 +515,97 @@ const canSubmitResume = computed(() => {
   return followUp.value.trim().length > 0;
 });
 
+function formatUsd(value: number) {
+  if (value >= 100) return `$${Math.round(value)}`;
+  if (value >= 0.01) return `$${value.toFixed(2)}`;
+  return value > 0 ? `$${value.toFixed(4)}` : "$0";
+}
+
+function formatPrice(value: number) {
+  return `$${Number(value.toFixed(value < 1 ? 3 : 2))}`;
+}
+
+/** 这次任务花了多少：中转站实际扣的优先，其次按标价估。 */
+function costText(task: AgentTask) {
+  if (task.keySource !== "own") return "";
+  if (task.costUsd && task.costUsd > 0) return `约 ${formatUsd(task.costUsd)}`;
+  if (task.listCostUsd && task.listCostUsd > 0) return `标价约 ${formatUsd(task.listCostUsd)}`;
+  return "";
+}
+
 function usageText(task: AgentTask) {
   const used = `用了 ${formatTokens(task.usedTokens)} token`;
-  return task.tokenLimit > 0 && (isActive(task.status) || task.status === "paused") ? `${used} / 上限 ${formatTokens(task.tokenLimit)}` : used;
+  const text = task.tokenLimit > 0 && (isActive(task.status) || task.status === "paused") ? `${used} / 上限 ${formatTokens(task.tokenLimit)}` : used;
+  const cost = costText(task);
+  return cost ? `${text} · ${cost}` : text;
 }
 
 function usageTitle(task: AgentTask) {
-  return `输入 ${formatTokens(task.inputTokens)}（其中命中缓存 ${formatTokens(task.cachedTokens)}），输出 ${formatTokens(task.outputTokens)}`;
+  const tokens = `输入 ${formatTokens(task.inputTokens)}（其中命中缓存 ${formatTokens(task.cachedTokens)}），输出 ${formatTokens(task.outputTokens)}`;
+  if (task.keySource !== "own") return tokens;
+  const relayName = options.value?.relay.name ?? "中转站";
+  if (task.costUsd && task.costUsd > 0) return `${tokens}。花费按${relayName}密钥额度的前后变化算，同一把密钥同时在别处用会算多`;
+  if (task.listCostUsd && task.listCostUsd > 0) return `${tokens}。花费按${relayName}的标价估，实际以它按你密钥所在分组扣的为准`;
+  return tokens;
 }
+
+function modelLabel(id: string) {
+  const price = modelDetails.value[id]?.price;
+  if (!price) return id;
+  if (price.input !== null && price.output !== null) return `${id} · ${formatPrice(price.input)} / ${formatPrice(price.output)}`;
+  if (price.perRequest !== null) return `${id} · ${formatPrice(price.perRequest)} 每次请求`;
+  return id;
+}
+
+const modelPriceText = computed(() => {
+  const detail = modelDetails.value[model.value];
+  const price = detail?.price;
+  if (!price || !options.value) return "";
+  const parts: string[] = [];
+  if (price.input !== null) parts.push(`输入 ${formatPrice(price.input)}`);
+  if (price.output !== null) parts.push(`输出 ${formatPrice(price.output)}`);
+  if (price.cacheRead !== null) parts.push(`命中缓存 ${formatPrice(price.cacheRead)}`);
+  if (!parts.length && price.perRequest === null) return "";
+  const ratios = [...new Set(detail.groups.map((group) => group.ratio))];
+  const ratioText = ratios.length && ratios.some((ratio) => ratio !== 1)
+    ? `再乘密钥所在分组的倍率（${ratios.length > 1 ? `${ratios[0]}–${ratios[ratios.length - 1]}` : ratios[0]}）`
+    : "";
+  const base = parts.length ? `${parts.join("，")}，每百万 token` : `每次请求 ${formatPrice(price.perRequest ?? 0)}`;
+  const extra = parts.length && price.perRequest !== null ? `，另加每次请求 ${formatPrice(price.perRequest)}` : "";
+  return `${options.value.relay.name}标价：${base}${extra}${price.varies ? "，长上下文或分时段价格不同" : ""}${ratioText ? `，${ratioText}` : ""}。`;
+});
+
+const keyStatusText = computed(() => {
+  const status = keyStatus.value;
+  if (!status) return "";
+  const account = status.accountRemainingUsd ?? null;
+  const own = status.keyRemainingUsd ?? null;
+  const parts: string[] = [];
+  if (status.unlimited) parts.push(account !== null ? `账户余额约 ${formatUsd(account)}` : "密钥不限额");
+  else if (own !== null && account !== null && Math.abs(own - account) >= 0.01) parts.push(`密钥额度剩约 ${formatUsd(own)}`, `账户余额约 ${formatUsd(account)}`);
+  else if (own !== null) parts.push(`密钥额度剩约 ${formatUsd(own)}`);
+  else if (status.remainingUsd !== null) parts.push(`余额约 ${formatUsd(status.remainingUsd)}`);
+  if (status.modelLimits?.length) parts.push(`只能用 ${status.modelLimits.length} 个模型`);
+  return parts.join(" · ");
+});
+
+const keyExpiryDays = computed(() => {
+  const expiresAt = keyStatus.value?.expiresAt;
+  if (!expiresAt) return null;
+  const time = new Date(expiresAt).getTime();
+  return Number.isFinite(time) ? (time - Date.now()) / 86_400_000 : null;
+});
+
+const keyExpiringSoon = computed(() => keyExpiryDays.value !== null && keyExpiryDays.value < 7);
+
+const keyExpiryText = computed(() => {
+  const days = keyExpiryDays.value;
+  const expiresAt = keyStatus.value?.expiresAt;
+  if (days === null || !expiresAt) return "";
+  if (days <= 0) return "密钥已到期";
+  const date = new Date(expiresAt);
+  return `密钥 ${date.getMonth() + 1} 月 ${date.getDate()} 日到期`;
+});
 
 function statusText(task: AgentTask) {
   if (task.status === "queued") return "排队中";
@@ -501,6 +671,7 @@ async function loadModels(fresh = false) {
   try {
     const result = await agentTaskApi.models(fresh, quiet);
     models.value = result.models;
+    modelDetails.value = result.details ?? {};
     modelsMessage.value = result.message;
     if (!model.value || (result.models.length && !result.models.includes(model.value))) model.value = result.model;
   } catch {
@@ -513,9 +684,12 @@ async function loadModels(fresh = false) {
 async function loadBalance() {
   if (!options.value?.key) {
     balance.value = null;
+    keyStatus.value = null;
     return;
   }
-  balance.value = (await agentTaskApi.balance(quiet).catch(() => ({ remainingUsd: null }))).remainingUsd;
+  const status = await agentTaskApi.balance(quiet).catch(() => null);
+  keyStatus.value = status;
+  balance.value = status?.remainingUsd ?? null;
 }
 
 async function loadOptions() {
@@ -940,6 +1114,7 @@ onBeforeUnmount(() => {
   stopFollow();
   window.clearInterval(listTimer);
   window.clearTimeout(copiedTimer);
+  window.clearTimeout(nodeSyncTimer);
 });
 </script>
 
@@ -965,6 +1140,8 @@ onBeforeUnmount(() => {
 .at-label { margin: 4px 0 -8px; color: var(--cpu-text-muted); font-size: 12px; font-weight: 400; }
 .at-fine { margin: 0; color: var(--cpu-text-muted); font-size: 12px; }
 .at-fine.is-warn, .at-item-copy small.is-warn { color: #b7791f; }
+.at-key-date { font-style: normal; }
+.at-key-date.is-warn { color: #b7791f; }
 .at-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0; padding: 72px 0 0; color: var(--cpu-text-muted); text-align: center; }
 .at-empty p { max-width: 380px; }
 .at-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 12px; color: var(--cpu-text-secondary); background: var(--sj-inset); font-size: 13px; }
@@ -993,6 +1170,7 @@ onBeforeUnmount(() => {
 .at-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--sj-inset); }
 .at-card p { margin: 0; color: var(--cpu-text-secondary); font-size: 13px; }
 .at-card .at-secondary { display: inline-flex; flex: none; align-items: center; }
+.at-card.is-browser { padding: 10px 14px; }
 .at-row { display: flex; align-items: center; gap: 6px; }
 .at-select { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; color: var(--cpu-text); background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border); font: inherit; font-size: 14px; }
 

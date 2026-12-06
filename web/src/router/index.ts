@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
-import type { NavigationGuard, RouteLocationNormalized } from "vue-router";
+import type { NavigationGuard, RouteLocationNormalized, RouteLocationRaw } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useAuthStore } from "@/stores/auth";
 import { useSiteStore } from "@/stores/site";
@@ -8,8 +8,11 @@ import type { FeatureKey } from "@/api/site";
 import { boardApi } from "@/api/board";
 import { topicApi } from "@/api/topic";
 import {
+  getDesktopBridge,
+  hasDesktopAssistantTab,
   hidesClientDownloads,
   hidesNativeCommerce,
+  isDesktopAssistantSurface,
   openNativeIosSponsor,
   isLikelyIosDevice,
   isNativeForumIntranetOnlyAccount,
@@ -310,12 +313,47 @@ export const router = createRouter({
   ],
 });
 
+/**
+ * 新版桌面端里“拾间AI”是单独的常驻标签：它只显示拾间AI，别的页面交给主站标签；
+ * 主站标签里去拾间AI 整页的导航则切到那个标签。悬浮的拾间AI 小窗是页面里的组件，不走路由，不受影响。
+ * 旧版桌面端和普通浏览器没有这些桥，返回 undefined，照常走后面的守卫。
+ */
+function routeForDesktopTabs(to: RouteLocationNormalized, from: RouteLocationNormalized): RouteLocationRaw | false | undefined {
+  const initial = from.matched.length === 0;
+  if (isDesktopAssistantSurface()) {
+    if (to.name === "search") return undefined;
+    // 拾间AI 页自己被后面的守卫改去了别处（本校没开、功能关着）：就在这个标签里显示那一页。
+    // 再送回 /search 只会被同一条守卫再改走，来回转个不停。
+    if (to.redirectedFrom?.name === "search") return undefined;
+    const bridge = getDesktopBridge();
+    if (typeof bridge?.openInSite !== "function") return undefined;
+    try {
+      bridge.openInSite(to.fullPath);
+    } catch {
+      return undefined;
+    }
+    return initial ? { name: "search", replace: true } : false;
+  }
+  if (to.name === "search" && hasDesktopAssistantTab()) {
+    try {
+      getDesktopBridge()?.openAssistant?.(to.fullPath);
+    } catch {
+      return undefined;
+    }
+    // 登录页带着 redirect=/search 回来时不能停在登录页上
+    return initial || from.name === "login" ? { name: "home", replace: true } : false;
+  }
+  return undefined;
+}
+
 // Registered ahead of the guard below, so a layout flip while that guard awaits never cancels the navigation.
 installForumListLayoutSync(router, forumListRouteOptions);
 
 router.beforeEach(async (to, from) => {
   const legacyInvite = legacyHarmonyInviteLocation(to.path, to.query);
   if (legacyInvite) return { ...legacyInvite, replace: true };
+  const desktopRoute = routeForDesktopTabs(to, from);
+  if (desktopRoute !== undefined) return desktopRoute;
   if (hidesClientDownloads() && /^\/downloads?(\/|$)/.test(to.path)) {
     return { path: "/services", replace: true };
   }

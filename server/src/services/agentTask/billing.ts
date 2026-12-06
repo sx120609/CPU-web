@@ -28,18 +28,20 @@ export function planTokenRound(input: { usedTokens: number; tokenLimit: number; 
 
 export type TaskUpstreamProblem = "balance" | "auth" | "model" | "other";
 
-/** 上游报错属于哪一类。余额放在前面判断：有的中转站额度用完时也回 401。 */
+const BALANCE_PATTERN = /额度不足|余额不足|额度已用尽|额度已耗尽|insufficient[\s_-]*(?:user[\s_-]*|token[\s_-]*)?(?:quota|balance|credits?)|quota[\s_-]*(?:is[\s_-]*)?(?:exhausted|not[\s_-]*enough)|exceeded your current quota|pre_consume|billing[\s_-]*hard[\s_-]*limit|credit balance|balance is too low/iu;
+const AUTH_PATTERN = /invalid[\s_-]*(?:api[\s_-]*)?(?:token|key)|token[\s_-]*(?:not[\s_-]*found|invalid|disabled)|authentication[\s_-]*error|无效的令牌|令牌[^，。]{0,12}(?:过期|禁用|不可用|失效|不存在|删除)|token[^,.]{0,20}(?:expired|has been disabled|status is unavailable)|incorrect api key/iu;
+const MODEL_PATTERN = /无可用渠道|no[\s_-]*available[\s_-]*channel|model[\s_-]*not[\s_-]*(?:found|available|supported|allowed)|模型[^，。]{0,20}(?:不存在|不可用|未开放|已下线)|does not exist|not supported model|unsupported model|无权[^，。]{0,10}模型|model\s+\S{1,80}\s+is not allowed|no access to (?:any )?models?|model[\s_-]*access[\s_-]*denied|分组[^，。]{0,20}(?:无权|不可用|已被禁用|已被弃用)|无权访问[^，。]{0,20}分组/iu;
+
+/**
+ * 上游报错属于哪一类。余额放在前面判断：有的中转站额度用完时也回 401。
+ * 认的是 new-api / one-api 的错误码和中英文提示：insufficient_user_quota、pre_consume_token_quota_failed、
+ * token_not_found、model_not_found、“无可用渠道”这些。
+ */
 export function classifyUpstreamError(status: number, text: string): TaskUpstreamProblem {
   const body = text.slice(0, 2_000);
-  if (status === 402 || /额度不足|余额不足|额度已用尽|额度已耗尽|insufficient[\s_-]*(?:user[\s_-]*)?(?:quota|balance|credit)|quota[\s_-]*(?:is[\s_-]*)?(?:exhausted|not[\s_-]*enough)|pre_consume|billing[\s_-]*hard[\s_-]*limit/iu.test(body)) {
-    return "balance";
-  }
-  if (status === 401 || /invalid[\s_-]*(?:api[\s_-]*)?(?:token|key)|无效的令牌|令牌[^，。]{0,12}(?:过期|禁用|不可用|失效)|token[^,.]{0,20}expired|incorrect api key/iu.test(body)) {
-    return "auth";
-  }
-  if (/无可用渠道|no available channel|model_not_found|模型[^，。]{0,20}不存在|does not exist|not supported model|无权[^，。]{0,10}模型/iu.test(body)) {
-    return "model";
-  }
+  if (status === 402 || BALANCE_PATTERN.test(body)) return "balance";
+  if (status === 401 || AUTH_PATTERN.test(body)) return "auth";
+  if (MODEL_PATTERN.test(body)) return "model";
   return "other";
 }
 

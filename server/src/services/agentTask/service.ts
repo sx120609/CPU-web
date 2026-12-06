@@ -43,12 +43,28 @@ import {
   type AgentTaskStepRecord,
 } from "./engine";
 import {
-  fetchRelayBalance,
+  describeRelayModels,
+  fetchRelayKeyStatus,
+  fetchRelayTokenUsage,
   getUserRelayKey,
   listUserRelayModels,
   pickDefaultRelayModel,
-  relayEndpointFor,
+  type RelayModelDetail,
 } from "./keys";
+import {
+  DEFAULT_QUOTA_PER_UNIT,
+  estimateListCostUsd,
+  getRelayCatalog,
+  relayEndpointKind,
+  relayEndpointUrl,
+  relayFallbackActive,
+  relayFallbackDecision,
+  relaySpendBetween,
+  rememberRelayFallback,
+  type RelayCatalog,
+  type RelayEndpointKind,
+  type RelaySpendMark,
+} from "./relayCatalog";
 import {
   createAgentTaskSchedule,
   runDueAgentTaskSchedules,
@@ -74,6 +90,9 @@ const KEEP_DAYS = 180;
 const MAX_OPEN_TASKS_PER_USER = 5;
 const MODEL_TIMEOUT_MS = 180_000;
 const MAX_OUTPUT_TOKENS = 8_000;
+/** 任务停下后过这么久再对一次账：中转站的扣费是攒着批量记的，马上查可能还没记上。 */
+const RELAY_SPEND_RECHECK_MS = 10_000;
+const RELAY_SPEND_MARK_WAIT_MS = 2_500;
 const MIN_TOKEN_LIMIT = 50_000;
 const MAX_TOKEN_LIMIT = 500_000_000;
 
@@ -95,6 +114,10 @@ export interface AgentTaskView {
   inputTokens: number;
   cachedTokens: number;
   outputTokens: number;
+  /** 用自己的密钥时，这次任务前后密钥额度的差（美元）；查不到是 null。 */
+  costUsd: number | null;
+  /** 按中转站标价、分组倍率 1 估的美元；实际要乘密钥所在分组的倍率。估不了是 null。 */
+  listCostUsd: number | null;
   stepCount: number;
   usesNode: boolean;
   /** 由定时任务开的。 */
@@ -156,7 +179,10 @@ function keySourceOf(value: string): AgentTaskKeySource {
   return value === "platform" ? "platform" : "own";
 }
 
+const roundUsd = (value: number) => Math.round(value * 10_000) / 10_000;
+
 function toView(row: AgentTask): AgentTaskView {
+  const own = keySourceOf(row.keySource) === "own";
   return {
     id: row.id,
     goal: row.goal,
@@ -171,6 +197,8 @@ function toView(row: AgentTask): AgentTaskView {
     inputTokens: Math.round(row.inputTokens),
     cachedTokens: Math.round(row.cachedTokens),
     outputTokens: Math.round(row.outputTokens),
+    costUsd: own && row.relayCostUsd > 0 ? roundUsd(row.relayCostUsd) : null,
+    listCostUsd: own && row.relayListCostUsd > 0 ? roundUsd(row.relayListCostUsd) : null,
     stepCount: row.stepCount,
     usesNode: row.usesNode,
     scheduled: Boolean(row.scheduleId),
@@ -200,6 +228,7 @@ function toRecord(row: AgentTask): AgentTaskRecord {
     tokenLimit: row.tokenLimit,
     scheduleId: row.scheduleId,
     costMicros: row.costMicros,
+    relayListCostUsd: row.relayListCostUsd,
     inputTokens: row.inputTokens,
     cachedTokens: row.cachedTokens,
     outputTokens: row.outputTokens,
@@ -288,15 +317,26 @@ export function resolveAgentTaskRoute(config: Pick<AgentTaskConfig, "serviceId" 
   return ready ? { model, providers } : null;
 }
 
-/** 用用户自己的密钥走中转站：只有这一条线路，不回退到站内线路（不替用户垫钱）。 */
-export function buildRelayRoute(relay: AgentTaskRelay, key: string, model: string): AgentTaskRoute {
+/**
+ * 用用户自己的密钥走中转站：只有这一条线路，不回退到站内线路（不替用户垫钱）。
+ * kind 是走哪个接口，不给就按模型名定：Claude 走 Messages，OpenAI 系走 Responses，其它走 Chat Completions。
+ */
+export function buildRelayRoute(relay: AgentTaskRelay, key: string, model: string, kind: RelayEndpointKind = relayEndpointKind(model)): AgentTaskRoute {
   return {
     model,
-    providers: [{ serviceId: "user-relay", name: relay.name, provider: "openai", apiUrl: relayEndpointFor(relay, model), apiKey: key, model, scene: SCENE_OWN }],
+    providers: [{ serviceId: "user-relay", name: relay.name, provider: "openai", apiUrl: relayEndpointUrl(relay, kind), apiKey: key, model, scene: SCENE_OWN }],
   };
 }
 
-interface ResolvedTaskRoute { route: AgentTaskRoute; own: boolean; relayName: string }
+interface ResolvedTaskRoute {
+  route: AgentTaskRoute;
+  own: boolean;
+  relayName: string;
+  /** 用户自己的密钥时才有：换接口重发要用。 */
+  relay?: AgentTaskRelay;
+  key?: string;
+  catalog?: RelayCatalog | null;
+}
 
 async function resolveTaskRoute(task: { userId: number; keySource: string; model: string }): Promise<ResolvedTaskRoute> {
   const config = await getAgentTaskConfig();
@@ -309,7 +349,9 @@ async function resolveTaskRoute(task: { userId: number; keySource: string; model
   if (!saved) throw new AgentTaskModelError("auth", `还没有保存${config.relay.name}的密钥，或者保存的密钥读不出来了，重新贴一次。`);
   const model = task.model || saved.model;
   if (!model) throw new AgentTaskModelError("model", "还没有选模型。");
-  return { route: buildRelayRoute(config.relay, saved.key, model), own: true, relayName: config.relay.name };
+  const catalog = await getRelayCatalog(config.relay);
+  const kind = relayEndpointKind(model, catalog?.models.get(model)?.endpoints);
+  return { route: buildRelayRoute(config.relay, saved.key, model, kind), own: true, relayName: config.relay.name, relay: config.relay, key: saved.key, catalog };
 }
 
 /** 上游用户那边的问题，说成用户看得懂、知道去哪处理的话。句末带句号，后面还要接一句。 */
@@ -323,11 +365,10 @@ export function relayProblemMessage(problem: "auth" | "balance" | "model", relay
 const usageOptionRejected = new Set<string>();
 
 async function callTaskModel(resolved: ResolvedTaskRoute, input: Parameters<AgentTaskDeps["callModel"]>[0]): Promise<AgentTaskModelReply> {
-  const { route } = resolved;
   const meter = createAiMeter(false, resolved.own);
   return runWithAiMeter(meter, async () => {
     beginMeteredLog(null);
-    const send = (includeUsage: boolean) => sendAiJsonRequestWithProviderFallback({
+    const send = (route: AgentTaskRoute, includeUsage: boolean) => sendAiJsonRequestWithProviderFallback({
       providers: route.providers,
       fallbackEndpoint: DEFAULT_API_URL,
       model: route.model,
@@ -342,36 +383,130 @@ async function callTaskModel(resolved: ResolvedTaskRoute, input: Parameters<Agen
       timeoutMs: MODEL_TIMEOUT_MS,
       cacheConversation: true,
       includeUsage,
+      // 用户自己的密钥走 Responses 时按原生写法发；站内线路保持原样
+      responsesNative: resolved.own,
     });
-    const primaryHost = hostOf(route.providers[0]?.apiUrl || "");
-    let upstream = await send(!usageOptionRejected.has(primaryHost));
-    if (!upstream.response.ok && upstream.response.status === 400 && !usageOptionRejected.has(hostOf(upstream.endpoint))) {
-      const text = upstream.errorText || await upstream.response.clone().text().catch(() => "");
-      if (/stream_options|include_usage/iu.test(text)) {
-        usageOptionRejected.add(hostOf(upstream.endpoint));
-        usageOptionRejected.add(primaryHost);
-        upstream = await send(false);
+    const attempt = async (route: AgentTaskRoute) => {
+      const primaryHost = hostOf(route.providers[0]?.apiUrl || "");
+      let upstream = await send(route, !usageOptionRejected.has(primaryHost));
+      if (!upstream.response.ok && upstream.response.status === 400 && !usageOptionRejected.has(hostOf(upstream.endpoint))) {
+        const text = upstream.errorText || await upstream.response.clone().text().catch(() => "");
+        if (/stream_options|include_usage/iu.test(text)) {
+          usageOptionRejected.add(hostOf(upstream.endpoint));
+          usageOptionRejected.add(primaryHost);
+          upstream = await send(route, false);
+        }
+      }
+      if (upstream.response.ok) return { upstream, failure: null };
+      const text = upstream.errorText || await upstream.response.text().catch(() => "");
+      return { upstream, failure: { status: upstream.response.status, text } };
+    };
+
+    const relay = resolved.own ? resolved.relay : undefined;
+    const key = resolved.own ? resolved.key : undefined;
+    const model = resolved.route.model;
+    let route = resolved.route;
+    let kind: RelayEndpointKind | "" = "";
+    if (relay && key) {
+      kind = relayFallbackActive(relay, model, input.taskId)
+        ? "chat"
+        : relayEndpointKind(model, resolved.catalog?.models.get(model)?.endpoints);
+      route = buildRelayRoute(relay, key, model, kind);
+    }
+    let result = await attempt(route);
+    if (result.failure && relay && key && kind && kind !== "chat") {
+      const decision = relayFallbackDecision(result.failure.status, result.failure.text);
+      if (decision.retry && !input.signal.aborted) {
+        const chat = await attempt(buildRelayRoute(relay, key, model, "chat"));
+        if (!chat.failure) {
+          // 这个任务后面的步骤直接走 Chat Completions，不再每一轮先碰一次壁
+          rememberRelayFallback(relay, model, input.taskId, decision.confirmed);
+          console.warn("[agent-task] relay endpoint fallback", model, kind, result.failure.status, result.failure.text.slice(0, 120));
+          kind = "chat";
+          result = chat;
+        } else if (classifyUpstreamError(result.failure.status, result.failure.text) === "other") {
+          // 两个接口都不通：原来那个没说出原因，就按 Chat Completions 的报错来归类
+          result = chat;
+        }
       }
     }
-    if (!upstream.response.ok) {
-      const status = upstream.response.status;
-      const text = upstream.errorText || await upstream.response.text().catch(() => "");
+    if (result.failure) {
+      const { status, text } = result.failure;
       if (resolved.own) {
         const problem = classifyUpstreamError(status, text);
-        if (problem !== "other") throw new AgentTaskModelError(problem, relayProblemMessage(problem, resolved.relayName, route.model), status);
+        if (problem !== "other") throw new AgentTaskModelError(problem, relayProblemMessage(problem, resolved.relayName, model), status);
       }
       throw new Error(`AI 请求失败：${status}${text ? ` ${text.slice(0, 160)}` : ""}`);
     }
-    const content = await readAiJsonTextStream(upstream.response, upstream.mode, () => undefined);
-    const log = meter.logs[0];
+    const content = await readAiJsonTextStream(result.upstream.response, result.upstream.mode, () => undefined);
+    // 换过接口的话前面那次失败不计量，取最后一条
+    const log = meter.logs[meter.logs.length - 1];
+    const usage = { input: log?.input ?? 0, cached: log?.cached ?? 0, output: log?.output ?? 0 };
     return {
       content,
       costMicros: meter.costMicros,
-      input: log?.input ?? 0,
-      cached: log?.cached ?? 0,
-      output: log?.output ?? 0,
+      ...usage,
+      ...(kind ? { endpoint: kind } : {}),
+      listCostUsd: resolved.own ? estimateListCostUsd(resolved.catalog?.models.get(model)?.price, usage) : 0,
     };
   });
+}
+
+// ---------- 花了多少 ----------
+
+async function readRelaySpendMark(userId: number): Promise<RelaySpendMark | null> {
+  try {
+    const config = await getAgentTaskConfig();
+    const saved = await getUserRelayKey(userId);
+    if (!saved) return null;
+    const [usage, catalog] = await Promise.all([
+      fetchRelayTokenUsage(config.relay, saved.key),
+      getRelayCatalog(config.relay),
+    ]);
+    if (!usage) return null;
+    return { hint: saved.hint, available: usage.available, used: usage.used, quotaPerUnit: catalog?.quotaPerUnit ?? DEFAULT_QUOTA_PER_UNIT };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 任务这一段跑完后，把密钥额度的变化记到任务上。同一个人同时只跑一个任务，所以这段时间里的变化基本就是它花的；
+ * 用户同时在别处用这把密钥的话会多算，页面上标的是“约”。
+ */
+async function settleRelaySpend(taskId: string, userId: number, before: RelaySpendMark, turn: number) {
+  let recorded = 0;
+  for (const delayMs of [0, RELAY_SPEND_RECHECK_MS]) {
+    if (delayMs) {
+      await new Promise<void>((resolve) => { setTimeout(resolve, delayMs).unref?.(); });
+      // 这个人的下一个任务已经在跑、或者在这几秒里跑过了：再查就会把它花的也算进来
+      if (shuttingDown || relaySpendTurns.get(userId) !== turn || [...running.values()].some((item) => item.userId === userId)) return;
+    }
+    const after = await readRelaySpendMark(userId);
+    if (!after) return;
+    const spent = relaySpendBetween(before, after);
+    if (spent <= recorded) continue;
+    const row = await prisma.agentTask.update({ where: { id: taskId }, data: { relayCostUsd: { increment: spent - recorded } } }).catch(() => null);
+    recorded = spent;
+    if (row) emit(taskId, { type: "task", task: toView(row) });
+  }
+}
+
+/** 每个人用自己的密钥开跑过几段，用来认出“等复查的这几秒里又跑了别的”。 */
+const relaySpendTurns = new Map<number, number>();
+
+async function runWithRelaySpend(taskId: string, userId: number, keySource: string, run: () => Promise<void>) {
+  if (keySourceOf(keySource) !== "own") return run();
+  const turn = (relaySpendTurns.get(userId) ?? 0) + 1;
+  relaySpendTurns.set(userId, turn);
+  const reading = readRelaySpendMark(userId);
+  // 开跑前的读数最多等一小会儿：中转站慢的话不拖着任务
+  await Promise.race([reading, new Promise<void>((resolve) => { setTimeout(resolve, RELAY_SPEND_MARK_WAIT_MS).unref?.(); })]);
+  try {
+    await run();
+  } finally {
+    void reading.then((before) => (before ? settleRelaySpend(taskId, userId, before, turn) : undefined)).catch(() => undefined);
+  }
 }
 
 function hostOf(url: string) {
@@ -527,7 +662,7 @@ function launch(taskId: string, userId: number, keySource: string) {
   }, LEASE_HEARTBEAT_MS);
   lease.unref?.();
   void buildDeps({ userId, keySource })
-    .then((deps) => runAgentTask(taskId, controller.signal, deps))
+    .then((deps) => runWithRelaySpend(taskId, userId, keySource, () => runAgentTask(taskId, controller.signal, deps)))
     .catch((error) => console.error("[agent-task] run failed", taskId, error))
     .finally(() => {
       clearInterval(lease);
@@ -645,22 +780,42 @@ export async function getAgentTaskOptions(actor: AgentTaskActor) {
 export async function getAgentTaskModels(actor: AgentTaskActor, fresh = false) {
   const config = await requireAgentTaskEnabled(actor);
   const saved = await getUserRelayKey(actor.userId);
-  if (!saved) return { models: [] as string[], model: "", problem: "", message: "" };
+  const details: Record<string, RelayModelDetail> = {};
+  if (!saved) return { models: [] as string[], model: "", details, problem: "", message: "" };
   try {
     const models = await listUserRelayModels(actor.userId, { fresh });
-    return { models, model: pickDefaultRelayModel(models, config.relay, saved.model), problem: "", message: "" };
+    return {
+      models,
+      model: pickDefaultRelayModel(models, config.relay, saved.model),
+      /** 每个模型走哪个接口、标价多少、在各分组里是几倍；中转站没有公开价目时价钱是 null。 */
+      details: describeRelayModels(models, await getRelayCatalog(config.relay)),
+      problem: "",
+      message: "",
+    };
   } catch (error) {
     const problem = error instanceof AgentTaskModelError ? error.problem : "other";
-    return { models: [] as string[], model: saved.model, problem, message: error instanceof Error ? error.message : "模型列表暂时取不到" };
+    return { models: [] as string[], model: saved.model, details, problem, message: error instanceof Error ? error.message : "模型列表暂时取不到" };
   }
 }
 
 export async function getAgentTaskBalance(actor: AgentTaskActor) {
   const config = await requireAgentTaskEnabled(actor);
   const saved = await getUserRelayKey(actor.userId);
-  if (!saved) return { remainingUsd: null as number | null };
-  const balance = await fetchRelayBalance(config.relay, saved.key);
-  return { remainingUsd: balance?.remainingUsd ?? null };
+  if (!saved) return describeRelayKeyStatusEmpty();
+  return fetchRelayKeyStatus(config.relay, saved.key);
+}
+
+function describeRelayKeyStatusEmpty() {
+  return {
+    remainingUsd: null as number | null,
+    keyRemainingUsd: null as number | null,
+    accountRemainingUsd: null as number | null,
+    unlimited: false,
+    usedUsd: null as number | null,
+    name: "",
+    expiresAt: null as string | null,
+    modelLimits: null as string[] | null,
+  };
 }
 
 interface TaskSource { keySource: AgentTaskKeySource; model: string }

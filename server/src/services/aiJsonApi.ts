@@ -191,6 +191,11 @@ export async function sendAiJsonRequest(input: {
   cacheConversation?: boolean;
   /** 流式的 Chat Completions 默认不报用量；要它在最后一帧带上，计费才按真实 token 算。 */
   includeUsage?: boolean;
+  /**
+   * 发往 /responses 时按它的原生写法：系统提示放 instructions，不让上游存对话（store: false），
+   * 也不带 JSON 模式（有的 Responses 上游不认）。只影响 Responses 接口。
+   */
+  responsesNative?: boolean;
 }): Promise<SendAiJsonRequestResult> {
   if (input.preferNativeOllama && !input.stream && isOllamaProvider(input.provider)) {
     return retryBusyOllamaRequest(input, () => sendNativeOllamaJsonRequest(input));
@@ -206,6 +211,7 @@ export async function sendAiJsonRequest(input: {
       stream: input.stream,
       webSearch,
       includeUsage: input.includeUsage,
+      responsesNative: input.responsesNative,
     });
     if (mode === "anthropic_messages" && input.claude) Object.assign(body, claudeThinkingFields(input.model, input.claude));
     const result = await retryBusyOllamaRequest(input, () => sendAiUpstreamRequest({
@@ -296,6 +302,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
   primaryOllamaTimeoutMs?: number;
   cacheConversation?: boolean;
   includeUsage?: boolean;
+  responsesNative?: boolean;
 }): Promise<SendAiJsonRequestWithFallbackResult> {
   let lastError: unknown = null;
   let lastResponseResult: SendAiJsonRequestWithFallbackResult | null = null;
@@ -345,6 +352,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         claude: input.claude,
         cacheConversation: input.cacheConversation,
         includeUsage: input.includeUsage,
+        responsesNative: input.responsesNative,
       });
       if (result.response.ok || index >= providers.length - 1) {
         return { ...result, provider, endpoint };
@@ -859,6 +867,7 @@ function buildAiJsonRequestBody(input: {
   stream?: boolean;
   webSearch?: boolean;
   includeUsage?: boolean;
+  responsesNative?: boolean;
 }) {
   const body: Record<string, unknown> = {
     model: input.model,
@@ -868,7 +877,17 @@ function buildAiJsonRequestBody(input: {
     body[input.mode === "responses" ? "max_output_tokens" : "max_tokens"] = Math.floor(Number(input.maxTokens));
   }
   if (input.stream) body.stream = true;
-  if (input.mode === "responses") {
+  if (input.mode === "responses" && input.responsesNative && !input.webSearch) {
+    // 系统提示放 instructions：整段对话每一轮都从头带上，不依赖上游存的会话
+    const system = input.messages.filter((message) => message.role === "system");
+    const rest = input.messages.filter((message) => message.role !== "system");
+    const instructions = system.map((message) => (typeof message.content === "string"
+      ? message.content
+      : message.content.map((part) => (part.type === "text" ? part.text : "")).join(""))).filter(Boolean).join("\n\n");
+    if (instructions) body.instructions = instructions;
+    body.input = (rest.length ? rest : input.messages).map(toResponsesInputMessage);
+    body.store = false;
+  } else if (input.mode === "responses") {
     body.input = input.messages.map(toResponsesInputMessage);
     if (input.webSearch) {
       // sub2api and some Responses-compatible relays reject Web Search when

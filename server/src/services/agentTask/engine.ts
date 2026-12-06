@@ -54,6 +54,8 @@ export interface AgentTaskRecord {
   /** 由哪个定时任务创建的；这类任务没人守着，电脑不在线就等它上线。 */
   scheduleId: string;
   costMicros: number;
+  /** 用自己的密钥时，按中转站标价（分组倍率 1）估出来的美元数；估不了是 0。 */
+  relayListCostUsd?: number;
   inputTokens: number;
   cachedTokens: number;
   outputTokens: number;
@@ -83,6 +85,8 @@ export interface AgentTaskModelReply {
   cached: number;
   output: number;
   endpoint?: string;
+  /** 这一轮按中转站标价估的美元数。 */
+  listCostUsd?: number;
 }
 
 export interface AgentTaskDeps {
@@ -286,6 +290,7 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
     await deps.update(taskId, {
       ...patch,
       costMicros: task.costMicros,
+      relayListCostUsd: task.relayListCostUsd ?? 0,
       inputTokens: task.inputTokens,
       cachedTokens: task.cachedTokens,
       outputTokens: task.outputTokens,
@@ -387,6 +392,7 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
       const usedBeforeCall = usedTokens();
       task.modelCalls += 1;
       task.costMicros += reply.costMicros;
+      task.relayListCostUsd = (task.relayListCostUsd ?? 0) + (reply.listCostUsd ?? 0);
       task.inputTokens += reply.input + reply.cached;
       task.cachedTokens += reply.cached;
       task.outputTokens += reply.output;

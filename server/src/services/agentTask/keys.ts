@@ -3,6 +3,16 @@ import { Errors } from "../../utils/response";
 import { decryptJwxtSensitiveJson, encryptJwxtSensitiveJson } from "../jwxtSessionCrypto";
 import { AgentTaskModelError, classifyUpstreamError } from "./billing";
 import { getAgentTaskConfig, type AgentTaskRelay } from "./config";
+import {
+  DEFAULT_QUOTA_PER_UNIT,
+  getRelayCatalog,
+  relayEndpointKind,
+  relayEndpointUrl,
+  relayGroupRatios,
+  type RelayCatalog,
+  type RelayEndpointKind,
+  type RelayModelPrice,
+} from "./relayCatalog";
 
 /**
  * 用户自己的中转站密钥。
@@ -27,20 +37,40 @@ export function relayKeyHint(key: string) {
   return key.length > 12 ? `${key.slice(0, 5)}…${key.slice(-4)}` : "已保存";
 }
 
-/** Claude 系列走 Messages 接口（中转站要求这样才有缓存），其它走 Chat Completions。 */
-export function relayEndpointFor(relay: Pick<AgentTaskRelay, "baseUrl">, model: string) {
-  const base = relay.baseUrl.replace(/\/+$/u, "");
-  return /^claude/iu.test(model.trim()) ? `${base}/v1/messages` : `${base}/v1/chat/completions`;
+/**
+ * 这个模型的请求发到哪个地址：Claude 走 Messages，OpenAI 系走 Responses，其它看中转站声明的接口类型，
+ * 都没有才走 Chat Completions。declared 是 /api/pricing 里这个模型的 supported_endpoint_types。
+ */
+export function relayEndpointFor(relay: Pick<AgentTaskRelay, "baseUrl">, model: string, declared?: readonly string[] | null) {
+  return relayEndpointUrl(relay, relayEndpointKind(model, declared));
 }
 
 /** 模型列表里不是对话模型的（生图、向量、语音之类）不给任务用。 */
 export function isChatModelId(id: string) {
-  return !/image|embed|tts|whisper|rerank|moderation|dall-?e|sora|video|audio|speech|midjourney|^mj[_-]|suno|flux|stable-?diffusion|alpha-search|realtime|transcri/iu.test(id);
+  return !/image|imagine|embed|bge-|m3e|tts|whisper|rerank|moderation|dall-?e|sora|veo|kling|vidu|video|audio|speech|music|midjourney|^mj[_-]|suno|flux|cogview|wanx|seedream|seedance|jimeng|ideogram|recraft|stable-?diffusion|alpha-search|realtime|transcri|davinci-00|babbage/iu.test(id);
 }
 
-/** 把中转站回的模型和后台推荐的合起来排：推荐的在前，其余按名字。 */
-export function arrangeRelayModels(available: string[], relay: Pick<AgentTaskRelay, "models" | "restrictModels">) {
-  const chat = [...new Set(available.filter((id) => id && isChatModelId(id)))];
+/** 中转站声明这个模型只做生图、视频、重排这类事的，也不给任务用。没有声明的不拦。 */
+function declaredAsChat(endpoints: readonly string[] | undefined) {
+  if (!endpoints?.length) return true;
+  if (endpoints.some((type) => /image|video|rerank|embedding|audio/iu.test(type))) return false;
+  return endpoints.some((type) => type === "openai" || type === "openai-response" || type === "anthropic" || type === "gemini");
+}
+
+/**
+ * 把中转站回的模型和后台推荐的合起来排：推荐的在前，其余按名字。
+ * limits 是这把密钥的模型限制（没设就是 null），catalog 是中转站公开的模型目录，两个都可以不给。
+ */
+export function arrangeRelayModels(
+  available: string[],
+  relay: Pick<AgentTaskRelay, "models" | "restrictModels">,
+  extra: { limits?: readonly string[] | null; catalog?: Pick<RelayCatalog, "models"> | null } = {},
+) {
+  const limits = extra.limits?.length ? new Set(extra.limits) : null;
+  const chat = [...new Set(available.filter((id) => id
+    && isChatModelId(id)
+    && (!limits || limits.has(id))
+    && declaredAsChat(extra.catalog?.models.get(id)?.endpoints)))];
   const preferred = relay.models.filter((id) => chat.includes(id));
   if (relay.restrictModels) return preferred;
   const rest = chat.filter((id) => !preferred.includes(id)).sort((a, b) => a.localeCompare(b));
@@ -80,6 +110,67 @@ export async function fetchRelayModels(relay: AgentTaskRelay, key: string): Prom
   return list.map((item: any) => String(item?.id ?? "")).filter(Boolean);
 }
 
+/** 这把密钥在中转站那边的情况。数字都是“额度”，除以换算比例才是美元。 */
+export interface RelayTokenUsage {
+  name: string;
+  available: number;
+  used: number;
+  unlimited: boolean;
+  /** 到期时间，Unix 秒；0 是永不过期。 */
+  expiresAt: number;
+  /** 只许用这些模型；没设限制是 null。 */
+  modelLimits: string[] | null;
+  /** 账户自己的额度；密钥没开“允许查询账户额度”就没有。 */
+  account: { available: number; used: number } | null;
+}
+
+/** new-api 的 /api/usage/token 返回的样子。字段对不上就回 null。 */
+export function parseRelayTokenUsage(json: any): RelayTokenUsage | null {
+  const data = json?.data;
+  if (!data || typeof data !== "object" || (json.code !== true && json.success !== true)) return null;
+  const available = Number(data.total_available);
+  const used = Number(data.total_used);
+  if (!Number.isFinite(available) || !Number.isFinite(used)) return null;
+  const limitsMap = data.model_limits && typeof data.model_limits === "object" ? data.model_limits as Record<string, unknown> : {};
+  const limits = Array.isArray(data.model_limits)
+    ? data.model_limits.map((item: unknown) => String(item)).filter(Boolean)
+    : Object.keys(limitsMap).filter((name) => limitsMap[name] !== false);
+  const account = data.user_quota && typeof data.user_quota === "object" ? data.user_quota as Record<string, unknown> : null;
+  const accountAvailable = Number(account?.total_available);
+  const expires = Number(data.expires_at);
+  return {
+    name: String(data.name ?? "").slice(0, 60),
+    available,
+    used,
+    unlimited: data.unlimited_quota === true,
+    expiresAt: Number.isFinite(expires) && expires > 0 ? Math.floor(expires) : 0,
+    modelLimits: data.model_limits_enabled === true && limits.length ? limits : null,
+    account: account && Number.isFinite(accountAvailable)
+      ? { available: accountAvailable, used: Number.isFinite(Number(account.total_used)) ? Number(account.total_used) : 0 }
+      : null,
+  };
+}
+
+/**
+ * 问中转站这把密钥自己的额度、到期时间和模型限制（new-api 的 /api/usage/token）。
+ * 老的 one-api 没有这个接口，连不上、认不出都回 null，调用方退回账单接口。
+ */
+export async function fetchRelayTokenUsage(relay: Pick<AgentTaskRelay, "baseUrl" | "name">, key: string): Promise<RelayTokenUsage | null> {
+  // 路由带不带末尾的斜杠各版本不一样，另一种写法会被重定向；带着密钥不跟重定向，两种各试一次
+  for (const path of ["/api/usage/token/", "/api/usage/token"]) {
+    try {
+      const result = await relayGet(relay, path, key);
+      if (result.status === 401 || result.status === 403) return null;
+      if (!result.ok) continue;
+      const usage = parseRelayTokenUsage(result.json);
+      if (usage) return usage;
+    } catch {
+      // 重定向或连不上：试下一种写法
+    }
+  }
+  return null;
+}
+
 /**
  * 密钥还剩多少额度。走 OpenAI 兼容的账单接口（new-api、one-api 都有）；
  * 密钥设成“无限额度”时查不到真实余额，回 null，页面上就不显示。
@@ -99,6 +190,69 @@ export async function fetchRelayBalance(relay: AgentTaskRelay, key: string): Pro
   }
 }
 
+/** 给页面看的密钥情况，钱都折成美元。查不到的项是 null。 */
+export interface RelayKeyStatus {
+  /** 现在还能花多少：密钥额度和账户余额里小的那个。 */
+  remainingUsd: number | null;
+  /** 这把密钥自己的剩余额度；不限额的密钥是 null。 */
+  keyRemainingUsd: number | null;
+  accountRemainingUsd: number | null;
+  unlimited: boolean;
+  usedUsd: number | null;
+  name: string;
+  /** 到期时间，ISO；永不过期是 null。 */
+  expiresAt: string | null;
+  modelLimits: string[] | null;
+}
+
+const usd = (quota: number, perUnit: number) => Math.round((quota / perUnit) * 10_000) / 10_000;
+
+export function describeRelayKeyStatus(
+  usage: RelayTokenUsage | null,
+  billing: { remainingUsd: number } | null,
+  quotaPerUnit = DEFAULT_QUOTA_PER_UNIT,
+): RelayKeyStatus {
+  if (!usage) {
+    return {
+      remainingUsd: billing?.remainingUsd ?? null,
+      keyRemainingUsd: null,
+      accountRemainingUsd: null,
+      unlimited: false,
+      usedUsd: null,
+      name: "",
+      expiresAt: null,
+      modelLimits: null,
+    };
+  }
+  const keyRemainingUsd = usage.unlimited ? null : Math.max(0, usd(usage.available, quotaPerUnit));
+  const accountRemainingUsd = usage.account
+    ? Math.max(0, usd(usage.account.available, quotaPerUnit))
+    : usage.unlimited ? billing?.remainingUsd ?? null : null;
+  const spendable = [keyRemainingUsd, accountRemainingUsd].filter((value): value is number => value !== null);
+  return {
+    remainingUsd: spendable.length ? Math.min(...spendable) : null,
+    keyRemainingUsd,
+    accountRemainingUsd,
+    unlimited: usage.unlimited,
+    usedUsd: Math.max(0, usd(usage.used, quotaPerUnit)),
+    name: usage.name,
+    expiresAt: usage.expiresAt ? new Date(usage.expiresAt * 1000).toISOString() : null,
+    modelLimits: usage.modelLimits,
+  };
+}
+
+/** 密钥的额度、到期和模型限制。先问 new-api 的令牌接口，没有再退回账单接口。 */
+export async function fetchRelayKeyStatus(relay: AgentTaskRelay, key: string): Promise<RelayKeyStatus> {
+  const [usage, catalog] = await Promise.all([
+    fetchRelayTokenUsage(relay, key).catch(() => null),
+    getRelayCatalog(relay),
+  ]);
+  // 令牌接口已经给出了账户额度就不用再问账单接口
+  const needBilling = !usage || (usage.unlimited && !usage.account);
+  const billing = needBilling ? await fetchRelayBalance(relay, key) : null;
+  return describeRelayKeyStatus(usage, billing, catalog?.quotaPerUnit ?? DEFAULT_QUOTA_PER_UNIT);
+}
+
 export interface UserRelayKey { key: string; model: string; hint: string }
 
 export async function getUserRelayKey(userId: number): Promise<UserRelayKey | null> {
@@ -113,22 +267,49 @@ export async function getUserRelayKey(userId: number): Promise<UserRelayKey | nu
   }
 }
 
-const modelCache = new Map<number, { at: number; models: string[] }>();
+const modelCache = new Map<number, { at: number; models: string[]; limits: string[] | null }>();
 
 export function forgetRelayModels(userId: number) {
   modelCache.delete(userId);
 }
 
-/** 这个用户现在能选的模型（按后台的推荐排好）。 */
+/** 这个用户现在能选的模型（按后台的推荐排好）。密钥设了模型限制的只列允许的那些。 */
 export async function listUserRelayModels(userId: number, options: { fresh?: boolean } = {}): Promise<string[]> {
   const config = await getAgentTaskConfig();
   const saved = await getUserRelayKey(userId);
   if (!saved) return [];
+  const catalog = await getRelayCatalog(config.relay);
   const cached = modelCache.get(userId);
-  if (cached && !options.fresh && Date.now() - cached.at < MODELS_TTL_MS) return arrangeRelayModels(cached.models, config.relay);
-  const models = await fetchRelayModels(config.relay, saved.key);
-  modelCache.set(userId, { at: Date.now(), models });
-  return arrangeRelayModels(models, config.relay);
+  if (cached && !options.fresh && Date.now() - cached.at < MODELS_TTL_MS) {
+    return arrangeRelayModels(cached.models, config.relay, { limits: cached.limits, catalog });
+  }
+  const [models, usage] = await Promise.all([
+    fetchRelayModels(config.relay, saved.key),
+    fetchRelayTokenUsage(config.relay, saved.key).catch(() => null),
+  ]);
+  const limits = usage?.modelLimits ?? null;
+  modelCache.set(userId, { at: Date.now(), models, limits });
+  return arrangeRelayModels(models, config.relay, { limits, catalog });
+}
+
+/** 选模型时给人看的：走哪个接口、标价多少、在哪些分组里各是几倍。 */
+export interface RelayModelDetail {
+  endpoint: RelayEndpointKind;
+  price: RelayModelPrice | null;
+  groups: Array<{ group: string; ratio: number }>;
+}
+
+export function describeRelayModels(models: string[], catalog: RelayCatalog | null): Record<string, RelayModelDetail> {
+  const details: Record<string, RelayModelDetail> = {};
+  for (const id of models) {
+    const info = catalog?.models.get(id);
+    details[id] = {
+      endpoint: relayEndpointKind(id, info?.endpoints),
+      price: info?.price ?? null,
+      groups: relayGroupRatios(catalog, id),
+    };
+  }
+  return details;
 }
 
 export function pickDefaultRelayModel(models: string[], relay: Pick<AgentTaskRelay, "defaultModel">, preferred = "") {
@@ -147,7 +328,12 @@ export async function saveUserRelayKey(userId: number, rawKey: string, model = "
   } catch (error) {
     throw Errors.badRequest(error instanceof Error ? error.message : "密钥没有通过检查");
   }
-  const models = arrangeRelayModels(available, config.relay);
+  const [usage, catalog] = await Promise.all([
+    fetchRelayTokenUsage(config.relay, key).catch(() => null),
+    getRelayCatalog(config.relay),
+  ]);
+  const limits = usage?.modelLimits ?? null;
+  const models = arrangeRelayModels(available, config.relay, { limits, catalog });
   if (!models.length) throw Errors.badRequest(`这个密钥在${config.relay.name}里没有可用的对话模型：到那边看看密钥的分组和模型限制`);
   const chosen = pickDefaultRelayModel(models, config.relay, model.trim());
   const keyCipher = encryptJwxtSensitiveJson(PURPOSE, contextOf(userId), { key });
@@ -157,7 +343,7 @@ export async function saveUserRelayKey(userId: number, rawKey: string, model = "
     create: { userId, keyCipher, hint, model: chosen },
     update: { keyCipher, hint, model: chosen },
   });
-  modelCache.set(userId, { at: Date.now(), models: available });
+  modelCache.set(userId, { at: Date.now(), models: available, limits });
   return { hint, model: chosen, models };
 }
 

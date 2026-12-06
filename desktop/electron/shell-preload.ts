@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld("cpuShell", {
     close: (id: string) => ipcRenderer.invoke("tabs:close", id),
     reload: (id: string) => ipcRenderer.invoke("tabs:reload", id),
     goBack: (id: string) => ipcRenderer.invoke("tabs:go-back", id),
+    goForward: (id: string) => ipcRenderer.invoke("tabs:go-forward", id),
+    stop: (id: string) => ipcRenderer.invoke("tabs:stop", id),
+    openAssistant: () => ipcRenderer.invoke("tabs:open-assistant"),
     openHome: () => ipcRenderer.invoke("tabs:open-home"),
     setMuted: (id: string, muted: boolean) => ipcRenderer.invoke("tabs:set-muted", id, muted),
     openLearning: (platformId?: string) => ipcRenderer.invoke("tabs:open-learning", platformId),
@@ -114,6 +117,11 @@ contextBridge.exposeInMainWorld("cpuShell", {
     checkNow: () => ipcRenderer.invoke("update:check-now"),
     installNow: () => ipcRenderer.invoke("update:install-now"),
     onState: (callback: (state: any) => void) => on("update:state", callback)
+  },
+
+  // 主站页面请求打开工具页的某一个分区（比如拾间AI 里点“去设置”）
+  tools: {
+    onShowPane: (callback: (pane: string) => void) => on("tools:show-pane", callback)
   },
 
   window: {

@@ -1,11 +1,13 @@
 <template>
   <el-config-provider :locale="zhCn" :z-index="5000">
     <router-view :key="routeViewKey" />
-    <ExtensionHost :blocked="dataAuthOpen || strongNoticeOpen || directNoticeOpen || inAppTipOpen" />
-    <SmartPostTaskIndicator />
-    <AndroidUpdateDialog />
-    <NativeAppUpdateDialog v-if="storeAppShell" />
-    <LegacyDomainMigrationDialog />
+    <template v-if="!desktopAssistantSurface">
+      <ExtensionHost :blocked="dataAuthOpen || strongNoticeOpen || directNoticeOpen || inAppTipOpen" />
+      <SmartPostTaskIndicator />
+      <AndroidUpdateDialog />
+      <NativeAppUpdateDialog v-if="storeAppShell" />
+      <LegacyDomainMigrationDialog />
+    </template>
     <SchoolMfaDialog />
     <el-dialog
       v-model="dataAuthOpen"
@@ -176,11 +178,14 @@ import LegacyDomainMigrationDialog from "@/components/common/LegacyDomainMigrati
 import SchoolMfaDialog from "@/components/common/SchoolMfaDialog.vue";
 import { detectInAppBrowser, isWechatServiceClient, shouldAutoSuggestExternalBrowser } from "@/utils/inAppBrowser";
 import { copyText } from "@/utils/userGroup";
-import { isHarmonyNativeApp, isIosNativeApp } from "@/utils/clientInfo";
+import { isDesktopAssistantSurface, isHarmonyNativeApp, isIosNativeApp } from "@/utils/clientInfo";
 
 // Only the iOS and HarmonyOS apps announce store updates, so other clients never load the dialog.
 const NativeAppUpdateDialog = defineAsyncComponent(() => import("@/components/install/NativeAppUpdateDialog.vue"));
 const storeAppShell = isIosNativeApp() || isHarmonyNativeApp();
+// 桌面端常驻的“拾间AI”标签只显示拾间AI：授权协议、站务强提醒、私信提醒、创意工坊扩展这些全站级的东西
+// 都由旁边的主站标签负责，这里不再各弹一次。
+const desktopAssistantSurface = isDesktopAssistantSurface();
 
 const auth = useAuthStore();
 const msg = useMessageStore();
@@ -341,6 +346,7 @@ watch(
   () => {
     strongNoticeLoadSeq += 1;
     strongNoticeLoading = false;
+    if (desktopAssistantSurface) return;
     if (auth.isLoggedIn) {
       if (auth.needDataAuthAgreement) {
         suspendStrongNotice();

@@ -22,6 +22,10 @@ export interface AgentTask {
   inputTokens: number;
   cachedTokens: number;
   outputTokens: number;
+  /** 用自己的密钥时：中转站实际扣掉的美元数（按密钥额度前后差算，读不到是 null）。 */
+  costUsd?: number | null;
+  /** 用自己的密钥时：按中转站标价（分组倍率 1）估的美元数，没有价格是 null。 */
+  listCostUsd?: number | null;
   stepCount: number;
   usesNode: boolean;
   scheduled: boolean;
@@ -66,7 +70,26 @@ export interface AgentTaskOptions {
   maxSchedules: number;
 }
 
-export interface AgentTaskModels { models: string[]; model: string; problem: string; message: string }
+export interface AgentTaskModelPrice { input: number | null; output: number | null; cacheRead: number | null; perRequest: number | null; varies: boolean }
+export interface AgentTaskModelDetail {
+  /** 这个模型走哪种接口。 */
+  endpoint: "messages" | "responses" | "chat";
+  /** 中转站标价，美元／百万 token，分组倍率 1。 */
+  price: AgentTaskModelPrice | null;
+  groups: Array<{ group: string; ratio: number }>;
+}
+export interface AgentTaskModels { models: string[]; model: string; problem: string; message: string; details?: Record<string, AgentTaskModelDetail> }
+export interface AgentTaskBalance {
+  /** 现在还能花多少：密钥额度和账户余额里小的那个。 */
+  remainingUsd: number | null;
+  keyRemainingUsd?: number | null;
+  accountRemainingUsd?: number | null;
+  unlimited?: boolean;
+  usedUsd?: number | null;
+  name?: string;
+  expiresAt?: string | null;
+  modelLimits?: string[] | null;
+}
 
 export interface AgentTaskSchedule {
   id: string;
@@ -112,7 +135,7 @@ export const agentTaskApi = {
   removeKey: (options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/key`, options),
   models: (fresh = false, options?: RequestOptions) =>
     request.get<AgentTaskModels>(`${base}/models`, fresh ? { fresh: 1 } : undefined, { ...quiet, ...options }),
-  balance: (options?: RequestOptions) => request.get<{ remainingUsd: number | null }>(`${base}/balance`, undefined, { ...quiet, ...options }),
+  balance: (options?: RequestOptions) => request.get<AgentTaskBalance>(`${base}/balance`, undefined, { ...quiet, ...options }),
 
   schedules: (options?: RequestOptions) => request.get<{ schedules: AgentTaskSchedule[] }>(`${base}/schedules`, undefined, { ...quiet, ...options }),
   createSchedule: (input: AgentTaskScheduleInput, options?: RequestOptions) =>

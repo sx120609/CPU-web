@@ -1697,7 +1697,9 @@ function scrollConversation(force = false, toEnd = false) {
       // 回答比一屏长时停在问题处，从头读；要看末尾有“回到最新”
       const questions = element.querySelectorAll<HTMLElement>(".sj-msg--user");
       const question = questions[questions.length - 1];
-      const target = question && follow === "question" ? Math.min(maxScrollTop, Math.max(0, question.offsetTop - 16)) : maxScrollTop;
+      // 停靠布局下顶栏浮在对话上面（assistant.css 里那条渐隐），问题要停在它下面
+      const headroom = historyDocked.value ? 62 : 16;
+      const target = question && follow === "question" ? Math.min(maxScrollTop, Math.max(0, question.offsetTop - headroom)) : maxScrollTop;
       element.scrollTop = composerFocused.value && conversationAnchorBottomGap !== null
         ? Math.min(target, Math.max(0, maxScrollTop - conversationAnchorBottomGap))
         : target;
