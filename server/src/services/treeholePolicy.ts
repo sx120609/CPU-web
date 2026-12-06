@@ -350,10 +350,21 @@ export function roomQuotePreview(
 ): { state: RoomQuoteState; text: string } {
   if (message.recalledAt) return { state: "recalled", text: "" };
   if (viewer.role === "visitor" && viewer.joinedAt && message.createdAt.getTime() < viewer.joinedAt.getTime()) return { state: "hidden", text: "" };
+  return { state: "ok", text: quoteExcerpt(message) };
+}
+
+/** 引用块里的一小段原文：压成一行，最多 80 个字；图片写成“[图片] 配文”。 */
+export function quoteExcerpt(message: { kind: string; content: string }) {
   const words = [...message.content.replace(/\s+/gu, " ").trim()];
   const text = words.length > ROOM_QUOTE_PREVIEW_MAX ? `${words.slice(0, ROOM_QUOTE_PREVIEW_MAX).join("")}…` : words.join("");
-  if (message.kind === "image") return { state: "ok", text: text ? `[图片] ${text}` : "[图片]" };
-  return { state: "ok", text };
+  if (message.kind === "image") return text ? `[图片] ${text}` : "[图片]";
+  return text;
+}
+
+/** 一对一对话（留言、私聊）里能被引用的只有双方说的话，系统提示和社群推荐卡片不能。 */
+export function canQuoteSessionMessage(message: { kind: string; sender: string } | null | undefined) {
+  if (!message) return false;
+  return (message.sender === "visitor" || message.sender === "host") && (message.kind === "text" || message.kind === "image");
 }
 
 /** 这条消息能不能被引用：系统提示和已撤回的不能，来访者也不能引用自己进群之前的消息。 */

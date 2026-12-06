@@ -81,6 +81,14 @@ export interface TreeholeRoomInvite {
   application: { status: string; rejectReason: string | null } | null;
 }
 
+/** 一对一对话里被引用的那条消息：谁说的，加一小段原文。 */
+export interface TreeholeMessageQuote {
+  id: number;
+  sender: "visitor" | "host" | "system";
+  mine: boolean;
+  text: string;
+}
+
 export interface TreeholeMessage {
   id: number;
   sender: "visitor" | "host" | "system";
@@ -89,6 +97,7 @@ export interface TreeholeMessage {
   content: string;
   image: TreeholeImageRef | null;
   room: TreeholeRoomInvite | null;
+  quote: TreeholeMessageQuote | null;
   createdAt: string;
 }
 
@@ -435,7 +444,7 @@ export const treeholeApi = {
   session: (id: number) => request.get<TreeholeSessionDetail>(`/treehole/sessions/${id}`),
   sessionMessages: (id: number, params: { after?: number; before?: number }) =>
     request.get<{ session: TreeholeSession; messages: TreeholeMessage[]; hasMore: boolean }>(`/treehole/sessions/${id}/messages`, params, quiet),
-  send: (id: number, payload: { content: string; imageId: number | null }) => request.post<TreeholeMessage>(`/treehole/sessions/${id}/messages`, payload),
+  send: (id: number, payload: { content: string; imageId: number | null; replyToId?: number | null }) => request.post<TreeholeMessage>(`/treehole/sessions/${id}/messages`, payload),
   endSession: (id: number) => request.post<{ ended: boolean }>(`/treehole/sessions/${id}/end`),
   leaveContact: (id: number, contact: string) => request.post<{ saved: boolean }>(`/treehole/sessions/${id}/contact`, { contact }),
   setTag: (id: number, tag: TreeholeTag, crisis?: TreeholeCrisisInput) => request.post<{ tag: TreeholeTag; caseId?: number }>(`/treehole/sessions/${id}/tag`, { tag, crisis }),

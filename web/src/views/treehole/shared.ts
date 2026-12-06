@@ -253,6 +253,122 @@ export function useChatScroll(body: Ref<HTMLElement | null>) {
   return { unseen, nearBottom, toBottom, beforeIncoming, onScroll, keepBottomOnResize };
 }
 
+/**
+ * 消息上的操作入口，照聊天软件的习惯来：手机长按、电脑右键，点一下也行。
+ * 选中后消息下面出现“引用”等按钮。allowed 返回 false 的消息（系统提示等）不响应。
+ */
+export function useMessagePress(body: Ref<HTMLElement | null>, allowed: (id: number) => boolean) {
+  const selectedId = ref<number | null>(null);
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let startX = 0;
+  let startY = 0;
+  // 长按之后抬手的那一下不算点击，否则刚选中又被取消。
+  let held = false;
+
+  const cancel = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+  onBeforeUnmount(cancel);
+
+  function open(id: number) {
+    selectedId.value = id;
+    // 最后几条消息的按钮可能在可视区域外面，带进来。
+    void nextTick(() => body.value?.querySelector(`[data-mid="${id}"] .th-msg-tools`)?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function handlers(id: number) {
+    return {
+      click: () => {
+        if (held) {
+          held = false;
+          return;
+        }
+        if (!allowed(id)) return;
+        if (selectedId.value === id) selectedId.value = null;
+        else open(id);
+      },
+      contextmenu: (event: MouseEvent) => {
+        if (!allowed(id)) return;
+        // 已经选中了一段文字时不拦，让系统菜单出来方便复制。
+        if (window.getSelection()?.toString()) return;
+        event.preventDefault();
+        cancel();
+        open(id);
+      },
+      pointerdown: (event: PointerEvent) => {
+        held = false;
+        cancel();
+        if (event.pointerType === "mouse" || !allowed(id)) return;
+        startX = event.clientX;
+        startY = event.clientY;
+        timer = setTimeout(() => {
+          timer = null;
+          held = true;
+          open(id);
+        }, 420);
+      },
+      pointermove: (event: PointerEvent) => {
+        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > 10) cancel();
+      },
+      pointerup: cancel,
+      pointercancel: cancel,
+      pointerleave: cancel,
+    };
+  }
+
+  return { selectedId, handlers, clear: () => { selectedId.value = null; } };
+}
+
+const QUOTE_TIP_KEY = "cpu-treehole-quote-tip";
+
+/** 第一次进聊天时提示一句怎么引用，点“知道了”或者引用过一次之后不再出现。 */
+export function useQuoteTip() {
+  const read = () => {
+    try {
+      return window.localStorage.getItem(QUOTE_TIP_KEY) !== "1";
+    } catch {
+      return false;
+    }
+  };
+  const visible = ref(typeof window !== "undefined" && read());
+  const desktop = typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+  const text = desktop ? "把鼠标移到一条消息上，或者右键点它，可以引用回复" : "长按一条消息，可以引用回复";
+  function dismiss() {
+    if (!visible.value) return;
+    visible.value = false;
+    try {
+      window.localStorage.setItem(QUOTE_TIP_KEY, "1");
+    } catch {
+      /* 存不了就下次再提示 */
+    }
+  }
+  return { visible, text, dismiss };
+}
+
+/** 复制消息文字。手机上气泡不能长按选字（长按用来打开操作），所以单独给一个“复制”。 */
+export async function copyMessageText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    }
+    area.remove();
+    return copied;
+  }
+}
+
 export function errorText(error: unknown, fallback = "加载失败，请稍后重试") {
   const anyError = error as { response?: { data?: { message?: string } }; message?: string };
   return anyError?.response?.data?.message || anyError?.message || fallback;

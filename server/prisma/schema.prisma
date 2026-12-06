@@ -3378,6 +3378,7 @@ model TreeholeMessage {
   content   String   @default("")
   imageId   Int?
   roomId    Int? // room-invite 卡片指向的社群
+  replyToId Int? // 引用回复的那条消息（同一段对话内）
   createdAt DateTime @default(now())
 
   session TreeholeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)

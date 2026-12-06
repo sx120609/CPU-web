@@ -11,6 +11,7 @@ import {
 import {
   claimStatusOf,
   hostDisplayName,
+  quoteExcerpt,
   roomCategoryLabel,
   treeholeSessionRole,
   type TreeholeSessionRole,
@@ -110,10 +111,24 @@ async function roomInviteStates(messages: SessionMessageRow[], role: TreeholeSes
 }
 
 export async function serializeMessages(messages: SessionMessageRow[], role: TreeholeSessionRole, visitorId: number) {
-  const [images, rooms] = await Promise.all([
+  const quotedIds = [...new Set(messages.map((message) => message.replyToId).filter((id): id is number => typeof id === "number"))];
+  const [images, rooms, quoted] = await Promise.all([
     imageSummaries(messages.map((message) => message.imageId)),
     roomInviteStates(messages, role, visitorId),
+    quotedIds.length
+      ? prisma.treeholeMessage.findMany({
+        where: { id: { in: quotedIds }, sessionId: { in: [...new Set(messages.map((message) => message.sessionId))] } },
+        select: { id: true, sessionId: true, sender: true, kind: true, content: true },
+      })
+      : [],
   ]);
+  const quotedMap = new Map(quoted.map((row) => [row.id, row]));
+  // 引用只认同一段对话里的消息，别的对话的内容不会被带出来。
+  const quoteOf = (message: SessionMessageRow) => {
+    const source = message.replyToId ? quotedMap.get(message.replyToId) : null;
+    if (!source || source.sessionId !== message.sessionId) return null;
+    return { id: source.id, sender: source.sender, mine: source.sender === role, text: quoteExcerpt(source) };
+  };
   return messages.map((message) => ({
     id: message.id,
     sender: message.sender,
@@ -122,6 +137,7 @@ export async function serializeMessages(messages: SessionMessageRow[], role: Tre
     content: message.content,
     image: message.imageId ? images.get(message.imageId) ?? null : null,
     room: message.roomId ? rooms.get(message.roomId) ?? null : null,
+    quote: quoteOf(message),
     createdAt: message.createdAt,
   }));
 }

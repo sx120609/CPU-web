@@ -31,9 +31,22 @@ import {
   ROOM_AI_REVIEW_SYSTEM_PROMPT,
   canEndSession,
   canQuoteRoomMessage,
+  canQuoteSessionMessage,
+  quoteExcerpt,
   roomQuotePreview,
   DEFAULT_ROOM_RULES,
 } from "../src/services/treeholePolicy";
+
+test("one-to-one chats quote only what the two sides said", () => {
+  assert.equal(canQuoteSessionMessage({ kind: "text", sender: "visitor" }), true);
+  assert.equal(canQuoteSessionMessage({ kind: "image", sender: "host" }), true);
+  assert.equal(canQuoteSessionMessage({ kind: "notice", sender: "system" }), false);
+  assert.equal(canQuoteSessionMessage({ kind: "room-invite", sender: "host" }), false);
+  assert.equal(canQuoteSessionMessage(null), false);
+  assert.equal(quoteExcerpt({ kind: "text", content: " 睡不着\n\n一直在想 " }), "睡不着 一直在想");
+  assert.equal(quoteExcerpt({ kind: "image", content: "" }), "[图片]");
+  assert.equal(quoteExcerpt({ kind: "text", content: "想".repeat(120) }), `${"想".repeat(80)}…`);
+});
 
 test("a quote shows a short excerpt of the original message", () => {
   const at = new Date("2026-12-06T10:00:00Z");

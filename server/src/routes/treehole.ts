@@ -40,6 +40,7 @@ import {
 } from "../services/treeholeSessions";
 import {
   canEndSession,
+  canQuoteSessionMessage,
   generateVisitorAlias,
   hostDisplayName,
   normalizeTopics,
@@ -491,6 +492,7 @@ async function remindIfStillUnread(sessionId: number, senderRole: "visitor" | "h
 const sendSchema = z.object({
   content: z.string().trim().max(2000, "单条消息不能超过 2000 字").optional().default(""),
   imageId: z.number().int().positive().nullable().optional().default(null),
+  replyToId: z.number().int().positive().nullable().optional().default(null),
 });
 
 treeholeRouter.post("/sessions/:id/messages", validate(sendSchema), async (req, res, next) => {
@@ -501,12 +503,16 @@ treeholeRouter.post("/sessions/:id/messages", validate(sendSchema), async (req, 
     if (role === "admin") throw Errors.forbidden("核心管理员只能查阅，不能在会话里发言");
     if (session.status !== "active") throw Errors.badRequest("这次倾诉已经结束了");
     if (!body.content && !body.imageId) throw Errors.badRequest("消息不能为空");
+    if (body.replyToId) {
+      const quoted = await prisma.treeholeMessage.findFirst({ where: { id: body.replyToId, sessionId: session.id }, select: { kind: true, sender: true } });
+      if (!canQuoteSessionMessage(quoted)) throw Errors.badRequest("引用的那条消息不在这段对话里，去掉引用再发吧");
+    }
     takeTreeholeRate(`message:${viewer.userId}`, 40, 60_000, "发得太快了，慢一点也没关系");
 
     const result = await prisma.$transaction(async (tx) => {
       const image = body.imageId ? await claimTreeholeImage(tx, body.imageId, viewer.userId) : null;
       const message = await tx.treeholeMessage.create({
-        data: { sessionId: session.id, sender: role, kind: image ? "image" : "text", content: body.content, imageId: image?.id ?? null },
+        data: { sessionId: session.id, sender: role, kind: image ? "image" : "text", content: body.content, imageId: image?.id ?? null, replyToId: body.replyToId },
       });
       const fresh = await tx.treeholeSession.findUniqueOrThrow({ where: { id: session.id } });
       const now = new Date();

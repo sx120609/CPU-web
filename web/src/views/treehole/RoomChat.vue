@@ -30,7 +30,7 @@
         <em>{{ rulesExpanded ? "收起" : "群规" }}</em>
       </button>
       <template v-if="rulesExpanded">
-        <p>这里只显示虚拟 ID。请互相温柔以待，不要打听身份、交换联系方式或互加好友。点一下消息可以引用回复。</p>
+        <p>这里只显示虚拟 ID。请互相温柔以待，不要打听身份、交换联系方式或互加好友。长按一条消息（电脑上右键）可以引用回复。</p>
         <p v-if="detail.me?.role === 'visitor'">群管理员（小艾绒）担心你的状况时可能会私聊你，私聊只有你们两个人能看到，回不回复由你决定。</p>
         <p v-if="detail.room.intro">{{ detail.room.intro }}</p>
       </template>
@@ -53,31 +53,37 @@
           >
             <span v-if="!message.mine && showAuthor" class="th-msg-author" :class="{ 'is-host': message.isHost }">{{ message.alias }}{{ message.isHost ? "（管理员）" : "" }}</span>
             <div v-if="message.recalled && !message.content && !message.image" class="th-bubble is-recalled">消息已被管理员撤回</div>
-            <div v-else-if="message.image" class="th-bubble th-bubble-image" :class="{ 'is-recalled': message.recalled, 'is-tappable': actionsOf(message).any }" @click="select(message)">
+            <div v-else-if="message.image" class="th-bubble th-bubble-image" :class="{ 'is-recalled': message.recalled, 'is-tappable': actionsOf(message).any }" v-on="pressOn(message.id)">
               <button v-if="message.quote" type="button" class="th-quote" @click.stop="jumpTo(message.quote)">
                 <span class="th-quote-author">{{ message.quote.alias }}</span>
                 <span class="th-quote-text">{{ quoteText(message.quote) }}</span>
               </button>
               <TreeholeImage :image="message.image" :mine="message.mine" />
               <div v-if="message.content" class="th-bubble-caption">{{ message.content }}</div>
+              <button v-if="actionsOf(message).quote" type="button" class="th-bubble-quick" title="引用" aria-label="引用这条消息" @click.stop="startQuote(message)"><el-icon><ChatLineSquare /></el-icon></button>
             </div>
-            <div v-else class="th-bubble" :class="{ 'is-recalled': message.recalled, 'is-tappable': actionsOf(message).any }" @click="select(message)">
+            <div v-else class="th-bubble" :class="{ 'is-recalled': message.recalled, 'is-tappable': actionsOf(message).any }" v-on="pressOn(message.id)">
               <button v-if="message.quote" type="button" class="th-quote" @click.stop="jumpTo(message.quote)">
                 <span class="th-quote-author">{{ message.quote.alias }}</span>
                 <span class="th-quote-text">{{ quoteText(message.quote) }}</span>
               </button>
               <span>{{ message.content }}</span>
+              <button v-if="actionsOf(message).quote" type="button" class="th-bubble-quick" title="引用" aria-label="引用这条消息" @click.stop="startQuote(message)"><el-icon><ChatLineSquare /></el-icon></button>
             </div>
             <div v-if="showTime || selectedId === message.id || (message.recalled && message.content)" class="th-msg-tools">
               <span class="th-msg-time">{{ clockText(message.createdAt) }}<template v-if="message.recalled && message.content"> · 已撤回</template></span>
               <template v-if="selectedId === message.id">
-                <el-button v-if="actionsOf(message).quote" text size="small" type="primary" class="th-msg-action" @click="startQuote(message)">引用</el-button>
-                <el-button v-if="actionsOf(message).chat" text size="small" type="primary" class="th-msg-action" @click="startChat(message.memberId, message.alias)">私聊</el-button>
-                <el-button v-if="actionsOf(message).recall" text size="small" type="danger" class="th-msg-action" @click="recall(message.id)">撤回</el-button>
+                <button v-if="actionsOf(message).quote" type="button" class="th-msg-action" @click="startQuote(message)">引用</button>
+                <button v-if="actionsOf(message).copy" type="button" class="th-msg-action is-plain" @click="copy(message)">复制</button>
+                <button v-if="actionsOf(message).chat" type="button" class="th-msg-action" @click="startChat(message.memberId, message.alias)">私聊</button>
+                <button v-if="actionsOf(message).recall" type="button" class="th-msg-action is-danger" @click="recall(message.id)">撤回</button>
               </template>
             </div>
           </div>
         </template>
+        <div v-if="quoteTip.visible.value && detail?.me && detail.room.status === 'active' && messages.length" class="th-system th-tip">
+          <span>{{ quoteTip.text }}</span><button type="button" @click="quoteTip.dismiss()">知道了</button>
+        </div>
       </template>
     </div>
     <button v-if="scroller.unseen.value" type="button" class="th-jump" @click="scroller.toBottom(true)">
@@ -124,7 +130,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { ArrowDown, ArrowLeft, Close, MoreFilled } from "@element-plus/icons-vue";
+import { ArrowDown, ArrowLeft, ChatLineSquare, Close, MoreFilled } from "@element-plus/icons-vue";
 import {
   treeholeApi,
   type TreeholeRoomDetail,
@@ -136,7 +142,7 @@ import {
 import Composer from "./Composer.vue";
 import RoomEditor from "./RoomEditor.vue";
 import TreeholeImage from "./TreeholeImage.vue";
-import { chatLines, clockText, errorText, timeText, useChatScroll, usePolling } from "./shared";
+import { chatLines, clockText, copyMessageText, errorText, timeText, useChatScroll, useMessagePress, usePolling, useQuoteTip } from "./shared";
 import "./treehole.css";
 
 const route = useRoute();
@@ -154,8 +160,6 @@ const membersOpen = ref(false);
 const editorOpen = ref(false);
 const members = ref<TreeholeRoomMember[]>([]);
 const rulesExpanded = ref(typeof window !== "undefined" && window.innerWidth >= 640);
-// 点一下消息才出现“引用”“私聊”“撤回”，不在每条消息下面都摆按钮。
-const selectedId = ref<number | null>(null);
 const quoting = ref<TreeholeRoomMessage | null>(null);
 const flashId = ref<number | null>(null);
 const composer = ref<{ focus: () => void } | null>(null);
@@ -181,19 +185,29 @@ function mergeMessages(incoming: TreeholeRoomMessage[]) {
   return added;
 }
 
-/** 点开一条消息后能做什么：成员可以引用，群管理员可以私聊发消息的同学，管理员可以撤回别人的消息。 */
+/** 选中一条消息后能做什么：成员可以引用，群管理员可以私聊发消息的同学，管理员可以撤回别人的消息。 */
 function actionsOf(message: TreeholeRoomMessage) {
   const value = detail.value;
   const live = Boolean(value) && value!.room.status === "active" && !message.recalled;
   const quote = live && Boolean(value!.me);
   const chat = live && value!.isRoomAdmin && !message.isHost && !message.mine;
   const recall = Boolean(value?.canModerate) && !message.mine && !message.recalled;
-  return { quote, chat, recall, any: quote || chat || recall };
+  const copy = !message.recalled && Boolean(message.content);
+  return { quote, chat, recall, copy, any: quote || chat || recall || copy };
 }
 
-function select(message: TreeholeRoomMessage) {
-  if (!actionsOf(message).any) return;
-  selectedId.value = selectedId.value === message.id ? null : message.id;
+// 长按（电脑上右键，点一下也行）选中消息，下面才出现“引用”“私聊”“撤回”，不在每条消息下面都摆按钮。
+const { selectedId, handlers: pressOn } = useMessagePress(body, (id) => {
+  const message = messages.value.find((item) => item.id === id);
+  return Boolean(message) && actionsOf(message!).any;
+});
+const quoteTip = useQuoteTip();
+
+async function copy(message: TreeholeRoomMessage) {
+  const copied = await copyMessageText(message.content);
+  selectedId.value = null;
+  if (copied) ElMessage.success("已复制");
+  else ElMessage.warning("没能复制，可以手动选中文字");
 }
 
 function quoteText(quote: TreeholeRoomQuote) {
@@ -205,6 +219,7 @@ function quoteText(quote: TreeholeRoomQuote) {
 function startQuote(message: TreeholeRoomMessage) {
   quoting.value = message;
   selectedId.value = null;
+  quoteTip.dismiss();
   composer.value?.focus();
 }
 
@@ -418,36 +433,6 @@ onMounted(load);
 }
 .th-room-rules p { margin-top: 6px; }
 .th-room-badge :deep(.el-badge__content) { top: 6px; }
-.th-msg-action { height: auto; margin-left: 0; padding: 0; font-size: var(--cpu-fs-xs); }
-.th-msg-tools { gap: 10px; }
-.th-bubble.is-tappable { cursor: pointer; }
-.th-quote-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-  padding: 6px 8px 6px 10px;
-  border-left: 3px solid var(--cpu-primary);
-  border-radius: 6px;
-  background: var(--cpu-surface-soft);
-  font-size: var(--cpu-fs-xs);
-}
-.th-quote-bar-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; }
-.th-quote-bar-copy strong { color: var(--cpu-hue-brand-ink); font-weight: 600; }
-.th-quote-bar-copy span { overflow: hidden; color: var(--cpu-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
-.th-quote-bar-close {
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--cpu-text-muted);
-  cursor: pointer;
-}
 .th-drawer-note { margin: 12px 2px 0; }
 .th-drawer-rows { margin-top: 12px; border: 1px solid var(--cpu-border-soft); border-radius: var(--cpu-radius-m); overflow: hidden; }
 </style>
