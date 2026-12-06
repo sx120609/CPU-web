@@ -38,6 +38,7 @@ import {
   tidySnapshot,
   typingModeOf
 } from "./personal-node-policy";
+import { systemList, systemRead, systemRun, systemWrite } from "./personal-node-system";
 import { readPreferences, writePreferences } from "./preferences";
 
 // 拾间节点：桌面端里的一个小后端，开启后只主动连主站，替本人的拾间AI 任务做几类事 ——
@@ -48,6 +49,9 @@ import { readPreferences, writePreferences } from "./preferences";
 // 支付信息和文件选择框不代填；网页自己发起的下载一律取消，下载只走 files.download。
 // 用户想让任务读到登录后才有的内容，就自己在这个标签里把网站登上；任务操作时用户
 // 随时可以接手。标签本身由 tabs.ts 管，这里通过 browserHost 拿它的页面。
+//
+// 用户另外打开“完全权限”（默认关）之后，任务还可以在这台电脑上运行命令、读写任意位置的
+// 文件（personal-node-system.ts）。网页上的那几条不变：密码、验证码、支付信息照样不代填。
 
 const PARTITION = "persist:cpu-agent-browser";
 const LOAD_TIMEOUT_MS = 30_000;
@@ -65,6 +69,8 @@ export type PersonalNodeState = {
   enabled: boolean;
   /** 用户是否允许任务在网页上点击、填写。 */
   interactive: boolean;
+  /** 用户是否允许任务运行命令、读写工作文件夹以外的文件。 */
+  fullAccess: boolean;
   phase: NodeStatus["phase"];
   message: string;
   workspace: string;
@@ -103,6 +109,8 @@ export type PersonalNodeService = {
   setEnabled: (enabled: boolean) => Promise<PersonalNodeState>;
   /** “允许操作网页”开关。改了要重新跟主站报一次自己会什么。 */
   setInteractive: (enabled: boolean) => Promise<PersonalNodeState>;
+  /** “完全权限”开关。同样要重新报一次本领。 */
+  setFullAccess: (enabled: boolean) => Promise<PersonalNodeState>;
   chooseWorkspace: () => Promise<PersonalNodeState>;
   resetWorkspace: () => Promise<PersonalNodeState>;
   openWorkspace: () => Promise<void>;
@@ -506,7 +514,11 @@ const ACTION_TEXT: Record<string, string> = {
   "files.read": "读取文件",
   "files.readBinary": "读取文档",
   "files.download": "下载文件",
-  "files.list": "查看工作文件夹"
+  "files.list": "查看工作文件夹",
+  "system.run": "运行命令",
+  "system.read": "读取文件",
+  "system.write": "写入文件",
+  "system.list": "查看文件夹"
 };
 
 const cancelled = (): NodeActionError => new NodeActionError("NODE_CANCELLED", "已取消");
@@ -555,6 +567,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   const pendingRequests = new Set<number>();
   /** 跟主站报本领时要用，hello 是同步的，所以在这里留一份。 */
   let interactive = true;
+  let fullAccess = false;
   let queue: Promise<unknown> = Promise.resolve();
   const recent: PersonalNodeActivity[] = [];
   let status: NodeStatus = { phase: "off", message: "", since: Date.now() };
@@ -567,6 +580,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     return {
       enabled: personalNode.enabled,
       interactive: personalNode.interactive,
+      fullAccess: personalNode.fullAccess,
       phase: personalNode.enabled ? status.phase : "off",
       message: personalNode.enabled ? status.message : "",
       workspace: workspaceOf(personalNode.workspace),
@@ -1288,6 +1302,17 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     return { files: files.slice(0, 200) };
   };
 
+  /* ------------------------------------------------------------ 完全权限 */
+
+  /** 完全权限的动作每次都再看一眼开关：用户刚关掉、连接还没重报本领的那一下也不能做。 */
+  const systemWorkspace = async (): Promise<string> => {
+    const { personalNode } = await readPreferences();
+    if (!personalNode.fullAccess) {
+      throw new NodeActionError("NODE_UNSUPPORTED", "这台电脑没有开“完全权限”，不能运行命令，也不能读写工作文件夹以外的文件");
+    }
+    return workspaceOf(personalNode.workspace);
+  };
+
   /* ---------------------------------------------------------------- 调度 */
 
   const describe = (action: string, input: Record<string, unknown>): string => {
@@ -1298,6 +1323,8 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     if (action === "files.write" || action === "files.read" || action === "files.readBinary") {
       return `${base} ${String(input.name ?? "").slice(0, 40)}`;
     }
+    if (action === "system.run") return `${base} ${String(input.command ?? "").replace(/\s+/gu, " ").slice(0, 60)}`;
+    if (action.startsWith("system.")) return `${base} ${String(input.path ?? "").slice(-48)}`;
     return base;
   };
 
@@ -1318,6 +1345,10 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       case "files.readBinary": return filesReadBinary(input);
       case "files.download": return filesDownload(input, signal);
       case "files.list": return filesList();
+      case "system.run": return systemRun(input, { workspace: await systemWorkspace(), signal });
+      case "system.read": return systemRead(input, { workspace: await systemWorkspace() });
+      case "system.write": return systemWrite(input, { workspace: await systemWorkspace() });
+      case "system.list": return systemList(input, { workspace: await systemWorkspace() });
       default: throw new NodeActionError("NODE_UNSUPPORTED", "这个版本的桌面端还不会这个操作，请更新");
     }
   };
@@ -1354,7 +1385,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       deviceName: os.hostname().slice(0, 60),
       platform: process.platform,
       appVersion: app.getVersion(),
-      features: nodeFeatures(interactive)
+      features: nodeFeatures(interactive, fullAccess)
     }),
     execute,
     onStatus: (next) => {
@@ -1374,6 +1405,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   const apply = async (): Promise<PersonalNodeState> => {
     const { personalNode } = await readPreferences();
     interactive = personalNode.interactive;
+    fullAccess = personalNode.fullAccess;
     if (personalNode.enabled) {
       await ensureNodeId();
       client.start();
@@ -1407,6 +1439,21 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
         await writePreferences({ personalNode: { ...personalNode, interactive: enabled } });
         interactive = enabled;
         // 主站按连接时报的本领派活，改了就断开重连，重新报一次
+        if (personalNode.enabled) {
+          client.stop();
+          client.start();
+        }
+      }
+      const state = await buildState();
+      deps.onChange(state);
+      return state;
+    },
+    setFullAccess: async (enabled) => {
+      const { personalNode } = await readPreferences();
+      if (personalNode.fullAccess !== enabled) {
+        await writePreferences({ personalNode: { ...personalNode, fullAccess: enabled } });
+        fullAccess = enabled;
+        note(enabled ? "打开了完全权限" : "关掉了完全权限", true);
         if (personalNode.enabled) {
           client.stop();
           client.start();

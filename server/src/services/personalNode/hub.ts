@@ -3,6 +3,7 @@ import type { Response } from "express";
 import {
   PERSONAL_NODE_ACTION_FEATURE,
   PERSONAL_NODE_PROTOCOL_VERSION,
+  PERSONAL_NODE_SYSTEM_AVAILABLE,
   PersonalNodeError,
   PersonalNodeErrorCode,
   type PersonalNodeAction,
@@ -33,6 +34,11 @@ const DEFAULT_TIMEOUT_MS: Record<PersonalNodeAction, number> = {
   "files.download": 150_000,
   "browser.fetch": 90_000,
   "files.readBinary": 30_000,
+  // 命令自己的超时由节点管（调用方按它另给 timeoutMs），这里只是没给时的兜底
+  "system.run": 150_000,
+  "system.read": 30_000,
+  "system.write": 30_000,
+  "system.list": 30_000,
 };
 
 interface PendingCommand {
@@ -195,13 +201,16 @@ export function requestPersonalNode<A extends PersonalNodeAction>(
   if (!session || session.closed) {
     return Promise.reject(new PersonalNodeError(PersonalNodeErrorCode.offline, "电脑上的拾间节点不在线"));
   }
-  if (!session.hello.features.includes(PERSONAL_NODE_ACTION_FEATURE[action])) {
-    return Promise.reject(new PersonalNodeError(
-      PersonalNodeErrorCode.unsupported,
-      PERSONAL_NODE_ACTION_FEATURE[action] === "browser.act" && session.hello.features.includes("files.binary")
+  const feature = PERSONAL_NODE_ACTION_FEATURE[action];
+  if (!session.hello.features.includes(feature)) {
+    const reason = feature === "system"
+      ? session.hello.features.includes(PERSONAL_NODE_SYSTEM_AVAILABLE)
+        ? "用户没有在这台电脑上打开“完全权限”，不能运行命令，也不能读写工作文件夹以外的文件"
+        : "电脑上的桌面端版本太旧，还没有“完全权限”，请更新桌面端"
+      : feature === "browser.act" && session.hello.features.includes("files.binary")
         ? "用户在拾间节点里关掉了“允许操作网页”，现在只能读网页，不能点击和填写"
-        : "电脑上的拾间节点版本太旧，还不支持这个操作，请更新桌面端",
-    ));
+        : "电脑上的拾间节点版本太旧，还不支持这个操作，请更新桌面端";
+    return Promise.reject(new PersonalNodeError(PersonalNodeErrorCode.unsupported, reason));
   }
   if (options.signal?.aborted) {
     return Promise.reject(new PersonalNodeError(PersonalNodeErrorCode.cancelled, "已取消"));

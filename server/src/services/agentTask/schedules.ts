@@ -94,7 +94,7 @@ export async function createAgentTaskSchedule(owner: { userId: number; schoolId:
       goal,
       model: input.model,
       keySource: input.keySource,
-      tokenLimit: Math.max(0, Math.floor(input.tokenLimit)),
+      tokenLimit: 0,
       kind: rule.kind,
       timeOfDay: rule.timeOfDay,
       weekdays: rule.weekdays.join(","),
@@ -113,7 +113,7 @@ export async function updateAgentTaskSchedule(userId: number, id: string, patch:
     if (isCampusAssistantPublicTopicRestricted(goal, [])) throw Errors.badRequest("这个话题拾间AI 不能处理");
     data.goal = goal;
   }
-  if (patch.tokenLimit !== undefined) data.tokenLimit = Math.max(0, Math.floor(patch.tokenLimit));
+  if (patch.tokenLimit !== undefined) data.tokenLimit = 0;
   if (patch.enabled !== undefined) data.enabled = patch.enabled;
   const current = ruleOf(row);
   const rule = checkRule({

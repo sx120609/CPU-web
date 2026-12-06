@@ -28,7 +28,7 @@ const {
   NODE_DOWNLOAD_EXTENSIONS, NODE_BINARY_EXTENSIONS, NODE_WORKSPACE_EXTENSIONS, NODE_MAX_REDIRECTS,
   cleanMime, mimeOfExtension, extensionOfMime, fileNameFromContentDisposition, deriveDownloadName, fetchKindOf,
   checkRedirectHop, refererFor, nodeFeatures, isNodeRef, sensitiveFieldReason, typingModeOf, tidySnapshot,
-  addressFromTyped
+  addressFromTyped, resolveSystemPath, clipOutput, dangerousCommandReason
 } = policy;
 const { createNodeClient, NodeActionError } = clientModule;
 
@@ -313,8 +313,66 @@ check("取文件时带的来源页不比浏览器多给", () => {
 /* ------------------------------------------------------------ 操作网页 */
 
 check("关掉“允许操作网页”就不再报会操作", () => {
-  assert.deepEqual(nodeFeatures(true), ["browser.read", "files", "browser.act", "files.download", "files.binary"]);
-  assert.deepEqual(nodeFeatures(false), ["browser.read", "files", "files.download", "files.binary"]);
+  assert.deepEqual(nodeFeatures(true), ["browser.read", "files", "browser.act", "files.download", "files.binary", "system.available"]);
+  assert.deepEqual(nodeFeatures(false), ["browser.read", "files", "files.download", "files.binary", "system.available"]);
+});
+
+/* ------------------------------------------------------------ 完全权限 */
+
+check("完全权限默认不报；开了才报 system，没开只报自己会", () => {
+  assert.equal(nodeFeatures(true).includes("system"), false);
+  assert.equal(nodeFeatures(true, false).includes("system"), false);
+  assert.deepEqual(nodeFeatures(true, true), ["browser.read", "files", "browser.act", "files.download", "files.binary", "system"]);
+  assert.deepEqual(nodeFeatures(false, true), ["browser.read", "files", "files.download", "files.binary", "system"]);
+});
+
+check("完全权限下的路径：绝对路径原样，~ 是主目录，相对路径落在工作文件夹里", () => {
+  const win = (value) => resolveSystemPath(value, "D:\\文档\\拾间AI", "C:\\Users\\me", "win32");
+  assert.equal(win("C:\\data\\a.txt"), "C:\\data\\a.txt");
+  assert.equal(win("C:/data/../b.txt"), "C:\\b.txt");
+  assert.equal(win("~"), "C:\\Users\\me");
+  assert.equal(win("~/Desktop/a.md"), "C:\\Users\\me\\Desktop\\a.md");
+  assert.equal(win("报告.md"), "D:\\文档\\拾间AI\\报告.md");
+  assert.equal(win("sub\\a.py"), "D:\\文档\\拾间AI\\sub\\a.py");
+  assert.equal(win('"C:\\Program Files\\a.txt"'), "C:\\Program Files\\a.txt");
+  const mac = (value) => resolveSystemPath(value, "/Users/me/Documents/拾间AI", "/Users/me", "darwin");
+  assert.equal(mac("/tmp/a.txt"), "/tmp/a.txt");
+  assert.equal(mac("~/Desktop"), "/Users/me/Desktop");
+  assert.equal(mac("notes/a.md"), "/Users/me/Documents/拾间AI/notes/a.md");
+  for (const bad of ["", "   ", null, undefined, 3, {}, "a\nb", "a\0b", "x".repeat(1001)]) assert.equal(win(bad), undefined, String(bad).slice(0, 20));
+});
+
+check("输出太长时留开头和结尾", () => {
+  assert.deepEqual(clipOutput("abc", 10), { text: "abc", truncated: false });
+  const long = `${"a".repeat(500)}${"b".repeat(500)}`;
+  const clipped = clipOutput(long, 100);
+  assert.equal(clipped.truncated, true);
+  assert.ok(clipped.text.startsWith("a".repeat(35)));
+  assert.ok(clipped.text.endsWith("b".repeat(65)));
+  assert.match(clipped.text, /省略了中间 900 字/u);
+});
+
+check("完全权限下也不执行：格式化、关机、删整块盘和系统目录", () => {
+  const refused = [
+    "format D: /q", "Format-Volume -DriveLetter D", "diskpart /s a.txt", "mkfs.ext4 /dev/sda1", "dd if=/dev/zero of=/dev/sda",
+    "shutdown /s /t 0", "Restart-Computer -Force", "sudo reboot", "bcdedit /delete {current}", "vssadmin delete shadows /all",
+    "rm -rf /", "rm -rf /*", "sudo rm -rf ~", "rm -rf ~/", "rm -fr $HOME", "cd /tmp && rm -rf /usr",
+    "Remove-Item C:\\ -Recurse -Force", "Remove-Item -Recurse -Force C:\\*", "rd /s /q C:\\Windows", "del /s /q C:\\Users",
+    'Remove-Item "C:\\Program Files" -Recurse', "Remove-Item $env:USERPROFILE -Recurse", "rmdir /s %USERPROFILE%",
+    ":(){ :|:& };:"
+  ];
+  for (const command of refused) assert.notEqual(dangerousCommandReason(command), "", command);
+});
+
+check("平常的命令不拦，包括删具体的文件夹", () => {
+  const fine = [
+    "dir", "Get-ChildItem -Recurse *.md", "python analyze.py --format json", "git status", "npm install", "pip install pandas",
+    "rm -rf ./build", "rm -rf node_modules", "rm -rf /tmp/work-123", "Remove-Item .\\dist -Recurse -Force",
+    "Remove-Item C:\\Users\\me\\Desktop\\old -Recurse", "del a.txt", "rd /s /q D:\\work\\tmp", "rm ~/Downloads/a.zip",
+    "ffmpeg -i a.mp4 -f mp3 a.mp3", "echo format the report", "Get-Process | Sort-Object CPU", "curl -L -o a.pdf https://example.com/a.pdf",
+    "Get-Content C:\\Windows\\System32\\drivers\\etc\\hosts", "ls /etc", "Format-Table -AutoSize", "git commit -m 'halt on error'"
+  ];
+  for (const command of fine) assert.equal(dangerousCommandReason(command), "", command);
 });
 
 check("元素编号只认快照编出来的那种", () => {

@@ -2195,6 +2195,7 @@ if (installMode || uninstallMode) {
       phase: state.phase,
       message: state.message,
       interactive: state.interactive,
+      fullAccess: state.fullAccess,
       deviceName: state.deviceName,
       browsing: state.browsing,
       activity: state.activity
@@ -2234,6 +2235,35 @@ if (installMode || uninstallMode) {
       if (choice.response !== 0) return siteNodeState(await node.getState());
       return siteNodeState(await node.setEnabled(true));
     });
+    /** 打开“完全权限”一律先过这道系统确认框，网页和设置页都绕不过去。默认按钮是取消。 */
+    const confirmFullAccess = async (): Promise<boolean> => {
+      const options: Electron.MessageBoxOptions = {
+        type: "warning",
+        buttons: ["开启完全权限", "取消"],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        title: "开启完全权限",
+        message: "让拾间AI 的任务完全使用这台电脑？",
+        detail: "开启后，你账号下的拾间AI 任务可以在这台电脑上运行命令、安装和启动程序，读取和修改任何你自己能打开的文件，不再限于工作文件夹。\n\n任务读到的网页内容可能把它带偏，做错的操作不一定能撤回。重要文件请先备份；不需要时随时可以在“工具 → 拾间节点”里关掉。\n\n网页上的密码、验证码和支付信息仍然不会代填。"
+      };
+      const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const choice = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+      return choice.response === 0;
+    };
+    const setFullAccess = async (enabled: boolean): Promise<PersonalNodeState> => {
+      const current = await node.getState();
+      if (current.fullAccess === enabled) return current;
+      if (enabled && !(await confirmFullAccess())) return node.getState();
+      return node.setFullAccess(enabled);
+    };
+    // 网页只能请求打开（要过确认框），不能替用户关：关是设置页里的事
+    ipcMain.handle("site:node-full-access", async (event) => {
+      if (!fromSitePage(event)) return null;
+      const current = await node.getState();
+      if (!current.enabled) return siteNodeState(current);
+      return siteNodeState(await setFullAccess(true));
+    });
     ipcMain.handle("site:node-open-settings", (event) => {
       if (!fromSitePage(event)) return;
       tabs?.openToolsTab();
@@ -2252,6 +2282,7 @@ if (installMode || uninstallMode) {
     ipcMain.handle("personal-node:state", () => node.getState());
     ipcMain.handle("personal-node:set-enabled", (_event, enabled: unknown) => node.setEnabled(enabled === true));
     ipcMain.handle("personal-node:set-interactive", (_event, enabled: unknown) => node.setInteractive(enabled === true));
+    ipcMain.handle("personal-node:set-full-access", (_event, enabled: unknown) => setFullAccess(enabled === true));
     ipcMain.handle("personal-node:choose-workspace", () => node.chooseWorkspace());
     ipcMain.handle("personal-node:reset-workspace", () => node.resetWorkspace());
     ipcMain.handle("personal-node:open-workspace", () => node.openWorkspace());

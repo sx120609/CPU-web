@@ -55,7 +55,7 @@
             <el-input v-model="modelsText" type="textarea" :rows="4" placeholder="claude-sonnet-5-5&#10;gpt-6-sol&#10;deepseek-v4-pro" />
           </label>
           <div class="field-stack">
-            <label><span>默认模型（空着用推荐的第一个）</span><el-input v-model="form.relay.defaultModel" maxlength="120" /></label>
+            <label><span>默认模型（空着用最新一代的 GPT）</span><el-input v-model="form.relay.defaultModel" maxlength="120" /></label>
             <el-checkbox v-model="form.relay.restrictModels">只许用推荐列表里的模型</el-checkbox>
           </div>
         </div>
@@ -81,10 +81,7 @@
       </section>
 
       <section class="settings-card">
-        <div class="section-head"><div><h3>用量上限和限度</h3><p>用户开任务时选一个 token 上限，到了就停下来问，不会自己往上加。填 0 的那一格是“不设上限”这个选项，不想给就把它改成别的数。</p></div></div>
-        <div class="field-grid">
-          <label v-for="(_, index) in form.tokenLimitChoices" :key="index"><span>可选上限 {{ index + 1 }}（万 token，0 = 不设上限）</span><el-input-number v-model="limitWan[index]" :min="0" :max="100000" :precision="0" /></label>
-        </div>
+        <div class="section-head"><div><h3>限度</h3><p>任务不设 token 上限，用多少由用户自己的密钥额度决定。下面这几项防的是任务停不下来。</p></div></div>
         <div class="field-grid">
           <label><span>一个任务最多几步</span><el-input-number v-model="form.maxSteps" :min="4" :max="2000" :precision="0" /></label>
           <label><span>一个任务最多做多久（分钟）</span><el-input-number v-model="form.maxMinutes" :min="2" :max="1440" :precision="0" /></label>
@@ -109,7 +106,7 @@
             <el-table-column label="输入 / 缓存 / 输出（千）" min-width="160" align="right">
               <template #default="{ row }">{{ k(row.inputTokens) }} / {{ k(row.cachedTokens) }} / {{ k(row.outputTokens) }}</template>
             </el-table-column>
-            <el-table-column label="用量 / 上限" width="130" align="right"><template #default="{ row }">{{ tokens(row.usedTokens) }} / {{ row.tokenLimit ? tokens(row.tokenLimit) : "不限" }}</template></el-table-column>
+            <el-table-column label="用量" width="110" align="right"><template #default="{ row }">{{ tokens(row.usedTokens) }}</template></el-table-column>
             <el-table-column label="花费" width="78" align="right"><template #default="{ row }">{{ row.keySource === "platform" ? yuan(row.costYuan) : "—" }}</template></el-table-column>
           </el-table>
         </div>
@@ -125,12 +122,9 @@ import { adminApi, type AgentTaskAdminConfig, type AgentTaskAdminOverview, type 
 
 const STATUS: Record<string, string> = { queued: "排队", running: "在做", paused: "停着", done: "做完", failed: "失败", stopped: "已停止" };
 const PAUSE: Record<string, string> = { limit: "到上限", key: "密钥失效", balance: "余额不够", model: "模型不可用", node: "等电脑", upstream: "模型没响应", restart: "等接上" };
-const LIMIT_SLOTS = 4;
 
 const data = ref<AgentTaskAdminOverview | null>(null);
 const form = ref<AgentTaskAdminConfig | null>(null);
-/** 上限按“万 token”填。 */
-const limitWan = ref<number[]>([]);
 const modelsText = ref("");
 const loading = ref(false);
 const saving = ref(false);
@@ -156,11 +150,6 @@ const time = (iso: string) => {
 
 function fill(config: AgentTaskAdminConfig) {
   form.value = { ...config, relay: { ...config.relay, models: [...config.relay.models] }, tokenLimitChoices: [...config.tokenLimitChoices] };
-  const wan = config.tokenLimitChoices.map((value) => Math.round(value / 10_000));
-  // 固定给四格，少的用最后一档补上，保存时服务端会去重排序
-  while (wan.length < LIMIT_SLOTS) wan.push(wan[wan.length - 1] ?? 100);
-  limitWan.value = wan.slice(0, LIMIT_SLOTS);
-  form.value.tokenLimitChoices = limitWan.value.map((value) => value * 10_000);
   modelsText.value = config.relay.models.join("\n");
 }
 
@@ -192,7 +181,6 @@ async function save() {
     const saved = await adminApi.saveAiAgentTaskConfig({
       ...form.value,
       model: form.value.model.trim(),
-      tokenLimitChoices: limitWan.value.map((value) => Math.max(0, Math.round(value || 0)) * 10_000),
       relay: {
         ...relay,
         name: relay.name.trim(),

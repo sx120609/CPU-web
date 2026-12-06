@@ -286,6 +286,8 @@ export type DesktopNodeState = {
   message: string;
   /** “允许操作网页”开关 */
   interactive: boolean;
+  /** “完全权限”开关：任务能不能运行命令、读写工作文件夹以外的文件。旧版桌面端没有这一项 */
+  fullAccess: boolean;
   deviceName: string;
   /** 任务此刻正在用浏览器 */
   browsing: boolean;
@@ -297,6 +299,8 @@ export type DesktopNodeBridge = {
   getState: () => Promise<DesktopNodeState>;
   /** 桌面端会弹系统确认框；用户取消时返回的 enabled 仍是 false */
   enable: () => Promise<DesktopNodeState>;
+  /** 请求打开完全权限，同样要过系统确认框；旧版桌面端没有 */
+  enableFullAccess?: () => Promise<DesktopNodeState>;
   openSettings: () => void;
   showBrowser: () => void;
   openWorkspace: () => void;

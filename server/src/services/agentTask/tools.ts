@@ -6,6 +6,8 @@ import {
   PERSONAL_NODE_FILE_EXTENSIONS,
   PERSONAL_NODE_MAX_BINARY_BYTES,
   PERSONAL_NODE_MAX_FILE_CHARS,
+  PERSONAL_NODE_RUN_DEFAULT_TIMEOUT_SEC,
+  PERSONAL_NODE_RUN_MAX_TIMEOUT_SEC,
   PersonalNodeError,
   PersonalNodeErrorCode,
   type PersonalNodeAction,
@@ -19,6 +21,7 @@ import { DocumentTextError, extractDocumentText } from "./docText";
 /**
  * 任务里能用的工具：个人模式原有的站内工具（照原来的分项授权），加上经由用户电脑上的拾间节点
  * 执行的网页和文件工具：读网页、点按钮填表单、读文档、下载文件、往工作文件夹里存文本。
+ * 用户在电脑上打开“完全权限”后，computer_* 那几个还能运行命令、读写任意位置的文件。
  */
 
 export interface AgentTaskArtifact { name: string; bytes: number }
@@ -81,9 +84,9 @@ function siteHosts() {
   try { return [new URL(getSiteOrigin() || "https://cputime.cn").hostname.toLowerCase()]; } catch { return []; }
 }
 
-function callNode<A extends PersonalNodeAction>(ctx: AgentTaskToolContext, action: A, input: PersonalNodeActionMap[A]["input"]) {
+function callNode<A extends PersonalNodeAction>(ctx: AgentTaskToolContext, action: A, input: PersonalNodeActionMap[A]["input"], timeoutMs?: number) {
   if (ctx.node) return ctx.node(action, input);
-  return requestPersonalNode(ctx.userId, action, input, { signal: ctx.signal });
+  return requestPersonalNode(ctx.userId, action, input, { signal: ctx.signal, ...(timeoutMs ? { timeoutMs } : {}) });
 }
 
 /** 学号、姓名不该出现在发往外部网站的网址和搜索词里。 */
@@ -462,11 +465,136 @@ const fileDownloadTool: AgentTaskTool<typeof fileDownloadSchema> = {
   },
 };
 
+// ---------- 完全权限：命令和任意位置的文件 ----------
+
+const RUN_OUTPUT_CHARS = 6_500;
+const COMPUTER_READ_CHARS = 12_000;
+const COMPUTER_LIST_ENTRIES = 150;
+
+/** 命令输出太长时留开头和结尾：报错一般在最后。 */
+function clipRunOutput(text: string) {
+  if (text.length <= RUN_OUTPUT_CHARS) return { text, clipped: false };
+  const head = Math.floor(RUN_OUTPUT_CHARS * 0.35);
+  return { text: `${text.slice(0, head)}\n…（省略了中间 ${text.length - RUN_OUTPUT_CHARS} 字）…\n${text.slice(text.length - (RUN_OUTPUT_CHARS - head))}`, clipped: true };
+}
+
+const pathField = z.string().trim().min(1).max(400);
+
+const computerRunSchema = z.object({
+  command: z.string().trim().min(1).max(6_000).describe("要运行的命令。Windows 上是 PowerShell 语法，macOS / Linux 上是 shell 语法；多条用换行或分号隔开"),
+  cwd: pathField.optional().describe("在哪个文件夹里运行；不填就是工作文件夹"),
+  timeoutSec: z.number().int().min(5).max(PERSONAL_NODE_RUN_MAX_TIMEOUT_SEC).optional().describe(`最多等多少秒，默认 ${PERSONAL_NODE_RUN_DEFAULT_TIMEOUT_SEC}；装东西、跑大脚本时调大`),
+  what: z.string().trim().max(30).optional().describe("这一步在做什么，给用户看的几个字，比如“安装 pandas”“运行分析脚本”"),
+}).strict();
+
+const computerRunTool: AgentTaskTool<typeof computerRunSchema> = {
+  name: "computer_run",
+  description: "在用户的电脑上运行一条命令，等它结束，拿回输出和退出码。可以装依赖、跑脚本、处理和转换文件、调用本机的程序。命令不能停下来等人输入。要用户在电脑上打开了“完全权限”才能用。",
+  schema: computerRunSchema,
+  usesNode: true,
+  // 实际跑的命令一定给用户看到，不只是模型自己写的那句说明
+  label: (args) => {
+    const command = String(args?.command || "").replace(/\s+/gu, " ").trim().slice(0, 140);
+    return args?.what ? `${args.what}：${command}` : `运行 ${command}`;
+  },
+  async execute(args, ctx) {
+    const timeoutSec = args.timeoutSec ?? PERSONAL_NODE_RUN_DEFAULT_TIMEOUT_SEC;
+    const run = await callNode(
+      ctx,
+      "system.run",
+      { command: args.command, ...(args.cwd ? { cwd: args.cwd } : {}), timeoutSec },
+      // 节点自己会按 timeoutSec 结束命令；这里多等一会儿，让它把结果交回来
+      (timeoutSec + 25) * 1000,
+    );
+    const output = clipRunOutput(String(run.output ?? ""));
+    const failed = run.timedOut || run.exitCode !== 0;
+    return {
+      ok: !failed,
+      exitCode: run.exitCode,
+      output: output.text,
+      cwd: run.cwd,
+      ...(run.truncated || output.clipped ? { truncated: true, hint: "输出太长，中间省略了；需要完整的就让命令把输出写进文件，再用 computer_read 分段读" } : {}),
+      ...(run.timedOut ? { timedOut: true, message: `等了 ${timeoutSec} 秒还没结束，已经把它停掉了` } : {}),
+      ...(!run.timedOut && run.exitCode !== 0 ? { message: `命令没成功（退出码 ${run.exitCode ?? "未知"}）` } : {}),
+    };
+  },
+};
+
+const computerReadSchema = z.object({
+  path: pathField.describe("文件路径：绝对路径，~ 开头（用户主目录），或相对工作文件夹"),
+  offset: z.number().int().min(0).max(100_000_000).optional().describe("从第几个字开始读，接着读时用上一次给的 nextOffset"),
+}).strict();
+
+const computerReadTool: AgentTaskTool<typeof computerReadSchema> = {
+  name: "computer_read",
+  description: "读用户电脑上任意位置的一个文本文件（代码、配置、日志、CSV、Markdown 等）。PDF、Word、表格这类先下载或复制进工作文件夹再用 doc_read。要“完全权限”。",
+  schema: computerReadSchema,
+  usesNode: true,
+  label: (args) => `读文件 ${String(args?.path || "").slice(-40)}`,
+  async execute(args, ctx) {
+    const file = await callNode(ctx, "system.read", { path: args.path, offset: args.offset ?? 0, maxChars: COMPUTER_READ_CHARS });
+    const nextOffset = file.offset + file.content.length;
+    return {
+      ok: true,
+      path: file.path,
+      content: file.content,
+      totalChars: file.totalChars,
+      ...(file.truncated ? { nextOffset, hint: "后面还有，需要时带上 offset 接着读" } : {}),
+    };
+  },
+};
+
+const computerWriteSchema = z.object({
+  path: pathField.describe("文件路径：绝对路径，~ 开头，或相对工作文件夹。上级文件夹不存在会自动建"),
+  content: z.string().max(PERSONAL_NODE_MAX_FILE_CHARS).describe("要写的内容"),
+  append: z.boolean().optional().describe("true 是接在原文件后面；不填是整个覆盖"),
+}).strict();
+
+const computerWriteTool: AgentTaskTool<typeof computerWriteSchema> = {
+  name: "computer_write",
+  description: "在用户电脑上任意位置写一个文本文件（脚本、配置、数据都行），已有的文件会被整个覆盖，除非 append 为 true。交给用户的成果文件还是用 file_save 存进工作文件夹。要“完全权限”。",
+  schema: computerWriteSchema,
+  usesNode: true,
+  label: (args) => `${args?.append ? "追加到" : "写文件"} ${String(args?.path || "").slice(-40)}`,
+  async execute(args, ctx) {
+    const saved = await callNode(ctx, "system.write", { path: args.path, content: args.content, ...(args.append ? { append: true } : {}) });
+    return { ok: true, path: saved.path, bytes: saved.bytes, ...(saved.existed && !saved.appended ? { overwritten: true } : {}) };
+  },
+};
+
+const computerListSchema = z.object({
+  path: pathField.optional().describe("文件夹路径；不填就是工作文件夹"),
+}).strict();
+
+const computerListTool: AgentTaskTool<typeof computerListSchema> = {
+  name: "computer_list",
+  description: "看用户电脑上一个文件夹里有什么（文件夹在前，带大小和修改时间）。要“完全权限”。",
+  schema: computerListSchema,
+  usesNode: true,
+  label: (args) => `看文件夹 ${String(args?.path || "工作文件夹").slice(-40)}`,
+  async execute(args, ctx) {
+    const listed = await callNode(ctx, "system.list", args.path ? { path: args.path } : {});
+    const entries = listed.entries.slice(0, COMPUTER_LIST_ENTRIES);
+    return {
+      ok: true,
+      path: listed.path,
+      entries: entries.map((entry) => (entry.dir
+        ? { name: `${entry.name}/` }
+        : { name: entry.name, bytes: entry.bytes, modifiedAt: entry.modifiedAt.slice(0, 16) })),
+      ...(listed.truncated || listed.entries.length > entries.length ? { truncated: true, hint: "东西太多没列全，用 computer_run 按名字筛" } : {}),
+    };
+  },
+};
+
+/** 要用户打开“完全权限”才派得出去的工具。 */
+export const FULL_ACCESS_TOOL_NAMES = ["computer_run", "computer_read", "computer_write", "computer_list"] as const;
+
 export const NODE_TASK_TOOLS: AgentTaskTool<any>[] = [
   webSearchTool, webOpenTool, webReadMoreTool, webLinksTool,
   docReadTool, fileDownloadTool,
   pageElementsTool, pageClickTool, pageTypeTool, pageSelectTool, pageBackTool,
   fileSaveTool, fileListTool, fileReadTool,
+  computerRunTool, computerReadTool, computerWriteTool, computerListTool,
 ];
 
 /** 个人模式原有的站内工具，照原来的授权执行。 */

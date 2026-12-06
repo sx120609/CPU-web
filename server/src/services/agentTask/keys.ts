@@ -294,14 +294,14 @@ export async function fetchRelayKeyStatus(relay: AgentTaskRelay, key: string): P
   return describeRelayKeyStatus(usage, billing, catalog?.quotaPerUnit ?? DEFAULT_QUOTA_PER_UNIT);
 }
 
-export interface UserRelayKey { key: string; model: string; hint: string }
+export interface UserRelayKey { key: string; model: string; hint: string; updatedAt: Date }
 
 export async function getUserRelayKey(userId: number): Promise<UserRelayKey | null> {
   const row = await prisma.userAiKey.findUnique({ where: { userId } });
   if (!row) return null;
   try {
     const { value } = decryptJwxtSensitiveJson<{ key: string }>(PURPOSE, contextOf(userId), row.keyCipher);
-    return value?.key ? { key: value.key, model: row.model, hint: row.hint } : null;
+    return value?.key ? { key: value.key, model: row.model, hint: row.hint, updatedAt: row.updatedAt } : null;
   } catch {
     // 加密密钥轮换过、解不开：当作没存，让用户重新贴一次
     return null;
@@ -389,10 +389,62 @@ export function describeRelayModels(models: string[], catalog: RelayCatalog | nu
   return details;
 }
 
-export function pickDefaultRelayModel(models: string[], relay: Pick<AgentTaskRelay, "defaultModel">, preferred = "") {
+/**
+ * 没选过模型的用户默认用 GPT：版本号最高的那一代；同一代有几个档位时取标价最低的那个
+ * （贵的档位留给用户自己选），不知道标价就按名字。密钥用不了 GPT 时返回空。
+ */
+export function preferredGptModel(models: readonly string[], catalog?: Pick<RelayCatalog, "models"> | null) {
+  let best: { id: string; version: number; price: number } | null = null;
+  for (const id of models) {
+    const match = /^gpt-(\d+(?:\.\d+)?)(?:-|$)/iu.exec(id);
+    if (!match) continue;
+    const version = Number(match[1]);
+    const price = catalog?.models.get(id)?.price?.input ?? Number.POSITIVE_INFINITY;
+    if (!best
+      || version > best.version
+      || (version === best.version && (price < best.price || (price === best.price && id.localeCompare(best.id) < 0)))) {
+      best = { id, version, price };
+    }
+  }
+  return best?.id ?? "";
+}
+
+/** 用哪个模型：用户选过的 → 后台指定的默认 → GPT → 列表里的第一个。 */
+export function pickDefaultRelayModel(
+  models: string[],
+  relay: Pick<AgentTaskRelay, "defaultModel">,
+  preferred = "",
+  catalog?: Pick<RelayCatalog, "models"> | null,
+) {
   if (preferred && models.includes(preferred)) return preferred;
   if (relay.defaultModel && models.includes(relay.defaultModel)) return relay.defaultModel;
-  return models[0] ?? "";
+  return preferredGptModel(models, catalog) || (models[0] ?? "");
+}
+
+/**
+ * 2026-12-07 之前存密钥时，会把当时的默认（列表里的第一个）直接记成“用户选的模型”，
+ * 分不出是不是真选过。那批记录里还停在旧默认上的，当作没选过。
+ */
+const LEGACY_DEFAULT_BEFORE = Date.parse("2026-12-07T00:00:00+08:00");
+
+export function isLegacyDefaultModel(saved: Pick<UserRelayKey, "model" | "updatedAt">, models: readonly string[]) {
+  return Boolean(saved.model) && saved.updatedAt.getTime() < LEGACY_DEFAULT_BEFORE && saved.model === models[0];
+}
+
+/** 这个用户现在该用的模型。停在旧默认上的老记录顺手改成新的默认，只改这一次。 */
+export async function settleUserRelayModel(
+  userId: number,
+  saved: Pick<UserRelayKey, "model" | "updatedAt">,
+  models: string[],
+  relay: Pick<AgentTaskRelay, "defaultModel">,
+  catalog?: Pick<RelayCatalog, "models"> | null,
+) {
+  if (!isLegacyDefaultModel(saved, models)) return pickDefaultRelayModel(models, relay, saved.model, catalog);
+  const next = pickDefaultRelayModel(models, relay, "", catalog);
+  if (next && next !== saved.model) {
+    await prisma.userAiKey.update({ where: { userId }, data: { model: next } }).catch(() => undefined);
+  }
+  return next || saved.model;
 }
 
 /** 存密钥：先拿它向中转站要一次模型列表，通了才存。 */
@@ -412,7 +464,7 @@ export async function saveUserRelayKey(userId: number, rawKey: string, model = "
   const limits = usage?.modelLimits ?? null;
   const models = arrangeRelayModels(available, config.relay, { limits, catalog });
   if (!models.length) throw Errors.badRequest(`这个密钥在${config.relay.name}里没有可用的对话模型：到那边看看密钥的分组和模型限制`);
-  const chosen = pickDefaultRelayModel(models, config.relay, model.trim());
+  const chosen = pickDefaultRelayModel(models, config.relay, model.trim(), catalog);
   const keyCipher = encryptJwxtSensitiveJson(PURPOSE, contextOf(userId), { key });
   const hint = relayKeyHint(key);
   await prisma.userAiKey.upsert({

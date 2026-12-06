@@ -6,6 +6,10 @@
 //   - 文件只在工作文件夹这一层，只有白名单里的文本和文档格式，不收程序和脚本，重名不覆盖；
 //   - 密码、验证码、支付信息和文件选择框不代填。
 // 主站有一份同样的网址检查（server/src/services/personalNode/urlPolicy.ts），两边要一起改。
+//
+// 用户另外打开“完全权限”时，任务还能运行命令、读写任意位置的文件，见文件末尾那一节。
+
+import path from "node:path";
 
 const PRIVATE_V4 = [
   /^0\./u, /^10\./u, /^127\./u, /^169\.254\./u, /^192\.168\./u,
@@ -430,9 +434,14 @@ export const NODE_MAX_TYPE_CHARS = 4000;
 /** 点击、返回之后顺手带回去的那一小段正文。 */
 export const NODE_ACTION_TEXT_CHARS = 1500;
 
-/** 节点跟主站报自己会什么。用户关了“允许操作网页”就不报 browser.act。 */
-export const nodeFeatures = (interactive: boolean): string[] =>
-  ["browser.read", "files", ...(interactive ? ["browser.act"] : []), "files.download", "files.binary"];
+/**
+ * 节点跟主站报自己会什么。用户关了“允许操作网页”就不报 browser.act；
+ * 开了“完全权限”报 system，没开报 system.available（会，但用户没让用），主站好告诉用户去哪开。
+ */
+export const nodeFeatures = (interactive: boolean, fullAccess = false): string[] => [
+  "browser.read", "files", ...(interactive ? ["browser.act"] : []), "files.download", "files.binary",
+  fullAccess ? "system" : "system.available"
+];
 
 /** browser.snapshot 给元素编的号：e1、e2…… */
 export const isNodeRef = (ref: unknown): ref is string => typeof ref === "string" && /^e[1-9]\d{0,3}$/u.test(ref);
@@ -566,4 +575,105 @@ export const createEventStreamParser = (onEvent: (event: NodeStreamEvent) => voi
 export const reconnectDelayMs = (attempt: number, random: () => number = Math.random): number => {
   const base = Math.min(60_000, 1000 * 2 ** Math.min(Math.max(attempt, 0), 6));
   return Math.round(base * (0.75 + random() * 0.5));
+};
+
+/* ------------------------------------------------------------ 完全权限 */
+
+// 用户在这台电脑上打开“完全权限”之后，任务可以运行命令、读写任意位置的文件（personal-node-system.ts）。
+// 那以后上面“只在工作文件夹里”的那几条就不再是边界了，所以它默认关着，开的时候要过一道系统确认框。
+
+export const NODE_RUN_DEFAULT_TIMEOUT_SEC = 120;
+export const NODE_RUN_MAX_TIMEOUT_SEC = 900;
+export const NODE_RUN_MAX_COMMAND_CHARS = 8000;
+/** 一条命令的输出最多交回这么多字，多的掐掉中间。 */
+export const NODE_RUN_OUTPUT_CHARS = 24_000;
+export const NODE_SYSTEM_MAX_READ_BYTES = 4 * 1024 * 1024;
+export const NODE_SYSTEM_MAX_WRITE_CHARS = 1_000_000;
+export const NODE_SYSTEM_LIST_LIMIT = 300;
+
+/**
+ * 把模型给的路径落成这台电脑上的绝对路径：~ 是用户主目录，相对路径相对工作文件夹。
+ * 写得不像路径（空的、带换行）返回 undefined。
+ */
+export const resolveSystemPath = (
+  raw: unknown, workspace: string, home: string, platform: string = process.platform
+): string | undefined => {
+  const text = typeof raw === "string" ? raw.trim().replace(/^"(.*)"$/u, "$1") : "";
+  if (!text || text.length > 1000 || /[\0\r\n]/u.test(text)) return undefined;
+  const tool = platform === "win32" ? path.win32 : path.posix;
+  const expanded = text === "~" || /^~[\\/]/u.test(text) ? tool.join(home, text.slice(1)) : text;
+  return tool.isAbsolute(expanded) ? tool.normalize(expanded) : tool.resolve(workspace, expanded);
+};
+
+/** 输出太长时留开头和结尾（结尾更要紧：报错一般在最后），中间掐掉。 */
+export const clipOutput = (text: string, maxChars: number): { text: string; truncated: boolean } => {
+  if (text.length <= maxChars) return { text, truncated: false };
+  const head = Math.floor(maxChars * 0.35);
+  const tail = maxChars - head;
+  return {
+    text: `${text.slice(0, head)}\n…（省略了中间 ${text.length - maxChars} 字）…\n${text.slice(text.length - tail)}`,
+    truncated: true
+  };
+};
+
+/** 删东西的命令指向这些位置时不执行：整块盘、系统目录、整个用户目录。 */
+const WIPE_TARGET = new RegExp([
+  "^[a-z]:[\\\\/]?\\*?$",
+  "^[a-z]:[\\\\/](?:windows|users|program files(?: \\(x86\\))?|programdata)[\\\\/]?\\*?$",
+  "^[\\\\/]\\*?$",
+  "^[\\\\/](?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|sbin|sys|usr|var|system|library|applications|users)[\\\\/]?\\*?$",
+  "^~[\\\\/]?\\*?$",
+  "^\\$(?:home|env:userprofile|env:systemdrive|env:systemroot|env:homepath)[\\\\/]?\\*?$",
+  "^%(?:userprofile|systemdrive|systemroot|homepath|windir)%[\\\\/]?\\*?$"
+].join("|"), "iu");
+
+const DELETE_COMMAND = /^(?:rm|rmdir|rd|del|erase|remove-item|ri)$/u;
+const POWER_COMMAND = /^(?:shutdown|restart-computer|stop-computer|reboot|poweroff|halt|logoff)$/u;
+const DISK_COMMAND = /^(?:format-volume|clear-disk|initialize-disk|remove-partition|diskpart|mkfs(?:\.\w+)?)$/u;
+/** 这些命令的引号里装的还是命令，要拆开接着看。 */
+const SHELL_COMMAND = /^(?:cmd|powershell|pwsh|sh|bash|zsh|wsl|invoke-expression|iex)$/u;
+const COMMAND_PREFIX = /^(?:sudo|doas|nohup|time|call|start|&)$/u;
+
+const refusal = (what: string): string => `这条命令会${what}，完全权限下也不执行。确实需要的话请用户自己来`;
+
+/** 按空白拆词，引号里的算一个词（引号去掉）。 */
+const wordsOf = (statement: string): string[] =>
+  (statement.match(/"[^"]*"|'[^']*'|\S+/gu) ?? []).map((word) => word.replace(/^(["'])(.*)\1$/u, "$2"));
+
+/**
+ * 完全权限下也不执行的命令：一条就能毁掉系统或整块盘的那几种，返回不执行的原因，能执行返回空。
+ * 防的是模型犯浑或被网页带偏时的手滑，不是一道安全边界 —— 换个写法总能绕过去。
+ */
+export const dangerousCommandReason = (command: string, depth = 0): string => {
+  if (/:\s*\(\s*\)\s*\{[^}]*\|[^}]*&[^}]*\}/u.test(command)) return refusal("耗尽系统资源");
+  // 引号里的分号、管道符不算分句
+  const statements = command.match(/(?:"[^"]*"|'[^']*'|[^;&|\n])+/gu) ?? [];
+  for (const statement of statements) {
+    const words = wordsOf(statement);
+    while (words.length && COMMAND_PREFIX.test(words[0].toLowerCase())) words.shift();
+    if (!words.length) continue;
+    const verb = words[0].toLowerCase().replace(/^.*[\\/]/u, "").replace(/\.(?:exe|com|cmd|bat)$/u, "");
+    const rest = words.slice(1);
+    const lower = rest.map((word) => word.toLowerCase());
+    if (POWER_COMMAND.test(verb)) return refusal("关机、重启或注销（任务自己也会被打断）");
+    if (DISK_COMMAND.test(verb)) return refusal("格式化或重新分区磁盘");
+    if (verb === "format" && lower.some((word) => /^[a-z]:[\\/]?$/u.test(word))) return refusal("格式化磁盘");
+    if (verb === "dd" && lower.some((word) => word.startsWith("of=/dev/"))) return refusal("直接改写磁盘");
+    if (verb === "bcdedit"
+      || ((verb === "vssadmin" || verb === "wbadmin") && lower.includes("delete"))
+      || (verb === "cipher" && lower.some((word) => word.startsWith("/w")))) {
+      return refusal("改动启动配置或清除系统备份");
+    }
+    if (DELETE_COMMAND.test(verb) && rest.some((word) => WIPE_TARGET.test(word))) {
+      return "这条命令会删掉整块盘、系统目录或整个用户目录，完全权限下也不执行。要删就指明具体的文件夹";
+    }
+    if (SHELL_COMMAND.test(verb) && depth < 3) {
+      for (const word of rest) {
+        if (!/\s/u.test(word)) continue;
+        const inner = dangerousCommandReason(word, depth + 1);
+        if (inner) return inner;
+      }
+    }
+  }
+  return "";
 };

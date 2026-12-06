@@ -16,6 +16,7 @@ function tidyState(raw: unknown): DesktopNodeState | null {
     phase: typeof value.phase === "string" ? value.phase : "off",
     message: typeof value.message === "string" ? value.message : "",
     interactive: value.interactive !== false,
+    fullAccess: value.fullAccess === true,
     deviceName: typeof value.deviceName === "string" ? value.deviceName : "",
     browsing: value.browsing === true,
     activity: typeof value.activity === "string" ? value.activity : "",
@@ -33,6 +34,10 @@ export type DesktopNodeHandle = {
   enabling: Ref<boolean>;
   /** 开启节点。用户取消或失败时返回 false。 */
   enable: () => Promise<boolean>;
+  /** 这一版桌面端能不能从网页请求打开完全权限 */
+  canEnableFullAccess: boolean;
+  /** 打开完全权限（桌面端会弹系统确认框）。用户取消或失败时返回 false。 */
+  enableFullAccess: () => Promise<boolean>;
   openSettings: () => void;
   showBrowser: () => void;
   openWorkspace: () => void;
@@ -102,6 +107,21 @@ export function useDesktopNode(onChange?: (state: DesktopNodeState, previous: De
         const next = tidyState(await bridge.enable());
         if (next) apply(next);
         return Boolean(next?.enabled);
+      } catch {
+        return false;
+      } finally {
+        enabling.value = false;
+      }
+    },
+    canEnableFullAccess: typeof bridge?.enableFullAccess === "function",
+    enableFullAccess: async () => {
+      const request = bridge?.enableFullAccess;
+      if (typeof request !== "function" || enabling.value) return false;
+      enabling.value = true;
+      try {
+        const next = tidyState(await request());
+        if (next) apply(next);
+        return Boolean(next?.fullAccess);
       } catch {
         return false;
       } finally {

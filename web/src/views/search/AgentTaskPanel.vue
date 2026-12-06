@@ -64,7 +64,6 @@
         </button>
         <span v-if="current" class="at-usage" :title="usageTitle(current)">
           {{ usageText(current) }}
-          <i v-if="current.tokenLimit > 0" aria-hidden="true"><b :style="{ width: `${usagePercent}%` }"></b></i>
         </span>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="回到对话" title="回到对话" @click="emit('close')"><SjIcon name="ask" /></button>
       </header>
@@ -158,10 +157,7 @@
               <b>{{ statusText(current) }}</b>
               <p v-if="current.message">{{ current.message }}</p>
               <div class="at-card-actions">
-                <template v-if="current.pauseReason === 'limit' || limitReached">
-                  <button v-for="choice in raiseChoices" :key="choice" type="button" :class="choice === raiseChoices[0] ? 'at-btn' : 'at-btn is-quiet'" :disabled="busy" @click="resume({ tokenLimit: choice })">{{ choice ? `上限调到 ${formatTokens(choice)}，接着做` : "不设上限，接着做" }}</button>
-                </template>
-                <template v-else-if="current.pauseReason === 'key'">
+                <template v-if="current.pauseReason === 'key'">
                   <button type="button" class="at-btn" @click="openSettings">更换密钥</button>
                   <button type="button" class="at-btn is-quiet" :disabled="busy" @click="resume()">接着做</button>
                 </template>
@@ -259,18 +255,6 @@
                 </div>
               </div>
 
-              <!-- token 上限 -->
-              <div class="at-chipwrap">
-                <button type="button" class="at-chip" :aria-expanded="menu === 'limit'" :disabled="current?.status === 'failed'" @click="toggleMenu('limit')"><span>{{ shownLimit ? `上限 ${formatTokens(shownLimit)}` : "不设上限" }}</span><SjIcon name="chevdown" /></button>
-                <div v-if="menu === 'limit'" class="at-pop" role="menu">
-                  <button v-for="choice in limitChoices" :key="choice" type="button" role="menuitemradio" :aria-checked="choice === shownLimit" @click="pickLimit(choice)">
-                    <span><b>{{ choice ? `${formatTokens(choice)} token` : "不设上限" }}</b><small v-if="!choice">用多少算多少</small></span>
-                    <SjIcon v-if="choice === shownLimit" name="check" />
-                  </button>
-                  <p class="at-pop-note">{{ keySource === "own" || current?.keySource === "own" ? `用掉的 token 由${options.relay.name}按它的价格扣。` : "站内线路的花费记在站点账上。" }}到了上限会先停下来问你，不会自己往上加。</p>
-                </div>
-              </div>
-
               <!-- 定时（只在新任务时） -->
               <div v-if="!current" class="at-chipwrap">
                 <button type="button" class="at-chip" :class="{ 'is-on': repeat }" :aria-expanded="menu === 'repeat'" @click="toggleMenu('repeat')"><SjIcon name="history" /><span :class="{ 'at-chip-long': !repeat }">{{ repeat ? repeatLabel : "定时" }}</span></button>
@@ -292,7 +276,7 @@
 
               <!-- 这台电脑 -->
               <div class="at-chipwrap">
-                <button type="button" class="at-chip" :aria-expanded="menu === 'node'" @click="toggleMenu('node')"><i class="at-led" :class="options.node.online ? 'is-ok' : localNodeConnecting ? 'is-warn' : 'is-off'"></i><span class="at-chip-long">{{ options.node.online ? "电脑已连接" : localNodeConnecting ? "正在连接电脑" : "电脑未连接" }}</span><SjIcon name="device" class="at-chip-ico" /></button>
+                <button type="button" class="at-chip" :aria-expanded="menu === 'node'" @click="toggleMenu('node')"><i class="at-led" :class="options.node.online ? 'is-ok' : localNodeConnecting ? 'is-warn' : 'is-off'"></i><span class="at-chip-long">{{ options.node.online ? (nodeFullAccess ? "电脑 · 完全权限" : "电脑已连接") : localNodeConnecting ? "正在连接电脑" : "电脑未连接" }}</span><SjIcon name="device" class="at-chip-ico" /></button>
                 <div v-if="menu === 'node'" class="at-pop is-form">
                   <template v-if="options.node.online">
                     <p class="at-pop-text"><b>{{ options.node.deviceName || "这台电脑" }}</b>{{ nodeAbilities }}</p>
@@ -300,6 +284,17 @@
                       <button type="button" class="at-btn is-quiet" @click="desktopNode.showBrowser">打开 AI 浏览器</button>
                       <button type="button" class="at-btn is-quiet" @click="desktopNode.openWorkspace">打开工作文件夹</button>
                     </div>
+                    <div class="at-pop-rule"></div>
+                    <template v-if="nodeFullAccess">
+                      <p class="at-pop-text"><b>完全权限已开启</b>任务可以在这台电脑上运行命令，读写任何你能打开的文件。</p>
+                      <div v-if="localNodeOnline" class="at-pop-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去关闭</button></div>
+                    </template>
+                    <template v-else-if="nodeFullAccessAvailable">
+                      <p class="at-pop-text"><b>完全权限没开</b>现在任务只能用 AI 浏览器和工作文件夹。开启后可以运行命令、装依赖、跑脚本，读写别处的文件。</p>
+                      <div v-if="localNodeOnline && desktopNode.canEnableFullAccess" class="at-pop-actions"><button type="button" class="at-btn" :disabled="nodeEnabling || fullAccessSyncing" @click="enableFullAccess">{{ nodeEnabling ? "等你确认…" : fullAccessSyncing ? "正在开启…" : "开启完全权限" }}</button></div>
+                      <p v-else class="at-pop-note">在那台电脑的桌面端“工具 → 拾间节点”里打开。</p>
+                    </template>
+                    <p v-else class="at-pop-note">桌面端更新到新版后，可以给任务开“完全权限”：运行命令、读写任意位置的文件。</p>
                   </template>
                   <template v-else-if="nodeState && !nodeState.enabled">
                     <p class="at-pop-text">这台电脑还没接上，任务只能用站内数据。开启拾间节点后可以上网查资料、读文档、点页面填表单、把结果存成文件。</p>
@@ -428,7 +423,7 @@ type Item =
   | { type: "work"; key: string; rows: AgentTaskStep[]; tools: number; live: boolean }
   | { type: "answer"; key: string; title: string; text: string }
   | { type: "line"; key: string; text: string };
-type Menu = "" | "source" | "model" | "limit" | "repeat" | "node";
+type Menu = "" | "source" | "model" | "repeat" | "node";
 
 /** 正在做的那一段最多露出几行，再早的折起来。 */
 const LIVE_ROWS = 8;
@@ -454,7 +449,6 @@ const busy = ref(false);
 const stopping = ref(false);
 const draft = ref("");
 const keySource = ref<AgentTaskKeySource>("own");
-const tokenLimit = ref(-1);
 const model = ref("");
 const models = ref<string[]>([]);
 const modelQuery = ref("");
@@ -467,8 +461,7 @@ const repeat = ref(false);
 const repeatKind = ref<"daily" | "weekly">("daily");
 const repeatDays = ref<number[]>([1, 2, 3, 4, 5]);
 const repeatTime = ref("08:00");
-/** 接着做时要用的上限和模型；null 表示不改。 */
-const resumeLimit = ref<number | null>(null);
+/** 接着做时要换的模型；空着表示不换。 */
 const resumeModel = ref("");
 const planOpen = ref(true);
 const copiedKey = ref("");
@@ -532,6 +525,24 @@ function syncNodeOptions(online: boolean, attempts: number) {
 
 async function enableNode() {
   await desktopNode.enable();
+}
+
+const nodeFullAccess = computed(() => Boolean(options.value?.node.online && options.value.node.features?.includes("system")));
+const nodeFullAccessAvailable = computed(() => Boolean(options.value?.node.features?.includes("system.available")));
+const fullAccessSyncing = ref(false);
+
+/** 打开完全权限：桌面端确认后节点会断开重连一次，等服务器认到新的本领再收起“正在开启”。 */
+async function enableFullAccess() {
+  if (!(await desktopNode.enableFullAccess())) return;
+  fullAccessSyncing.value = true;
+  try {
+    for (let attempt = 0; attempt < 6 && !nodeFullAccess.value; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, attempt ? 1500 : 700));
+      await loadOptions().catch(() => undefined);
+    }
+  } finally {
+    fullAccessSyncing.value = false;
+  }
 }
 
 const nodeAbilities = computed(() => {
@@ -638,6 +649,9 @@ function rowIcon(step: AgentTaskStep) {
   if (tool.startsWith("page_")) return "edit";
   if (tool === "doc_read" || tool === "file_read" || tool === "file_list") return "lib";
   if (tool === "file_save" || tool === "file_download") return "down";
+  if (tool === "computer_run") return "term";
+  if (tool === "computer_read" || tool === "computer_list") return "lib";
+  if (tool === "computer_write") return "edit";
   return "check";
 }
 
@@ -700,24 +714,6 @@ const footText = computed(() => {
 });
 
 // ------------------------------------------------------------------ 用量和价钱
-const usagePercent = computed(() => {
-  const task = current.value;
-  if (!task || task.tokenLimit <= 0) return 0;
-  return Math.min(100, Math.round((task.usedTokens / task.tokenLimit) * 100));
-});
-const limitReached = computed(() => {
-  const task = current.value;
-  return Boolean(task && task.tokenLimit > 0 && task.usedTokens >= task.tokenLimit);
-});
-/** 到上限时能调到的：翻一倍、后台给的更高几档、不设上限。 */
-const raiseChoices = computed(() => {
-  const task = current.value;
-  if (!task || task.tokenLimit <= 0) return [];
-  const higher = (options.value?.tokenLimitChoices ?? []).filter((choice) => choice > task.tokenLimit);
-  const list = [...new Set([task.tokenLimit * 2, ...higher])].sort((a, b) => a - b).slice(0, 2);
-  return [...list, 0];
-});
-
 function formatUsd(value: number) {
   if (value >= 100) return `$${Math.round(value)}`;
   if (value >= 0.01) return `$${value.toFixed(2)}`;
@@ -737,8 +733,7 @@ function costText(task: AgentTask) {
 }
 
 function usageText(task: AgentTask) {
-  const used = `${formatTokens(task.usedTokens)} token`;
-  const text = task.tokenLimit > 0 ? `${formatTokens(task.usedTokens)} / ${formatTokens(task.tokenLimit)} token` : used;
+  const text = `${formatTokens(task.usedTokens)} token`;
   const cost = costText(task);
   return cost ? `${text} · ${cost}` : text;
 }
@@ -838,7 +833,7 @@ function statusText(task: AgentTask) {
   if (task.status === "done") return "做完了";
   if (task.status === "failed") return "没做成";
   if (task.status === "stopped") return "已停止";
-  if (task.pauseReason === "limit") return "到上限，先停下了";
+  if (task.pauseReason === "limit") return "先停下了";
   if (task.pauseReason === "key") return "密钥用不了，先停下了";
   if (task.pauseReason === "balance") return "余额不够，先停下了";
   if (task.pauseReason === "model") return "模型用不了，先停下了";
@@ -884,19 +879,6 @@ const shownModel = computed(() => {
   if (!task) return model.value;
   return modelLocked.value ? task.model : resumeModel.value || task.model;
 });
-const shownLimit = computed(() => {
-  const task = current.value;
-  if (!task) return Math.max(0, tokenLimit.value);
-  return resumeLimit.value ?? task.tokenLimit;
-});
-const limitChoices = computed(() => {
-  const base = options.value?.tokenLimitChoices ?? [];
-  const task = current.value;
-  if (!task) return base;
-  // 已经用掉的量以下的档位没有意义
-  const list = [...new Set([task.tokenLimit, ...base])].filter((choice) => choice === 0 || choice > task.usedTokens || choice === task.tokenLimit);
-  return list.sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b));
-});
 const filteredModels = computed(() => {
   const query = modelQuery.value.trim().toLowerCase();
   return query ? models.value.filter((id) => id.toLowerCase().includes(query)) : models.value;
@@ -936,13 +918,12 @@ const canSend = computed(() => {
   const text = draft.value.trim();
   const task = current.value;
   if (!task) {
-    if (view.value !== "new" || text.length < 4 || tokenLimit.value < 0 || !sourceReady.value) return false;
+    if (view.value !== "new" || text.length < 4 || !sourceReady.value) return false;
     if (repeat.value) return schedules.value.length < value.maxSchedules && /^\d{2}:\d{2}$/u.test(repeatTime.value) && (repeatKind.value === "daily" || repeatDays.value.length > 0);
     return value.openTasks < value.maxOpenTasks;
   }
   if (task.status === "failed") return false;
   if (isActive(task.status)) return text.length > 0;
-  if (limitReached.value && (resumeLimit.value ?? task.tokenLimit) === task.tokenLimit) return false;
   return task.status === "paused" ? true : text.length > 0;
 });
 
@@ -971,25 +952,6 @@ function pickModel(id: string) {
   if (current.value) resumeModel.value = id;
   else model.value = id;
   menu.value = "";
-}
-
-async function pickLimit(choice: number) {
-  menu.value = "";
-  const task = current.value;
-  if (!task) {
-    tokenLimit.value = choice;
-    return;
-  }
-  if (!isActive(task.status)) {
-    resumeLimit.value = choice === task.tokenLimit ? null : choice;
-    return;
-  }
-  // 任务跑着的时候改：下一轮就按新的算
-  try {
-    const updated = await agentTaskApi.setTokenLimit(task.id, choice);
-    current.value = updated.task;
-    mergeTask(updated.task);
-  } catch { /* 原因已经由请求层提示过 */ }
 }
 
 function toggleDay(day: number) {
@@ -1042,6 +1004,12 @@ async function loadModels(fresh = false) {
     models.value = result.models;
     modelDetails.value = result.details ?? {};
     modelsMessage.value = result.message;
+    // 服务端给的默认和页面上记着的不一样（默认模型换过）：没另选过的就跟着换
+    const saved = options.value?.key;
+    if (saved && result.model && saved.model !== result.model) {
+      if (model.value === saved.model) model.value = result.model;
+      saved.model = result.model;
+    }
     if (!model.value || (result.models.length && !result.models.includes(model.value))) model.value = result.model;
   } catch {
     modelsMessage.value = "模型列表暂时读不到，稍后再试";
@@ -1061,7 +1029,6 @@ async function loadBalance() {
 async function loadOptions() {
   const value = await agentTaskApi.options(quiet);
   options.value = value;
-  if (!value.tokenLimitChoices.includes(tokenLimit.value)) tokenLimit.value = value.tokenLimitChoices[0] ?? 0;
   if (!value.key && value.platform) keySource.value = "platform";
   else if (!value.platform) keySource.value = "own";
   if (value.key) {
@@ -1183,7 +1150,6 @@ async function openTask(id: string) {
   steps.value = [];
   draft.value = "";
   loadError.value = "";
-  resumeLimit.value = null;
   resumeModel.value = "";
   // 已经停下的任务，计划默认收着
   planOpen.value = !current.value || isActive(current.value.status);
@@ -1243,7 +1209,7 @@ async function create() {
   busy.value = true;
   const input = {
     goal: draft.value.trim(),
-    tokenLimit: tokenLimit.value,
+    tokenLimit: 0,
     keySource: keySource.value,
     ...(keySource.value === "own" && model.value !== value.key?.model ? { model: model.value } : {}),
   };
@@ -1280,24 +1246,23 @@ async function create() {
   }
 }
 
-/** 接着做：可以带一句话、调上限、换模型。 */
-async function resume(extra: { message?: string; tokenLimit?: number } = {}) {
+/** 接着做：可以带一句话、换模型。 */
+async function resume(extra: { message?: string } = {}) {
   const task = current.value;
   if (!task || busy.value) return;
-  const nextLimit = extra.tokenLimit ?? resumeLimit.value;
   const nextModel = task.keySource === "own" && resumeModel.value && resumeModel.value !== task.model ? resumeModel.value : "";
   busy.value = true;
   try {
     const detail = await agentTaskApi.resume(task.id, {
       message: extra.message ?? "",
-      ...(nextLimit !== null && nextLimit !== undefined && nextLimit !== task.tokenLimit ? { tokenLimit: nextLimit } : {}),
+      // 早先带着上限开的任务，接着做时一并去掉
+      ...(task.tokenLimit > 0 ? { tokenLimit: 0 } : {}),
       ...(nextModel ? { model: nextModel } : {}),
     });
     current.value = detail.task;
     steps.value = detail.steps;
     mergeTask(detail.task);
     if (extra.message) draft.value = "";
-    resumeLimit.value = null;
     resumeModel.value = "";
     planOpen.value = true;
     void nextTick(resizeInput);

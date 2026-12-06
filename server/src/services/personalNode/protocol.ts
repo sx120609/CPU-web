@@ -3,6 +3,7 @@ import { z } from "zod";
 /**
  * 拾间节点：用户在自己电脑上（桌面端里）开的一个小后端，只主动连出来，替本人的拾间AI 任务
  * 打开网页、读内容、点按钮填表单、下载文件、往指定文件夹里存文件。主站是大脑，节点只执行下面这几种动作。
+ * 用户在那台电脑上另外打开“完全权限”后，还能运行命令、读写任意位置的文件（system.*）。
  *
  * 连接走普通 HTTPS：节点 POST /api/oauth/node/stream 拿到一条事件流收指令，
  * 做完 POST /api/oauth/node/result 交回结果。不用 WebSocket，反代不需要另外配置。
@@ -10,8 +11,10 @@ import { z } from "zod";
 export const PERSONAL_NODE_PROTOCOL_VERSION = 1;
 
 /** 协议号不变的前提下后加的能力；节点握手时报出自己会哪些，主站只派它会的。 */
-export const PERSONAL_NODE_FEATURES = ["browser.read", "files", "browser.act", "files.download", "files.binary"] as const;
+export const PERSONAL_NODE_FEATURES = ["browser.read", "files", "browser.act", "files.download", "files.binary", "system"] as const;
 export type PersonalNodeFeature = typeof PERSONAL_NODE_FEATURES[number];
+/** 节点会 system.* 但用户没打开“完全权限”时报这一项，好跟“桌面端太旧”分开说。 */
+export const PERSONAL_NODE_SYSTEM_AVAILABLE = "system.available";
 
 export const personalNodeHelloSchema = z.object({
   protocol: z.number().int().min(1).max(99),
@@ -90,6 +93,28 @@ export type PersonalNodeActionMap = {
   /** 用节点浏览器的登录状态取一个文档的原始内容，交给主站读出文字。 */
   "browser.fetch": { input: { url: string; maxBytes?: number }; output: PersonalNodeBinary };
   "files.readBinary": { input: { name: string }; output: PersonalNodeBinary };
+  /**
+   * 下面四个要用户在节点里打开“完全权限”。运行一条命令并等它结束：Windows 是 PowerShell，macOS 是 zsh，Linux 是 bash；
+   * cwd 不给就在工作文件夹里。超时会把进程连同它起的子进程一起结束，timedOut 为 true。
+   */
+  "system.run": {
+    input: { command: string; cwd?: string; timeoutSec?: number };
+    output: { exitCode: number | null; output: string; truncated: boolean; timedOut: boolean; cwd: string; durationMs: number };
+  };
+  /** 读这台电脑上任意位置的一个文本文件。路径可以是绝对路径、~ 开头，或相对工作文件夹。 */
+  "system.read": {
+    input: { path: string; offset?: number; maxChars?: number };
+    output: { path: string; content: string; offset: number; totalChars: number; truncated: boolean };
+  };
+  /** 写任意位置的文本文件：默认整个覆盖，append 是接在后面；上级文件夹不存在会建。 */
+  "system.write": {
+    input: { path: string; content: string; append?: boolean };
+    output: { path: string; bytes: number; existed: boolean; appended: boolean };
+  };
+  "system.list": {
+    input: { path?: string };
+    output: { path: string; entries: Array<{ name: string; dir: boolean; bytes: number; modifiedAt: string }>; truncated: boolean };
+  };
 };
 export type PersonalNodeAction = keyof PersonalNodeActionMap;
 
@@ -109,7 +134,15 @@ export const PERSONAL_NODE_ACTION_FEATURE: Record<PersonalNodeAction, PersonalNo
   "files.download": "files.download",
   "browser.fetch": "files.binary",
   "files.readBinary": "files.binary",
+  "system.run": "system",
+  "system.read": "system",
+  "system.write": "system",
+  "system.list": "system",
 };
+
+/** system.run 一次最多等这么久（秒），和桌面端的上限一致。 */
+export const PERSONAL_NODE_RUN_MAX_TIMEOUT_SEC = 900;
+export const PERSONAL_NODE_RUN_DEFAULT_TIMEOUT_SEC = 120;
 
 export const personalNodeResultSchema = z.object({
   nodeId: z.string().regex(/^[\w-]{8,64}$/u),

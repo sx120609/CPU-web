@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld("cpuShell", {
     getState: () => ipcRenderer.invoke("personal-node:state"),
     setEnabled: (enabled: boolean) => ipcRenderer.invoke("personal-node:set-enabled", enabled),
     setInteractive: (enabled: boolean) => ipcRenderer.invoke("personal-node:set-interactive", enabled),
+    setFullAccess: (enabled: boolean) => ipcRenderer.invoke("personal-node:set-full-access", enabled),
     chooseWorkspace: () => ipcRenderer.invoke("personal-node:choose-workspace"),
     resetWorkspace: () => ipcRenderer.invoke("personal-node:reset-workspace"),
     openWorkspace: () => ipcRenderer.invoke("personal-node:open-workspace"),

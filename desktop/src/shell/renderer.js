@@ -1023,6 +1023,14 @@ const renderNodeState = (state) => {
   el("node-workspace").textContent = state.workspace || "—";
   el("node-workspace-reset").hidden = Boolean(state.usingDefaultWorkspace);
   el("node-interactive").checked = state.interactive !== false;
+  const full = state.fullAccess === true;
+  el("node-full-access").checked = full;
+  el("node-full-hint").textContent = full
+    ? "已开启：任务可以在这台电脑上运行命令、读写任何你能打开的文件"
+    : "关着时，任务只能用 AI 浏览器和下面的工作文件夹";
+  el("node-workspace-hint").textContent = full
+    ? "任务存文件、运行命令默认在这个文件夹里；开着完全权限时，别处的文件它也能读写"
+    : "任务只能在这个文件夹里读写文本、存放下载的文档，不会覆盖已有的文件";
   const recent = Array.isArray(state.recent) ? state.recent : [];
   el("node-recent").textContent = recent.length
     ? recent.map((entry) => `${new Date(entry.at).toLocaleTimeString("zh-CN", { hour12: false })}  ${entry.ok ? "" : "没成功：" }${entry.text}`).join("\n")
@@ -1055,6 +1063,19 @@ const bindNode = () => {
       say(enabled ? "已允许任务操作网页。" : "任务不能再操作网页，只能打开、读取和下载。");
     } catch (error) {
       el("node-interactive").checked = !enabled;
+      say(errorText(error, "没改成，请再试一次。"), true);
+    }
+  });
+  el("node-full-access").addEventListener("change", async () => {
+    const enabled = el("node-full-access").checked;
+    try {
+      // 打开要过系统确认框；用户点了取消，回来的状态里还是关着
+      const state = await shell.personalNode.setFullAccess(enabled);
+      renderNodeState(state);
+      if (enabled && !state.fullAccess) return;
+      say(enabled ? "完全权限已开启。" : "完全权限已关闭，任务回到只用浏览器和工作文件夹。");
+    } catch (error) {
+      el("node-full-access").checked = !enabled;
       say(errorText(error, "没改成，请再试一次。"), true);
     }
   });

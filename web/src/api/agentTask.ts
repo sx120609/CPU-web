@@ -16,7 +16,7 @@ export interface AgentTask {
   message: string;
   keySource: AgentTaskKeySource;
   model: string;
-  /** 这次最多用多少 token，0 不设上限。 */
+  /** 早先能给任务定 token 上限，现在一律是 0（不设）；老任务可能还带着数。 */
   tokenLimit: number;
   usedTokens: number;
   inputTokens: number;
@@ -135,8 +135,6 @@ export const agentTaskApi = {
   /** 任务还在做的时候再说一句：先排着，它做完手上这一步就会看到。 */
   sendMessage: (id: string, message: string, options?: RequestOptions) =>
     request.post<{ ok: boolean; seq: number }>(`${one(id)}/message`, { message }, options),
-  setTokenLimit: (id: string, tokenLimit: number, options?: RequestOptions) =>
-    request.put<{ task: AgentTask }>(`${one(id)}/token-limit`, { tokenLimit }, options),
   remove: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(one(id), options),
 
   saveKey: (key: string, options?: RequestOptions) =>

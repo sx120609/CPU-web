@@ -388,10 +388,19 @@
             </div>
 
             <div id="node-body" hidden>
+              <h2 class="caption">权限</h2>
+              <div class="group">
+                <label class="row switch">
+                  <span class="row-text"><strong>完全权限</strong><small id="node-full-hint">关着时，任务只能用 AI 浏览器和下面的工作文件夹</small></span>
+                  <input type="checkbox" id="node-full-access" />
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </label>
+              </div>
+
               <h2 class="caption">工作文件夹</h2>
               <div class="group">
                 <div class="row">
-                  <span class="row-text"><strong class="row-path" id="node-workspace">—</strong><small>任务只能在这个文件夹里读写文本、存放下载的文档，不会覆盖已有的文件</small></span>
+                  <span class="row-text"><strong class="row-path" id="node-workspace">—</strong><small id="node-workspace-hint">任务只能在这个文件夹里读写文本、存放下载的文档，不会覆盖已有的文件</small></span>
                 </div>
                 <div class="row row-actions">
                   <button class="btn btn-quiet" id="node-workspace-reset" type="button" hidden>恢复默认</button>

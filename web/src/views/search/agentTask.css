@@ -72,8 +72,6 @@
 .at-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--cpu-text-muted); }
 .at-pill i.is-live { background: var(--cpu-primary); animation: at-breathe 1.2s ease-in-out infinite; }
 .at-usage { display: inline-flex; flex: none; align-items: center; gap: 8px; color: var(--cpu-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.at-usage i { width: 44px; height: 3px; overflow: hidden; border-radius: 2px; background: var(--cpu-track); }
-.at-usage i b { display: block; height: 100%; border-radius: 2px; background: var(--cpu-primary); transition: width 0.4s; }
 .at-stage { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 0; padding: 24px var(--at-pad) 30px; text-align: center; }
 .at-stage.at-plain { flex-direction: row; justify-content: center; gap: 12px; color: var(--cpu-text-secondary); }
 .at-hello { font-family: var(--sj-serif); font-size: 36px; font-weight: 400; line-height: 1.25; letter-spacing: 0.01em; text-wrap: balance; }
@@ -206,6 +204,7 @@
 .at-pop-text { color: var(--cpu-text-secondary); font-size: 13px; line-height: 1.6; }
 .at-pop-text b { display: block; color: var(--cpu-text); font-weight: 500; }
 .at-pop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.at-pop-rule { height: 1px; background: var(--cpu-border-soft); }
 .at-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 .at-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--cpu-primary); }
 .at-seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--sj-fill); }
@@ -279,7 +278,6 @@
 @media (max-width: 640px) {
   .at { --at-pad: 16px; }
   .at-head { height: 48px; padding: 0 8px; gap: 4px; }
-  .at-usage i { display: none; }
   .at-pill { padding: 0 10px; }
   .at-thread { scrollbar-width: none; scrollbar-gutter: auto; }
   .at-thread::-webkit-scrollbar { display: none; }

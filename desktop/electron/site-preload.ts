@@ -54,6 +54,8 @@ contextBridge.exposeInMainWorld("CPUDesktop", {
   node: {
     getState: () => ipcRenderer.invoke("site:node-state"),
     enable: () => ipcRenderer.invoke("site:node-enable"),
+    /** 请求打开完全权限：主进程会弹系统确认框，用户点了开启才算数。 */
+    enableFullAccess: () => ipcRenderer.invoke("site:node-full-access"),
     openSettings: () => {
       void ipcRenderer.invoke("site:node-open-settings");
     },

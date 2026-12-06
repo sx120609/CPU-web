@@ -50,7 +50,7 @@ import {
   getUserRelayKey,
   getUserRelayKeyGroup,
   listUserRelayModels,
-  pickDefaultRelayModel,
+  settleUserRelayModel,
   type RelayModelDetail,
 } from "./keys";
 import {
@@ -95,8 +95,6 @@ const MAX_OUTPUT_TOKENS = 8_000;
 /** 任务停下后过这么久再对一次账：中转站的扣费是攒着批量记的，马上查可能还没记上。 */
 const RELAY_SPEND_RECHECK_MS = 10_000;
 const RELAY_SPEND_MARK_WAIT_MS = 2_500;
-const MIN_TOKEN_LIMIT = 50_000;
-const MAX_TOKEN_LIMIT = 500_000_000;
 
 export type AgentTaskKeySource = "own" | "platform";
 
@@ -554,6 +552,9 @@ function describeNode(userId: number) {
     features.includes("browser.act") ? "可以点击和填写网页" : "只能读网页，不能点击和填写（用户没有允许，或桌面端版本旧）",
     features.includes("files.binary") ? "可以读 PDF、Word 等文档" : "",
     features.includes("files.download") ? "可以下载文件" : "",
+    features.includes("system")
+      ? "已打开完全权限：可以运行命令、读写任意位置的文件（computer_* 工具）"
+      : "没有打开完全权限：computer_* 工具用不了，文件只能放在工作文件夹里",
   ].filter(Boolean).join("，");
   return `【电脑】在线（${node.platform || "桌面端"}），网页和文件工具可以用；${extras}。`;
 }
@@ -779,11 +780,12 @@ function platformAvailable(config: AgentTaskConfig, actor: Pick<AgentTaskActor, 
   return resolveAgentTaskRoute(config);
 }
 
-export function normalizeTokenLimit(value: number) {
-  const limit = Math.floor(Number(value) || 0);
-  if (limit <= 0) return 0;
-  if (limit < MIN_TOKEN_LIMIT || limit > MAX_TOKEN_LIMIT) throw Errors.badRequest(`token 上限要在 ${MIN_TOKEN_LIMIT / 10_000} 万到 ${MAX_TOKEN_LIMIT / 100_000_000} 亿之间，或者不设上限`);
-  return limit;
+/**
+ * 任务不再设 token 上限（2026-12-06 取消）：还没更新的页面和老的定时任务会带着数过来，
+ * 一律当成不设。花多少由用户自己的密钥额度管，步数和时长的限度还在。
+ */
+export function normalizeTokenLimit(_value?: number) {
+  return 0;
 }
 
 /** 新建任务前给页面看的：开没开、中转站在哪注册充值、密钥存没存、电脑在不在线。 */
@@ -817,11 +819,12 @@ export async function getAgentTaskModels(actor: AgentTaskActor, fresh = false) {
   if (!saved) return { models: [] as string[], model: "", details, problem: "", message: "" };
   try {
     const models = await listUserRelayModels(actor.userId, { fresh });
+    const catalog = await getRelayCatalog(config.relay);
     return {
       models,
-      model: pickDefaultRelayModel(models, config.relay, saved.model),
+      model: await settleUserRelayModel(actor.userId, saved, models, config.relay, catalog),
       /** 每个模型走哪个接口、标价多少、这把密钥按哪个分组几倍算；中转站没有公开价目时价钱是 null。 */
-      details: describeRelayModels(models, await getRelayCatalog(config.relay), await getUserRelayKeyGroup(actor.userId)),
+      details: describeRelayModels(models, catalog, await getUserRelayKeyGroup(actor.userId)),
       problem: "",
       message: "",
     };
@@ -984,7 +987,7 @@ export async function sendAgentTaskMessage(actor: AgentTaskActor, id: string, in
   return { ok: true, seq };
 }
 
-/** 接着做：可以调 token 上限、换模型，也可以补一句新的要求。 */
+/** 接着做：可以换模型，也可以补一句新的要求。早先带着上限的任务，接着做时上限一并去掉。 */
 export async function continueAgentTask(
   actor: AgentTaskActor,
   id: string,
@@ -999,10 +1002,7 @@ export async function continueAgentTask(
   if (message && isCampusAssistantPublicTopicRestricted(message, [])) throw Errors.badRequest("这个话题拾间AI 不能处理");
   const queued = await prisma.agentTaskStep.count({ where: { taskId: id, kind: "user", status: "running" } });
   if (row.status !== "paused" && !message && !queued) throw Errors.badRequest("写一句还要它做什么");
-  const tokenLimit = input.tokenLimit === undefined ? row.tokenLimit : normalizeTokenLimit(input.tokenLimit);
-  if (tokenLimit > 0 && taskTokensUsed(row) >= tokenLimit) {
-    throw Errors.badRequest("已经用到这次定的 token 上限了，先把上限调高，或者改成不设上限");
-  }
+  const tokenLimit = normalizeTokenLimit(input.tokenLimit);
   let model = row.model;
   if (input.model && input.model !== row.model) {
     if (keySourceOf(row.keySource) !== "own") throw Errors.badRequest("站内线路的模型在后台改");

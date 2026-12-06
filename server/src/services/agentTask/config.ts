@@ -33,7 +33,7 @@ export const agentTaskRelaySchema = z.object({
   keyUrl: httpsUrl.default("https://api.mugua.link/console/token"),
   /** 用户去充值的页面。 */
   topupUrl: httpsUrl.default("https://api.mugua.link/console/topup"),
-  /** 没选过模型的用户默认用哪个；空着就用推荐列表的第一个。 */
+  /** 没选过模型的用户默认用哪个；空着就用最新一代的 GPT，密钥用不了 GPT 再用列表里的第一个。 */
   defaultModel: z.string().trim().max(120).default(""),
   /** 推荐给用户的模型，排在前面；空着就把密钥能用的对话模型都列出来。 */
   models: z.array(z.string().trim().min(1).max(120)).max(40).default([]),

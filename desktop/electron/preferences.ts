@@ -44,6 +44,8 @@ export type PersonalNodePreferences = {
   nodeId: string;
   /** 允许任务在节点浏览器里点击、填写、提交。关掉后只能打开、读取和下载。 */
   interactive: boolean;
+  /** 完全权限：允许任务运行命令、读写工作文件夹以外的文件。默认关，开启要过系统确认框。 */
+  fullAccess: boolean;
 };
 
 const DEFAULTS: Preferences = {
@@ -65,7 +67,7 @@ const DEFAULTS: Preferences = {
   // 空对象表示"沿用脚本自己的默认值"。客户端界面只覆盖用户显式改过的项，
   // 不把脚本的整套默认值抄一份过来 —— 抄了就得跟着脚本升级同步维护。
   scriptConfig: {},
-  personalNode: { enabled: false, workspace: "", nodeId: "", interactive: true }
+  personalNode: { enabled: false, workspace: "", nodeId: "", interactive: true, fullAccess: false }
 };
 
 const MODES: CampusMode[] = ["pppoe", "campus", "auto"];
@@ -107,7 +109,8 @@ const mergePersonalNode = (raw: unknown, current: PersonalNodePreferences): Pers
     // 工作文件夹可以被清空（恢复默认），所以只认字符串，不看真值
     workspace: typeof patch.workspace === "string" ? patch.workspace.trim().slice(0, 500) : current.workspace,
     nodeId: typeof patch.nodeId === "string" && /^[\w-]{8,64}$/.test(patch.nodeId) ? patch.nodeId : current.nodeId,
-    interactive: asBoolean(patch.interactive, current.interactive)
+    interactive: asBoolean(patch.interactive, current.interactive),
+    fullAccess: asBoolean(patch.fullAccess, current.fullAccess)
   };
 };
 

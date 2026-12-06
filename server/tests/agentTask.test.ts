@@ -25,12 +25,14 @@ import {
   arrangeRelayModels,
   isChatModelId,
   normalizeRelayKey,
+  isLegacyDefaultModel,
   pickDefaultRelayModel,
+  preferredGptModel,
   relayEndpointFor,
   relayKeyHint,
 } from "../src/services/agentTask/keys";
 import { describeSchedule, nextScheduleRun, parseScheduleWeekdays } from "../src/services/agentTask/scheduleTime";
-import { ALL_AGENT_TASK_TOOLS, NODE_TASK_TOOLS, type AgentTaskTool } from "../src/services/agentTask/tools";
+import { ALL_AGENT_TASK_TOOLS, FULL_ACCESS_TOOL_NAMES, NODE_TASK_TOOLS, type AgentTaskTool } from "../src/services/agentTask/tools";
 import {
   attachPersonalNode,
   getPersonalNodeState,
@@ -128,6 +130,30 @@ test("模型列表：生图、向量、语音的不给选；后台推荐的排�
   assert.equal(pickDefaultRelayModel(models, { defaultModel: "b" }, "gone"), "b");
   assert.equal(pickDefaultRelayModel(models, { defaultModel: "gone" }), "a");
   assert.equal(pickDefaultRelayModel([], { defaultModel: "b" }), "");
+});
+
+test("没选过模型的默认用 GPT：最新一代里标价最低的档位；用不了 GPT 才用第一个", () => {
+  const price = (input: number) => ({ endpoints: ["openai"], groups: [], price: { input, output: input * 5, cacheRead: null, perRequest: null, varies: false } });
+  const catalog = { models: new Map([["gpt-6.2-sol", price(2)], ["gpt-6.2-astra", price(8)], ["gpt-6.1-terra", price(1)], ["gpt-6-sol", price(2)]]) } as never;
+  const models = ["claude-fable-5", "claude-sonnet-5-5", "gpt-6-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"];
+  assert.equal(preferredGptModel(models, catalog), "gpt-6.2-sol");
+  assert.equal(preferredGptModel(models), "gpt-6.2-astra", "没有价目时按名字");
+  assert.equal(preferredGptModel(["gpt-10-sol", "gpt-9.5-sol"]), "gpt-10-sol", "版本号按数字比");
+  assert.equal(preferredGptModel(["claude-fable-5", "gpt-image-2.6", "gptx-1", "chatgpt-4"]), "");
+  assert.equal(pickDefaultRelayModel(models, { defaultModel: "" }, "", catalog), "gpt-6.2-sol");
+  assert.equal(pickDefaultRelayModel(models, { defaultModel: "" }, "claude-sonnet-5-5", catalog), "claude-sonnet-5-5", "用户选过的优先");
+  assert.equal(pickDefaultRelayModel(models, { defaultModel: "claude-fable-5" }, "", catalog), "claude-fable-5", "后台指定的优先");
+  assert.equal(pickDefaultRelayModel(["claude-fable-5", "glm-5.4"], { defaultModel: "" }), "claude-fable-5");
+});
+
+test("停在旧默认（列表第一个）上的老记录当作没选过；之后选的、选了别的都算数", () => {
+  const models = ["claude-fable-5", "claude-sonnet-5-5", "gpt-6.2-sol"];
+  const before = new Date("2026-12-06T20:00:00+08:00");
+  const after = new Date("2026-12-07T09:00:00+08:00");
+  assert.equal(isLegacyDefaultModel({ model: "claude-fable-5", updatedAt: before }, models), true);
+  assert.equal(isLegacyDefaultModel({ model: "claude-sonnet-5-5", updatedAt: before }, models), false);
+  assert.equal(isLegacyDefaultModel({ model: "claude-fable-5", updatedAt: after }, models), false);
+  assert.equal(isLegacyDefaultModel({ model: "", updatedAt: before }, models), false);
 });
 
 test("开放范围：默认只有管理员；默认接的是木瓜API，旧的按次计费字段不认也不报错", () => {
@@ -887,6 +913,69 @@ test("下载：存进工作文件夹并记进成果；不让去的网址不下",
   assert.deepEqual(await nodeTool("file_download").execute({ url: "https://example.com/files/1" }, context), { ok: true, name: "通知.pdf", bytes: 2_048 });
   assert.deepEqual(artifacts, [{ name: "通知.pdf", bytes: 2_048 }]);
   assert.equal((await nodeTool("file_download").execute({ url: "http://127.0.0.1/a.pdf" }, context) as any).errorCode, "URL_NOT_ALLOWED");
+});
+
+test("完全权限的工具：命令、任意位置的文件都经节点做，结果收拾成模型好读的样子", async () => {
+  const calls: Array<[string, any]> = [];
+  const context = toolContext(async (action, input) => {
+    calls.push([action, input]);
+    if (action === "system.run") {
+      const command = String((input as any).command);
+      if (command === "fail") return { exitCode: 2, output: "boom", truncated: false, timedOut: false, cwd: "D:\\w", durationMs: 5 };
+      if (command === "slow") return { exitCode: null, output: "", truncated: false, timedOut: true, cwd: "D:\\w", durationMs: 5000 };
+      if (command === "big") return { exitCode: 0, output: `${"a".repeat(9000)}END`, truncated: false, timedOut: false, cwd: "D:\\w", durationMs: 5 };
+      return { exitCode: 0, output: "ok\n", truncated: false, timedOut: false, cwd: "D:\\w", durationMs: 5 };
+    }
+    if (action === "system.read") return { path: "C:\\a.txt", content: "正文", offset: (input as any).offset, totalChars: 100, truncated: true };
+    if (action === "system.write") return { path: "C:\\a.txt", bytes: 6, existed: true, appended: Boolean((input as any).append) };
+    return { path: "D:\\w", entries: [{ name: "src", dir: true, bytes: 0, modifiedAt: "2026-12-06T10:00:00.000Z" }, { name: "a.py", dir: false, bytes: 12, modifiedAt: "2026-12-06T10:00:00.000Z" }], truncated: false };
+  });
+  for (const name of FULL_ACCESS_TOOL_NAMES) assert.equal(nodeTool(name).usesNode, true, name);
+
+  assert.deepEqual(await nodeTool("computer_run").execute({ command: "dir" }, context), { ok: true, exitCode: 0, output: "ok\n", cwd: "D:\\w" });
+  assert.deepEqual(calls[0], ["system.run", { command: "dir", timeoutSec: 120 }]);
+  await nodeTool("computer_run").execute({ command: "dir", cwd: "~/Desktop", timeoutSec: 600 }, context);
+  assert.deepEqual(calls[1], ["system.run", { command: "dir", cwd: "~/Desktop", timeoutSec: 600 }]);
+  const failed = await nodeTool("computer_run").execute({ command: "fail" }, context) as any;
+  assert.equal(failed.ok, false);
+  assert.equal(failed.output, "boom");
+  assert.match(failed.message, /退出码 2/u);
+  const slow = await nodeTool("computer_run").execute({ command: "slow", timeoutSec: 30 }, context) as any;
+  assert.equal(slow.ok, false);
+  assert.match(slow.message, /等了 30 秒/u);
+  const big = await nodeTool("computer_run").execute({ command: "big" }, context) as any;
+  assert.equal(big.truncated, true);
+  assert.ok(big.output.length < 6_600 && big.output.endsWith("END") && big.output.startsWith("aaa"));
+  assert.equal(nodeTool("computer_run").label({ command: "pip install pandas", what: "安装 pandas" }), "安装 pandas：pip install pandas");
+  assert.equal(nodeTool("computer_run").label({ command: "Get-ChildItem\n  -Recurse" }), "运行 Get-ChildItem -Recurse");
+  assert.equal(nodeTool("computer_run").schema.safeParse({ command: "" }).success, false);
+  assert.equal(nodeTool("computer_run").schema.safeParse({ command: "dir", timeoutSec: 5000 }).success, false);
+
+  assert.deepEqual(await nodeTool("computer_read").execute({ path: "C:\\a.txt", offset: 10 }, context), { ok: true, path: "C:\\a.txt", content: "正文", totalChars: 100, nextOffset: 12, hint: "后面还有，需要时带上 offset 接着读" });
+  assert.deepEqual(await nodeTool("computer_write").execute({ path: "C:\\a.txt", content: "新内容" }, context), { ok: true, path: "C:\\a.txt", bytes: 6, overwritten: true });
+  assert.deepEqual(await nodeTool("computer_write").execute({ path: "C:\\a.txt", content: "x", append: true }, context), { ok: true, path: "C:\\a.txt", bytes: 6 });
+  assert.deepEqual(await nodeTool("computer_list").execute({}, context), { ok: true, path: "D:\\w", entries: [{ name: "src/" }, { name: "a.py", bytes: 12, modifiedAt: "2026-12-06T10:00" }] });
+  assert.deepEqual(calls.at(-1), ["system.list", {}]);
+});
+
+test("没开完全权限的节点：命令派不出去，说清楚是没开还是桌面端太旧", async () => {
+  resetPersonalNodesForTests();
+  attachPersonalNode(7, hello("node-aaaaaaaa", ["browser.read", "files", "browser.act", "files.download", "files.binary", "system.available"]), fakeResponse());
+  await assert.rejects(requestPersonalNode(7, "system.run", { command: "dir" }), (error: any) => error.code === PersonalNodeErrorCode.unsupported && /没有在这台电脑上打开“完全权限”/u.test(error.message));
+  await assert.rejects(requestPersonalNode(7, "system.read", { path: "a.txt" }), (error: any) => error.code === PersonalNodeErrorCode.unsupported);
+  resetPersonalNodesForTests();
+  attachPersonalNode(7, hello("node-aaaaaaaa", ["browser.read", "files", "browser.act", "files.download", "files.binary"]), fakeResponse());
+  await assert.rejects(requestPersonalNode(7, "system.run", { command: "dir" }), (error: any) => /桌面端版本太旧/u.test(error.message));
+  resetPersonalNodesForTests();
+  // 开了的：派得出去
+  const res = fakeResponse();
+  attachPersonalNode(7, hello("node-aaaaaaaa", ["browser.read", "files", "files.download", "files.binary", "system"]), res);
+  const pending = requestPersonalNode(7, "system.run", { command: "dir", timeoutSec: 30 });
+  const commands = sent(res).filter(([name]) => name === "command");
+  assert.equal(commands.length, 1);
+  assert.equal((commands[0][1] as any).action, "system.run");
+  resetPersonalNodesForTests();
+  await assert.rejects(pending);
 });
 
 test("节点关掉“允许操作网页”：点击填写派不出去，读网页照常", async () => {
