@@ -10,8 +10,7 @@ import { normalizeAiImageDataUrl } from "./aiImageValidation";
 import { transcribeAudioBuffer } from "./audioTranscription";
 import { runWithDistributedLock } from "./cache";
 import { prepareMediaLocalFileForProcessing } from "./mediaStorage";
-import { appendQqBotAiDisclosure } from "./qqbot/dailyAssistant";
-import { renderQqBotAiReplyImage } from "./qqbot/aiReplyImage";
+import { appendAssistantReplyDisclosure, renderAssistantReplyImage } from "./assistantReply/image";
 import { getFeatures, getSiteOrigin } from "./siteSettings";
 import {
   loadWechatSchedule,
@@ -1025,11 +1024,11 @@ export function renderWechatAssistantReplyMarkdown(response: CampusAssistantResp
   if (actions.length) {
     lines.push("", "相关入口：", ...actions.map((action) => `· ${action.label}：${action.url}`));
   }
-  return appendQqBotAiDisclosure(lines.join("\n"));
+  return appendAssistantReplyDisclosure(lines.join("\n"));
 }
 
 export function renderWechatAssistantReplyImage(response: CampusAssistantResponse) {
-  return renderQqBotAiReplyImage(renderWechatAssistantReplyMarkdown(response), { qrCodeEnabled: false });
+  return renderAssistantReplyImage(renderWechatAssistantReplyMarkdown(response), { qrCodeEnabled: false });
 }
 
 export async function sendWechatTestMessage(openId: string, content: string) {

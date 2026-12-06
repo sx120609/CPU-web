@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url'
 import { assertCommit, readArtifactManifest, verifyArtifactManifest } from './artifact-manifest.mjs'
 import { drainPrevious, atomicWrite, cutover, memoryHeadroomMb, probe, replaceConfig, replaceUpstream, runtimeEnvironment, selectPrunableReleases } from './blue-green-core.mjs'
 import { readGateway, assertSameGateway, waitForUpstreamIdle, awaitGatewayMigration } from './agent-gateway.mjs'
-import { prepareQqBotHandoff, verifyQqBotHandoff } from './qqbot-handoff.mjs'
 import { installServerModules, pruneServerModules, readServerModulesEntry, serverModulesKey } from './server-modules.mjs'
 
 const exec = promisify(execFile)
@@ -338,8 +337,11 @@ export async function deploy() {
         throw new Error('Nginx configuration changed while draining; retaining the previous instance')
       }
     }
-    const qqbotHandoff = await prepareQqBotHandoff(previous, candidate)
-    if (qqbotHandoff?.required) log('Waiting for QQBot to finish pending work and reconnect to the new release')
+    // Tell the previous release it is being replaced: it ends its own long-lived streams
+    // (node event streams, task progress streams) so their clients reconnect to the candidate.
+    // Releases started before the file was renamed recorded it as qqbotDrainFile.
+    const drainFile = previous.drainFile || previous.qqbotDrainFile
+    if (drainFile) await atomicWrite(drainFile, JSON.stringify({ release: previous.id, successor: candidate.id }))
     const upstream = await drainPrevious({
       wait: seconds => candidate.gateway ? waitForUpstream(previous.port, seconds) : waitForWorkers(workers, seconds),
       drainSeconds, forceSeconds: drainForceSeconds, log,
@@ -369,8 +371,6 @@ export async function deploy() {
     } while (Date.now() < deadline)
     if (!drained) { log('Relayed requests are still active; retaining the previous release'); return false }
     if (candidate.gateway) assertSameGateway(candidate.gateway, await readGateway(stateDir))
-    await verifyQqBotHandoff(qqbotHandoff, candidate, drainSeconds)
-    if (qqbotHandoff?.required) log('QQBot reconnection verified; retiring the drained release')
     if (previous?.name) await removeProcess(previous.name)
     if (previous?.voiceName && previous.voiceName !== candidate.voiceName) await removeProcess(previous.voiceName)
     return true
@@ -545,8 +545,8 @@ export async function deploy() {
     if (timeout && !/^0(?:ms|s|m|h|d)?$/.test(timeout)) throw new Error('Nginx worker_shutdown_timeout would force-close old connections; remove it or set it to 0 before online deployment')
   }
   const verifyUrl = (process.env.DEPLOY_VERIFY_URL || 'https://cputime.cn').replace(/\/$/, '')
-  const qqbotDrainFile = path.join(release, 'qqbot-drain.json')
-  const candidate = { id, commit, name, port, voiceName, voicePort, release, trafficMarker, configs, verifyUrl, gateway, qqbotDrainFile }
+  const drainFile = path.join(release, 'drain.json')
+  const candidate = { id, commit, name, port, voiceName, voicePort, release, trafficMarker, configs, verifyUrl, gateway, drainFile }
   const snapshots = await configSnapshots(candidate, previous.port, port)
   let switching = false
   let mainStarted = false
@@ -576,7 +576,7 @@ export async function deploy() {
       DEPLOY_DRAIN_SECONDS: String(drainSeconds), DEPLOY_KEEP_RELEASES: String(keepReleases),
       CPU_WEB_RELEASE_SHA: commit, CPU_WEB_RELEASE_ID: id, CPU_WEB_BACKGROUND_MARKER: marker,
       CPU_WEB_PREVIOUS_PORT: '', CPU_WEB_TRAFFIC_MARKER: trafficMarker,
-      CPU_WEB_QQBOT_DRAIN_FILE: qqbotDrainFile,
+      CPU_WEB_DRAIN_FILE: drainFile,
       CPU_WEB_AGENT_GATEWAY_ROLE: 'client', CPU_WEB_AGENT_GATEWAY_PORT: String(gateway.port),
       CPU_WEB_AGENT_GATEWAY_SECRET_FILE: gateway.secretFile,
       VOICEHUB_ORIGIN: `http://127.0.0.1:${voicePort}`,

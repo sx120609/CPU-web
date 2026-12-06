@@ -16,7 +16,6 @@ import {
   MapLocation,
   Message,
   Monitor,
-  Promotion,
   Search,
   Service,
   Star,
@@ -240,11 +239,11 @@ export const guideChapters: GuideChapter[] = [
       },
       {
         id: "remind",
-        title: "到点让微信、QQ 提醒我",
+        title: "到点让微信提醒我",
         steps: [
-          "先在「消息」→「设置」里绑定微信服务号或 QQ（见“消息和提醒”一章）。",
-          "在「日程与待办」里打开「微信和 QQ 也提醒」。",
-          "给日程设好提醒时间，到点会收到一条站内通知，并转发到已绑定的微信或 QQ。",
+          "先在「消息」→「设置」里绑定微信服务号（见“消息和提醒”一章）。",
+          "在「日程与待办」里打开「微信也提醒」。",
+          "给日程设好提醒时间，到点会收到一条站内通知，并转发到已绑定的微信。",
         ],
         link: { label: "去绑定", to: "/messages?tab=settings" },
       },
@@ -401,7 +400,7 @@ export const guideChapters: GuideChapter[] = [
         id: "notify",
         title: "有新公告时提醒我",
         tag: "需登录",
-        body: ["在「消息」→「设置」的订阅偏好里打开「校园公告更新」。绑定了微信或 QQ 的话，也会转发过去。"],
+        body: ["在「消息」→「设置」的订阅偏好里打开「校园公告更新」。绑定了微信服务号的话，也会转发过去。"],
         link: { label: "消息设置", to: "/messages?tab=settings" },
       },
     ],
@@ -617,10 +616,10 @@ export const guideChapters: GuideChapter[] = [
     id: "messages",
     group: "论坛与消息",
     title: "消息和提醒",
-    summary: "站内通知、私信，绑定微信和 QQ 接收提醒",
+    summary: "站内通知、私信，绑定微信接收提醒",
     hue: "blue",
     icon: Message,
-    keywords: ["通知", "私信", "私聊", "微信", "服务号", "qq", "绑定", "订阅", "提醒"],
+    keywords: ["通知", "私信", "私聊", "微信", "服务号", "绑定", "订阅", "提醒"],
     entry: { label: "打开消息", to: "/messages" },
     intro: ["消息中心需要登录。"],
     topics: [
@@ -645,18 +644,6 @@ export const guideChapters: GuideChapter[] = [
         link: { label: "消息设置", to: "/messages?tab=settings" },
       },
       {
-        id: "qq",
-        title: "绑定 QQ，用 QQ 收提醒",
-        steps: [
-          "打开「消息」→「设置」，在「QQ 私聊」里扫码加机器人为好友。",
-          "点「生成绑定码」。",
-          "在 QQ 里私聊机器人，发送「绑定 绑定码」（绑定码不要发到群里）。",
-          "回到网页点「刷新状态」，再打开「QQ 私聊提醒」。",
-        ],
-        tips: ["想解绑，私聊机器人发「解绑」，或在设置页解绑。"],
-        link: { label: "消息设置", to: "/messages?tab=settings" },
-      },
-      {
         id: "prefs",
         title: "选择接收哪些提醒",
         body: ["「消息」→「设置」的订阅偏好里，可以分别开关：收到回复、收到点赞、校园公告更新、系统和站务通知。"],
@@ -665,50 +652,11 @@ export const guideChapters: GuideChapter[] = [
         id: "tool-rules",
         title: "小工具提醒规则",
         body: ["问卷、文件收集等小工具的提醒，可以在「消息」→「设置」里的「小工具提醒规则」单独设置。"],
-        link: { label: "提醒规则", to: "/messages/qqbot-reminders" },
+        link: { label: "提醒规则", to: "/messages/tool-reminders" },
       },
     ],
   },
 
-  {
-    id: "qqbot",
-    group: "论坛与消息",
-    title: "QQ 机器人",
-    summary: "在 QQ 里问拾间AI、投稿、收通知",
-    hue: "green",
-    icon: Promotion,
-    keywords: ["qq", "机器人", "bot", "群", "投稿", "指令"],
-    intro: ["先按“消息和提醒”一章绑定 QQ。以下指令都是直接发文字。"],
-    topics: [
-      {
-        id: "private",
-        title: "私聊机器人能做什么",
-        body: [
-          "发「帮助」看全部指令，发「状态」看绑定情况，发「板块」看能投稿的板块，发「我的投稿」看最近投的稿。",
-          "直接发一句话或一张图，会由拾间AI 回答。",
-        ],
-      },
-      {
-        id: "submit",
-        title: "用 QQ 投稿到论坛",
-        needs: { feature: "forum" },
-        steps: [
-          "私聊机器人发「投稿」。",
-          "先发标题，再一条一条发正文（可以带图）。",
-          "写完发「结束」，看过预览后回复「确认发布」。",
-        ],
-        tips: ["中途发「取消」可以放弃；发「预览」随时看当前内容。"],
-      },
-      {
-        id: "group",
-        title: "在群里用",
-        body: [
-          "在有机器人的群里 @它，或者用「拾间AI」开头直接提问；回复它的消息可以接着追问。",
-          "@它之后发「帮助」，可以看群里能用的指令。",
-        ],
-      },
-    ],
-  },
 
   {
     id: "services",

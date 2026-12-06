@@ -5,8 +5,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const SWEEP_LOCK_TTL_MS = 10 * 60_000;
 const DEFAULT_QQBOT_LOG_RETENTION_DAYS = 30;
-// 投递去重依赖 notification 日志，永久保留。
-const RETAINED_QQBOT_EVENT_TYPE = "notification";
 export const LOG_RETENTION_BATCH_SIZE = 5_000;
 export const LOG_RETENTION_MAX_BATCHES_PER_RUN = 20;
 let sweeperStarted = false;
@@ -19,7 +17,7 @@ export function qqBotLogRetentionDays(value = process.env.QQBOT_LOG_RETENTION_DA
 }
 
 /**
- * 分批删除超过保留期的 QQBot 消息日志。逐个事件类型走 (eventType, createdAt) 索引，
+ * QQ 机器人已停用，表里只剩历史日志；这里分批删除超过保留期的部分，直到删完。逐个事件类型走 (eventType, createdAt) 索引，
  * 每批只删一小段并限制单次运行总量，积压较多时由后续运行继续，避免长时间锁表。
  */
 export async function pruneQqBotMessageLogs(
@@ -41,7 +39,6 @@ export async function pruneQqBotMessageLogs(
     if (!next) break;
     const eventType: string = next.eventType;
     previousEventType = eventType;
-    if (eventType === RETAINED_QQBOT_EVENT_TYPE) continue;
     while (batches < maxBatches) {
       const rows = await prisma.qqBotMessageLog.findMany({
         where: { eventType, createdAt: { lt: cutoff } },

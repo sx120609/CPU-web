@@ -72,7 +72,6 @@ export const AI_SERVICE_SCENES = [
   "smart-post",
   "text-review",
   "song-review",
-  "qq-group-ad",
   "image-review",
   "video-review",
 ] as const;
@@ -114,20 +113,6 @@ export type SiteConfig = {
   aiReviewModel: string;
   aiReviewFallbackModels: string;
   aiReviewApiKey: string;
-  qqGroupAdReviewServiceId: string;
-  qqGroupAdReviewEnabled: boolean;
-  qqGroupAdReviewProvider: string;
-  qqGroupAdReviewApiUrl: string;
-  qqGroupAdReviewModel: string;
-  qqGroupAdReviewFallbackModels: string;
-  qqGroupAdReviewApiKey: string;
-  qqGroupAdReviewPeakEnabled: boolean;
-  qqGroupAdReviewPeakStart: string;
-  qqGroupAdReviewPeakEnd: string;
-  qqGroupAdReviewPeakServiceId: string;
-  qqGroupAdReviewPeakModel: string;
-  qqGroupAdReviewSystemPrompt: string;
-  qqGroupAdReviewUserPrompt: string;
   imageReviewServiceId: string;
   imageReviewProvider: string;
   imageReviewEnabled: boolean;
@@ -150,7 +135,6 @@ export type SiteConfig = {
   videoReviewUserPrompt: string;
   videoReviewConcurrency: number;
   aiReviewThreshold: number;
-  qqGroupAdReviewThreshold: number;
   imageReviewThreshold: number;
   videoReviewThreshold: number;
   aiEditSimilarityThreshold: number;
@@ -271,9 +255,6 @@ type AiServiceLegacySource = {
   aiReviewProvider?: string | null;
   aiReviewApiUrl?: string | null;
   aiReviewApiKey?: string | null;
-  qqGroupAdReviewProvider?: string | null;
-  qqGroupAdReviewApiUrl?: string | null;
-  qqGroupAdReviewApiKey?: string | null;
   imageReviewProvider?: string | null;
   imageReviewApiUrl?: string | null;
   imageReviewApiKey?: string | null;
@@ -347,7 +328,7 @@ function normalizeAiServiceFallbacks(
   input: unknown,
   services: AiServiceConfig[],
   primaryIds: Partial<Pick<SiteConfig,
-    "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "qqGroupAdReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
+    "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
   >>,
 ): AiServiceFallbackMap {
   const parsed = typeof input === "string" ? parseJsonValue<unknown>(input, {}) : input;
@@ -391,13 +372,6 @@ function inferAiServiceProvider(apiUrl: string, fallback: string) {
 function legacyAiService(source: AiServiceLegacySource, scene: AiServiceScene): Omit<AiServiceConfig, "id" | "name"> {
   const mainProvider = String(source.aiReviewProvider || "deepseek").trim() || "deepseek";
   const mainUrl = String(source.aiReviewApiUrl || DEFAULT_AI_SERVICES[0].apiUrl).trim() || DEFAULT_AI_SERVICES[0].apiUrl;
-  if (scene === "qq-group-ad") {
-    return {
-      provider: String(source.qqGroupAdReviewProvider || mainProvider).trim() || mainProvider,
-      apiUrl: String(source.qqGroupAdReviewApiUrl || mainUrl).trim() || mainUrl,
-      apiKey: String(source.qqGroupAdReviewApiKey || "").trim(),
-    };
-  }
   if (scene === "image-review") {
     const apiUrl = String(source.imageReviewApiUrl || "https://api.openai.com/v1/chat/completions").trim()
       || "https://api.openai.com/v1/chat/completions";
@@ -433,7 +407,6 @@ export function buildAiServicesFromLegacy(source: AiServiceLegacySource): AiServ
   const main = legacyAiService(source, "assistant");
   const candidates: Array<AiServiceConfig & { scene: AiServiceScene }> = [
     { id: "default-main", name: "默认 AI 服务", scene: "assistant", ...main },
-    { id: "qq-group-ad", name: "QQ群广告服务", scene: "qq-group-ad", ...legacyAiService(source, "qq-group-ad") },
   ];
   for (const scene of ["image-review", "video-review"] as const) {
     const service = legacyAiService(source, scene);
@@ -463,7 +436,7 @@ function legacyFieldForScene(source: AiServiceLegacySource, scene: AiServiceScen
 }
 
 function sceneServiceId(input: AiServiceLegacySource & Partial<Pick<SiteConfig,
-  "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "qqGroupAdReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
+  "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
 >>, scene: AiServiceScene) {
   if (scene === "assistant") return String(input.assistantServiceId || input.aiReviewServiceId || "").trim();
   if (scene === "learning-assistant") {
@@ -472,7 +445,6 @@ function sceneServiceId(input: AiServiceLegacySource & Partial<Pick<SiteConfig,
   if (scene === "smart-post") return String(input.smartPostServiceId || input.assistantServiceId || "").trim();
   if (scene === "song-review") return String(input.songReviewServiceId || "").trim();
   if (scene === "text-review") return String(input.aiReviewServiceId || "").trim();
-  if (scene === "qq-group-ad") return String(input.qqGroupAdReviewServiceId || "").trim();
   if (scene === "image-review") return String(input.imageReviewServiceId || "").trim();
   if (scene === "video-review") return String(input.videoReviewServiceId || "").trim();
   return String(input.aiReviewServiceId || "").trim();
@@ -484,7 +456,6 @@ function sceneLabel(scene: AiServiceScene) {
   if (scene === "smart-post") return "智慧发帖服务";
   if (scene === "song-review") return "歌曲审核服务";
   if (scene === "text-review") return "文字审核服务";
-  if (scene === "qq-group-ad") return "QQ群广告服务";
   if (scene === "image-review") return "图片审核服务";
   if (scene === "video-review") return "视频审核服务";
   return "默认 AI 服务";
@@ -492,7 +463,7 @@ function sceneLabel(scene: AiServiceScene) {
 
 function findSceneService(
   input: AiServiceLegacySource & Partial<Pick<SiteConfig,
-    "aiServices" | "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "qqGroupAdReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
+    "aiServices" | "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
   >>,
   scene: AiServiceScene,
 ) {
@@ -512,7 +483,7 @@ function findSceneService(
 
 export function resolveAiServiceForScene(
   input: AiServiceLegacySource & Partial<Pick<SiteConfig,
-    "aiServices" | "aiServiceFallbacks" | "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "qqGroupAdReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
+    "aiServices" | "aiServiceFallbacks" | "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
   >>,
   scene: AiServiceScene,
 ) {
@@ -521,7 +492,7 @@ export function resolveAiServiceForScene(
 
 export function resolveAiServiceCandidatesForScene(
   input: AiServiceLegacySource & Partial<Pick<SiteConfig,
-    "aiServices" | "aiServiceFallbacks" | "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "qqGroupAdReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
+    "aiServices" | "aiServiceFallbacks" | "assistantServiceId" | "learningAssistantServiceId" | "smartPostServiceId" | "songReviewServiceId" | "aiReviewServiceId" | "imageReviewServiceId" | "videoReviewServiceId"
   >>,
   scene: AiServiceScene,
 ) {
@@ -563,9 +534,9 @@ function isAiServiceDisabled(services: AiServiceConfig[], serviceId: string) {
 }
 
 type AiSceneModelField = "assistantModel" | "smartPostModel" | "songReviewModel" | "aiReviewModel"
-  | "qqGroupAdReviewModel" | "imageReviewModel" | "videoReviewModel";
+  | "imageReviewModel" | "videoReviewModel";
 type AiSceneFallbackModelsField = "smartPostFallbackModels" | "songReviewFallbackModels" | "aiReviewFallbackModels"
-  | "qqGroupAdReviewFallbackModels" | "imageReviewFallbackModels" | "videoReviewFallbackModels";
+  | "imageReviewFallbackModels" | "videoReviewFallbackModels";
 
 /** 每个场景的主模型字段；网课解题按档位存模型，不在这里。 */
 export const AI_SCENE_MODEL_FIELDS: Record<Exclude<AiServiceScene, "learning-assistant">, {
@@ -576,7 +547,6 @@ export const AI_SCENE_MODEL_FIELDS: Record<Exclude<AiServiceScene, "learning-ass
   "smart-post": { model: "smartPostModel", fallbackModels: "smartPostFallbackModels" },
   "song-review": { model: "songReviewModel", fallbackModels: "songReviewFallbackModels" },
   "text-review": { model: "aiReviewModel", fallbackModels: "aiReviewFallbackModels" },
-  "qq-group-ad": { model: "qqGroupAdReviewModel", fallbackModels: "qqGroupAdReviewFallbackModels" },
   "image-review": { model: "imageReviewModel", fallbackModels: "imageReviewFallbackModels" },
   "video-review": { model: "videoReviewModel", fallbackModels: "videoReviewFallbackModels" },
 };
@@ -617,10 +587,6 @@ export function applyAiServiceAvailability(config: SiteConfig): SiteConfig {
     // 备选模型是按原主服务挑的，换了服务和模型后不再适用。
     if (fields.fallbackModels) config[fields.fallbackModels] = "";
   }
-  if (isAiServiceDisabled(config.aiServices, config.qqGroupAdReviewPeakServiceId)) {
-    config.qqGroupAdReviewPeakServiceId = config.qqGroupAdReviewServiceId;
-    config.qqGroupAdReviewPeakModel = "";
-  }
   return config;
 }
 
@@ -652,13 +618,6 @@ function applyAiServiceToLegacyFields(target: SiteConfig, scene: AiServiceScene,
     target.smartPostServiceId = service.id;
     return;
   }
-  if (scene === "qq-group-ad") {
-    target.qqGroupAdReviewServiceId = service.id;
-    target.qqGroupAdReviewProvider = service.provider;
-    target.qqGroupAdReviewApiUrl = service.apiUrl;
-    target.qqGroupAdReviewApiKey = service.apiKey;
-    return;
-  }
   if (scene === "image-review") {
     target.imageReviewServiceId = service.id;
     target.imageReviewProvider = service.provider;
@@ -680,8 +639,6 @@ function applyAiServiceToLegacyFields(target: SiteConfig, scene: AiServiceScene,
 }
 export type SitePromptDefaults = Pick<
   SiteConfig,
-  | "qqGroupAdReviewSystemPrompt"
-  | "qqGroupAdReviewUserPrompt"
   | "imageReviewSystemPrompt"
   | "imageReviewUserPrompt"
   | "videoReviewSystemPrompt"
@@ -775,20 +732,6 @@ const AI_REVIEW_API_URL_KEY = "ai.review.apiUrl";
 const AI_REVIEW_MODEL_KEY = "ai.review.model";
 const AI_REVIEW_FALLBACK_MODELS_KEY = "ai.review.fallbackModels";
 const AI_REVIEW_API_KEY = "ai.review.apiKey";
-const QQ_GROUP_AD_REVIEW_SERVICE_ID_KEY = "ai.qqGroupAdReview.serviceId";
-const QQ_GROUP_AD_REVIEW_ENABLED_KEY = "ai.qqGroupAdReview.enabled";
-const QQ_GROUP_AD_REVIEW_PROVIDER_KEY = "ai.qqGroupAdReview.provider";
-const QQ_GROUP_AD_REVIEW_API_URL_KEY = "ai.qqGroupAdReview.apiUrl";
-const QQ_GROUP_AD_REVIEW_MODEL_KEY = "ai.qqGroupAdReview.model";
-const QQ_GROUP_AD_REVIEW_FALLBACK_MODELS_KEY = "ai.qqGroupAdReview.fallbackModels";
-const QQ_GROUP_AD_REVIEW_API_KEY = "ai.qqGroupAdReview.apiKey";
-const QQ_GROUP_AD_REVIEW_PEAK_ENABLED_KEY = "ai.qqGroupAdReview.peak.enabled";
-const QQ_GROUP_AD_REVIEW_PEAK_START_KEY = "ai.qqGroupAdReview.peak.start";
-const QQ_GROUP_AD_REVIEW_PEAK_END_KEY = "ai.qqGroupAdReview.peak.end";
-const QQ_GROUP_AD_REVIEW_PEAK_SERVICE_ID_KEY = "ai.qqGroupAdReview.peak.serviceId";
-const QQ_GROUP_AD_REVIEW_PEAK_MODEL_KEY = "ai.qqGroupAdReview.peak.model";
-const QQ_GROUP_AD_REVIEW_SYSTEM_PROMPT_KEY = "ai.qqGroupAdReview.systemPrompt";
-const QQ_GROUP_AD_REVIEW_USER_PROMPT_KEY = "ai.qqGroupAdReview.userPrompt";
 const IMAGE_REVIEW_ENABLED_KEY = "ai.imageReview.enabled";
 const IMAGE_REVIEW_SERVICE_ID_KEY = "ai.imageReview.serviceId";
 const IMAGE_REVIEW_PROVIDER_KEY = "ai.imageReview.provider";
@@ -811,7 +754,6 @@ const VIDEO_REVIEW_SYSTEM_PROMPT_KEY = "ai.videoReview.systemPrompt";
 const VIDEO_REVIEW_USER_PROMPT_KEY = "ai.videoReview.userPrompt";
 const VIDEO_REVIEW_CONCURRENCY_KEY = "ai.videoReview.concurrency";
 const AI_REVIEW_THRESHOLD_KEY = "ai.review.threshold";
-const QQ_GROUP_AD_REVIEW_THRESHOLD_KEY = "ai.qqGroupAdReview.threshold";
 const IMAGE_REVIEW_THRESHOLD_KEY = "ai.imageReview.threshold";
 const VIDEO_REVIEW_THRESHOLD_KEY = "ai.videoReview.threshold";
 const AI_REVIEW_AUTO_PASS_SCORE_KEY = "ai.review.autoPassScore";
@@ -934,96 +876,6 @@ export const DEFAULT_IMAGE_REVIEW_PROMPTS = {
   ].join("\n"),
 } as const;
 
-const LEGACY_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS = {
-  system: [
-    "你是 QQ 群广告过滤助手。",
-    "你的任务是判断这条群消息是否属于广告、推广、拉新、招代理、刷单、兼职引流、交易导流、二维码/链接拉群或重复营销。",
-    "正常的校园交流、功能使用咨询、普通求助、二手闲聊、课程讨论、个人经验分享通常不算广告。",
-    "如果只是模仿广告句式玩梗、抽象整活、转述别人的广告、吐槽或批评广告，而没有真实引流、交易、招募、拉群、导流意图，通常不算广告，优先 auto_pass 或 manual_review，不要直接 block。",
-    "像“疯狂星期四”“V我50”“请奶茶”这类熟人玩笑、网络梗、夸张情绪文案，只要没有卖货、招募、拉群、二维码、链接或持续导流安排，通常也不算广告；即便顺手自报微信、手机号或让朋友转一顿饭钱，也不要仅凭这个直接判广告。",
-    "不要仅因出现联系方式、群号、二维码、链接或价格数字就直接判广告，要结合整段语义、营销意图、利益承诺、频率和导流倾向综合判断。",
-    "只返回 JSON。",
-  ].join(" "),
-} as const;
-
-// Built-in prompt shipped immediately before the student-group scope was
-// tightened. Keep it only for a one-time upgrade; custom administrator
-// prompts must never be overwritten.
-const PREVIOUS_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS = {
-  system: [
-    "你是 QQ 群广告过滤助手。",
-    "你的任务是判断这条群消息是否属于广告、推广、拉新、招代理、刷单、兼职引流、交易导流、二维码/链接拉群或重复营销。",
-    "正常的校园交流、功能使用咨询、普通求助、二手闲聊、课程讨论、个人经验分享通常不算广告。",
-    "如果只是模仿广告句式玩梗、抽象整活、转述别人的广告、吐槽或批评广告，而没有真实引流、交易、招募、拉群、导流意图，通常不算广告，优先 auto_pass 或 manual_review，不要直接 block。",
-    "“疯狂星期四”“V我50”“请奶茶”及类似夸张段子默认是玩梗。即使全文模仿“专业团队、承接、服务范围、下单、联络、微信号、包满足”等广告模板，也应当 auto_pass；例如“微信号：V我50即可”不是可用联系方式。除非同时出现真实链接、二维码、拉群/群号、真实可用的外部联系方式，或明确真实的商品交易、收款、招募、推广意图，否则不得 block。",
-    "只有证据充分时才判广告：不能仅因出现联系方式、群号、二维码、链接、价格数字或广告腔文案就直接判定；证据不足时优先 auto_pass 或 manual_review。",
-    "只返回 JSON。",
-  ].join(" "),
-  user: [
-    "请审核这条 QQ 群消息是否应按广告过滤，输出 JSON：",
-    "{\"risk_score\":0-100,\"risk_level\":\"low|medium|high\",\"decision\":\"auto_pass|manual_review|block\",\"reason\":\"一句短原因\",\"detail\":\"补充说明\",\"categories\":{\"spam\":0-100,\"traffic\":0-100,\"fraud\":0-100,\"marketing\":0-100,\"recruitment\":0-100}}",
-    "",
-    "群号：{{groupId}}",
-    "群名：{{groupName}}",
-    "发送者 QQ：{{qqId}}",
-    "发送者昵称：{{nickname}}",
-    "消息内容：{{content}}",
-    "附加 metadata：{{metadataJson}}",
-  ].join("\n"),
-} as const;
-
-const PREVIOUS_STUDENT_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS = {
-  system: [
-    "你是学生群的商业广告过滤助手，不是泛化的内容审查助手。",
-    "只过滤明确的商业广告、收费交易、付费服务、兼职代理、刷单、商业返利、商务推广或以营利为目的的真实外部引流。",
-    "正常的校园交流、课程讨论、经验分享、求助、二手闲聊、校园活动和学生组织信息默认放行。",
-    "社团、协会、学生会、学生组织、兴趣小组、校队、志愿服务和校园活动的招新/纳新/报名/成员招募，只要看起来是校内或学生组织且没有收费、卖货、付费服务、代理返利等商业证据，默认 auto_pass；其中出现报名方式、联系人、QQ/微信群号或二维码，也不等于商业广告。",
-    "不要仅因“招募、招新、加入、报名、导流、加群”、群号、二维码、链接、价格数字或广告腔文案判广告。只有同时存在真实商品交易、收费/收款、付费课程或服务、兼职代理/刷单、商业推广返利、商务合作等明确商业证据时，才考虑 block。",
-    "如果证据不足、无法确认是否商业化，优先 auto_pass 或 manual_review，禁止仅凭猜测 block。群组单独配置的二维码禁发规则仍独立生效，但二维码禁发不应扩大为对校园招新的商业广告判断。",
-    "只返回 JSON。",
-  ].join(" "),
-  user: [
-    "请审核这条 QQ 群消息是否应按广告过滤，输出 JSON：",
-    "{\"risk_score\":0-100,\"risk_level\":\"low|medium|high\",\"decision\":\"auto_pass|manual_review|block\",\"reason\":\"一句短原因\",\"detail\":\"补充说明\",\"categories\":{\"spam\":0-100,\"traffic\":0-100,\"fraud\":0-100,\"marketing\":0-100,\"recruitment\":0-100}}",
-    "",
-    "群号：{{groupId}}",
-    "群名：{{groupName}}",
-    "发送者 QQ：{{qqId}}",
-    "发送者昵称：{{nickname}}",
-    "消息内容：{{content}}",
-    "附加 metadata：{{metadataJson}}",
-    "判定边界：这是学生群，只判断商业广告；校内社团/协会/学生组织招新、校园活动和志愿招募默认放行。不要把组织名称、招新措辞、报名方式或 QQ 群号本身当作商业证据。",
-    "只有明确收费交易、付费服务、兼职代理、刷单、商业返利或真实商务推广时才 block；信息不足时 auto_pass 或 manual_review。",
-  ].join("\n"),
-} as const;
-
-export const DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS = {
-  system: [
-    "你是学生群的商业广告过滤助手，不是泛化的内容审查助手。",
-    "只过滤明确的商业广告、收费交易、付费服务、兼职代理、刷单、商业返利、商务推广或以营利为目的的真实外部引流。",
-    "正常的校园交流、课程讨论、经验分享、求助、二手闲聊、校园活动和学生组织信息默认放行。",
-    "社团、协会、学生会、学生组织、兴趣小组、校队、志愿服务和校园活动的招新/纳新/报名/成员招募，只要看起来是校内或学生组织且没有收费、卖货、付费服务、代理返利等商业证据，默认 auto_pass；其中出现报名方式、联系人、QQ/微信群号或二维码，也不等于商业广告。",
-    "家教、兼职、代课、辅导、招工、付费培训、课程销售等以报酬或商业服务为核心的信息属于商业广告；即使和游戏群、兴趣群或其他校园信息列在一起，只要附有群号、联系方式或报名引导，也应 block。",
-    "不要仅因“招募、招新、加入、报名、导流、加群”、群号、二维码、链接、价格数字或广告腔文案判广告。只有同时存在真实商品交易、收费/收款、付费课程或服务、兼职代理/刷单、商业推广返利、商务合作等明确商业证据时，才考虑 block。",
-    "如果证据不足、无法确认是否商业化，优先 auto_pass 或 manual_review，禁止仅凭猜测 block。群组单独配置的二维码禁发规则仍独立生效，但二维码禁发不应扩大为对校园招新的商业广告判断。",
-    "只返回 JSON。",
-  ].join(" "),
-  user: [
-    "请审核这条 QQ 群消息是否应按广告过滤，输出 JSON：",
-    "{\"risk_score\":0-100,\"risk_level\":\"low|medium|high\",\"decision\":\"auto_pass|manual_review|block\",\"reason\":\"一句短原因\",\"detail\":\"补充说明\",\"categories\":{\"spam\":0-100,\"traffic\":0-100,\"fraud\":0-100,\"marketing\":0-100,\"recruitment\":0-100}}",
-    "",
-    "群号：{{groupId}}",
-    "群名：{{groupName}}",
-    "发送者 QQ：{{qqId}}",
-    "发送者昵称：{{nickname}}",
-    "消息内容：{{content}}",
-    "附加 metadata：{{metadataJson}}",
-    "判定边界：这是学生群，只判断商业广告；校内社团/协会/学生组织招新、校园活动和志愿招募默认放行。不要把组织名称、招新措辞、报名方式或 QQ 群号本身当作商业证据。",
-    "家教、兼职、代课、辅导、招工、付费培训、课程销售等以报酬或商业服务为核心的信息，即使混在游戏群或兴趣群列表里，也按商业广告处理。",
-    "只有明确收费交易、付费服务、兼职代理、刷单、商业返利或真实商务推广时才 block；信息不足时 auto_pass 或 manual_review。",
-  ].join("\n"),
-} as const;
-
 export const DEFAULT_VIDEO_REVIEW_PROMPTS = {
   system: [
     "你是校园社区视频公开展示审核助手。",
@@ -1107,20 +959,6 @@ const configCache: SiteConfig = {
   aiReviewModel: "deepseek-v4-flash",
   aiReviewFallbackModels: "",
   aiReviewApiKey: "",
-  qqGroupAdReviewServiceId: "",
-  qqGroupAdReviewEnabled: false,
-  qqGroupAdReviewProvider: "deepseek",
-  qqGroupAdReviewApiUrl: "https://api.deepseek.com/chat/completions",
-  qqGroupAdReviewModel: "deepseek-v4-flash",
-  qqGroupAdReviewFallbackModels: "",
-  qqGroupAdReviewApiKey: "",
-  qqGroupAdReviewPeakEnabled: true,
-  qqGroupAdReviewPeakStart: "00:30",
-  qqGroupAdReviewPeakEnd: "08:30",
-  qqGroupAdReviewPeakServiceId: "",
-  qqGroupAdReviewPeakModel: "",
-  qqGroupAdReviewSystemPrompt: DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system,
-  qqGroupAdReviewUserPrompt: DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user,
   imageReviewServiceId: "",
   imageReviewProvider: "",
   imageReviewEnabled: false,
@@ -1143,7 +981,6 @@ const configCache: SiteConfig = {
   videoReviewUserPrompt: DEFAULT_VIDEO_REVIEW_PROMPTS.user,
   videoReviewConcurrency: 1,
   aiReviewThreshold: 24,
-  qqGroupAdReviewThreshold: 85,
   imageReviewThreshold: 36,
   videoReviewThreshold: 36,
   aiEditSimilarityThreshold: 0,
@@ -1293,20 +1130,6 @@ export async function loadFeatures(): Promise<void> {
           AI_REVIEW_MODEL_KEY,
           AI_REVIEW_FALLBACK_MODELS_KEY,
           AI_REVIEW_API_KEY,
-          QQ_GROUP_AD_REVIEW_SERVICE_ID_KEY,
-          QQ_GROUP_AD_REVIEW_ENABLED_KEY,
-          QQ_GROUP_AD_REVIEW_PROVIDER_KEY,
-          QQ_GROUP_AD_REVIEW_API_URL_KEY,
-          QQ_GROUP_AD_REVIEW_MODEL_KEY,
-          QQ_GROUP_AD_REVIEW_FALLBACK_MODELS_KEY,
-          QQ_GROUP_AD_REVIEW_API_KEY,
-          QQ_GROUP_AD_REVIEW_PEAK_ENABLED_KEY,
-          QQ_GROUP_AD_REVIEW_PEAK_START_KEY,
-          QQ_GROUP_AD_REVIEW_PEAK_END_KEY,
-          QQ_GROUP_AD_REVIEW_PEAK_SERVICE_ID_KEY,
-          QQ_GROUP_AD_REVIEW_PEAK_MODEL_KEY,
-          QQ_GROUP_AD_REVIEW_SYSTEM_PROMPT_KEY,
-          QQ_GROUP_AD_REVIEW_USER_PROMPT_KEY,
           IMAGE_REVIEW_SERVICE_ID_KEY,
           IMAGE_REVIEW_PROVIDER_KEY,
           IMAGE_REVIEW_ENABLED_KEY,
@@ -1329,7 +1152,6 @@ export async function loadFeatures(): Promise<void> {
           VIDEO_REVIEW_USER_PROMPT_KEY,
           VIDEO_REVIEW_CONCURRENCY_KEY,
           AI_REVIEW_THRESHOLD_KEY,
-          QQ_GROUP_AD_REVIEW_THRESHOLD_KEY,
           IMAGE_REVIEW_THRESHOLD_KEY,
           VIDEO_REVIEW_THRESHOLD_KEY,
           AI_REVIEW_AUTO_PASS_SCORE_KEY,
@@ -1469,62 +1291,6 @@ export async function loadFeatures(): Promise<void> {
       configCache.aiReviewApiKey = String(r.value || "");
       continue;
     }
-    if (r.key === QQ_GROUP_AD_REVIEW_SERVICE_ID_KEY) {
-      configCache.qqGroupAdReviewServiceId = String(r.value || "").trim();
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_ENABLED_KEY) {
-      configCache.qqGroupAdReviewEnabled = r.value === "on";
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_PROVIDER_KEY) {
-      configCache.qqGroupAdReviewProvider = String(r.value || "deepseek").trim() || "deepseek";
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_API_URL_KEY) {
-      configCache.qqGroupAdReviewApiUrl = normalizePromptTemplate(r.value, "https://api.deepseek.com/chat/completions");
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_MODEL_KEY) {
-      configCache.qqGroupAdReviewModel = String(r.value || "deepseek-v4-flash").trim() || "deepseek-v4-flash";
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_FALLBACK_MODELS_KEY) {
-      configCache.qqGroupAdReviewFallbackModels = normalizeFallbackModelList(r.value, configCache.qqGroupAdReviewModel);
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_API_KEY) {
-      configCache.qqGroupAdReviewApiKey = String(r.value || "");
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_PEAK_ENABLED_KEY) {
-      configCache.qqGroupAdReviewPeakEnabled = r.value === "on";
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_PEAK_START_KEY) {
-      configCache.qqGroupAdReviewPeakStart = normalizeTimeOfDay(r.value, "00:30");
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_PEAK_END_KEY) {
-      configCache.qqGroupAdReviewPeakEnd = normalizeTimeOfDay(r.value, "08:30");
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_PEAK_SERVICE_ID_KEY) {
-      configCache.qqGroupAdReviewPeakServiceId = String(r.value || "").trim();
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_PEAK_MODEL_KEY) {
-      configCache.qqGroupAdReviewPeakModel = String(r.value || "").trim();
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_SYSTEM_PROMPT_KEY) {
-      configCache.qqGroupAdReviewSystemPrompt = normalizePromptTemplate(r.value, DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system);
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_USER_PROMPT_KEY) {
-      configCache.qqGroupAdReviewUserPrompt = normalizePromptTemplate(r.value, DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user);
-      continue;
-    }
     if (r.key === IMAGE_REVIEW_SERVICE_ID_KEY) {
       configCache.imageReviewServiceId = String(r.value || "").trim();
       continue;
@@ -1612,10 +1378,6 @@ export async function loadFeatures(): Promise<void> {
     if (r.key === AI_REVIEW_THRESHOLD_KEY) {
       configCache.aiReviewThreshold = normalizeAiScore(r.value, 24);
       hasAiReviewThreshold = true;
-      continue;
-    }
-    if (r.key === QQ_GROUP_AD_REVIEW_THRESHOLD_KEY) {
-      configCache.qqGroupAdReviewThreshold = normalizeAiScore(r.value, 85);
       continue;
     }
     if (r.key === IMAGE_REVIEW_THRESHOLD_KEY) {
@@ -1768,43 +1530,6 @@ export async function loadFeatures(): Promise<void> {
   }
   await upgradeStoredAnonymousPolicy(rows);
   await upgradeStoredDefaultTextReviewPrompts(rows);
-  const storedQqGroupAdThreshold = rows.find((row) => row.key === QQ_GROUP_AD_REVIEW_THRESHOLD_KEY);
-  if (storedQqGroupAdThreshold?.value.trim() === "70") {
-    await prisma.siteSetting.update({
-      where: { key: QQ_GROUP_AD_REVIEW_THRESHOLD_KEY },
-      data: { value: "85" },
-    });
-    configCache.qqGroupAdReviewThreshold = 85;
-  }
-  const storedQqGroupAdSystemPrompt = rows.find((row) => row.key === QQ_GROUP_AD_REVIEW_SYSTEM_PROMPT_KEY);
-  if (
-    storedQqGroupAdSystemPrompt
-    && [
-      LEGACY_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system,
-      PREVIOUS_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system,
-      PREVIOUS_STUDENT_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system,
-    ].some((prompt) => normalizePromptTemplate(storedQqGroupAdSystemPrompt.value, "") === normalizePromptTemplate(prompt, ""))
-  ) {
-    await prisma.siteSetting.update({
-      where: { key: QQ_GROUP_AD_REVIEW_SYSTEM_PROMPT_KEY },
-      data: { value: DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system },
-    });
-    configCache.qqGroupAdReviewSystemPrompt = DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system;
-  }
-  const storedQqGroupAdUserPrompt = rows.find((row) => row.key === QQ_GROUP_AD_REVIEW_USER_PROMPT_KEY);
-  if (
-    storedQqGroupAdUserPrompt
-    && [
-      PREVIOUS_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user,
-      PREVIOUS_STUDENT_DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user,
-    ].some((prompt) => normalizePromptTemplate(storedQqGroupAdUserPrompt.value, "") === normalizePromptTemplate(prompt, ""))
-  ) {
-    await prisma.siteSetting.update({
-      where: { key: QQ_GROUP_AD_REVIEW_USER_PROMPT_KEY },
-      data: { value: DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user },
-    });
-    configCache.qqGroupAdReviewUserPrompt = DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user;
-  }
   sanitizeAiReviewConfig();
   sanitizeCampusAssistantConfig();
   sanitizeCommunityTrustConfig();
@@ -1874,12 +1599,6 @@ export function getStoredSiteConfig(): SiteConfig {
       result.aiReviewApiUrl = service.apiUrl;
       result.aiReviewApiKey = service.apiKey;
     }],
-    ["qq-group-ad", (service) => {
-      result.qqGroupAdReviewServiceId = service.serviceId;
-      result.qqGroupAdReviewProvider = service.provider;
-      result.qqGroupAdReviewApiUrl = service.apiUrl;
-      result.qqGroupAdReviewApiKey = service.apiKey;
-    }],
     ["image-review", (service) => {
       result.imageReviewServiceId = service.serviceId;
       result.imageReviewProvider = service.provider;
@@ -1896,16 +1615,11 @@ export function getStoredSiteConfig(): SiteConfig {
   for (const [scene, apply] of sceneMap) {
     apply(resolveAiServiceForScene(result, scene));
   }
-  result.qqGroupAdReviewPeakServiceId = aiServices.some((service) => service.id === result.qqGroupAdReviewPeakServiceId)
-    ? result.qqGroupAdReviewPeakServiceId
-    : result.qqGroupAdReviewServiceId;
   return result;
 }
 
 export function getSitePromptDefaults(): SitePromptDefaults {
   return {
-    qqGroupAdReviewSystemPrompt: DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system,
-    qqGroupAdReviewUserPrompt: DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user,
     imageReviewSystemPrompt: DEFAULT_IMAGE_REVIEW_PROMPTS.system,
     imageReviewUserPrompt: DEFAULT_IMAGE_REVIEW_PROMPTS.user,
     videoReviewSystemPrompt: DEFAULT_VIDEO_REVIEW_PROMPTS.system,
@@ -2030,14 +1744,6 @@ function normalizeAiScore(input: string | number | null | undefined, fallback: n
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
-function normalizeTimeOfDay(input: string | null | undefined, fallback: string) {
-  const match = String(input || "").trim().match(/^(\d{1,2}):([0-5]\d)$/u);
-  if (!match) return fallback;
-  const hour = Number(match[1]);
-  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return fallback;
-  return `${String(hour).padStart(2, "0")}:${match[2]}`;
-}
-
 function normalizeSmallInt(input: string | number | null | undefined, fallback: number, min: number, max: number) {
   const n = Number(input);
   if (!Number.isFinite(n)) return fallback;
@@ -2154,7 +1860,6 @@ function normalizeAssistantDailyQuotas(
 
 function sanitizeAiReviewConfig() {
   configCache.aiReviewThreshold = normalizeAiScore(configCache.aiReviewThreshold, 24);
-  configCache.qqGroupAdReviewThreshold = normalizeAiScore(configCache.qqGroupAdReviewThreshold, 85);
   configCache.imageReviewThreshold = normalizeAiScore(configCache.imageReviewThreshold, 36);
   configCache.videoReviewThreshold = normalizeAiScore(configCache.videoReviewThreshold, 36);
   configCache.aiEditSimilarityThreshold = normalizeAiRatio(configCache.aiEditSimilarityThreshold, 0);
@@ -2172,16 +1877,6 @@ function sanitizeAiReviewConfig() {
   configCache.smartPostFallbackModels = normalizeFallbackModelList(configCache.smartPostFallbackModels, configCache.smartPostModel);
   configCache.smartPostTokensPerQuota = normalizeSmallInt(configCache.smartPostTokensPerQuota, 4000, 256, 100_000);
   configCache.forumAiAnswerMinConfidence = normalizeSmallInt(configCache.forumAiAnswerMinConfidence, 75, 50, 100);
-  if (!configCache.qqGroupAdReviewProvider) configCache.qqGroupAdReviewProvider = "deepseek";
-  configCache.qqGroupAdReviewApiUrl = normalizePromptTemplate(configCache.qqGroupAdReviewApiUrl, "https://api.deepseek.com/chat/completions");
-  configCache.qqGroupAdReviewModel = String(configCache.qqGroupAdReviewModel || "deepseek-v4-flash").trim() || "deepseek-v4-flash";
-  configCache.qqGroupAdReviewFallbackModels = normalizeFallbackModelList(configCache.qqGroupAdReviewFallbackModels, configCache.qqGroupAdReviewModel);
-  configCache.qqGroupAdReviewPeakStart = normalizeTimeOfDay(configCache.qqGroupAdReviewPeakStart, "00:30");
-  configCache.qqGroupAdReviewPeakEnd = normalizeTimeOfDay(configCache.qqGroupAdReviewPeakEnd, "08:30");
-  configCache.qqGroupAdReviewPeakServiceId = String(configCache.qqGroupAdReviewPeakServiceId || "").trim().slice(0, 48);
-  configCache.qqGroupAdReviewPeakModel = String(configCache.qqGroupAdReviewPeakModel || "").trim().slice(0, 80);
-  configCache.qqGroupAdReviewSystemPrompt = normalizePromptTemplate(configCache.qqGroupAdReviewSystemPrompt, DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system);
-  configCache.qqGroupAdReviewUserPrompt = normalizePromptTemplate(configCache.qqGroupAdReviewUserPrompt, DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user);
   configCache.imageReviewProvider = String(configCache.imageReviewProvider || inferAiServiceProvider(configCache.imageReviewApiUrl, configCache.aiReviewProvider)).trim()
     || inferAiServiceProvider(configCache.imageReviewApiUrl, configCache.aiReviewProvider);
   configCache.imageReviewApiUrl = normalizePromptTemplate(configCache.imageReviewApiUrl, "https://api.openai.com/v1/chat/completions");
@@ -2215,6 +1910,27 @@ function sanitizeAiReviewConfig() {
     configCache.aiServices,
     configCache,
   );
+  configCache.aiServices = dropRetiredAiServices(configCache.aiServices, configCache);
+}
+
+/** 已下线的 QQ 群广告过滤场景从旧字段迁移时自动建出的专用服务。 */
+const RETIRED_AI_SERVICE_IDS = new Set(["qq-group-ad"]);
+
+/**
+ * 库里可能还留着已下线场景的专用服务：没有任何现有场景把它当主服务或回退时去掉；
+ * 还在被别的场景使用的原样保留，那些场景的线路不受影响。这里不写数据库。
+ */
+function dropRetiredAiServices(
+  services: AiServiceConfig[],
+  routing: Parameters<typeof sceneServiceId>[0] & Pick<SiteConfig, "aiServiceFallbacks">,
+) {
+  if (!services.some((service) => RETIRED_AI_SERVICE_IDS.has(service.id))) return services;
+  const inUse = new Set<string>();
+  for (const scene of AI_SERVICE_SCENES) {
+    inUse.add(sceneServiceId(routing, scene));
+    for (const route of routing.aiServiceFallbacks[scene] || []) inUse.add(route.serviceId);
+  }
+  return services.filter((service) => !RETIRED_AI_SERVICE_IDS.has(service.id) || inUse.has(service.id));
 }
 
 export function resolveSharedAiProviderConfig(input: SiteConfig = getSiteConfig()) {
@@ -2228,7 +1944,6 @@ export function resolveSharedAiProviderConfig(input: SiteConfig = getSiteConfig(
   const legacy = [
     { apiUrl: input.imageReviewApiUrl, apiKey: input.imageReviewApiKey },
     { apiUrl: input.videoReviewApiUrl, apiKey: input.videoReviewApiKey },
-    { apiUrl: input.qqGroupAdReviewApiUrl, apiKey: input.qqGroupAdReviewApiKey },
   ].find((item) => String(item.apiKey || "").trim());
   return legacy
     ? { provider: "legacy", apiUrl: String(legacy.apiUrl || "").trim(), apiKey: String(legacy.apiKey || "").trim() }
@@ -2247,10 +1962,6 @@ function updateLegacySelectedServices(
     {
       scene: "text-review",
       fields: ["aiReviewProvider", "aiReviewApiUrl", "aiReviewApiKey"],
-    },
-    {
-      scene: "qq-group-ad",
-      fields: ["qqGroupAdReviewProvider", "qqGroupAdReviewApiUrl", "qqGroupAdReviewApiKey"],
     },
     {
       scene: "image-review",
@@ -2519,11 +2230,6 @@ export async function setAiReviewConfig(input: Partial<SiteConfig>): Promise<Sit
   const smartPostService = selectedServices.get("smart-post") || assistantService;
   const songReviewService = selectedServices.get("song-review") || assistantService;
   const textReviewService = selectedServices.get("text-review") || assistantService;
-  const qqService = selectedServices.get("qq-group-ad") || assistantService;
-  const requestedPeakServiceId = String(
-    input.qqGroupAdReviewPeakServiceId ?? configCache.qqGroupAdReviewPeakServiceId ?? "",
-  ).trim();
-  const qqPeakService = aiServices.find((service) => service.id === requestedPeakServiceId) || qqService;
   const imageService = selectedServices.get("image-review") || assistantService;
   const videoService = selectedServices.get("video-review") || assistantService;
   const requestedAiServiceFallbacks = input.aiServiceFallbacks === undefined
@@ -2541,7 +2247,6 @@ export async function setAiReviewConfig(input: Partial<SiteConfig>): Promise<Sit
       smartPostServiceId: smartPostService.id,
       songReviewServiceId: songReviewService.id,
       aiReviewServiceId: textReviewService.id,
-      qqGroupAdReviewServiceId: qqService.id,
       imageReviewServiceId: imageService.id,
       videoReviewServiceId: videoService.id,
     },
@@ -2574,20 +2279,6 @@ export async function setAiReviewConfig(input: Partial<SiteConfig>): Promise<Sit
     aiReviewModel: String(input.aiReviewModel ?? configCache.aiReviewModel ?? "deepseek-v4-flash").trim() || "deepseek-v4-flash",
     aiReviewFallbackModels: normalizeFallbackModelList(input.aiReviewFallbackModels ?? configCache.aiReviewFallbackModels, input.aiReviewModel ?? configCache.aiReviewModel),
     aiReviewApiKey: textReviewService.apiKey,
-    qqGroupAdReviewServiceId: qqService.id,
-    qqGroupAdReviewEnabled: input.qqGroupAdReviewEnabled ?? configCache.qqGroupAdReviewEnabled,
-    qqGroupAdReviewProvider: qqService.provider,
-    qqGroupAdReviewApiUrl: qqService.apiUrl,
-    qqGroupAdReviewModel: String(input.qqGroupAdReviewModel ?? configCache.qqGroupAdReviewModel ?? "deepseek-v4-flash").trim() || "deepseek-v4-flash",
-    qqGroupAdReviewFallbackModels: normalizeFallbackModelList(input.qqGroupAdReviewFallbackModels ?? configCache.qqGroupAdReviewFallbackModels, input.qqGroupAdReviewModel ?? configCache.qqGroupAdReviewModel),
-    qqGroupAdReviewApiKey: qqService.apiKey,
-    qqGroupAdReviewPeakEnabled: input.qqGroupAdReviewPeakEnabled ?? configCache.qqGroupAdReviewPeakEnabled,
-    qqGroupAdReviewPeakStart: normalizeTimeOfDay(input.qqGroupAdReviewPeakStart, configCache.qqGroupAdReviewPeakStart),
-    qqGroupAdReviewPeakEnd: normalizeTimeOfDay(input.qqGroupAdReviewPeakEnd, configCache.qqGroupAdReviewPeakEnd),
-    qqGroupAdReviewPeakServiceId: qqPeakService.id,
-    qqGroupAdReviewPeakModel: String(input.qqGroupAdReviewPeakModel ?? configCache.qqGroupAdReviewPeakModel ?? "").trim().slice(0, 80),
-    qqGroupAdReviewSystemPrompt: resolvePromptTemplate(input.qqGroupAdReviewSystemPrompt, configCache.qqGroupAdReviewSystemPrompt, DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.system),
-    qqGroupAdReviewUserPrompt: resolvePromptTemplate(input.qqGroupAdReviewUserPrompt, configCache.qqGroupAdReviewUserPrompt, DEFAULT_QQ_GROUP_AD_REVIEW_PROMPTS.user),
     imageReviewServiceId: imageService.id,
     imageReviewProvider: imageService.provider,
     imageReviewEnabled: input.imageReviewEnabled ?? configCache.imageReviewEnabled,
@@ -2615,7 +2306,6 @@ export async function setAiReviewConfig(input: Partial<SiteConfig>): Promise<Sit
         ?? (input as any).aiReviewBlockScore,
       configCache.aiReviewThreshold,
     ),
-    qqGroupAdReviewThreshold: normalizeAiScore(input.qqGroupAdReviewThreshold, configCache.qqGroupAdReviewThreshold),
     imageReviewThreshold: normalizeAiScore(
       (input as Partial<SiteConfig> & { imageReviewAutoPassScore?: number; imageReviewBlockScore?: number }).imageReviewThreshold
         ?? (input as any).imageReviewAutoPassScore
@@ -2733,76 +2423,6 @@ export async function setAiReviewConfig(input: Partial<SiteConfig>): Promise<Sit
       create: { key: AI_REVIEW_API_KEY, value: next.aiReviewApiKey },
     }),
     prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_SERVICE_ID_KEY },
-      update: { value: next.qqGroupAdReviewServiceId },
-      create: { key: QQ_GROUP_AD_REVIEW_SERVICE_ID_KEY, value: next.qqGroupAdReviewServiceId },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_ENABLED_KEY },
-      update: { value: next.qqGroupAdReviewEnabled ? "on" : "off" },
-      create: { key: QQ_GROUP_AD_REVIEW_ENABLED_KEY, value: next.qqGroupAdReviewEnabled ? "on" : "off" },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_PROVIDER_KEY },
-      update: { value: next.qqGroupAdReviewProvider },
-      create: { key: QQ_GROUP_AD_REVIEW_PROVIDER_KEY, value: next.qqGroupAdReviewProvider },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_API_URL_KEY },
-      update: { value: next.qqGroupAdReviewApiUrl },
-      create: { key: QQ_GROUP_AD_REVIEW_API_URL_KEY, value: next.qqGroupAdReviewApiUrl },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_MODEL_KEY },
-      update: { value: next.qqGroupAdReviewModel },
-      create: { key: QQ_GROUP_AD_REVIEW_MODEL_KEY, value: next.qqGroupAdReviewModel },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_FALLBACK_MODELS_KEY },
-      update: { value: next.qqGroupAdReviewFallbackModels },
-      create: { key: QQ_GROUP_AD_REVIEW_FALLBACK_MODELS_KEY, value: next.qqGroupAdReviewFallbackModels },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_API_KEY },
-      update: { value: next.qqGroupAdReviewApiKey },
-      create: { key: QQ_GROUP_AD_REVIEW_API_KEY, value: next.qqGroupAdReviewApiKey },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_PEAK_ENABLED_KEY },
-      update: { value: next.qqGroupAdReviewPeakEnabled ? "on" : "off" },
-      create: { key: QQ_GROUP_AD_REVIEW_PEAK_ENABLED_KEY, value: next.qqGroupAdReviewPeakEnabled ? "on" : "off" },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_PEAK_START_KEY },
-      update: { value: next.qqGroupAdReviewPeakStart },
-      create: { key: QQ_GROUP_AD_REVIEW_PEAK_START_KEY, value: next.qqGroupAdReviewPeakStart },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_PEAK_END_KEY },
-      update: { value: next.qqGroupAdReviewPeakEnd },
-      create: { key: QQ_GROUP_AD_REVIEW_PEAK_END_KEY, value: next.qqGroupAdReviewPeakEnd },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_PEAK_SERVICE_ID_KEY },
-      update: { value: next.qqGroupAdReviewPeakServiceId },
-      create: { key: QQ_GROUP_AD_REVIEW_PEAK_SERVICE_ID_KEY, value: next.qqGroupAdReviewPeakServiceId },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_PEAK_MODEL_KEY },
-      update: { value: next.qqGroupAdReviewPeakModel },
-      create: { key: QQ_GROUP_AD_REVIEW_PEAK_MODEL_KEY, value: next.qqGroupAdReviewPeakModel },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_SYSTEM_PROMPT_KEY },
-      update: { value: next.qqGroupAdReviewSystemPrompt },
-      create: { key: QQ_GROUP_AD_REVIEW_SYSTEM_PROMPT_KEY, value: next.qqGroupAdReviewSystemPrompt },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_USER_PROMPT_KEY },
-      update: { value: next.qqGroupAdReviewUserPrompt },
-      create: { key: QQ_GROUP_AD_REVIEW_USER_PROMPT_KEY, value: next.qqGroupAdReviewUserPrompt },
-    }),
-    prisma.siteSetting.upsert({
       where: { key: IMAGE_REVIEW_SERVICE_ID_KEY },
       update: { value: next.imageReviewServiceId },
       create: { key: IMAGE_REVIEW_SERVICE_ID_KEY, value: next.imageReviewServiceId },
@@ -2911,11 +2531,6 @@ export async function setAiReviewConfig(input: Partial<SiteConfig>): Promise<Sit
       where: { key: AI_REVIEW_THRESHOLD_KEY },
       update: { value: String(next.aiReviewThreshold) },
       create: { key: AI_REVIEW_THRESHOLD_KEY, value: String(next.aiReviewThreshold) },
-    }),
-    prisma.siteSetting.upsert({
-      where: { key: QQ_GROUP_AD_REVIEW_THRESHOLD_KEY },
-      update: { value: String(next.qqGroupAdReviewThreshold) },
-      create: { key: QQ_GROUP_AD_REVIEW_THRESHOLD_KEY, value: String(next.qqGroupAdReviewThreshold) },
     }),
     prisma.siteSetting.upsert({
       where: { key: IMAGE_REVIEW_THRESHOLD_KEY },

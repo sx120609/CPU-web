@@ -8,7 +8,7 @@ import "katex/contrib/mhchem";
 import { Marked, type Token, type Tokens } from "marked";
 import QRCode from "qrcode";
 
-// Keep the QQBot image renderer in step with web/src/utils/markdown.ts. The
+// Keep this image renderer in step with web/src/utils/markdown.ts. The
 // web renderer uses the same two delimiters and also promotes common bare
 // formula lines (for example `AUC = Dose / C`) to display math.
 /**
@@ -25,9 +25,9 @@ export const doubleTildeStrikethroughOnly = {
   },
 };
 
-const qqBotMarkdown = new Marked({ breaks: true, gfm: true });
-qqBotMarkdown.use(doubleTildeStrikethroughOnly);
-qqBotMarkdown.use({
+const replyMarkdown = new Marked({ breaks: true, gfm: true });
+replyMarkdown.use(doubleTildeStrikethroughOnly);
+replyMarkdown.use({
   extensions: [
     {
       name: "mathBlock",
@@ -68,53 +68,53 @@ qqBotMarkdown.use({
   ],
 });
 
-// Keep the geometry of the reference QQBot renderer: a compact 900px card,
+// Keep the geometry of the reference renderer: a compact 900px card,
 // a thin divider below the header, and the source QR block at the bottom.
 // The current 拾间AI palette is applied separately in buildReplySvg().
-const QQBOT_AI_IMAGE_WIDTH = 900;
-const QQBOT_AI_IMAGE_SIDE_PADDING = 58;
-const QQBOT_AI_IMAGE_BODY_WIDTH = QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING * 2 - 28;
-const QQBOT_AI_IMAGE_TOP_BAR_HEIGHT = 88;
-const QQBOT_AI_IMAGE_FOOTER_HEIGHT = 48;
-const QQBOT_AI_IMAGE_BODY_TOP_PADDING = 52;
-const QQBOT_AI_IMAGE_BODY_BOTTOM_PADDING = 24;
-const QQBOT_AI_IMAGE_MAX_SOURCE_LENGTH = 10_000;
-const QQBOT_AI_IMAGE_MAX_HEIGHT = 16_000;
-const QQBOT_AI_QR_CARD_WIDTH = 320;
-const QQBOT_AI_QR_CARD_HEIGHT = 242;
-const QQBOT_AI_QR_CARD_GAP = 24;
-const QQBOT_AI_QR_BOX_SIZE = 174;
-const QQBOT_AI_QR_SINGLE_CARD_WIDTH = 720;
-const QQBOT_AI_QR_SINGLE_CARD_HEIGHT = 218;
-const QQBOT_AI_QR_SINGLE_BOX_SIZE = 174;
-const QQBOT_AI_QR_SECTION_GAP = 26;
-const QQBOT_AI_SOURCE_QR_SIZE = 124;
-const QQBOT_AI_SOURCE_QR_PADDING = 6;
-const QQBOT_AI_SOURCE_QR_BLOCK_HEIGHT = 164;
-const QQBOT_AI_DISCLOSURE_PATTERN = /以上回复由拾间AI生成，内容可能存在偏差，请自行鉴别并以官方信息为准。?/u;
-const QQBOT_MARKDOWN_PATTERN = /(?:^|\n)\s*(?:#{1,6}\s|[-*+]\s+|\d+[.)]\s+|>\s|[A-Za-z][A-Za-z0-9_]*(?:\/\d+)?\s*=\s*\S.+$)|(?:\*\*|__|~~|`{1,3})|!?\[[^\]]*\]\([^)]*\)|\$\$(?:[\s\S]+?)\$\$|\$(?!\$)(?:\\.|[^$\\\n])+\$/m;
+const REPLY_IMAGE_WIDTH = 900;
+const REPLY_IMAGE_SIDE_PADDING = 58;
+const REPLY_IMAGE_BODY_WIDTH = REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING * 2 - 28;
+const REPLY_IMAGE_TOP_BAR_HEIGHT = 88;
+const REPLY_IMAGE_FOOTER_HEIGHT = 48;
+const REPLY_IMAGE_BODY_TOP_PADDING = 52;
+const REPLY_IMAGE_BODY_BOTTOM_PADDING = 24;
+const REPLY_IMAGE_MAX_SOURCE_LENGTH = 10_000;
+const REPLY_IMAGE_MAX_HEIGHT = 16_000;
+const REPLY_QR_CARD_WIDTH = 320;
+const REPLY_QR_CARD_HEIGHT = 242;
+const REPLY_QR_CARD_GAP = 24;
+const REPLY_QR_BOX_SIZE = 174;
+const REPLY_QR_SINGLE_CARD_WIDTH = 720;
+const REPLY_QR_SINGLE_CARD_HEIGHT = 218;
+const REPLY_QR_SINGLE_BOX_SIZE = 174;
+const REPLY_QR_SECTION_GAP = 26;
+const REPLY_SOURCE_QR_SIZE = 124;
+const REPLY_SOURCE_QR_PADDING = 6;
+const REPLY_SOURCE_QR_BLOCK_HEIGHT = 164;
+const REPLY_DISCLOSURE_PATTERN = /以上回复由拾间AI生成，内容可能存在偏差，请自行鉴别并以官方信息为准。?/u;
+const REPLY_MARKDOWN_PATTERN = /(?:^|\n)\s*(?:#{1,6}\s|[-*+]\s+|\d+[.)]\s+|>\s|[A-Za-z][A-Za-z0-9_]*(?:\/\d+)?\s*=\s*\S.+$)|(?:\*\*|__|~~|`{1,3})|!?\[[^\]]*\]\([^)]*\)|\$\$(?:[\s\S]+?)\$\$|\$(?!\$)(?:\\.|[^$\\\n])+\$/m;
 // Chinese line-breaking rules: closing punctuation must not start a line,
 // while opening brackets/quotes must not be stranded at the end of one.
-const QQBOT_NO_LINE_START_CHARS = new Set(Array.from("，。！？；：、）》」』】〕〉》”’)]}>,.!?;:%…％‰"));
-const QQBOT_NO_LINE_END_CHARS = new Set(Array.from("（〔［｛《「『【〖〈“‘([{<"));
-const QQBOT_URL_SEPARATOR_CHARS = new Set(Array.from("./-_:"));
+const REPLY_NO_LINE_START_CHARS = new Set(Array.from("，。！？；：、）》」』】〕〉》”’)]}>,.!?;:%…％‰"));
+const REPLY_NO_LINE_END_CHARS = new Set(Array.from("（〔［｛《「『【〖〈“‘([{<"));
+const REPLY_URL_SEPARATOR_CHARS = new Set(Array.from("./-_:"));
 // 文字字体必须排在表情字体前面：Linux 上的 Noto Color Emoji 为键帽表情收录了 0-9，
 // 但单独的数字没有图形，字体表里它若先被选中，数字就画成空白（公式里的“100”“300”曾因此消失）。
 // HarmonyOS Sans SC 随服务端打包，保证任何机器上都有一款可用的文字字体。
-const QQBOT_AI_TEXT_FONTS = "Microsoft YaHei, Noto Sans CJK SC, HarmonyOS Sans SC";
-const QQBOT_AI_EMOJI_FONTS = "Segoe UI Emoji, Noto Color Emoji, Apple Color Emoji";
-const QQBOT_AI_TEXT_FONT_FAMILY = `${QQBOT_AI_TEXT_FONTS}, ${QQBOT_AI_EMOJI_FONTS}, sans-serif`;
-export const QQBOT_AI_MATH_FONT_FAMILY = `Cambria Math, STIX Two Math, Times New Roman, Noto Serif CJK SC, DejaVu Serif, ${QQBOT_AI_TEXT_FONTS}, ${QQBOT_AI_EMOJI_FONTS}, sans-serif`;
-export const QQBOT_AI_CODE_FONT_FAMILY = `Consolas, DejaVu Sans Mono, Noto Sans Mono CJK SC, ${QQBOT_AI_TEXT_FONTS}, ${QQBOT_AI_EMOJI_FONTS}, monospace`;
-const QQBOT_AI_EMOJI_ADVANCE_RATIO = 1.08;
-const QQBOT_AI_BUNDLED_FONT_FILES = ["HarmonyOS_Sans_SC_Regular.ttf", "HarmonyOS_Sans_SC_Bold.ttf"].flatMap((file) => [
+const REPLY_TEXT_FONTS = "Microsoft YaHei, Noto Sans CJK SC, HarmonyOS Sans SC";
+const REPLY_EMOJI_FONTS = "Segoe UI Emoji, Noto Color Emoji, Apple Color Emoji";
+const REPLY_TEXT_FONT_FAMILY = `${REPLY_TEXT_FONTS}, ${REPLY_EMOJI_FONTS}, sans-serif`;
+export const REPLY_MATH_FONT_FAMILY = `Cambria Math, STIX Two Math, Times New Roman, Noto Serif CJK SC, DejaVu Serif, ${REPLY_TEXT_FONTS}, ${REPLY_EMOJI_FONTS}, sans-serif`;
+export const REPLY_CODE_FONT_FAMILY = `Consolas, DejaVu Sans Mono, Noto Sans Mono CJK SC, ${REPLY_TEXT_FONTS}, ${REPLY_EMOJI_FONTS}, monospace`;
+const REPLY_EMOJI_ADVANCE_RATIO = 1.08;
+const REPLY_BUNDLED_FONT_FILES = ["HarmonyOS_Sans_SC_Regular.ttf", "HarmonyOS_Sans_SC_Bold.ttf"].flatMap((file) => [
   join(__dirname, "../../assets/fonts", file),
   join(__dirname, "../../../assets/fonts", file),
 ]);
 // 打包字体只在没有微软雅黑的机器（Linux 服务器）上加载：有雅黑时再加载它，
 // resvg 会改选它的字形，列表序号的粗体也会丢。
-const QQBOT_AI_HAS_YAHEI = existsSync("C:/Windows/Fonts/msyh.ttc");
-const QQBOT_AI_FONT_FILES = [
+const REPLY_HAS_YAHEI = existsSync("C:/Windows/Fonts/msyh.ttc");
+const REPLY_FONT_FILES = [
   "C:/Windows/Fonts/msyh.ttc",
   "C:/Windows/Fonts/msyhbd.ttc",
   "C:/Windows/Fonts/simhei.ttf",
@@ -123,15 +123,15 @@ const QQBOT_AI_FONT_FILES = [
   "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
   "/usr/share/fonts/noto/NotoColorEmoji.ttf",
   "/System/Library/Fonts/Apple Color Emoji.ttc",
-  ...(QQBOT_AI_HAS_YAHEI ? [] : QQBOT_AI_BUNDLED_FONT_FILES),
+  ...(REPLY_HAS_YAHEI ? [] : REPLY_BUNDLED_FONT_FILES),
 ].filter(existsSync);
-const QQBOT_TWEMOJI_SVG_DIRECTORY = join(dirname(require.resolve("@discordapp/twemoji")), "svg");
-const qqBotTwemojiSvgCache = new Map<string, { viewBox: string; body: string } | null>();
-const qqBotGraphemeSegmenter = typeof Intl.Segmenter === "function"
+const REPLY_TWEMOJI_SVG_DIRECTORY = join(dirname(require.resolve("@discordapp/twemoji")), "svg");
+const replyTwemojiSvgCache = new Map<string, { viewBox: string; body: string } | null>();
+const replyGraphemeSegmenter = typeof Intl.Segmenter === "function"
   ? new Intl.Segmenter("zh-CN", { granularity: "grapheme" })
   : null;
 
-type QqBotEmojiTextSegment = {
+type ReplyEmojiTextSegment = {
   text: string;
   icon?: string;
 };
@@ -159,42 +159,42 @@ type RenderLine = {
   rule?: boolean;
 };
 
-export type QqBotAiReplyQrEntry = {
+export type AssistantReplyQrEntry = {
   label: string;
   url: string;
 };
 
-export type QqBotAiReplyImageOptions = {
+export type AssistantReplyImageOptions = {
   footerNotice?: string;
   /** Public answer page used by the reference bot's QR footer. */
   sourcePageUrl?: string;
   /** Whether to include the online-answer QR code in the rendered image. */
   qrCodeEnabled?: boolean;
-  qrEntries?: QqBotAiReplyQrEntry[];
+  qrEntries?: AssistantReplyQrEntry[];
 };
 
-function splitQqBotGraphemes(value: string) {
+function splitReplyGraphemes(value: string) {
   const source = String(value || "");
   if (!source) return [];
-  if (!qqBotGraphemeSegmenter) return Array.from(source);
-  return Array.from(qqBotGraphemeSegmenter.segment(source), (entry) => entry.segment);
+  if (!replyGraphemeSegmenter) return Array.from(source);
+  return Array.from(replyGraphemeSegmenter.segment(source), (entry) => entry.segment);
 }
 
-function resolveQqBotTwemojiIcon(rawText: string) {
+function resolveReplyTwemojiIcon(rawText: string) {
   const normalized = rawText.includes("\u200d") ? rawText : rawText.replace(/\ufe0f/giu, "");
   return twemoji.convert.toCodePoint(normalized);
 }
 
-function splitQqBotEmojiText(value: string): QqBotEmojiTextSegment[] {
+function splitReplyEmojiText(value: string): ReplyEmojiTextSegment[] {
   const source = String(value || "");
   if (!source) return [];
-  const output: QqBotEmojiTextSegment[] = [];
+  const output: ReplyEmojiTextSegment[] = [];
   let cursor = 0;
   twemoji.replace(source, (rawText: string) => {
     const index = source.indexOf(rawText, cursor);
     if (index < 0) return rawText;
     if (index > cursor) output.push({ text: source.slice(cursor, index) });
-    output.push({ text: rawText, icon: resolveQqBotTwemojiIcon(rawText) });
+    output.push({ text: rawText, icon: resolveReplyTwemojiIcon(rawText) });
     cursor = index + rawText.length;
     return rawText;
   });
@@ -202,71 +202,63 @@ function splitQqBotEmojiText(value: string): QqBotEmojiTextSegment[] {
   return output.length ? output : [{ text: source }];
 }
 
-function loadQqBotTwemojiSvg(icon: string) {
+function loadReplyTwemojiSvg(icon: string) {
   const normalized = String(icon || "").toLowerCase();
   if (!/^[0-9a-f]+(?:-[0-9a-f]+)*$/u.test(normalized)) return null;
-  if (qqBotTwemojiSvgCache.has(normalized)) return qqBotTwemojiSvgCache.get(normalized) || null;
+  if (replyTwemojiSvgCache.has(normalized)) return replyTwemojiSvgCache.get(normalized) || null;
   try {
-    const source = readFileSync(join(QQBOT_TWEMOJI_SVG_DIRECTORY, `${normalized}.svg`), "utf8").trim();
+    const source = readFileSync(join(REPLY_TWEMOJI_SVG_DIRECTORY, `${normalized}.svg`), "utf8").trim();
     const match = source.match(/^<svg\b[^>]*\bviewBox="([^"]+)"[^>]*>([\s\S]*?)<\/svg>$/iu);
     const asset = match ? { viewBox: match[1], body: match[2] } : null;
-    qqBotTwemojiSvgCache.set(normalized, asset);
+    replyTwemojiSvgCache.set(normalized, asset);
     return asset;
   } catch {
-    qqBotTwemojiSvgCache.set(normalized, null);
+    replyTwemojiSvgCache.set(normalized, null);
     return null;
   }
 }
 
-function renderQqBotTwemoji(icon: string, x: number, baselineY: number, fontSize: number) {
-  const asset = loadQqBotTwemojiSvg(icon);
+function renderReplyTwemoji(icon: string, x: number, baselineY: number, fontSize: number) {
+  const asset = loadReplyTwemojiSvg(icon);
   if (!asset) return null;
-  const advance = fontSize * QQBOT_AI_EMOJI_ADVANCE_RATIO;
+  const advance = fontSize * REPLY_EMOJI_ADVANCE_RATIO;
   const size = fontSize * 1.04;
   const left = x + (advance - size) / 2;
   const top = baselineY - fontSize * 0.9;
   return `<svg x="${formatSvgNumber(left)}" y="${formatSvgNumber(top)}" width="${formatSvgNumber(size)}" height="${formatSvgNumber(size)}" viewBox="${asset.viewBox}" overflow="visible" aria-hidden="true">${asset.body}</svg>`;
 }
 
-export function containsQqBotMarkdown(value: string) {
-  return QQBOT_MARKDOWN_PATTERN.test(String(value || ""));
+export function containsReplyMarkdown(value: string) {
+  return REPLY_MARKDOWN_PATTERN.test(String(value || ""));
 }
 
-/** Render a daily AI answer into a QQ-safe PNG message. */
-export function renderQqBotAiReplyAsQqMessage(markdown: string, options: QqBotAiReplyImageOptions = {}) {
-  const source = String(markdown || "").trim();
-  if (!source) return null;
-  const image = renderQqBotAiReplyImage(source, options);
-  return `[CQ:image,file=base64://${image.toString("base64")}]`;
-}
-
-export function renderQqBotAiReplyImage(markdown: string, options: QqBotAiReplyImageOptions = {}) {
-  const normalized = normalizeQqBotAiReplyText(markdown).slice(0, QQBOT_AI_IMAGE_MAX_SOURCE_LENGTH);
-  const disclosure = normalized.match(QQBOT_AI_DISCLOSURE_PATTERN)?.[0] || "";
+export function renderAssistantReplyImage(markdown: string, options: AssistantReplyImageOptions = {}) {
+  const normalized = normalizeAssistantReplyText(markdown).slice(0, REPLY_IMAGE_MAX_SOURCE_LENGTH);
+  const disclosure = normalized.match(REPLY_DISCLOSURE_PATTERN)?.[0] || "";
   const content = disclosure ? normalized.replace(disclosure, "").trim() : normalized;
   const qrCodeEnabled = options.qrCodeEnabled !== false;
-  const sourcePageUrl = qrCodeEnabled ? normalizeQqBotSourcePageUrl(options.sourcePageUrl) : null;
+  const sourcePageUrl = qrCodeEnabled ? normalizeReplySourcePageUrl(options.sourcePageUrl) : null;
   const qrEntries = qrCodeEnabled && !sourcePageUrl ? normalizeQrEntries(options.qrEntries) : [];
-  const lines = buildMarkdownLines(normalizeQqBotQrLinkMentions(content, qrEntries));
+  const lines = buildMarkdownLines(normalizeReplyQrLinkMentions(content, qrEntries));
   const footerRows = buildFooterRows(Boolean(disclosure), options.footerNotice);
   const hasSingleQrFooter = Boolean(sourcePageUrl || qrEntries.length === 1);
-  const footerHeight = hasSingleQrFooter ? 0 : QQBOT_AI_IMAGE_FOOTER_HEIGHT;
-  const qrSectionGap = hasSingleQrFooter ? getQqBotSingleQrSectionGap(lines) : QQBOT_AI_QR_SECTION_GAP;
+  const footerHeight = hasSingleQrFooter ? 0 : REPLY_IMAGE_FOOTER_HEIGHT;
+  const qrSectionGap = hasSingleQrFooter ? getReplySingleQrSectionGap(lines) : REPLY_QR_SECTION_GAP;
   const textBodyHeight = lines.reduce((total, line) => total + lineHeight(line) + line.before + line.after, 0);
   const qrBodyHeight = sourcePageUrl
-    ? qrSectionGap + QQBOT_AI_SOURCE_QR_BLOCK_HEIGHT
+    ? qrSectionGap + REPLY_SOURCE_QR_BLOCK_HEIGHT
     : qrEntries.length === 1
-      ? qrSectionGap + QQBOT_AI_SOURCE_QR_BLOCK_HEIGHT
-      : qrEntries.length ? QQBOT_AI_QR_SECTION_GAP + getQrCardLayout(qrEntries.length).height : 0;
-  const bodyHeight = QQBOT_AI_IMAGE_BODY_TOP_PADDING
+      ? qrSectionGap + REPLY_SOURCE_QR_BLOCK_HEIGHT
+      : qrEntries.length ? REPLY_QR_SECTION_GAP + getQrCardLayout(qrEntries.length).height : 0;
+  const bodyHeight = REPLY_IMAGE_BODY_TOP_PADDING
     + textBodyHeight
     + qrBodyHeight
-    + QQBOT_AI_IMAGE_BODY_BOTTOM_PADDING;
+    + REPLY_IMAGE_BODY_BOTTOM_PADDING;
   const height = Math.min(
-    QQBOT_AI_IMAGE_MAX_HEIGHT,
+    REPLY_IMAGE_MAX_HEIGHT,
     Math.max(
-      QQBOT_AI_IMAGE_TOP_BAR_HEIGHT + footerHeight + 120,
-      QQBOT_AI_IMAGE_TOP_BAR_HEIGHT + bodyHeight + footerHeight,
+      REPLY_IMAGE_TOP_BAR_HEIGHT + footerHeight + 120,
+      REPLY_IMAGE_TOP_BAR_HEIGHT + bodyHeight + footerHeight,
     ),
   );
   const svg = buildReplySvg(lines, height, {
@@ -281,21 +273,21 @@ export function renderQqBotAiReplyImage(markdown: string, options: QqBotAiReplyI
     fitTo: { mode: "original" },
     font: {
       loadSystemFonts: true,
-      fontFiles: QQBOT_AI_FONT_FILES,
+      fontFiles: REPLY_FONT_FILES,
       // Linux 服务器没有微软雅黑，退回随包打包的 HarmonyOS Sans。
-      defaultFontFamily: QQBOT_AI_HAS_YAHEI ? "Microsoft YaHei" : "HarmonyOS Sans SC",
+      defaultFontFamily: REPLY_HAS_YAHEI ? "Microsoft YaHei" : "HarmonyOS Sans SC",
     },
   }).render().asPng();
 }
 
 /**
- * Normalize model text before either the online answer page or the QQ image
+ * Normalize model text before either the online answer page or the reply image
  * renderer consumes it. Some providers return a JSON string that has already
  * been decoded once, leaving a second layer of `\\n`/`\\r\\n` escapes visible
  * to users. Decode text control escapes while preserving recognized LaTeX
  * commands such as `\\nabla`, `\\neq`, and `\\theta`.
  */
-export function normalizeQqBotAiReplyText(value: string) {
+export function normalizeAssistantReplyText(value: string) {
   const source = String(value || "").replace(/\r\n?/g, "\n");
   let normalized = "";
   for (let index = 0; index < source.length; index += 1) {
@@ -328,7 +320,7 @@ export function normalizeQqBotAiReplyText(value: string) {
       // (`\\nu`, `\\rho`, `\\text`, ...), but ordinary prose such as
       // `first\\nsecond` is still a serialized newline. Preserve only a
       // recognized command; decode every other control escape.
-      if (!/[A-Za-z]/u.test(afterEscape) || !isQqBotLatexCommand(source, index)) {
+      if (!/[A-Za-z]/u.test(afterEscape) || !isReplyLatexCommand(source, index)) {
         normalized += escape === "t" ? "\t" : "\n";
         index += 1;
         continue;
@@ -339,7 +331,7 @@ export function normalizeQqBotAiReplyText(value: string) {
   return normalized.replace(/\n{3,}/g, "\n\n");
 }
 
-const QQBOT_LATEX_COMMANDS = new Set([
+const REPLY_LATEX_COMMANDS = new Set([
   "alpha", "approx", "beta", "cdot", "chi", "cos", "delta", "displaystyle", "ell", "epsilon", "eta",
   "exists", "frac", "gamma", "ge", "geq", "gg", "in", "infty", "int", "iota", "kappa", "lambda",
   "le", "leq", "left", "ln", "log", "mapsto", "mid", "mu", "nabla", "ne", "neq", "newcommand", "nu",
@@ -349,14 +341,14 @@ const QQBOT_LATEX_COMMANDS = new Set([
   "vartheta", "vec", "xi", "zeta",
 ]);
 
-function isQqBotLatexCommand(source: string, slashIndex: number) {
+function isReplyLatexCommand(source: string, slashIndex: number) {
   const command = source.slice(slashIndex + 1).match(/^[A-Za-z]+/u)?.[0] || "";
-  return QQBOT_LATEX_COMMANDS.has(command);
+  return REPLY_LATEX_COMMANDS.has(command);
 }
 
-export function normalizeQqBotQrLinkMentions(
+export function normalizeReplyQrLinkMentions(
   markdown: string,
-  entries: QqBotAiReplyQrEntry[] = [],
+  entries: AssistantReplyQrEntry[] = [],
 ) {
   let normalized = String(markdown || "");
   for (const entry of normalizeQrEntries(entries)) {
@@ -376,7 +368,7 @@ export function normalizeQqBotQrLinkMentions(
 }
 
 function buildMarkdownLines(markdown: string) {
-  const tokens = qqBotMarkdown.lexer(normalizeQqBotBareFormulaLines(markdown));
+  const tokens = replyMarkdown.lexer(normalizeReplyBareFormulaLines(markdown));
   const lines: RenderLine[] = [];
   for (const token of tokens) appendBlockToken(lines, token);
   if (!lines.length) {
@@ -407,7 +399,7 @@ function appendBlockToken(lines: RenderLine[], token: Token, options: { indent?:
       });
       return;
     case "mathBlock":
-      appendRuns(lines, [{ text: renderQqBotMathExpression(String((token as { text?: unknown }).text || ""), true), math: true }], {
+      appendRuns(lines, [{ text: renderReplyMathExpression(String((token as { text?: unknown }).text || ""), true), math: true }], {
         fontSize: 30,
         indent,
         before: 16,
@@ -550,7 +542,7 @@ function appendRuns(
     .filter((run) => run.text.length > 0);
   const prefix = options.prefix || "";
   const prefixWidth = estimateTextWidth(prefix, options.fontSize, { bold: true });
-  const wrapped = wrapRuns(normalizedRuns, Math.max(240, QQBOT_AI_IMAGE_BODY_WIDTH - options.indent - prefixWidth), options.fontSize);
+  const wrapped = wrapRuns(normalizedRuns, Math.max(240, REPLY_IMAGE_BODY_WIDTH - options.indent - prefixWidth), options.fontSize);
   wrapped.forEach((lineRuns, index) => {
     lines.push({
       ...options,
@@ -582,7 +574,7 @@ function wrapRuns(runs: InlineRun[], maxWidth: number, fontSize: number) {
     width = 0;
   };
   for (const run of runs) {
-    const chars = splitQqBotGraphemes(run.text);
+    const chars = splitReplyGraphemes(run.text);
     for (let charIndex = 0; charIndex < chars.length; charIndex += 1) {
       const char = chars[charIndex];
       if (char === "\n") {
@@ -593,7 +585,7 @@ function wrapRuns(runs: InlineRun[], maxWidth: number, fontSize: number) {
         // Do not let an explicit Markdown break put a closing mark at the
         // beginning of a line. This also fixes a break introduced between
         // adjacent Markdown tokens.
-        if (!(line.length && isQqBotNoLineStartChar(char))) {
+        if (!(line.length && isReplyNoLineStartChar(char))) {
           pushLine();
           for (let breakIndex = 1; breakIndex < pendingBreaks; breakIndex += 1) output.push([]);
         }
@@ -603,21 +595,21 @@ function wrapRuns(runs: InlineRun[], maxWidth: number, fontSize: number) {
       if (!line.length && /\s/u.test(char)) continue;
       if (line.length && width + charWidth > maxWidth) {
         const previousChar = getLastRunCharacter(line);
-        if (isQqBotNoLineStartChar(char)) {
+        if (isReplyNoLineStartChar(char)) {
           // Keep URL separators (and punctuation clusters) attached to the
           // preceding text. The one-character overflow stays inside the
           // generous image side margin and avoids ugly leading punctuation.
-          if (isQqBotUrlSeparator(char) && isQqBotAsciiWordChar(previousChar)) {
+          if (isReplyUrlSeparator(char) && isReplyAsciiWordChar(previousChar)) {
             appendRunCharacter(line, run, char);
             width += charWidth;
             continue;
           }
           const carried: InlineRun[] = [];
           prependLastRunCharacter(line, carried);
-          while (line.length && isQqBotNoLineEndChar(getLastRunCharacter(line))) {
+          while (line.length && isReplyNoLineEndChar(getLastRunCharacter(line))) {
             prependLastRunCharacter(line, carried);
           }
-          while (carried.length && isQqBotNoLineStartChar(carried[0].text[0] || "")) {
+          while (carried.length && isReplyNoLineStartChar(carried[0].text[0] || "")) {
             prependLastRunCharacter(line, carried);
           }
           if (line.length) {
@@ -629,9 +621,9 @@ function wrapRuns(runs: InlineRun[], maxWidth: number, fontSize: number) {
             line = carried;
             width = estimateRunsWidth(line, fontSize);
           }
-        } else if (isQqBotNoLineEndChar(previousChar)) {
+        } else if (isReplyNoLineEndChar(previousChar)) {
           const carried: InlineRun[] = [];
-          while (line.length && isQqBotNoLineEndChar(getLastRunCharacter(line))) {
+          while (line.length && isReplyNoLineEndChar(getLastRunCharacter(line))) {
             prependLastRunCharacter(line, carried);
           }
           if (line.length) {
@@ -661,7 +653,7 @@ function wrapRuns(runs: InlineRun[], maxWidth: number, fontSize: number) {
 }
 
 /** Exposed for typography regression tests and non-visual callers. */
-export function wrapQqBotAiTextForLayout(value: string, maxWidth: number, fontSize = 28) {
+export function wrapAssistantReplyTextForLayout(value: string, maxWidth: number, fontSize = 28) {
   return wrapRuns([{ text: String(value || "") }], maxWidth, fontSize).map(flattenRunText);
 }
 
@@ -674,7 +666,7 @@ function appendRunCharacter(runs: InlineRun[], source: InlineRun, char: string) 
 function prependLastRunCharacter(runs: InlineRun[], target: InlineRun[]) {
   const last = runs[runs.length - 1];
   if (!last) return;
-  const chars = splitQqBotGraphemes(last.text);
+  const chars = splitReplyGraphemes(last.text);
   const char = chars.pop();
   if (!char) return;
   if (chars.length) last.text = chars.join("");
@@ -686,26 +678,26 @@ function prependLastRunCharacter(runs: InlineRun[], target: InlineRun[]) {
 
 function getLastRunCharacter(runs: InlineRun[]) {
   const last = runs[runs.length - 1]?.text;
-  return last ? splitQqBotGraphemes(last).at(-1) || "" : "";
+  return last ? splitReplyGraphemes(last).at(-1) || "" : "";
 }
 
 function estimateRunsWidth(runs: InlineRun[], fontSize: number) {
   return runs.reduce((total, run) => total + estimateTextWidth(run.text, fontSize, run), 0);
 }
 
-function isQqBotNoLineStartChar(value: string) {
-  return QQBOT_NO_LINE_START_CHARS.has(value);
+function isReplyNoLineStartChar(value: string) {
+  return REPLY_NO_LINE_START_CHARS.has(value);
 }
 
-function isQqBotNoLineEndChar(value: string) {
-  return QQBOT_NO_LINE_END_CHARS.has(value);
+function isReplyNoLineEndChar(value: string) {
+  return REPLY_NO_LINE_END_CHARS.has(value);
 }
 
-function isQqBotUrlSeparator(value: string) {
-  return QQBOT_URL_SEPARATOR_CHARS.has(value);
+function isReplyUrlSeparator(value: string) {
+  return REPLY_URL_SEPARATOR_CHARS.has(value);
 }
 
-function isQqBotAsciiWordChar(value: string) {
+function isReplyAsciiWordChar(value: string) {
   return /^[A-Za-z0-9]$/u.test(value);
 }
 
@@ -728,14 +720,14 @@ function inlineRuns(tokens: Token[] | undefined): InlineRun[] {
       case "codespan": append([{ text: token.text, code: true, color: "#b42318" }]); break;
       case "mathInline":
       case "chemInline":
-        append([{ text: renderQqBotMathExpression(String((token as { text?: unknown }).text || ""), false), math: true }]);
+        append([{ text: renderReplyMathExpression(String((token as { text?: unknown }).text || ""), false), math: true }]);
         break;
       case "link": {
         const linkText = inlineRuns(token.tokens);
         const rawHref = String(token.href || "").trim();
         const href = safeDisplayUrl(rawHref);
         const plainText = flattenRunText(linkText).trim() || ("text" in token ? String(token.text || "").trim() : "");
-        const plainTextUrl = splitQqBotLinkUrl(plainText);
+        const plainTextUrl = splitReplyLinkUrl(plainText);
         const isUrlLabel = Boolean(plainTextUrl.url);
         const displayText = href && isUrlLabel ? getQrTargetHint(href) : plainText;
         append(displayText ? [{ text: displayText }] : linkText, { color: "#2f8f80" });
@@ -769,15 +761,15 @@ function getTokenChildren(token: Token) {
 /**
  * Convert a TeX expression into a compact, SVG-safe representation.
  *
- * Resvg (the renderer used for QQ images) does not implement HTML
+ * Resvg (the renderer used for reply images) does not implement HTML
  * `foreignObject`, so the browser's KaTeX HTML cannot be pasted into the
  * image SVG directly. KaTeX's MathML output is semantic, however, and can
  * be reduced to readable Unicode with the same parser and error handling as
  * the main site. Fractions, roots, limits and scripts therefore remain
- * recognizable instead of leaking `$...$` or `\\frac` source into QQ.
+ * recognizable instead of leaking `$...$` or `\\frac` source into the image.
  */
-export function renderQqBotMathExpression(expression: string, displayMode = false) {
-  const source = normalizeQqBotChemistryExpression(String(expression || "").trim());
+export function renderReplyMathExpression(expression: string, displayMode = false) {
+  const source = normalizeReplyChemistryExpression(String(expression || "").trim());
   if (!source) return "";
   try {
     const markup = katex.renderToString(source, {
@@ -907,7 +899,7 @@ function toMathAccent(value: string) {
   return accents[value.trim()] || value;
 }
 
-function normalizeQqBotBareFormulaLines(markdown: string) {
+function normalizeReplyBareFormulaLines(markdown: string) {
   let insideFence = false;
   let insideMathBlock = false;
   return String(markdown || "").split("\n").map((line) => {
@@ -921,7 +913,7 @@ function normalizeQqBotBareFormulaLines(markdown: string) {
       return line;
     }
     if (!insideFence && !insideMathBlock && /^\\ce\s*/u.test(trimmed)) {
-      return `$$${normalizeQqBotChemistryExpression(trimmed)}$$`;
+      return `$$${normalizeReplyChemistryExpression(trimmed)}$$`;
     }
     if (
       insideFence
@@ -932,15 +924,15 @@ function normalizeQqBotBareFormulaLines(markdown: string) {
     ) {
       return line;
     }
-    return `$$${normalizeQqBotBareFormula(trimmed)}$$`;
+    return `$$${normalizeReplyBareFormula(trimmed)}$$`;
   }).join("\n");
 }
 
-function normalizeQqBotBareFormula(formula: string) {
+function normalizeReplyBareFormula(formula: string) {
   const [rawLeft, ...rawRightParts] = formula.split("=");
   if (!rawRightParts.length) return formula;
-  const left = normalizeQqBotFormulaTokens(rawLeft.trim());
-  let right = normalizeQqBotFormulaTokens(rawRightParts.join("=").trim());
+  const left = normalizeReplyFormulaTokens(rawLeft.trim());
+  let right = normalizeReplyFormulaTokens(rawRightParts.join("=").trim());
   const parenthesizedFraction = /^\((.+)\)\/\((.+)\)$/.exec(right);
   const simpleFraction = /^([A-Za-z0-9_{}.\-\\]+)\/([A-Za-z0-9_{}.\-\\]+)$/.exec(right);
   if (parenthesizedFraction) right = `\\frac{${parenthesizedFraction[1]}}{${parenthesizedFraction[2]}}`;
@@ -948,7 +940,7 @@ function normalizeQqBotBareFormula(formula: string) {
   return `${left} = ${right}`;
 }
 
-function normalizeQqBotFormulaTokens(value: string) {
+function normalizeReplyFormulaTokens(value: string) {
   const replacements: Array<[RegExp, string]> = [
     [/\bAUCpo\b/g, "AUC_{po}"],
     [/\bAUCiv\b/g, "AUC_{iv}"],
@@ -974,27 +966,27 @@ function buildReplySvg(
   options: {
     hasDisclosure: boolean;
     footerRows: string[];
-    qrEntries: QqBotAiReplyQrEntry[];
+    qrEntries: AssistantReplyQrEntry[];
     sourcePageUrl: string | null;
     footerHeight: number;
     qrSectionGap: number;
   },
 ) {
   const footerHeight = options.footerHeight;
-  let y = QQBOT_AI_IMAGE_TOP_BAR_HEIGHT + QQBOT_AI_IMAGE_BODY_TOP_PADDING;
+  let y = REPLY_IMAGE_TOP_BAR_HEIGHT + REPLY_IMAGE_BODY_TOP_PADDING;
   const body: string[] = [];
   for (const line of lines) {
     y += line.before;
     if (y > height - footerHeight - 20) break;
     const lineHeightValue = lineHeight(line);
     if (line.rule) {
-      body.push(`<line x1="${QQBOT_AI_IMAGE_SIDE_PADDING}" y1="${y}" x2="${QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING}" y2="${y}" stroke="#dce7e4" stroke-width="2" />`);
+      body.push(`<line x1="${REPLY_IMAGE_SIDE_PADDING}" y1="${y}" x2="${REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING}" y2="${y}" stroke="#dce7e4" stroke-width="2" />`);
       y += lineHeightValue + line.after;
       continue;
     }
-    const x = QQBOT_AI_IMAGE_SIDE_PADDING + line.indent;
+    const x = REPLY_IMAGE_SIDE_PADDING + line.indent;
     if (line.background) {
-      body.push(`<rect x="${x - 12}" y="${y - line.fontSize - 10}" width="${QQBOT_AI_IMAGE_BODY_WIDTH - line.indent + 12}" height="${lineHeightValue + 14}" rx="10" fill="${line.background}" />`);
+      body.push(`<rect x="${x - 12}" y="${y - line.fontSize - 10}" width="${REPLY_IMAGE_BODY_WIDTH - line.indent + 12}" height="${lineHeightValue + 14}" rx="10" fill="${line.background}" />`);
     }
     if (line.borderLeft) {
       body.push(`<rect x="${x - 18}" y="${y - line.fontSize - 4}" width="5" height="${lineHeightValue}" rx="2" fill="#83b9ae" />`);
@@ -1006,7 +998,7 @@ function buildReplySvg(
         ? `<tspan fill="${line.prefixColor || "#667085"}" font-weight="700">${escapeXml(prefix)}</tspan>`
         : "";
       const runSvg = line.runs.map((run) => renderRun(run)).join("");
-      body.push(`<text x="${x}" y="${y}" font-family="${QQBOT_AI_TEXT_FONT_FAMILY}" font-size="${line.fontSize}" fill="#263238">${prefixSvg}${runSvg}</text>`);
+      body.push(`<text x="${x}" y="${y}" font-family="${REPLY_TEXT_FONT_FAMILY}" font-size="${line.fontSize}" fill="#263238">${prefixSvg}${runSvg}</text>`);
     } else {
       const prefixSvg = prefix
         ? renderStyledRunsWithEmoji([{ text: prefix, bold: true, color: line.prefixColor || "#667085" }], x, y, line.fontSize)
@@ -1022,23 +1014,23 @@ function buildReplySvg(
   } else if (options.qrEntries.length === 1) {
     body.push(renderReferenceQrEntry(options.qrEntries[0], y + options.qrSectionGap, options.footerRows, height));
   } else if (options.qrEntries.length) {
-    body.push(renderQrCards(options.qrEntries, y + QQBOT_AI_QR_SECTION_GAP));
+    body.push(renderQrCards(options.qrEntries, y + REPLY_QR_SECTION_GAP));
   }
   const footerY = height - footerHeight;
   const footerText = footerHeight > 0
     ? options.footerRows
-      .map((row) => renderPlainTextWithEmoji(row, QQBOT_AI_IMAGE_SIDE_PADDING, footerY + 32, 16, 'fill="#55716b"'))
+      .map((row) => renderPlainTextWithEmoji(row, REPLY_IMAGE_SIDE_PADDING, footerY + 32, 16, 'fill="#55716b"'))
       .join("\n  ")
     : "";
   const footerMarkup = footerHeight > 0
-    ? `<rect x="0" y="${footerY}" width="${QQBOT_AI_IMAGE_WIDTH}" height="${footerHeight}" fill="#eef7f5" />
-  <line x1="${QQBOT_AI_IMAGE_SIDE_PADDING}" y1="${footerY}" x2="${QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING}" y2="${footerY}" stroke="#dcebe7" stroke-width="2" />
+    ? `<rect x="0" y="${footerY}" width="${REPLY_IMAGE_WIDTH}" height="${footerHeight}" fill="#eef7f5" />
+  <line x1="${REPLY_IMAGE_SIDE_PADDING}" y1="${footerY}" x2="${REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING}" y2="${footerY}" stroke="#dcebe7" stroke-width="2" />
   ${footerText}`
     : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg width="${QQBOT_AI_IMAGE_WIDTH}" height="${height}" viewBox="0 0 ${QQBOT_AI_IMAGE_WIDTH} ${height}" xmlns="http://www.w3.org/2000/svg">
-  <rect width="${QQBOT_AI_IMAGE_WIDTH}" height="${height}" fill="#ffffff" />
-  <rect x="0" y="0" width="${QQBOT_AI_IMAGE_WIDTH}" height="${QQBOT_AI_IMAGE_TOP_BAR_HEIGHT}" fill="#438f80" />
+<svg width="${REPLY_IMAGE_WIDTH}" height="${height}" viewBox="0 0 ${REPLY_IMAGE_WIDTH} ${height}" xmlns="http://www.w3.org/2000/svg">
+  <rect width="${REPLY_IMAGE_WIDTH}" height="${height}" fill="#ffffff" />
+  <rect x="0" y="0" width="${REPLY_IMAGE_WIDTH}" height="${REPLY_IMAGE_TOP_BAR_HEIGHT}" fill="#438f80" />
   <circle cx="58" cy="54" r="14" fill="#eaf7f4" />
   <text x="84" y="63" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="800" fill="#ffffff">拾间AI</text>
   <text x="842" y="62" text-anchor="end" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="500" fill="#ffffff">药大拾间 · AI 助手</text>
@@ -1053,19 +1045,19 @@ function buildFooterRows(hasDisclosure: boolean, footerNotice?: string) {
   return [notice ? `${notice} · ${disclosure}` : disclosure];
 }
 
-function getQqBotSingleQrSectionGap(lines: RenderLine[]) {
+function getReplySingleQrSectionGap(lines: RenderLine[]) {
   const first = lines.find((line) => !line.rule && line.runs.length);
   const last = [...lines].reverse().find((line) => !line.rule && line.runs.length);
   if (!first || !last) return 0;
   // Align the visible glyph gap before the QR footer with the visible gap
   // below the header, instead of aligning the SVG line boxes themselves.
-  const topVisibleGap = QQBOT_AI_IMAGE_BODY_TOP_PADDING + first.before - first.fontSize;
+  const topVisibleGap = REPLY_IMAGE_BODY_TOP_PADDING + first.before - first.fontSize;
   const lastGlyphDescent = Math.ceil(last.fontSize * 0.18);
   const lastLineBox = lineHeight(last) + last.after;
   return Math.max(-16, Math.min(16, Math.round(topVisibleGap + lastGlyphDescent - lastLineBox)));
 }
 
-function normalizeQqBotSourcePageUrl(value: string | undefined): string | null {
+function normalizeReplySourcePageUrl(value: string | undefined): string | null {
   const input = String(value || "").trim();
   if (!input) return null;
   try {
@@ -1077,7 +1069,7 @@ function normalizeQqBotSourcePageUrl(value: string | undefined): string | null {
   }
 }
 
-function normalizeQrEntries(input: QqBotAiReplyQrEntry[] | undefined) {
+function normalizeQrEntries(input: AssistantReplyQrEntry[] | undefined) {
   if (!Array.isArray(input)) return [];
   return input
     .map((entry) => ({
@@ -1097,14 +1089,14 @@ function normalizeQrEntries(input: QqBotAiReplyQrEntry[] | undefined) {
 }
 
 function renderSourcePageQr(url: string, top: number, footerRows: string[], footerEndY: number) {
-  const qrX = QQBOT_AI_IMAGE_SIDE_PADDING;
+  const qrX = REPLY_IMAGE_SIDE_PADDING;
   const qrY = top + 34;
   try {
     const qr = QRCode.create(url, { errorCorrectionLevel: "M" });
     const moduleCount = Number(qr.modules.size || 0);
     const data = qr.modules.data as ArrayLike<number>;
     if (!moduleCount || data.length < moduleCount * moduleCount) throw new Error("二维码矩阵为空");
-    const moduleSize = QQBOT_AI_SOURCE_QR_SIZE / moduleCount;
+    const moduleSize = REPLY_SOURCE_QR_SIZE / moduleCount;
     const modules = [] as string[];
     for (let row = 0; row < moduleCount; row += 1) {
       for (let column = 0; column < moduleCount; column += 1) {
@@ -1112,12 +1104,12 @@ function renderSourcePageQr(url: string, top: number, footerRows: string[], foot
         modules.push(`<rect x="${formatSvgNumber(qrX + column * moduleSize)}" y="${formatSvgNumber(qrY + row * moduleSize)}" width="${formatSvgNumber(moduleSize + 0.05)}" height="${formatSvgNumber(moduleSize + 0.05)}" fill="#172a27" />`);
       }
     }
-    const textX = qrX + QQBOT_AI_SOURCE_QR_SIZE + 28;
+    const textX = qrX + REPLY_SOURCE_QR_SIZE + 28;
     return `<g>
-  <rect x="0" y="${formatSvgNumber(top)}" width="${QQBOT_AI_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
-  <line x1="${QQBOT_AI_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
-  <rect x="${qrX - QQBOT_AI_SOURCE_QR_PADDING}" y="${qrY - QQBOT_AI_SOURCE_QR_PADDING}" width="${QQBOT_AI_SOURCE_QR_SIZE + QQBOT_AI_SOURCE_QR_PADDING * 2}" height="${QQBOT_AI_SOURCE_QR_SIZE + QQBOT_AI_SOURCE_QR_PADDING * 2}" rx="8" fill="#ffffff" stroke="#d5e9e4" stroke-width="2" />
-  <rect x="${qrX}" y="${qrY}" width="${QQBOT_AI_SOURCE_QR_SIZE}" height="${QQBOT_AI_SOURCE_QR_SIZE}" fill="#ffffff" />
+  <rect x="0" y="${formatSvgNumber(top)}" width="${REPLY_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
+  <line x1="${REPLY_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
+  <rect x="${qrX - REPLY_SOURCE_QR_PADDING}" y="${qrY - REPLY_SOURCE_QR_PADDING}" width="${REPLY_SOURCE_QR_SIZE + REPLY_SOURCE_QR_PADDING * 2}" height="${REPLY_SOURCE_QR_SIZE + REPLY_SOURCE_QR_PADDING * 2}" rx="8" fill="#ffffff" stroke="#d5e9e4" stroke-width="2" />
+  <rect x="${qrX}" y="${qrY}" width="${REPLY_SOURCE_QR_SIZE}" height="${REPLY_SOURCE_QR_SIZE}" fill="#ffffff" />
   ${modules.join("\n  ")}
   <text x="${textX}" y="${qrY + 38}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="26" font-weight="800" fill="#2f7568">在线查看完整回答</text>
   <text x="${textX}" y="${qrY + 74}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="21" font-weight="500" fill="#55716b">扫码打开在线页面</text>
@@ -1126,23 +1118,23 @@ function renderSourcePageQr(url: string, top: number, footerRows: string[], foot
 </g>`;
   } catch {
     return `<g>
-  <rect x="0" y="${formatSvgNumber(top)}" width="${QQBOT_AI_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
-  <line x1="${QQBOT_AI_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
-  <text x="${QQBOT_AI_IMAGE_SIDE_PADDING}" y="${formatSvgNumber(top + 54)}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" fill="#b42318">在线回答二维码暂时无法生成</text>
+  <rect x="0" y="${formatSvgNumber(top)}" width="${REPLY_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
+  <line x1="${REPLY_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
+  <text x="${REPLY_IMAGE_SIDE_PADDING}" y="${formatSvgNumber(top + 54)}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" fill="#b42318">在线回答二维码暂时无法生成</text>
   ${renderQrFooterNotice(footerRows, top + 34)}
 </g>`;
   }
 }
 
-function renderReferenceQrEntry(entry: QqBotAiReplyQrEntry, top: number, footerRows: string[], footerEndY: number) {
-  const qrX = QQBOT_AI_IMAGE_SIDE_PADDING;
+function renderReferenceQrEntry(entry: AssistantReplyQrEntry, top: number, footerRows: string[], footerEndY: number) {
+  const qrX = REPLY_IMAGE_SIDE_PADDING;
   const qrY = top + 34;
   try {
     const qr = QRCode.create(entry.url, { errorCorrectionLevel: "M" });
     const moduleCount = Number(qr.modules.size || 0);
     const data = qr.modules.data as ArrayLike<number>;
     if (!moduleCount || data.length < moduleCount * moduleCount) throw new Error("二维码矩阵为空");
-    const moduleSize = QQBOT_AI_SOURCE_QR_SIZE / moduleCount;
+    const moduleSize = REPLY_SOURCE_QR_SIZE / moduleCount;
     const modules: string[] = [];
     for (let row = 0; row < moduleCount; row += 1) {
       for (let column = 0; column < moduleCount; column += 1) {
@@ -1150,12 +1142,12 @@ function renderReferenceQrEntry(entry: QqBotAiReplyQrEntry, top: number, footerR
         modules.push(`<rect x="${formatSvgNumber(qrX + column * moduleSize)}" y="${formatSvgNumber(qrY + row * moduleSize)}" width="${formatSvgNumber(moduleSize + 0.05)}" height="${formatSvgNumber(moduleSize + 0.05)}" fill="#172a27" />`);
       }
     }
-    const textX = qrX + QQBOT_AI_SOURCE_QR_SIZE + 28;
+    const textX = qrX + REPLY_SOURCE_QR_SIZE + 28;
     return `<g>
-  <rect x="0" y="${formatSvgNumber(top)}" width="${QQBOT_AI_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
-  <line x1="${QQBOT_AI_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
-  <rect x="${qrX - QQBOT_AI_SOURCE_QR_PADDING}" y="${qrY - QQBOT_AI_SOURCE_QR_PADDING}" width="${QQBOT_AI_SOURCE_QR_SIZE + QQBOT_AI_SOURCE_QR_PADDING * 2}" height="${QQBOT_AI_SOURCE_QR_SIZE + QQBOT_AI_SOURCE_QR_PADDING * 2}" rx="8" fill="#ffffff" stroke="#d5e9e4" stroke-width="2" />
-  <rect x="${qrX}" y="${qrY}" width="${QQBOT_AI_SOURCE_QR_SIZE}" height="${QQBOT_AI_SOURCE_QR_SIZE}" fill="#ffffff" />
+  <rect x="0" y="${formatSvgNumber(top)}" width="${REPLY_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
+  <line x1="${REPLY_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
+  <rect x="${qrX - REPLY_SOURCE_QR_PADDING}" y="${qrY - REPLY_SOURCE_QR_PADDING}" width="${REPLY_SOURCE_QR_SIZE + REPLY_SOURCE_QR_PADDING * 2}" height="${REPLY_SOURCE_QR_SIZE + REPLY_SOURCE_QR_PADDING * 2}" rx="8" fill="#ffffff" stroke="#d5e9e4" stroke-width="2" />
+  <rect x="${qrX}" y="${qrY}" width="${REPLY_SOURCE_QR_SIZE}" height="${REPLY_SOURCE_QR_SIZE}" fill="#ffffff" />
   ${modules.join("\n  ")}
   ${renderPlainTextWithEmoji(entry.label, textX, qrY + 38, 26, 'font-weight="800" fill="#2f7568"')}
   <text x="${textX}" y="${qrY + 74}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="21" font-weight="500" fill="#55716b">扫码打开入口</text>
@@ -1164,9 +1156,9 @@ function renderReferenceQrEntry(entry: QqBotAiReplyQrEntry, top: number, footerR
 </g>`;
   } catch {
     return `<g>
-  <rect x="0" y="${formatSvgNumber(top)}" width="${QQBOT_AI_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
-  <line x1="${QQBOT_AI_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
-  ${renderPlainTextWithEmoji(`${entry.label}二维码暂时无法生成`, QQBOT_AI_IMAGE_SIDE_PADDING, top + 54, 20, 'fill="#b42318"')}
+  <rect x="0" y="${formatSvgNumber(top)}" width="${REPLY_IMAGE_WIDTH}" height="${formatSvgNumber(Math.max(0, footerEndY - top))}" fill="#eef7f5" />
+  <line x1="${REPLY_IMAGE_SIDE_PADDING}" y1="${formatSvgNumber(top)}" x2="${REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING}" y2="${formatSvgNumber(top)}" stroke="#dcebe7" stroke-width="2" />
+  ${renderPlainTextWithEmoji(`${entry.label}二维码暂时无法生成`, REPLY_IMAGE_SIDE_PADDING, top + 54, 20, 'fill="#b42318"')}
   ${renderQrFooterNotice(footerRows, top + 34)}
 </g>`;
   }
@@ -1175,10 +1167,10 @@ function renderReferenceQrEntry(entry: QqBotAiReplyQrEntry, top: number, footerR
 function renderQrFooterNotice(footerRows: string[], qrY: number) {
   const text = String(footerRows[0] || "").trim();
   if (!text) return "";
-  return renderPlainTextWithEmoji(text, QQBOT_AI_IMAGE_WIDTH - QQBOT_AI_IMAGE_SIDE_PADDING, qrY + 110, 16, 'fill="#55716b"', "end");
+  return renderPlainTextWithEmoji(text, REPLY_IMAGE_WIDTH - REPLY_IMAGE_SIDE_PADDING, qrY + 110, 16, 'fill="#55716b"', "end");
 }
 
-function normalizeQqBotChemistryExpression(value: string) {
+function normalizeReplyChemistryExpression(value: string) {
   const source = String(value || "")
     .trim()
     .replace(/[−–—]\s*>/gu, "->");
@@ -1188,19 +1180,19 @@ function normalizeQqBotChemistryExpression(value: string) {
   return loose?.[1]?.trim() ? `\\ce{${loose[1].trim()}}` : source;
 }
 
-function renderQrCards(entries: QqBotAiReplyQrEntry[], startY: number) {
+function renderQrCards(entries: AssistantReplyQrEntry[], startY: number) {
   const layout = getQrCardLayout(entries.length);
   const totalWidth = layout.single
     ? layout.width
-    : entries.length * layout.width + Math.max(0, entries.length - 1) * QQBOT_AI_QR_CARD_GAP;
+    : entries.length * layout.width + Math.max(0, entries.length - 1) * REPLY_QR_CARD_GAP;
   const startX = Math.max(
-    QQBOT_AI_IMAGE_SIDE_PADDING,
-    Math.round((QQBOT_AI_IMAGE_WIDTH - totalWidth) / 2),
+    REPLY_IMAGE_SIDE_PADDING,
+    Math.round((REPLY_IMAGE_WIDTH - totalWidth) / 2),
   );
   return entries.map((entry, index) => {
     const x = layout.single
       ? startX
-      : startX + index * (layout.width + QQBOT_AI_QR_CARD_GAP);
+      : startX + index * (layout.width + REPLY_QR_CARD_GAP);
     try {
       const qr = QRCode.create(entry.url, { errorCorrectionLevel: "M" });
       const size = Number(qr.modules.size || 0);
@@ -1270,22 +1262,22 @@ function renderQrCards(entries: QqBotAiReplyQrEntry[], startY: number) {
 function getQrCardLayout(count: number) {
   if (count === 1) {
     return {
-      width: QQBOT_AI_QR_SINGLE_CARD_WIDTH,
-      height: QQBOT_AI_QR_SINGLE_CARD_HEIGHT,
-      boxSize: QQBOT_AI_QR_SINGLE_BOX_SIZE,
+      width: REPLY_QR_SINGLE_CARD_WIDTH,
+      height: REPLY_QR_SINGLE_CARD_HEIGHT,
+      boxSize: REPLY_QR_SINGLE_BOX_SIZE,
       single: true,
     };
   }
   return {
-    width: QQBOT_AI_QR_CARD_WIDTH,
-    height: QQBOT_AI_QR_CARD_HEIGHT,
-    boxSize: QQBOT_AI_QR_BOX_SIZE,
+    width: REPLY_QR_CARD_WIDTH,
+    height: REPLY_QR_CARD_HEIGHT,
+    boxSize: REPLY_QR_BOX_SIZE,
     single: false,
   };
 }
 
 function wrapQrLabel(value: string, maxChars = 12) {
-  const chars = splitQqBotGraphemes(value);
+  const chars = splitReplyGraphemes(value);
   if (chars.length <= maxChars) return [value];
   return [chars.slice(0, maxChars).join(""), chars.slice(maxChars, maxChars * 2).join("")];
 }
@@ -1309,16 +1301,16 @@ function renderStyledRunsWithEmoji(runs: InlineRun[], startX: number, baselineY:
   const markup: string[] = [];
   let cursor = startX;
   for (const run of runs) {
-    for (const segment of splitQqBotEmojiText(run.text)) {
+    for (const segment of splitReplyEmojiText(run.text)) {
       const width = estimateTextWidth(segment.text, fontSize, run);
-      const emoji = segment.icon ? renderQqBotTwemoji(segment.icon, cursor, baselineY, fontSize) : null;
+      const emoji = segment.icon ? renderReplyTwemoji(segment.icon, cursor, baselineY, fontSize) : null;
       if (emoji) {
         markup.push(emoji);
         if (run.strike) {
           markup.push(`<line x1="${formatSvgNumber(cursor)}" y1="${formatSvgNumber(baselineY - fontSize * 0.32)}" x2="${formatSvgNumber(cursor + width)}" y2="${formatSvgNumber(baselineY - fontSize * 0.32)}" stroke="${run.color || "#263238"}" stroke-width="2" />`);
         }
       } else {
-        markup.push(`<text x="${formatSvgNumber(cursor)}" y="${formatSvgNumber(baselineY)}" font-family="${QQBOT_AI_TEXT_FONT_FAMILY}" font-size="${fontSize}" fill="#263238">${renderRun({ ...run, text: segment.text })}</text>`);
+        markup.push(`<text x="${formatSvgNumber(cursor)}" y="${formatSvgNumber(baselineY)}" font-family="${REPLY_TEXT_FONT_FAMILY}" font-size="${fontSize}" fill="#263238">${renderRun({ ...run, text: segment.text })}</text>`);
       }
       cursor += width;
     }
@@ -1337,16 +1329,16 @@ function renderPlainTextWithEmoji(
   const text = String(value || "");
   if (!twemoji.test(text)) {
     const anchorAttribute = anchor === "start" ? "" : ` text-anchor="${anchor}"`;
-    return `<text x="${formatSvgNumber(anchorX)}" y="${formatSvgNumber(baselineY)}"${anchorAttribute} font-family="${QQBOT_AI_TEXT_FONT_FAMILY}" font-size="${fontSize}" ${attributes}>${escapeXml(text)}</text>`;
+    return `<text x="${formatSvgNumber(anchorX)}" y="${formatSvgNumber(baselineY)}"${anchorAttribute} font-family="${REPLY_TEXT_FONT_FAMILY}" font-size="${fontSize}" ${attributes}>${escapeXml(text)}</text>`;
   }
   const totalWidth = estimateTextWidth(text, fontSize, { bold: /font-weight="[6-9]/u.test(attributes) });
   let cursor = anchor === "middle" ? anchorX - totalWidth / 2 : anchor === "end" ? anchorX - totalWidth : anchorX;
   const markup: string[] = [];
-  for (const segment of splitQqBotEmojiText(text)) {
+  for (const segment of splitReplyEmojiText(text)) {
     const width = estimateTextWidth(segment.text, fontSize);
-    const emoji = segment.icon ? renderQqBotTwemoji(segment.icon, cursor, baselineY, fontSize) : null;
+    const emoji = segment.icon ? renderReplyTwemoji(segment.icon, cursor, baselineY, fontSize) : null;
     if (emoji) markup.push(emoji);
-    else markup.push(`<text x="${formatSvgNumber(cursor)}" y="${formatSvgNumber(baselineY)}" font-family="${QQBOT_AI_TEXT_FONT_FAMILY}" font-size="${fontSize}" ${attributes}>${escapeXml(segment.text)}</text>`);
+    else markup.push(`<text x="${formatSvgNumber(cursor)}" y="${formatSvgNumber(baselineY)}" font-family="${REPLY_TEXT_FONT_FAMILY}" font-size="${fontSize}" ${attributes}>${escapeXml(segment.text)}</text>`);
     cursor += width;
   }
   return markup.join("");
@@ -1356,8 +1348,8 @@ function renderRun(run: InlineRun) {
   const attrs = [
     run.bold ? `font-weight="700"` : "",
     run.italic ? `font-style="italic"` : "",
-    run.code ? `font-family="${QQBOT_AI_CODE_FONT_FAMILY}"` : "",
-    run.math ? `font-family="${QQBOT_AI_MATH_FONT_FAMILY}"` : "",
+    run.code ? `font-family="${REPLY_CODE_FONT_FAMILY}"` : "",
+    run.math ? `font-family="${REPLY_MATH_FONT_FAMILY}"` : "",
     run.color ? `fill="${run.color}"` : "",
     run.strike ? `text-decoration="line-through"` : "",
   ].filter(Boolean).join(" ");
@@ -1370,9 +1362,9 @@ function lineHeight(line: RenderLine) {
 
 function estimateTextWidth(text: string, fontSize: number, style: Pick<InlineRun, "bold" | "code" | "math"> = {}) {
   let width = 0;
-  for (const char of splitQqBotGraphemes(String(text || ""))) {
+  for (const char of splitReplyGraphemes(String(text || ""))) {
     if (/\s/u.test(char)) width += fontSize * 0.34;
-    else if (twemoji.test(char)) width += fontSize * QQBOT_AI_EMOJI_ADVANCE_RATIO;
+    else if (twemoji.test(char)) width += fontSize * REPLY_EMOJI_ADVANCE_RATIO;
     else if (/[\u2e80-\u9fff\uff00-\uffef\u{1f300}-\u{1faff}]/u.test(char)) width += fontSize;
     else width += fontSize * (style.math ? 0.66 : style.code || style.bold ? 0.64 : 0.62);
   }
@@ -1394,7 +1386,7 @@ function flattenRunText(runs: InlineRun[]) {
 
 function safeDisplayUrl(value: string) {
   const href = String(value || "").trim();
-  if (/^https?:\/\//i.test(href)) return splitQqBotLinkUrl(href).url;
+  if (/^https?:\/\//i.test(href)) return splitReplyLinkUrl(href).url;
   if (/^(?:mailto:|tel:)/i.test(href)) return href;
   return "";
 }
@@ -1404,7 +1396,7 @@ function safeDisplayUrl(value: string) {
  * link. Keep the ASCII URL boundary and return the swallowed prose so it can
  * be rendered as ordinary text instead of a giant punycode hostname.
  */
-export function splitQqBotLinkUrl(value: string) {
+export function splitReplyLinkUrl(value: string) {
   const input = String(value || "").trim();
   if (!/^https?:\/\//i.test(input)) return { url: "", trailing: "" };
   const match = input.match(/^(https?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*)?)/i);
@@ -1440,4 +1432,11 @@ function escapeXml(value: string) {
 
 function escapeRegExp(value: string) {
   return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export const ASSISTANT_REPLY_DISCLOSURE = "以上回复由拾间AI生成，内容可能存在偏差，请自行鉴别并以官方信息为准。";
+
+export function appendAssistantReplyDisclosure(message: string) {
+  const normalized = String(message || "").trim();
+  return normalized ? `${normalized}\n\n${ASSISTANT_REPLY_DISCLOSURE}` : ASSISTANT_REPLY_DISCLOSURE;
 }

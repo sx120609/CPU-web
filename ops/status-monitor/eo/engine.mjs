@@ -17,9 +17,9 @@ export function assertEOConfig(config) {
   // These bounds are the existing deployment's settings, not silent overrides.
   // The user approved 4s per request for this EO adapter on 2026-10-08.
   // Asset checks: 2 * (4s page + 4s concurrent assets) + 3s retry = 19s.
-  // The eleventh check (assistant) reads the /api/ready response the others
+  // The tenth check (assistant) reads the /api/ready response the others
   // already share, so it adds a verdict without adding a request.
-  if (config.checks.length > 11 || config.checks.some(c => c.intervalSeconds !== 60 || c.timeoutMs > 4000 || c.retryDelayMs > 3000)) {
+  if (config.checks.length > 10 || config.checks.some(c => c.intervalSeconds !== 60 || c.timeoutMs > 4000 || c.retryDelayMs > 3000)) {
     throw new Error('EO_TIMING_CONFIG_REQUIRES_REVIEW');
   }
   if (new Set(config.notify.map(c => c.name)).size !== config.notify.length) throw new Error('NOTIFICATION_NAMES_MUST_BE_UNIQUE');

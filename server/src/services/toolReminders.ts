@@ -6,17 +6,16 @@ import {
   listContentManageableToolCodes,
   type ServiceToolCode,
 } from "./serviceTools";
-import { dispatchRecentQqNotifications } from "./qqbot";
 import { dispatchRecentWechatNotifications } from "./wechatService";
 
-export const TOOL_QQ_NOTIFICATION_CATEGORY = "service-tool";
-export const TOOL_QQ_NOTIFICATION_SOURCE = "小工具提醒";
+export const TOOL_NOTIFICATION_CATEGORY = "service-tool";
+export const TOOL_NOTIFICATION_SOURCE = "小工具提醒";
 
-export type ToolQqReminderTargetType = "questionnaire" | "file_collect" | "grade_check";
-export type ToolQqReminderTiming = "instant" | "after" | "deadline";
-export type ToolQqReminderEvent = "response" | "submission" | "lookup" | "feedback";
+export type ToolReminderTargetType = "questionnaire" | "file_collect" | "grade_check";
+export type ToolReminderTiming = "instant" | "after" | "deadline";
+export type ToolReminderEvent = "response" | "submission" | "lookup" | "feedback";
 
-export type ToolQqReminderPatch = {
+export type ToolReminderPatch = {
   enabled?: boolean;
   events?: string[];
   timing?: string;
@@ -44,32 +43,32 @@ type ReminderNotificationInput = {
 };
 
 const GRADE_LOOKUP_DEDUPE_WINDOW_MS = 6 * 60 * 60 * 1000;
-let toolQqDispatchQueued = false;
+let toolDispatchQueued = false;
 
-const targetToolCode: Record<ToolQqReminderTargetType, ServiceToolCode> = {
+const targetToolCode: Record<ToolReminderTargetType, ServiceToolCode> = {
   questionnaire: "questionnaire",
   file_collect: "file_collect",
   grade_check: "grade_check",
 };
-const reminderEvents: Record<ToolQqReminderTargetType, ToolQqReminderEvent[]> = {
+const reminderEvents: Record<ToolReminderTargetType, ToolReminderEvent[]> = {
   questionnaire: ["response"],
   file_collect: ["submission"],
   grade_check: ["lookup", "feedback"],
 };
-const reminderEventLabels: Record<ToolQqReminderEvent, string> = {
+const reminderEventLabels: Record<ToolReminderEvent, string> = {
   response: "新答卷",
   submission: "新提交",
   lookup: "成绩查询",
   feedback: "问题反馈",
 };
-const reminderTimingOptions: ToolQqReminderTiming[] = ["instant", "after", "deadline"];
+const reminderTimingOptions: ToolReminderTiming[] = ["instant", "after", "deadline"];
 
-export function normalizeToolQqReminderTargetType(value: unknown): ToolQqReminderTargetType | null {
+export function normalizeToolReminderTargetType(value: unknown): ToolReminderTargetType | null {
   if (value === "questionnaire" || value === "file_collect" || value === "grade_check") return value;
   return null;
 }
 
-export async function listToolQqReminderItems(user: AccessUser) {
+export async function listToolReminderItems(user: AccessUser) {
   if (!user?.userId) return [];
   const manageableCodes = await listContentManageableToolCodes(user);
   const canSeeAll = isSiteAdmin(user);
@@ -108,11 +107,11 @@ export async function listToolQqReminderItems(user: AccessUser) {
   return groups.flat().sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 }
 
-export async function updateToolQqReminderItem(
+export async function updateToolReminderItem(
   user: AccessUser,
-  targetType: ToolQqReminderTargetType,
+  targetType: ToolReminderTargetType,
   targetId: number,
-  patch: ToolQqReminderPatch,
+  patch: ToolReminderPatch,
 ) {
   if (!user?.userId) throw Errors.unauthorized();
   const toolCode = targetToolCode[targetType];
@@ -165,7 +164,7 @@ export async function updateToolQqReminderItem(
   return normalizeFileCollectReminderItem(updated);
 }
 
-export async function notifyQuestionnaireResponseForQqBot(input: {
+export async function notifyQuestionnaireResponse(input: {
   questionnaire: {
     id: number;
     slug: string;
@@ -190,7 +189,7 @@ export async function notifyQuestionnaireResponseForQqBot(input: {
     },
   });
   if (feedbackTable) {
-    return notifyGradeCheckFeedbackForQqBot({
+    return notifyGradeCheckFeedback({
       table: feedbackTable,
       responseId: input.responseId,
       respondentId: input.respondentId ?? null,
@@ -201,7 +200,7 @@ export async function notifyQuestionnaireResponseForQqBot(input: {
   const actor = await resolveUserLabel(input.respondentId);
   return createReminderNotification({
     ownerId: input.questionnaire.createdById,
-    enabled: shouldTriggerToolQqReminder("questionnaire", "response", input.questionnaire.qqBotNotifyEnabled, input.questionnaire.qqBotNotifyConfig),
+    enabled: shouldTriggerToolReminder("questionnaire", "response", input.questionnaire.qqBotNotifyEnabled, input.questionnaire.qqBotNotifyConfig),
     actorUserId: input.respondentId,
     title: "问卷收到新答卷",
     content: `${actor || "有人"}提交了《${limitText(input.questionnaire.title, 48)}》。`,
@@ -216,7 +215,7 @@ export async function notifyQuestionnaireResponseForQqBot(input: {
   });
 }
 
-export async function notifyFileCollectSubmissionForQqBot(input: {
+export async function notifyFileCollectSubmission(input: {
   task: {
     id: number;
     slug: string;
@@ -241,7 +240,7 @@ export async function notifyFileCollectSubmissionForQqBot(input: {
   const fileText = Number(input.fileCount) > 0 ? `，包含 ${input.fileCount} 个文件` : "";
   return createReminderNotification({
     ownerId: input.task.createdById,
-    enabled: shouldTriggerToolQqReminder("file_collect", "submission", input.task.qqBotNotifyEnabled, input.task.qqBotNotifyConfig, input.task.deadline),
+    enabled: shouldTriggerToolReminder("file_collect", "submission", input.task.qqBotNotifyEnabled, input.task.qqBotNotifyConfig, input.task.deadline),
     actorUserId: input.submission.submitterId,
     title: "文件收集收到新提交",
     content: `${who}提交了《${limitText(input.task.title, 48)}》${fileText}。`,
@@ -256,7 +255,7 @@ export async function notifyFileCollectSubmissionForQqBot(input: {
   });
 }
 
-export async function notifyGradeCheckLookupForQqBot(input: {
+export async function notifyGradeCheckLookup(input: {
   table: {
     id: number;
     slug: string;
@@ -271,7 +270,7 @@ export async function notifyGradeCheckLookupForQqBot(input: {
   const maskedStudentId = maskStudentId(input.studentId);
   return createReminderNotification({
     ownerId: input.table.createdById,
-    enabled: shouldTriggerToolQqReminder("grade_check", "lookup", input.table.qqBotNotifyEnabled, input.table.qqBotNotifyConfig),
+    enabled: shouldTriggerToolReminder("grade_check", "lookup", input.table.qqBotNotifyEnabled, input.table.qqBotNotifyConfig),
     actorUserId: input.actorUserId,
     title: "成绩核对表被查询",
     content: `有同学查询了《${limitText(input.table.title, 48)}》${maskedStudentId ? `（${maskedStudentId}）` : ""}。`,
@@ -288,7 +287,7 @@ export async function notifyGradeCheckLookupForQqBot(input: {
   });
 }
 
-async function notifyGradeCheckFeedbackForQqBot(input: {
+async function notifyGradeCheckFeedback(input: {
   table: {
     id: number;
     slug: string;
@@ -303,7 +302,7 @@ async function notifyGradeCheckFeedbackForQqBot(input: {
   const actor = await resolveUserLabel(input.respondentId);
   return createReminderNotification({
     ownerId: input.table.createdById,
-    enabled: shouldTriggerToolQqReminder("grade_check", "feedback", input.table.qqBotNotifyEnabled, input.table.qqBotNotifyConfig),
+    enabled: shouldTriggerToolReminder("grade_check", "feedback", input.table.qqBotNotifyEnabled, input.table.qqBotNotifyConfig),
     actorUserId: input.respondentId,
     title: "成绩核对收到问题反馈",
     content: `${actor || "有人"}提交了《${limitText(input.table.title, 48)}》的问题反馈。`,
@@ -328,7 +327,7 @@ async function createReminderNotification(input: ReminderNotificationInput) {
     const duplicated = await prisma.notification.findFirst({
       where: {
         userId: input.ownerId,
-        category: TOOL_QQ_NOTIFICATION_CATEGORY,
+        category: TOOL_NOTIFICATION_CATEGORY,
         createdAt: { gte: new Date(Date.now() - input.dedupeWindowMs) },
         payload: { contains: `"dedupeKey":"${input.dedupeKey}"` },
       },
@@ -339,16 +338,16 @@ async function createReminderNotification(input: ReminderNotificationInput) {
   const notification = await prisma.notification.create({
     data: {
       userId: input.ownerId,
-      category: TOOL_QQ_NOTIFICATION_CATEGORY,
+      category: TOOL_NOTIFICATION_CATEGORY,
       level: "normal",
       title: input.title,
       content: input.content,
       payload: payloadText,
       link: input.link,
-      source: TOOL_QQ_NOTIFICATION_SOURCE,
+      source: TOOL_NOTIFICATION_SOURCE,
     },
   });
-  queueToolQqDispatch();
+  queueToolDispatch();
   return notification;
 }
 
@@ -359,12 +358,12 @@ function assertReminderOwner(createdById: number | null, user: AccessUser) {
 }
 
 function normalizeReminderPatch(
-  targetType: ToolQqReminderTargetType,
+  targetType: ToolReminderTargetType,
   currentEnabled: boolean,
   currentRawConfig: string | null | undefined,
-  patch: ToolQqReminderPatch,
+  patch: ToolReminderPatch,
 ) {
-  const current = parseToolQqReminderConfig(targetType, currentRawConfig);
+  const current = parseToolReminderConfig(targetType, currentRawConfig);
   const enabled = patch.enabled === undefined ? Boolean(currentEnabled) : Boolean(patch.enabled);
   const nextEvents = patch.events === undefined
     ? current.events
@@ -386,8 +385,8 @@ function normalizeReminderPatch(
   };
 }
 
-function parseToolQqReminderConfig(
-  targetType: ToolQqReminderTargetType,
+function parseToolReminderConfig(
+  targetType: ToolReminderTargetType,
   raw: string | null | undefined,
   fallbackDeadline?: Date | string | null,
 ) {
@@ -403,15 +402,15 @@ function parseToolQqReminderConfig(
   };
 }
 
-function shouldTriggerToolQqReminder(
-  targetType: ToolQqReminderTargetType,
-  event: ToolQqReminderEvent,
+function shouldTriggerToolReminder(
+  targetType: ToolReminderTargetType,
+  event: ToolReminderEvent,
   enabled?: boolean | null,
   rawConfig?: string | null,
   fallbackDeadline?: Date | string | null,
 ) {
   if (!enabled) return false;
-  const config = parseToolQqReminderConfig(targetType, rawConfig, fallbackDeadline);
+  const config = parseToolReminderConfig(targetType, rawConfig, fallbackDeadline);
   if (!config.events.includes(event)) return false;
   const now = Date.now();
   if (config.timing === "after") {
@@ -426,16 +425,16 @@ function shouldTriggerToolQqReminder(
   return true;
 }
 
-function normalizeReminderEvents(targetType: ToolQqReminderTargetType, events?: readonly string[] | null) {
+function normalizeReminderEvents(targetType: ToolReminderTargetType, events?: readonly string[] | null) {
   const allowed = reminderEvents[targetType];
   const allowedSet = new Set<string>(allowed);
-  const normalized = Array.from(new Set((events ?? allowed).map((item) => String(item || "").trim()).filter((item) => allowedSet.has(item)))) as ToolQqReminderEvent[];
+  const normalized = Array.from(new Set((events ?? allowed).map((item) => String(item || "").trim()).filter((item) => allowedSet.has(item)))) as ToolReminderEvent[];
   return normalized.length ? normalized : [...allowed];
 }
 
-function normalizeReminderTiming(value: unknown): ToolQqReminderTiming {
+function normalizeReminderTiming(value: unknown): ToolReminderTiming {
   const raw = String(value || "").trim();
-  return reminderTimingOptions.includes(raw as ToolQqReminderTiming) ? raw as ToolQqReminderTiming : "instant";
+  return reminderTimingOptions.includes(raw as ToolReminderTiming) ? raw as ToolReminderTiming : "instant";
 }
 
 function normalizeBeforeDeadlineHours(value: unknown) {
@@ -457,13 +456,12 @@ function parseTime(value: string | null) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function queueToolQqDispatch() {
-  if (toolQqDispatchQueued) return;
-  toolQqDispatchQueued = true;
+function queueToolDispatch() {
+  if (toolDispatchQueued) return;
+  toolDispatchQueued = true;
   setTimeout(() => {
-    toolQqDispatchQueued = false;
+    toolDispatchQueued = false;
     Promise.allSettled([
-      dispatchRecentQqNotifications(),
       dispatchRecentWechatNotifications(),
     ]).then((results) => {
       results.forEach((result) => {
@@ -474,7 +472,7 @@ function queueToolQqDispatch() {
 }
 
 function normalizeQuestionnaireReminderItem(row: any) {
-  const config = parseToolQqReminderConfig("questionnaire", row.qqBotNotifyConfig);
+  const config = parseToolReminderConfig("questionnaire", row.qqBotNotifyConfig);
   return {
     targetType: "questionnaire" as const,
     targetId: row.id,
@@ -495,7 +493,7 @@ function normalizeQuestionnaireReminderItem(row: any) {
 }
 
 function normalizeGradeCheckReminderItem(row: any) {
-  const config = parseToolQqReminderConfig("grade_check", row.qqBotNotifyConfig);
+  const config = parseToolReminderConfig("grade_check", row.qqBotNotifyConfig);
   return {
     targetType: "grade_check" as const,
     targetId: row.id,
@@ -516,7 +514,7 @@ function normalizeGradeCheckReminderItem(row: any) {
 }
 
 function normalizeFileCollectReminderItem(row: any) {
-  const config = parseToolQqReminderConfig("file_collect", row.qqBotNotifyConfig, row.deadline);
+  const config = parseToolReminderConfig("file_collect", row.qqBotNotifyConfig, row.deadline);
   return {
     targetType: "file_collect" as const,
     targetId: row.id,

@@ -87,33 +87,6 @@ export interface UserInfo {
   createdAt: string;
 }
 
-export interface QqBotProfile {
-  enabled: boolean;
-  botQqId: string;
-  defaultBoardSlug: string;
-  allowPrivatePost: boolean;
-  allowGroupPost: boolean;
-  binding: null | {
-    id: number;
-    qqId: string;
-    nickname: string;
-    enabled: boolean;
-    createdAt: string;
-    updatedAt: string;
-  };
-  activeBindToken: null | {
-    token: string;
-    expiresAt: string;
-  };
-  recentTopics: Array<{
-    id: number;
-    title: string;
-    boardSlug: string;
-    boardName: string;
-    hidden: boolean;
-    createdAt: string;
-  }>;
-}
 
 export interface WechatProfile {
   enabled: boolean;
@@ -197,9 +170,6 @@ export const authApi = {
   updateMe: (payload: Partial<UserInfo>) => request.patch<UserInfo>("/user/me", payload),
   changePassword: (oldPassword: string, newPassword: string) =>
     request.patch<{ ok: true }>("/user/password", { oldPassword, newPassword }),
-  qqBotProfile: (options?: RequestOptions) => request.get<QqBotProfile>("/qqbot/me", undefined, options),
-  createQqBotBindToken: (options?: RequestOptions) => request.post<{ token: string; expiresAt: string }>("/qqbot/bind-token", undefined, options),
-  deleteQqBotBinding: (options?: RequestOptions) => request.delete<{ ok: true }>("/qqbot/binding", options),
   wechatProfile: (options?: RequestOptions) => request.get<WechatProfile>("/wechat/me", undefined, options),
   createWechatOauthUrl: (options?: RequestOptions) => request.post<{ url: string; expiresAt: string }>("/wechat/oauth-url", undefined, options),
   createWechatBindQr: (options?: RequestOptions) => request.post<{ imageUrl: string; expiresAt: string }>("/wechat/bind-qr", undefined, options),

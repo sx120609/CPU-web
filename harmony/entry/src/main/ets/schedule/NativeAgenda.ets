@@ -374,7 +374,7 @@ export class NativeAgendaModel {
     });
   }
 
-  /** 微信和 QQ 也提醒: shown at once, then saved through the page. */
+  /** 微信也提醒: shown at once, then saved through the page. */
   setRelay(on: boolean): void {
     this.store.agendaRelay = on;
     const request: AgendaRelayRequest = { action: 'relay', on: on };

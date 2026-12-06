@@ -37,8 +37,8 @@
 | 药苑之声 | `/voicehub/` | 排期与歌曲公开，投稿/投票/后台需登录 | 复用本站会话，无需在 VoiceHub 二次注册或登录 |
 | 问卷填写 / 文件提交 | `/services/tools/questionnaires/:slug` `/services/tools/filestore/submit/:slug` | 通常公开 | 支持按工具设置切换是否要求登录 |
 | 成绩核对查询 | `/services/tools/grade-checks/:slug` | 默认需登录 | 登录后只看自己的学号记录 |
-| 个人中心 / 赞助 / QQBot 绑定 | `/profile` `/u/:id` `/sponsor-wall` | 部分公开、部分登录 | 鸣谢墙公开；个人资料、赞助订单、QQBot 绑定需登录 |
-| 管理后台 | `/admin` | `mod` / `admin` | 含用户、板块、站务、AI 审核、支付、QQBot、数据库等后台 |
+| 个人中心 / 赞助 | `/profile` `/u/:id` `/sponsor-wall` | 部分公开、部分登录 | 鸣谢墙公开；个人资料、赞助订单需登录 |
+| 管理后台 | `/admin` | `mod` / `admin` | 含用户、板块、站务、AI 审核、支付、数据库等后台 |
 
 ### 功能摘要
 
@@ -55,7 +55,6 @@
 - 药苑之声：完整保留 VoiceHub 的点歌、投票、播出排期、重播申请、评论、通知、歌词播放器和广播站管理后台；原账号系统已替换为本站会话桥接。
 - 文件收集：Vue 正式工作台与 Express API 集成在主站，任务、提交、模板与文件记录统一写入 PostgreSQL。
 - 支付与赞助：支持易支付配置、赞助下单、订单状态管理、鸣谢墙展示、过期订单自动关闭。
-- QQBot：支持绑定 QQ、私聊/群投稿、Webhook 接入、通知派发、审核提醒。
 - 多端容器：内置 Android 与 HarmonyOS WebView 壳，便于直接打包课表与站点能力。
 
 ## 技术栈
@@ -85,7 +84,7 @@ CPU-web/
 │   ├── scripts/             # 调试脚本与数据修复脚本
 │   └── src/
 │       ├── routes/          # auth / forum / jwxt / payments / tools / admin 等接口
-│       ├── services/        # 公告抓取、教务、QQBot、赞助、AI 审核、Filestore 等服务
+│       ├── services/        # 公告抓取、教务、赞助、AI 审核、Filestore 等服务
 │       ├── middleware/      # 鉴权、参数校验、错误处理
 │       └── utils/           # JWT、密码、响应格式、客户端识别等工具
 ├── voicehub/                # 药苑之声：原 VoiceHub 全量源码 + CPU-web 用户桥接
@@ -237,7 +236,7 @@ OAUTH_ALLOWED_REDIRECT_URIS=http://127.0.0.1,http://localhost
 
 AI 接口复用站点设置中的 AI 服务池和场景路由，不新增单独的 OAuth AI 密钥配置。AI API 密钥始终只保存在服务端，不能下发给 Electron。
 
-管理后台“AI 管理 → 服务线路”里可以一次配置多个厂家/兼容接口（包括 Ollama），再给拾间 AI、网课解题、智慧发帖、文字审核、歌曲审核、QQ群广告、图片审核和视频审核各排一条线路：第一环是主服务和它的模型，后面依次是回退。某个服务出故障时在这一页把它停用，由它承载的场景立即改走各自线路里的下一环，恢复后自动回到原线路；页面上能看到每个服务最近请求的成败，也能对线路上的服务和模型发一条真实请求做实测。Ollama 地址可填写 `http://127.0.0.1:11434`，服务端会使用 Ollama 的 OpenAI 兼容 Chat Completions 接口，API Key 可以留空，模型填写本机已安装的模型名，例如 `qwen3:8b`。Ollama 地址必须能从运行 CPU-web 服务端的机器访问。
+管理后台“AI 管理 → 服务线路”里可以一次配置多个厂家/兼容接口（包括 Ollama），再给拾间 AI、网课解题、智慧发帖、文字审核、歌曲审核、图片审核和视频审核各排一条线路：第一环是主服务和它的模型，后面依次是回退。某个服务出故障时在这一页把它停用，由它承载的场景立即改走各自线路里的下一环，恢复后自动回到原线路；页面上能看到每个服务最近请求的成败，也能对线路上的服务和模型发一条真实请求做实测。Ollama 地址可填写 `http://127.0.0.1:11434`，服务端会使用 Ollama 的 OpenAI 兼容 Chat Completions 接口，API Key 可以留空，模型填写本机已安装的模型名，例如 `qwen3:8b`。Ollama 地址必须能从运行 CPU-web 服务端的机器访问。
 
 ### 授权流程
 

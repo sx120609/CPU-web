@@ -10,8 +10,6 @@ import { router, apiAdmissionPaths } from "./routes";
 import { shareRouter } from "./routes/share";
 import { workshopRouter, workshopRuntimeRouter } from "./routes/workshop";
 import { androidDownloadHandler, LEGACY_ANDROID_DOWNLOAD_PATH } from "./routes/androidDownload";
-import { qqBotAdReportRouter } from "./routes/qqbotAdReport";
-import { qqBotAiReplyRouter } from "./routes/qqbotAiReply";
 import { isDev } from "./config";
 import { getDatabaseMaintenanceMessage, isDatabaseMaintenanceActive } from "./services/maintenance";
 import { filestoreHandler } from "./services/filestore";
@@ -24,7 +22,6 @@ import {
   createWebStaticPublicCosHandler,
 } from "./services/webStaticCos";
 import { applyPageSeo, loadSitemapXml, renderRobotsTxt } from "./services/seo";
-import { startQqNotificationPoller } from "./services/qqbot";
 import { startSponsorOrderExpiryPoller } from "./services/sponsor";
 import { startForumSubmissionReviewPoller } from "./services/forumSubmissionReview";
 import { startForumAiAnswerPoller } from "./services/forumAiAnswer";
@@ -49,7 +46,6 @@ import { getJwxtAgentRuntimeConfig } from "./services/jwxtAgentConfig";
 import { getJwxtAgentState } from "./services/jwxtAgentGateway";
 import { summarizeJwxtAgents } from "./services/jwxtAgentSummary";
 import { readAssistantUpstreamSummary } from "./services/assistantUpstreamSummary";
-import { getQqBotDeploymentStatus } from "./services/qqbot/connection";
 import { startLiveActivityPushScheduler } from "./services/liveActivityPush";
 import { startHarmonyLiveViewScheduler } from "./services/harmonyLiveView";
 import { startIosClientStatsPrunePoller } from "./services/iosClientStats";
@@ -68,7 +64,6 @@ export function startAppWorkers() {
   startDirectMessageSubmissionReviewPoller();
   startNicknameReviewPoller();
   startProfileReviewPoller();
-  startQqNotificationPoller();
   startWechatNotificationPoller();
   startNextReminderRelay();
   startSponsorOrderExpiryPoller();
@@ -105,8 +100,8 @@ export function createApp(options: { workers?: boolean } = {}) {
     return fail(res, 5030, getDatabaseMaintenanceMessage(), 503);
   });
   // 过载时的全站准入（见 middleware/admissionControl.ts），所有公开动态入口共用一个实例、各自成组。
-  const admission = createAdmissionControl({}, [...apiAdmissionPaths, "/api/security", "/api/workshop", "/share", "/uploads", "/qqbot", "/filestore"]);
-  app.use(["/share", "/uploads", "/qqbot"], admission.middleware);
+  const admission = createAdmissionControl({}, [...apiAdmissionPaths, "/api/security", "/api/workshop", "/share", "/uploads", "/filestore"]);
+  app.use(["/share", "/uploads"], admission.middleware);
   app.use(
     "/filestore",
     browserSessionMiddleware,
@@ -156,7 +151,7 @@ export function createApp(options: { workers?: boolean } = {}) {
         throw new Error("Redis unavailable");
       }
       res.setHeader("Cache-Control", "no-store");
-      res.json({ code: 0, data: { ready: true, commit: process.env.CPU_WEB_RELEASE_SHA || "", relayInFlight: deploymentRelay.inFlight(), qqbot: await getQqBotDeploymentStatus(), jwxtAgents: summarizeJwxtAgents(getJwxtAgentRuntimeConfig().agents, getJwxtAgentState), assistantUpstreams: await readAssistantUpstreamSummary().catch(() => null) }, message: "" });
+      res.json({ code: 0, data: { ready: true, commit: process.env.CPU_WEB_RELEASE_SHA || "", relayInFlight: deploymentRelay.inFlight(), jwxtAgents: summarizeJwxtAgents(getJwxtAgentRuntimeConfig().agents, getJwxtAgentState), assistantUpstreams: await readAssistantUpstreamSummary().catch(() => null) }, message: "" });
     } catch {
       res.status(503).json({ code: 5030, data: { ready: false }, message: "Service is not ready" });
     }
@@ -183,8 +178,6 @@ export function createApp(options: { workers?: boolean } = {}) {
   });
 
   app.use("/share", shareRouter);
-  app.use("/qqbot/ad-report", browserSessionMiddleware, authOptional, qqBotAdReportRouter);
-  app.use("/qqbot/ai-reply", qqBotAiReplyRouter);
   app.use("/api", router);
   startRuntimeSync();
   if (options.workers !== false) startAppWorkers();

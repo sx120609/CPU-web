@@ -1,15 +1,14 @@
 import { prisma } from "../prisma";
-import { dispatchRecentQqNotifications } from "./qqbot";
 import { dispatchRecentWechatNotifications } from "./wechatService";
 import { AGENDA_SETTINGS_ID, agendaSettingsSchema, reminderPlanSchema } from "./nextSync";
 import { agendaReminders, normalizeAgendaItem, type AgendaItem } from "../shared/agenda";
-import { TOOL_QQ_NOTIFICATION_CATEGORY } from "./toolQqReminders";
+import { TOOL_NOTIFICATION_CATEGORY } from "./toolReminders";
 
 /**
  * Sends 药大拾间 NEXT reminders from the server. Each phone that turns on
- * “微信和 QQ 也提醒” syncs its coming reminders (the `reminders` collection);
+ * “微信也提醒” syncs its coming reminders (the `reminders` collection);
  * when one is due this creates a site notification for the user, which the
- * existing dispatch passes on to their bound WeChat and QQ — channels the phone
+ * existing dispatch passes on to their bound WeChat — a channel the phone
  * makers do not hold back the way they hold back NEXT itself.
  *
  * Accounts that turned the switch on for their agenda (the `settings` record,
@@ -112,7 +111,7 @@ export async function relayNextReminders(now = Date.now()) {
       const existing = await prisma.notification.findFirst({
         where: {
           userId: reminder.userId,
-          category: TOOL_QQ_NOTIFICATION_CATEGORY,
+          category: TOOL_NOTIFICATION_CATEGORY,
           createdAt: { gte: new Date(now - 24 * 60 * 60 * 1000) },
           payload: { contains: `"dedupeKey":"${dedupeKey}"` },
         },
@@ -122,7 +121,7 @@ export async function relayNextReminders(now = Date.now()) {
       await prisma.notification.create({
         data: {
           userId: reminder.userId,
-          category: TOOL_QQ_NOTIFICATION_CATEGORY,
+          category: TOOL_NOTIFICATION_CATEGORY,
           level: "normal",
           title: reminder.title,
           content: reminder.text || reminder.title,
@@ -134,7 +133,7 @@ export async function relayNextReminders(now = Date.now()) {
       sent += 1;
     }
     if (sent) {
-      await Promise.allSettled([dispatchRecentQqNotifications(), dispatchRecentWechatNotifications()]);
+      await dispatchRecentWechatNotifications().catch((error) => console.warn("[next-reminders] wechat dispatch failed", error instanceof Error ? error.message : error));
     }
     return { sent };
   } finally {

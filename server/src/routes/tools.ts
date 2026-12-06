@@ -69,13 +69,13 @@ import {
 } from "../services/questionnaires";
 import { repairFileCollectTaskFilenames } from "../services/fileCollectFilenameRepair";
 import {
-  listToolQqReminderItems,
-  normalizeToolQqReminderTargetType,
-  notifyFileCollectSubmissionForQqBot,
-  notifyGradeCheckLookupForQqBot,
-  notifyQuestionnaireResponseForQqBot,
-  updateToolQqReminderItem,
-} from "../services/toolQqReminders";
+  listToolReminderItems,
+  normalizeToolReminderTargetType,
+  notifyFileCollectSubmission,
+  notifyGradeCheckLookup,
+  notifyQuestionnaireResponse,
+  updateToolReminderItem,
+} from "../services/toolReminders";
 
 export const toolsRouter = Router();
 
@@ -134,7 +134,7 @@ const responseSchema = z.object({
   answers: z.record(z.union([z.string(), z.array(z.string())])),
 });
 
-const toolQqReminderPatchSchema = z.object({
+const toolReminderPatchSchema = z.object({
   enabled: z.boolean().optional(),
   events: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
   timing: z.enum(["instant", "after", "deadline"]).optional(),
@@ -387,30 +387,25 @@ toolsRouter.get("/permissions/me", authRequired, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-toolsRouter.get("/qqbot-reminders", authRequired, async (req, res, next) => {
+toolsRouter.get("/reminders", authRequired, async (req, res, next) => {
   try {
-    const [items, binding, wechatBinding] = await Promise.all([
-      listToolQqReminderItems(req.user),
-      prisma.qqBotBinding.findFirst({
-        where: { userId: req.user!.userId },
-        orderBy: [{ enabled: "desc" }, { updatedAt: "desc" }],
-        select: { id: true, qqId: true, nickname: true, enabled: true, updatedAt: true },
-      }),
+    const [items, wechatBinding] = await Promise.all([
+      listToolReminderItems(req.user),
       prisma.wechatBinding.findUnique({
         where: { userId: req.user!.userId },
         select: { id: true, enabled: true, subscribed: true, updatedAt: true },
       }),
     ]);
-    ok(res, { binding, wechatBinding, items });
+    ok(res, { wechatBinding, items });
   } catch (e) { next(e); }
 });
 
-toolsRouter.patch("/qqbot-reminders/:targetType/:id", authRequired, validate(toolQqReminderPatchSchema), async (req, res, next) => {
+toolsRouter.patch("/reminders/:targetType/:id", authRequired, validate(toolReminderPatchSchema), async (req, res, next) => {
   try {
-    const targetType = normalizeToolQqReminderTargetType(req.params.targetType);
+    const targetType = normalizeToolReminderTargetType(req.params.targetType);
     const id = Number(req.params.id);
     if (!targetType || !Number.isInteger(id) || id <= 0) throw Errors.badRequest("提醒对象不合法");
-    ok(res, await updateToolQqReminderItem(req.user, targetType, id, req.body));
+    ok(res, await updateToolReminderItem(req.user, targetType, id, req.body));
   } catch (e) { next(e); }
 });
 
@@ -532,11 +527,11 @@ toolsRouter.get("/grade-checks/:slug", authRequired, async (req, res, next) => {
     });
     const feedbackQuestionnaireSlug = row ? await ensureGradeCheckFeedbackQuestionnaire(table) : table.feedbackQuestionnaireSlug;
     if (row) {
-      await notifyGradeCheckLookupForQqBot({
+      await notifyGradeCheckLookup({
         table,
         studentId,
         actorUserId: req.user!.userId,
-      }).catch((error) => console.warn("[tools] grade check qqbot reminder failed", error));
+      }).catch((error) => console.warn("[tools] grade check reminder failed", error));
     }
     ok(res, {
       table: normalizeGradeCheckTable(table),
@@ -989,7 +984,7 @@ toolsRouter.post("/file-collections/:slug/submissions", authOptional, fileCollec
       });
       return { submission, files: fileRows };
     });
-    await notifyFileCollectSubmissionForQqBot({
+    await notifyFileCollectSubmission({
       task,
       submission: {
         id: result.submission.id,
@@ -998,7 +993,7 @@ toolsRouter.post("/file-collections/:slug/submissions", authOptional, fileCollec
         data: result.submission.data,
       },
       fileCount: result.files.length,
-    }).catch((error) => console.warn("[tools] file collect qqbot reminder failed", error));
+    }).catch((error) => console.warn("[tools] file collect reminder failed", error));
     ok(res, {
       id: result.submission.id,
       createdAt: result.submission.createdAt,
@@ -1299,11 +1294,11 @@ toolsRouter.post("/questionnaires/:slug/responses", authOptional, validate(respo
         answers: JSON.stringify(answers),
       },
     });
-    await notifyQuestionnaireResponseForQqBot({
+    await notifyQuestionnaireResponse({
       questionnaire: row,
       responseId: created.id,
       respondentId: req.user?.userId ?? null,
-    }).catch((error) => console.warn("[tools] questionnaire qqbot reminder failed", error));
+    }).catch((error) => console.warn("[tools] questionnaire reminder failed", error));
     ok(res, { id: created.id, createdAt: created.createdAt });
   } catch (e) { next(e); }
 });

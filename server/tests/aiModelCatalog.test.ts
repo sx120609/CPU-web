@@ -69,17 +69,17 @@ test("legacy AI fields migrate into a reusable service pool", () => {
     aiReviewProvider: "deepseek",
     aiReviewApiUrl: "https://api.deepseek.com/chat/completions",
     aiReviewApiKey: "deep-key",
-    qqGroupAdReviewProvider: "ollama",
-    qqGroupAdReviewApiUrl: "http://ollama.internal:11434",
-    qqGroupAdReviewApiKey: "",
     imageReviewProvider: "openai",
     imageReviewApiUrl: "https://api.openai.com/v1/chat/completions",
     imageReviewApiKey: "open-key",
+    videoReviewProvider: "ollama",
+    videoReviewApiUrl: "http://ollama.internal:11434",
+    videoReviewApiKey: "",
   });
   assert.equal(services.length, 3);
-  assert.deepEqual(services.map((service) => service.id), ["default-main", "qq-group-ad", "image-review"]);
-  assert.equal(services[1].provider, "ollama");
-  assert.equal(services[1].apiKey, "");
+  assert.deepEqual(services.map((service) => service.id), ["default-main", "image-review", "video-review"]);
+  assert.equal(services[2].provider, "ollama");
+  assert.equal(services[2].apiKey, "");
 });
 
 test("scene routing resolves each selected service without repeating endpoint fields", () => {
@@ -93,15 +93,11 @@ test("scene routing resolves each selected service without repeating endpoint fi
     learningAssistantServiceId: "local",
     smartPostServiceId: "local",
     aiReviewServiceId: "main",
-    qqGroupAdReviewServiceId: "local",
     imageReviewServiceId: "main",
     videoReviewServiceId: "local",
     aiReviewProvider: "deepseek",
     aiReviewApiUrl: "",
     aiReviewApiKey: "",
-    qqGroupAdReviewProvider: "deepseek",
-    qqGroupAdReviewApiUrl: "",
-    qqGroupAdReviewApiKey: "",
     imageReviewProvider: "deepseek",
     imageReviewApiUrl: "",
     imageReviewApiKey: "",
@@ -113,7 +109,6 @@ test("scene routing resolves each selected service without repeating endpoint fi
   assert.equal(resolveAiServiceForScene(config, "learning-assistant").provider, "ollama");
   assert.equal(resolveAiServiceForScene(config, "smart-post").provider, "ollama");
   assert.equal(resolveAiServiceForScene(config, "text-review").provider, "deepseek");
-  assert.equal(resolveAiServiceForScene(config, "qq-group-ad").provider, "ollama");
   assert.equal(resolveAiServiceForScene(config, "image-review").apiKey, "deep-key");
   assert.equal(resolveAiServiceForScene(config, "video-review").apiUrl, "http://127.0.0.1:11434");
 });
@@ -138,7 +133,6 @@ test("scene routing keeps the primary service first and appends ordered fallback
         { serviceId: "backup-two", model: "smart-post-backup" },
       ],
       "text-review": [],
-      "qq-group-ad": [],
       "image-review": [],
       "video-review": [],
     },
@@ -146,7 +140,6 @@ test("scene routing keeps the primary service first and appends ordered fallback
     learningAssistantServiceId: "primary",
     smartPostServiceId: "primary",
     aiReviewServiceId: "primary",
-    qqGroupAdReviewServiceId: "primary",
     imageReviewServiceId: "primary",
     videoReviewServiceId: "primary",
   };
@@ -172,7 +165,6 @@ test("legacy provider fallback ids remain same-model routes until a service mode
       "learning-assistant": [],
       "smart-post": [],
       "text-review": [],
-      "qq-group-ad": [],
       "image-review": [],
       "video-review": [],
     },

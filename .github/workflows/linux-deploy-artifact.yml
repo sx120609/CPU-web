@@ -144,7 +144,7 @@ jobs:
           bash -n deploy.sh
           node --test \
             ops/deploy/agent-update.test.mjs ops/deploy/ci-artifact.test.mjs \
-            ops/deploy/blue-green.test.mjs ops/deploy/agent-gateway.test.mjs ops/deploy/qqbot-handoff.test.mjs
+            ops/deploy/blue-green.test.mjs ops/deploy/agent-gateway.test.mjs
 
       - name: Test dynamic WAF policy and companion packaging
         run: python3 -m unittest discover -s ops/waf -p test_waf.py -v

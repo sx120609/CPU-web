@@ -19,7 +19,6 @@ import { attachJwxtAgentGateway } from "./services/jwxtAgentGateway";
 import { remoteGateway } from "./services/jwxtGatewayTransport";
 import { loadJwxtAgentRuntimeConfig } from "./services/jwxtAgentConfig";
 import { attachVoiceHubGateway, voiceHubProxyConfig } from "./services/voiceHubProxy";
-import { attachQqBotWebSocketGateway } from "./services/qqbot/connection";
 import { startAccountDeletionWorker } from "./services/accountDeletion";
 import { drainTopicViews } from "./services/topicViewCounter";
 import { backfillTreeholeNotifyCategories } from "./services/treeholeNotifyChannels";
@@ -92,7 +91,6 @@ async function start() {
   if (remoteGateway) await remoteGateway.start();
   const server = createServer(app);
   attachJwxtAgentGateway(server);
-  attachQqBotWebSocketGateway(server);
   attachVoiceHubGateway(server);
 
   let shuttingDown = false;

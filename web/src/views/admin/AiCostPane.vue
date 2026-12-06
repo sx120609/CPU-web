@@ -61,7 +61,7 @@
 
     <template v-if="form">
       <section class="settings-card">
-        <div class="section-head"><div><h3>每天的预算</h3><p>填 0 表示不限。平台自担到了预算：网页、客户端、QQ、微信和免登录答题的免费额度停发，点数照常用。总花费到了上限：全部停。内容审核一直开着。</p></div></div>
+        <div class="section-head"><div><h3>每天的预算</h3><p>填 0 表示不限。平台自担到了预算：网页、客户端、微信和免登录答题的免费额度停发，点数照常用。总花费到了上限：全部停。内容审核一直开着。</p></div></div>
         <div class="field-grid">
           <label><span>平台自担（元 / 天）</span><el-input-number v-model="form.freeDailyYuan" :min="0" :max="100000" :precision="1" /></label>
           <label><span>总花费上限（元 / 天）</span><el-input-number v-model="form.hardDailyYuan" :min="0" :max="100000" :precision="1" /></label>

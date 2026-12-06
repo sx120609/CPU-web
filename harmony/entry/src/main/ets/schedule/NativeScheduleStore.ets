@@ -294,7 +294,7 @@ export class NativeScheduleStore {
   agendaNew?: (date: string, start: string) => void;
   agendaList?: () => void;
   agendaAvailable: boolean = false;
-  // 微信和 QQ 也提醒。
+  // 微信也提醒。
   agendaRelay: boolean = false;
   // 上课闹钟: minutes before the first morning class and the first one after the noon break; 0 is off.
   alarmMorning: number = 0;

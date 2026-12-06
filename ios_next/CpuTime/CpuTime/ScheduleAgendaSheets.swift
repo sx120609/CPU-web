@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 // 日程 over the timetable: the editor for one item and 日程与待办 (a line to jot one down, the
-// open to-dos, the next seven days and 微信和 QQ 也提醒). Every change goes through the page
+// open to-dos, the next seven days and 微信也提醒). Every change goes through the page
 // (NativeAgendaService), the same records as the Web timetable, Android, HarmonyOS and 药大拾间 NEXT.
 
 /// The sheet `NativeAgendaService.presentation` asks for.
@@ -529,7 +529,7 @@ struct NativeAgendaEditor: View {
 }
 
 /// 日程与待办, from the timetable's tools: a line to jot one down, the to-dos still open, the
-/// next seven days and the 微信和 QQ 也提醒 switch. A day's items are on the timetable itself.
+/// next seven days and the 微信也提醒 switch. A day's items are on the timetable itself.
 @available(iOS 17.0, *)
 struct NativeAgendaListView: View {
     @ObservedObject private var service = NativeAgendaService.shared
@@ -608,8 +608,8 @@ struct NativeAgendaListView: View {
                     Section {
                         Toggle(isOn: Binding(get: { service.relay }, set: { service.setRelay($0) })) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("微信和 QQ 也提醒")
-                                Text("设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信和 QQ；这台设备也会在通知栏提醒。")
+                                Text("微信也提醒")
+                                Text("设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信服务号；这台设备也会在通知栏提醒。")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }

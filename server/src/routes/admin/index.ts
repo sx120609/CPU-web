@@ -134,7 +134,6 @@ import { getAndroidClientDiagnostic, getAndroidClientStats } from "../../service
 import { getHarmonyClientStats } from "../../services/harmonyClientStats";
 import { getDesktopInstallReports, parseDesktopInstallReportRange } from "../../services/desktopInstallReports";
 import { migrateLegacyDataAvatars } from "../../services/userAvatarStorage";
-import { qqBotAdminRouter } from "./qqbot";
 import { backfillAdminDailyLoginsFromLastLogin, getChinaDayRange, listAdminDailyLoginSeries } from "../../services/adminStats";
 import { IOS_ANALYTICS_CLIENTS } from "../../utils/loginClient";
 import { config } from "../../config";
@@ -248,7 +247,6 @@ function requestOrigin(req: any) {
   return host ? `${proto}://${host}` : "";
 }
 
-adminRouter.use("/qqbot", adminOnly, qqBotAdminRouter);
 adminRouter.use("/wechat", adminOnly, wechatAdminRouter);
 
 const apnsConfigSchema = z.object({
@@ -3027,20 +3025,6 @@ const siteConfigPatchSchema = z.object({
   aiReviewModel: z.string().trim().max(80).optional(),
   aiReviewFallbackModels: z.string().trim().max(400).optional(),
   aiReviewApiKey: z.string().trim().max(240).optional(),
-  qqGroupAdReviewServiceId: z.string().trim().max(48).optional(),
-  qqGroupAdReviewEnabled: z.boolean().optional(),
-  qqGroupAdReviewProvider: z.string().trim().max(40).optional(),
-  qqGroupAdReviewApiUrl: z.string().trim().max(240).optional(),
-  qqGroupAdReviewModel: z.string().trim().max(80).optional(),
-  qqGroupAdReviewFallbackModels: z.string().trim().max(400).optional(),
-  qqGroupAdReviewApiKey: z.string().trim().max(240).optional(),
-  qqGroupAdReviewPeakEnabled: z.boolean().optional(),
-  qqGroupAdReviewPeakStart: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).optional(),
-  qqGroupAdReviewPeakEnd: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).optional(),
-  qqGroupAdReviewPeakServiceId: z.string().trim().max(48).optional(),
-  qqGroupAdReviewPeakModel: z.string().trim().max(80).optional(),
-  qqGroupAdReviewSystemPrompt: z.string().max(8000).optional(),
-  qqGroupAdReviewUserPrompt: z.string().max(12000).optional(),
   imageReviewServiceId: z.string().trim().max(48).optional(),
   imageReviewProvider: z.string().trim().max(40).optional(),
   imageReviewEnabled: z.boolean().optional(),
@@ -3063,7 +3047,6 @@ const siteConfigPatchSchema = z.object({
   videoReviewUserPrompt: z.string().max(12000).optional(),
   videoReviewConcurrency: z.number().int().min(1).max(2).optional(),
   aiReviewThreshold: z.number().int().min(0).max(100).optional(),
-  qqGroupAdReviewThreshold: z.number().int().min(0).max(100).optional(),
   imageReviewThreshold: z.number().int().min(0).max(100).optional(),
   videoReviewThreshold: z.number().int().min(0).max(100).optional(),
   aiReviewAutoPassScore: z.number().int().min(0).max(100).optional(),
@@ -3126,20 +3109,6 @@ adminRouter.patch("/site-config", adminOnly, validate(siteConfigPatchSchema), as
       req.body.aiReviewModel !== undefined ||
       req.body.aiReviewFallbackModels !== undefined ||
       req.body.aiReviewApiKey !== undefined ||
-      req.body.qqGroupAdReviewServiceId !== undefined ||
-      req.body.qqGroupAdReviewEnabled !== undefined ||
-      req.body.qqGroupAdReviewProvider !== undefined ||
-      req.body.qqGroupAdReviewApiUrl !== undefined ||
-      req.body.qqGroupAdReviewModel !== undefined ||
-      req.body.qqGroupAdReviewFallbackModels !== undefined ||
-      req.body.qqGroupAdReviewApiKey !== undefined ||
-      req.body.qqGroupAdReviewPeakEnabled !== undefined ||
-      req.body.qqGroupAdReviewPeakStart !== undefined ||
-      req.body.qqGroupAdReviewPeakEnd !== undefined ||
-      req.body.qqGroupAdReviewPeakServiceId !== undefined ||
-      req.body.qqGroupAdReviewPeakModel !== undefined ||
-      req.body.qqGroupAdReviewSystemPrompt !== undefined ||
-      req.body.qqGroupAdReviewUserPrompt !== undefined ||
       req.body.imageReviewServiceId !== undefined ||
       req.body.imageReviewProvider !== undefined ||
       req.body.imageReviewEnabled !== undefined ||
@@ -3162,7 +3131,6 @@ adminRouter.patch("/site-config", adminOnly, validate(siteConfigPatchSchema), as
       req.body.videoReviewUserPrompt !== undefined ||
       req.body.videoReviewConcurrency !== undefined ||
       req.body.aiReviewThreshold !== undefined ||
-      req.body.qqGroupAdReviewThreshold !== undefined ||
       req.body.imageReviewThreshold !== undefined ||
       req.body.videoReviewThreshold !== undefined ||
       req.body.aiReviewAutoPassScore !== undefined ||

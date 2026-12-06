@@ -43,7 +43,7 @@ function checkOf(origin, overrides) {
 
 test("a JSON expectation passes on matching values and reports the failing path otherwise", async (context) => {
   const { origin, requests } = await startServer(context, {
-    "/ready": json({ code: 0, data: { ready: true, commit: "d42fb307258d29cfc68fb750cc750a2668680a4c", qqbot: { connected: false } } }),
+    "/ready": json({ code: 0, data: { ready: true, commit: "d42fb307258d29cfc68fb750cc750a2668680a4c", push: { connected: false } } }),
   });
 
   const ready = await runCheck(checkOf(origin, { path: "/ready", expect: { json: { "data.ready": true } }, versionFrom: "data.commit" }));
@@ -52,12 +52,12 @@ test("a JSON expectation passes on matching values and reports the failing path 
   assert.equal(ready.version, "d42fb307258d29cfc68fb750cc750a2668680a4c");
   assert.match(requests[0].headers["user-agent"], /^CPUTimeStatusMonitor\//u);
 
-  const bot = await runCheck(checkOf(origin, { path: "/ready", expect: { json: { "data.qqbot.connected": true } } }));
-  assert.equal(bot.outcome, "down");
-  assert.equal(bot.reason, "检查未通过（data.qqbot.connected）");
+  const push = await runCheck(checkOf(origin, { path: "/ready", expect: { json: { "data.push.connected": true } } }));
+  assert.equal(push.outcome, "down");
+  assert.equal(push.reason, "检查未通过（data.push.connected）");
 
-  const named = await runCheck(checkOf(origin, { path: "/ready", expect: { json: { "data.qqbot.connected": true } }, failureText: "机器人未连接" }));
-  assert.equal(named.reason, "机器人未连接");
+  const named = await runCheck(checkOf(origin, { path: "/ready", expect: { json: { "data.push.connected": true } }, failureText: "推送未连接" }));
+  assert.equal(named.reason, "推送未连接");
 });
 
 test("unexpected status codes, missing text and non-JSON bodies are failures with public reasons", async (context) => {
@@ -113,8 +113,8 @@ test("a field the response does not carry is reported as missing data, not with 
     "/unready": json({ code: 5030, data: { ready: false } }, 503),
     "/text": reply(200, { "Content-Type": "text/plain" }, "ok"),
   });
-  const bot = checkOf(origin, { path: "/unready", expect: { status: [200, 503], json: { "data.qqbot.connected": true } }, failureText: "机器人未连接" });
-  assert.equal((await runCheck(bot)).reason, "未取得状态数据");
+  const push = checkOf(origin, { path: "/unready", expect: { status: [200, 503], json: { "data.push.connected": true } }, failureText: "推送未连接" });
+  assert.equal((await runCheck(push)).reason, "未取得状态数据");
 
   // 只用来显示的字段取不到时不影响判定。
   const decorated = await runCheck(checkOf(origin, { path: "/text", detail: "在线 {data.online} 台", versionFrom: "data.commit" }));
@@ -203,7 +203,7 @@ test("an assets check verifies every referenced file and names the broken one", 
 });
 
 test("getPath only walks own properties", () => {
-  assert.equal(getPath({ data: { qqbot: { connected: true } } }, "data.qqbot.connected"), true);
+  assert.equal(getPath({ data: { push: { connected: true } } }, "data.push.connected"), true);
   assert.equal(getPath({ data: null }, "data.ready"), undefined);
   assert.equal(getPath({}, "constructor.name"), undefined);
 });

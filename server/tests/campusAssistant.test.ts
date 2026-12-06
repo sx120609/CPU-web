@@ -1451,11 +1451,12 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.match(combined, /https:\/\/cputime\.cn\/messages\?tab=settings/);
   assert.match(combined, /服务号名称为“拾小间”，微信号为 cputimecn/);
   assert.match(combined, /微信绑定不再生成、输入或发送绑定码/);
-  assert.match(combined, /AI回答通过微信客服接口以和 QQBot 相同风格的图片发送/);
+  assert.match(combined, /AI回答通过微信客服接口以图片发送/);
   assert.match(combined, /服务号自定义菜单包含课表、教务、校园服务、论坛/);
   assert.doesNotMatch(combined, /个人中心可绑定 QQBot/);
   assert.doesNotMatch(combined, /QQBot 将逐步退出身份绑定功能/);
-  assert.match(combined, /在 QQ 里私聊机器人发送“绑定 绑定码”/);
+  assert.match(combined, /QQ 机器人已停止服务/);
+  assert.doesNotMatch(combined, /在 QQ 里私聊机器人发送“绑定 绑定码”/);
   assert.match(combined, /学生自主开发维护的独立、非官方校园服务站点/);
   assert.match(combined, /不是中国药科大学官方平台/);
   assert.match(combined, /不代表学校/);
@@ -1471,11 +1472,8 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.match(combined, /安全微伴账号和密码均为学号/);
   assert.match(combined, /不要笼统回复“不能协助自动刷课、代答或绕过学习要求”/);
   assert.match(combined, /704825850/);
-  assert.match(combined, /@拾间AI、直接喊名字（如“拾间AI，……”）或引用它发过的消息都可以/);
-  assert.match(combined, /同一个人 3 分钟内可以不 @ 继续追问/);
+  assert.doesNotMatch(combined, /同一个人 3 分钟内可以不 @ 继续追问/);
   assert.doesNotMatch(combined, /群聊默认只有在消息中 @拾间AI 后才会回答/);
-  assert.match(combined, /QQBot 的 AI 日常问答统一以图片发送/);
-  assert.match(combined, /当前 AI 线路支持最近有限的对话上下文/);
   assert.match(combined, /https:\/\/i\.cpu\.edu\.cn/);
   assert.match(combined, /统一身份认证默认密码为身份证后六位/);
   assert.match(combined, /优先.*找回密码/);
@@ -1500,7 +1498,7 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.doesNotMatch(combined, /15 分钟内通过站点配置的易支付完成付款/);
   assert.match(combined, /学号或登录账号仅用于登录和身份校验、不会公开展示/);
   assert.match(combined, /当前入口是否需要登录以页面上的“需登录\/免登录”状态为准/);
-  assert.match(combined, /选择哪些问卷、文件收集和成绩表通过 QQ 私聊提醒/);
+  assert.match(combined, /提醒会进站内消息，绑定并开启微信服务号提醒后同时发到微信/);
   assert.match(combined, /不要写入密码、完整证件号/);
   assert.match(combined, /临时调课、放假调整或补充通知仍应以学校最新公告为准/);
   assert.match(combined, /查询结果中的“地址”会显示当前账号关联的校区\/区域、楼栋、楼层和宿舍号/);

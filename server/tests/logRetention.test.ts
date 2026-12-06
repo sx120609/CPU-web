@@ -50,7 +50,7 @@ test("QQBot 日志保留天数默认 30 天，非法或小于 1 天的配置回�
   assert.equal(qqBotLogRetentionDays("14.9"), 14);
 });
 
-test("过期 QQBot 日志按事件类型分批删除，通知投递记录和保留期内的日志不动", async (t) => {
+test("停用的 QQ 机器人留下的日志过期后按事件类型分批删除，保留期内的不动", async (t) => {
   const now = new Date("2026-09-26T00:00:00.000Z");
   const cutoff = new Date(now.getTime() - 30 * DAY_MS);
   const old = new Date(cutoff.getTime() - 1);
@@ -66,12 +66,11 @@ test("过期 QQBot 日志按事件类型分批删除，通知投递记录和保�
 
   const result = await f.pruneQqBotMessageLogs(now, 30);
 
-  assert.deepEqual(result, { deleted: 3, batches: 3 });
-  assert.deepEqual(f.rows.map((row) => row.id).sort((a, b) => a - b), [2, 4, 6, 7]);
-  // 每次删除都用事件类型等值 + 创建时间范围命中 (eventType, createdAt) 索引，且从不扫描 notification。
+  assert.deepEqual(result, { deleted: 5, batches: 4 });
+  assert.deepEqual(f.rows.map((row) => row.id).sort((a, b) => a - b), [4, 7]);
+  // 每次删除都用事件类型等值 + 创建时间范围命中 (eventType, createdAt) 索引。
   for (const where of f.selects) {
     assert.equal(typeof where.eventType, "string");
-    assert.notEqual(where.eventType, "notification");
     assert.equal(where.createdAt.lt.getTime(), cutoff.getTime());
   }
 });

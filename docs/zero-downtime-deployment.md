@@ -25,7 +25,7 @@
 | `NGINX_SITE_CONFIG` | `/www/server/panel/vhost/nginx/cpu.lizmt.cn.conf` |
 | `NGINX_BIN` | `/www/server/nginx/sbin/nginx` |
 | `DEPLOY_NGINX_CONFIG` | 可选。指定实际包含主站 `proxy_pass http://127.0.0.1:<当前端口>` 的文件 |
-| `DEPLOY_NGINX_CONFIGS` | 可选。已核对的多个代理文件绝对路径组成的 JSON 数组；用于主站和 QQBot 等独立 location 分散在不同文件时，统一备份、切换及回滚 |
+| `DEPLOY_NGINX_CONFIGS` | 可选。已核对的多个代理文件绝对路径组成的 JSON 数组；用于主站的 location 分散在不同文件时，统一备份、切换及回滚 |
 | `DEPLOY_BLUE_PORT` / `DEPLOY_GREEN_PORT` | `PORT + 100` / `PORT + 101`，默认 23433 / 23434 |
 | `DEPLOY_VOICE_BLUE_PORT` / `DEPLOY_VOICE_GREEN_PORT` | `PORT + 200` / `PORT + 201`，默认 23533 / 23534 |
 | `DEPLOY_VERIFY_URL` | `https://cputime.cn`，用于验证公网切换 |
@@ -60,7 +60,7 @@ Nginx 不能配置非零 `worker_shutdown_timeout` 强制终止旧连接；检�
 - `preparing` / `switching`：中断在准备或切换期间。再次执行更新会先验证旧实例、检查配置快照并恢复旧路由，然后等候候选实例连接排空。
 - `rollback-draining`：已恢复旧路由，但保留候选实例完成可能已收到的请求。
 - `recovery-required`：恢复配置失败，例如配置被别人改过。再次更新只在当前配置与已保存的原始/候选配置一致时继续，不会覆盖未知配置。
-- `draining`：新页面和入口已切换，但转交请求或 QQBot 交接尚未结束，或 `DEPLOY_DRAIN_FORCE_SECONDS` 设为 0 且旧连接未排空。命令以未完成退出，不记录新的成功部署 SHA。再次执行 `update` 会先完成排空和接管，不能直接开始第三个版本。旧连接未排空在默认配置下不产生此状态。
+- `draining`：新页面和入口已切换，但转交请求尚未结束，或 `DEPLOY_DRAIN_FORCE_SECONDS` 设为 0 且旧连接未排空。命令以未完成退出，不记录新的成功部署 SHA。再次执行 `update` 会先完成排空和接管，不能直接开始第三个版本。旧连接未排空在默认配置下不产生此状态。
 
 教务 Agent 通过独立常驻网关连接，常规网站更新不重启网关或要求 Agent 重连。
 
@@ -69,9 +69,7 @@ Nginx 不能配置非零 `worker_shutdown_timeout` 强制终止旧连接；检�
 - 旧实例读到交接文件后立即结束自己持有的长连接：拾间节点的事件流（节点 2 秒后重连）和任务进度流（页面自动重新订阅），并拒绝新的节点连接。重连的请求由 Nginx 送到新实例。新增长连接接口时用 `server/src/utils/deploymentDrain.ts` 的 `onDeploymentDrain` 登记关闭函数。
 - 部署程序等待旧实例端口空闲 `DEPLOY_DRAIN_SECONDS`，仍有连接时继续等到 `DEPLOY_DRAIN_FORCE_SECONDS`，然后回收旧实例。此时仍连着的请求都早于流量切换、已持续超过该时限，断开后由客户端重连或重试。
 
-NapCat 主动连接模式已纳入自动发布交接。新实例通过就绪检查、Nginx 切换及公网验证后，部署程序向旧实例写入绑定旧/新 release ID 的本地交接文件。旧实例等待消息处理、动作回执、延迟 AI 回复和正在交互的刷课任务结束，并持续空闲 5 秒后，用 WebSocket `1012` 请求 NapCat 正常重连。交接文件出现 180 秒后仍有未结束的工作时，旧实例同样请求重连，不再等待。若旧实例原来在线，发布必须确认 NapCat 已连接新实例才回收旧进程；重连超时保留两个实例，后续 `update` 按持久化记录继续，不把未完成交接计为成功。此过程会短暂重建 QQBot 连接，常规发布无需逐次人工确认；不会重建登录 Agent 连接。
-
-没有 `qqbotDrainFile` 的旧版实例不支持上述控制协议，首次升级需要通过旧实例的管理员配置接口提交空配置补丁触发一次正常重连，配置值保持原样。不要用杀进程代替首次迁移。新旧前后端接口仍需兼容，不能在一次发布中删除旧页面正在调用的接口。
+交接文件由部署程序在流量切换后写入旧实例的 release 目录（`CPU_WEB_DRAIN_FILE`），内容是旧、新两个 release ID；实例号对不上的文件不生效。新旧前后端接口仍需兼容，不能在一次发布中删除旧页面正在调用的接口。
 
 `logs`、`voicehub-logs`、`restart` 会识别当前受管实例。手动 `restart` 是有意重启，不具有在线 `update` 的不中断保证。恢复中的状态会拒绝不明确的运行实例操作。
 

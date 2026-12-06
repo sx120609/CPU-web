@@ -1,5 +1,5 @@
 <template>
-  <div class="pk-page qqbot-reminder-page">
+  <div class="pk-page tool-reminder-page">
     <header class="pk-head">
       <router-link class="pk-back" to="/messages?tab=settings"><el-icon aria-hidden="true"><ArrowLeft /></el-icon>通知设置</router-link>
       <div class="pk-title">
@@ -148,15 +148,15 @@ import { ElMessage } from "element-plus";
 import { ArrowLeft, Bell, Link, Setting } from "@element-plus/icons-vue";
 import {
   toolsApi,
-  type ToolQqReminderItem,
-  type ToolQqReminderPage,
-  type ToolQqReminderTiming,
+  type ToolReminderItem,
+  type ToolReminderPage,
+  type ToolReminderTiming,
 } from "@/api/tools";
 
 type ReminderDraft = {
   enabled: boolean;
   events: string[];
-  timing: ToolQqReminderTiming;
+  timing: ToolReminderTiming;
   afterAt: Date | null;
   deadlineAt: Date | null;
   beforeDeadlineHours: number;
@@ -166,24 +166,17 @@ const router = useRouter();
 const loading = ref(false);
 const savingKey = ref("");
 const pageError = ref("");
-const page = ref<ToolQqReminderPage | null>(null);
+const page = ref<ToolReminderPage | null>(null);
 const drafts = reactive<Record<string, ReminderDraft>>({});
 
 const items = computed(() => page.value?.items ?? []);
-const hasActiveQq = computed(() => Boolean(page.value?.binding?.enabled));
 const hasActiveWechat = computed(() => Boolean(page.value?.wechatBinding?.enabled && page.value?.wechatBinding?.subscribed));
-const hasActiveChannel = computed(() => hasActiveQq.value || hasActiveWechat.value);
-const bindingTitle = computed(() => {
-  const channels = [
-    hasActiveWechat.value ? "微信服务号" : "",
-    hasActiveQq.value ? `QQ ${page.value?.binding?.qqId}` : "",
-  ].filter(Boolean);
-  return channels.length ? `提醒渠道：${channels.join("、")}` : "尚未启用外部提醒渠道";
-});
+const hasActiveChannel = computed(() => hasActiveWechat.value);
+const bindingTitle = computed(() => hasActiveWechat.value ? "提醒渠道：站内消息、微信服务号" : "提醒渠道：站内消息");
 const bindingHint = computed(() => {
   return hasActiveChannel.value
-    ? "符合策略的新消息会通过已启用的渠道提醒你。"
-    : "提醒设置会保存；绑定微信服务号或启用 QQ 私聊后即可接收。";
+    ? "符合策略的新消息会进站内消息，并通过微信服务号提醒你。"
+    : "符合策略的新消息会进站内消息；绑定微信服务号后同时发到微信。";
 });
 
 onMounted(loadPage);
@@ -192,7 +185,7 @@ async function loadPage() {
   loading.value = true;
   pageError.value = "";
   try {
-    const next = await toolsApi.qqBotReminders({ suppressErrorMessage: true });
+    const next = await toolsApi.toolReminders({ suppressErrorMessage: true });
     page.value = next;
     syncDrafts(next.items);
   } catch (error) {
@@ -203,7 +196,7 @@ async function loadPage() {
   }
 }
 
-function syncDrafts(nextItems: ToolQqReminderItem[]) {
+function syncDrafts(nextItems: ToolReminderItem[]) {
   const keys = new Set(nextItems.map(itemKey));
   for (const key of Object.keys(drafts)) {
     if (!keys.has(key)) delete drafts[key];
@@ -220,13 +213,13 @@ function syncDrafts(nextItems: ToolQqReminderItem[]) {
   }
 }
 
-async function saveItem(item: ToolQqReminderItem) {
+async function saveItem(item: ToolReminderItem) {
   const key = itemKey(item);
   const draft = drafts[key];
   if (!draft || savingKey.value) return;
   savingKey.value = key;
   try {
-    const updated = await toolsApi.updateQqBotReminder(item.targetType, item.targetId, {
+    const updated = await toolsApi.updateToolReminder(item.targetType, item.targetId, {
       enabled: draft.enabled,
       events: draft.events,
       timing: draft.timing,
@@ -243,7 +236,7 @@ async function saveItem(item: ToolQqReminderItem) {
   }
 }
 
-function itemKey(item: ToolQqReminderItem) {
+function itemKey(item: ToolReminderItem) {
   return `${item.targetType}:${item.targetId}`;
 }
 

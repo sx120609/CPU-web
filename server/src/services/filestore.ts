@@ -30,7 +30,7 @@ import {
 } from "./oneDriveChina";
 import { getMediaStorageRuntimeConfig } from "./storageConfig";
 import { repairFileCollectTaskFilenames } from "./fileCollectFilenameRepair";
-import { notifyFileCollectSubmissionForQqBot } from "./toolQqReminders";
+import { notifyFileCollectSubmission } from "./toolReminders";
 import {
   buildOfficeViewerUrl,
   canUseOfficeWebViewer,
@@ -1856,7 +1856,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
         return oldPaths;
       });
       await Promise.all(stalePaths.map((item) => unlinkFileCollectPath(item)));
-      await notifyFileCollectSubmissionForQqBot({
+      await notifyFileCollectSubmission({
         task: submission.task,
         submission: {
           id: submission.id,
@@ -1865,7 +1865,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
           data: submission.data,
         },
         fileCount: submission.files.length,
-      }).catch((error) => console.warn("[filestore] qqbot reminder failed", error));
+      }).catch((error) => console.warn("[filestore] reminder failed", error));
       res.json({
         ok: true,
         id: submission.id,
@@ -1956,7 +1956,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
         return { submission, files: fileRows, oldPaths };
       });
       await Promise.all(result.oldPaths.map((item) => unlinkFileCollectPath(item)));
-      await notifyFileCollectSubmissionForQqBot({
+      await notifyFileCollectSubmission({
         task,
         submission: {
           id: result.submission.id,
@@ -1965,7 +1965,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
           data: result.submission.data,
         },
         fileCount: result.files.length,
-      }).catch((error) => console.warn("[filestore] qqbot reminder failed", error));
+      }).catch((error) => console.warn("[filestore] reminder failed", error));
       res.json({
         ok: true,
         id: result.submission.id,

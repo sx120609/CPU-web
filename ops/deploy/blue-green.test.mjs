@@ -143,17 +143,17 @@ test('proxy selection reuses every verified config from the active deployment st
   t.after(() => rm(root, { recursive: true, force: true }))
   const site = path.join(root, 'site.conf')
   const main = path.join(root, 'main.conf')
-  const qqbot = path.join(root, 'qqbot.conf')
-  await writeFile(site, `include ${main};\ninclude ${qqbot};`)
+  const second = path.join(root, 'second.conf')
+  await writeFile(site, `include ${main};\ninclude ${second};`)
   await writeFile(main, 'proxy_pass http://127.0.0.1:23434;')
-  await writeFile(qqbot, 'proxy_pass http://127.0.0.1:23434;')
+  await writeFile(second, 'proxy_pass http://127.0.0.1:23434;')
   if (process.platform !== 'win32') await assert.rejects(findProxyConfig(site, 23434), /found 2/)
   assert.deepEqual(await resolveProxyConfigs(site, 23434, {
-    previous: { configs: [{ nginxConfig: main }, { nginxConfig: qqbot }] },
-  }), [main, qqbot])
-  await writeFile(qqbot, 'proxy_pass http://127.0.0.1:19999;')
+    previous: { configs: [{ nginxConfig: main }, { nginxConfig: second }] },
+  }), [main, second])
+  await writeFile(second, 'proxy_pass http://127.0.0.1:19999;')
   await assert.rejects(resolveProxyConfigs(site, 23434, {
-    previous: { configs: [{ nginxConfig: main }, { nginxConfig: qqbot }] },
+    previous: { configs: [{ nginxConfig: main }, { nginxConfig: second }] },
   }), /No literal/)
 })
 
@@ -212,7 +212,7 @@ test('multi-file routing restores partial switches and refuses external edits be
   const root = await mkdtemp(path.join(os.tmpdir(), 'cpu-proxy-set-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const configs = []
-  for (const name of ['main', 'qqbot']) {
+  for (const name of ['main', 'second']) {
     const nginxConfig = path.join(root, `${name}.conf`), configBackup = path.join(root, `${name}.bak`)
     const text = `location /${name} { proxy_pass http://127.0.0.1:23333; }`
     await writeFile(nginxConfig, text)

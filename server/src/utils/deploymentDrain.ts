@@ -1,15 +1,24 @@
-import { qqBotDrainRequested } from "./qqbotDeploymentDrain";
+import { readFileSync } from "node:fs";
 
 /**
- * 蓝绿部署换版本时，部署程序先把流量切到新实例，再写下交接文件（和 QQBot 交接用的是同一个），
+ * 蓝绿部署换版本时，部署程序先把流量切到新实例，再写下交接文件（`CPU_WEB_DRAIN_FILE`），
  * 然后等旧实例端口上的连接走完才回收它。不会自己结束的长连接（节点事件流、任务进度流）要在这里登记：
  * 旧实例一看到交接文件就把它们结束掉，客户端重连时连到的是新实例，发布不用等它们。
  */
 
 type Closer = () => void;
 
+/** 交接文件写着“这个实例要被哪个新实例替换”；实例号对不上的文件不算数。 */
+export function deploymentDrainRequested(file = process.env.CPU_WEB_DRAIN_FILE, release = process.env.CPU_WEB_RELEASE_ID) {
+  if (!file || !release) return false;
+  try {
+    const request = JSON.parse(readFileSync(file, "utf8"));
+    return request.release === release && typeof request.successor === "string" && request.successor.length > 0 && request.successor !== release;
+  } catch { return false; }
+}
+
 const closers = new Set<Closer>();
-let requested: () => boolean = qqBotDrainRequested;
+let requested: () => boolean = deploymentDrainRequested;
 let draining = false;
 let watch: NodeJS.Timeout | null = null;
 
@@ -56,7 +65,7 @@ export function onDeploymentDrain(close: Closer) {
   };
 }
 
-export function resetDeploymentDrainForTests(check: () => boolean = qqBotDrainRequested) {
+export function resetDeploymentDrainForTests(check: () => boolean = deploymentDrainRequested) {
   requested = check;
   draining = false;
   if (watch) clearInterval(watch);

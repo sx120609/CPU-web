@@ -49,7 +49,6 @@ const SCENE_LABELS: Record<AiServiceScene, string> = {
   "smart-post": "智慧发帖",
   "text-review": "文字审核",
   "song-review": "歌曲审核",
-  "qq-group-ad": "QQ群广告过滤",
   "image-review": "图片审核",
   "video-review": "视频审核",
 };
@@ -60,7 +59,6 @@ const SCENE_SERVICE_ID_FIELDS = {
   "smart-post": "smartPostServiceId",
   "text-review": "aiReviewServiceId",
   "song-review": "songReviewServiceId",
-  "qq-group-ad": "qqGroupAdReviewServiceId",
   "image-review": "imageReviewServiceId",
   "video-review": "videoReviewServiceId",
 } as const satisfies Record<AiServiceScene, keyof SiteConfig>;
@@ -74,7 +72,6 @@ const ROUTE_TEST_TIMEOUT_MS = 30_000;
 function sceneFeatureEnabled(config: SiteConfig, scene: AiServiceScene) {
   if (scene === "smart-post") return config.smartPostEnabled;
   if (scene === "song-review") return config.songReviewEnabled;
-  if (scene === "qq-group-ad") return config.qqGroupAdReviewEnabled;
   if (scene === "image-review") return config.imageReviewEnabled;
   if (scene === "video-review") return config.videoReviewEnabled;
   // 拾间 AI、网课解题和文字审核共用“启用审核”这个总开关。

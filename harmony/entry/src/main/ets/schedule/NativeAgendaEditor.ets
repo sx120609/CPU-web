@@ -5,7 +5,7 @@ import { agendaDateOf, agendaDayNumber, agendaOn, agendaWeekday, NativeAgendaDra
 import { agendaImageDataUrl, pickAgendaScreenshot } from './NativeAgendaImage';
 
 // 日程 inside the timetable: the editor for one item and 日程与待办 (a line to jot one down, the open
-// to-dos, the next seven days and 微信和 QQ 也提醒). Both are one panel over the timetable, so a 日程
+// to-dos, the next seven days and 微信也提醒). Both are one panel over the timetable, so a 日程
 // is never more than a tap away from the grid it is drawn on. Every change goes through the page
 // (NativeAgendaModel), the same records as the Web timetable, Android, iOS and 药大拾间 NEXT.
 
@@ -795,12 +795,12 @@ export struct NativeAgendaEditor {
           }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control')).clip(true)
           Row({ space: 12 }) {
             Column({ space: 3 }) {
-              Text('微信和 QQ 也提醒').fontSize(16).fontColor($r('app.color.app_text_primary')).width('100%')
-              Text('设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信和 QQ；这台设备也会在通知栏提醒。')
+              Text('微信也提醒').fontSize(16).fontColor($r('app.color.app_text_primary')).width('100%')
+              Text('设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信服务号；这台设备也会在通知栏提醒。')
                 .fontSize(12).fontColor($r('app.color.app_text_secondary')).width('100%')
             }.layoutWeight(1)
             Toggle({ type: ToggleType.Switch, isOn: this.store.agendaRelay }).selectedColor($r('app.color.app_accent'))
-              .accessibilityText('微信和 QQ 也提醒')
+              .accessibilityText('微信也提醒')
               .onChange((on: boolean) => { if (on !== this.store.agendaRelay) this.model.setRelay(on); })
           }.width('100%').padding(14).borderRadius(16).backgroundColor($r('app.color.app_control'))
           Text('网页、手机 App 和药大拾间 NEXT 用的是同一份日程，在哪里改都会同步。').fontSize(12)

@@ -68,7 +68,7 @@ final class NativeAgendaService: ObservableObject {
     @Published private(set) var items: [NativeAgendaItem]
     /// The site answered for a signed-in account.
     @Published private(set) var available = false
-    /// 微信和 QQ 也提醒, as the site last said.
+    /// 微信也提醒, as the site last said.
     @Published private(set) var relay = false
     /// The sheet the timetable shows over itself.
     @Published var presentation: NativeAgendaPresentation?
@@ -280,7 +280,7 @@ final class NativeAgendaService: ObservableObject {
         return items.contains { $0.id == id } ? (reply.error ?? Self.unreachable) : nil
     }
 
-    /// 微信和 QQ 也提醒: shown at once, then saved through the page.
+    /// 微信也提醒: shown at once, then saved through the page.
     func setRelay(_ on: Bool) {
         relay = on
         Task { _ = await request(["action": "relay", "on": on]) }

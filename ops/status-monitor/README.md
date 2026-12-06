@@ -20,7 +20,6 @@
 | 教务 Agent | `GET /api/ready`，读取 `data.jwxtAgents` | 显示在线台数；全部离线算中断，只掉了一部分算降级 |
 | 拾间 AI | `GET /api/ready`，读取 `data.assistantUpstreams` | 显示可用线路数；全部不可用算中断，主线路不可用但备用线路还在算降级 |
 | 药苑之声 | `GET /voicehub/` | 独立的 Nuxt 服务 |
-| QQ 机器人 | `GET /api/ready`，要求 `data.qqbot.connected` 为真 | |
 | www.cputime.cn、cpu.lizmt.cn | `GET /api/health` | 其他入口域名 |
 
 每次 HTTPS 探测都会顺带读取证书到期时间，所以探测到的每个域名（包括静态资源域名）都会出现在“证书有效期”里，不用单独配置。

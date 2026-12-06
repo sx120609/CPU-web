@@ -80,22 +80,9 @@
       </el-tab-pane>
       <el-tab-pane label="设置" name="settings">
         <div v-if="settings" class="settings">
-          <div v-if="qqBotBindingReturnUrl" class="qq-bind-guide">
-            <div class="qq-bind-guide-copy">
-              <b>先绑定群管理员 QQ，再继续处理通报</b>
-              <span>生成绑定码后，私聊 QQ Bot 发送绑定命令；完成后刷新下方状态，再返回原通报链接。</span>
-            </div>
-            <el-button
-              type="primary"
-              :disabled="!qqBotBindingReady"
-              @click="returnToQqBotReport"
-            >
-              返回处理链接
-            </el-button>
-          </div>
           <h4>通知渠道</h4>
-          <div class="qq-channel-card wechat-channel-card" v-loading="wechatLoading">
-            <div class="qq-channel-head">
+          <div class="notify-channel-card wechat-channel-card" v-loading="wechatLoading">
+            <div class="notify-channel-head">
               <div>
                 <b>微信服务号</b>
                 <span>绑定后可通过服务号接收已开启的站内通知。</span>
@@ -107,13 +94,13 @@
               type="warning"
               :closable="false"
               show-icon
-              class="qq-channel-alert"
+              class="notify-channel-alert"
               :title="wechatProfileError"
             >
               <template #default><el-button size="small" :loading="wechatLoading" @click="refreshWechatProfile">重试</el-button></template>
             </el-alert>
             <template v-else>
-              <div class="qq-channel-grid wechat-channel-grid">
+              <div class="notify-channel-grid wechat-channel-grid">
                 <div><span>服务号</span><b>{{ wechatProfile?.accountName || "未配置" }}</b></div>
                 <div><span>微信号</span><b>{{ wechatProfile?.wechatId || "未配置" }}</b></div>
                 <div><span>账号状态</span><b>{{ wechatProfile?.binding ? (wechatProfile.binding.subscribed ? "已关注并绑定" : "已绑定，当前未关注") : "未绑定" }}</b></div>
@@ -133,7 +120,7 @@
                   <span>关注后可在微信内打开本页授权绑定；也可点击下方“扫码绑定”生成专属二维码。</span>
                 </div>
               </div>
-              <p class="qq-channel-hint">
+              <p class="notify-channel-hint">
                 {{ wechatProfile?.binding ? "当前账号已绑定微信服务号。" : "微信绑定不需要输入绑定码，请使用微信内授权或专属二维码。" }}
               </p>
               <el-alert
@@ -141,11 +128,11 @@
                 type="warning"
                 :closable="false"
                 show-icon
-                class="qq-channel-alert"
+                class="notify-channel-alert"
                 title="当前仅支持互动窗口内推送"
                 description="请先向服务号发送一条文字消息，系统会立即补发近 48 小时内尚未送达的重要通知；只点击菜单的有效窗口仅为 1 分钟。"
               />
-              <label class="qq-channel-toggle">
+              <label class="notify-channel-toggle">
                 <span>
                   <b>微信提醒</b>
                   <small>开启后，服务号会按照下方订阅偏好发送可用的提醒。</small>
@@ -163,7 +150,7 @@
                 <div ref="wechatSubscribeContainer" class="wechat-subscribe-button-host" />
                 <small v-if="wechatSubscribeState">{{ wechatSubscribeState }}</small>
               </div>
-              <div class="qq-channel-actions cpu-button-row">
+              <div class="notify-channel-actions cpu-button-row">
                 <el-button
                   v-if="!wechatProfile?.binding && isWechatBrowser"
                   type="primary"
@@ -196,100 +183,6 @@
               </div>
             </template>
           </div>
-          <div class="qq-channel-card" v-loading="qqBotLoading">
-            <div class="qq-channel-head">
-              <div>
-                <b>QQ 私聊</b>
-                <span>绑定后，开启的通知可通过 QQ 私聊送达。</span>
-              </div>
-              <el-tag :type="qqChannelTagType" effect="plain">{{ qqChannelStateText }}</el-tag>
-            </div>
-            <el-alert
-              v-if="qqBotProfileError"
-              type="warning"
-              :closable="false"
-              show-icon
-              class="qq-channel-alert"
-              :title="qqBotProfileError"
-            >
-              <template #default>
-                <el-button size="small" :loading="qqBotLoading" @click="refreshQqBotProfile">重试</el-button>
-              </template>
-            </el-alert>
-            <template v-else>
-              <div class="qq-channel-grid">
-                <div>
-                  <span>机器人账号</span>
-                  <b>{{ qqBotProfile?.botQqId || "未配置" }}</b>
-                </div>
-                <div>
-                  <span>绑定 QQ</span>
-                  <b>{{ qqBotProfile?.binding?.qqId || "未绑定" }}</b>
-                </div>
-                <div v-if="!auth.forumHidden">
-                  <span>QQ 投稿</span>
-                  <b>{{ qqPostingText }}</b>
-                </div>
-              </div>
-              <div v-if="!qqBotProfile?.binding && qqBotAddFriendQr" class="channel-qr-box">
-                <a :href="qqBotAddFriendUrl" target="_blank" rel="noopener noreferrer"><img :src="qqBotAddFriendQr" alt="QQBot 添加好友二维码" /></a>
-                <div>
-                  <b>扫码添加机器人好友</b>
-                  <span>QQ：{{ qqBotProfile?.botQqId }}</span>
-                  <span>由 QQ 官方页面唤起好友添加；若未跳转，可搜索上方 QQ 号。</span>
-                  <span>添加后私聊发送下方绑定指令。</span>
-                  <a :href="qqBotAddFriendUrl" target="_blank" rel="noopener noreferrer" class="channel-qr-link">在 QQ 中打开</a>
-                </div>
-              </div>
-              <div v-if="qqBotProfile?.activeBindToken" class="qq-token-box">
-                <strong>{{ qqBotProfile.activeBindToken.token }}</strong>
-                <span>请在 QQ 私聊机器人发送：{{ qqBotBindCommandText }}</span>
-                <span>有效期至 {{ formatNoticeTime(qqBotProfile.activeBindToken.expiresAt) }}</span>
-              </div>
-              <p v-else class="qq-channel-hint">
-                {{ qqBotProfile?.binding ? "当前账号已绑定 QQ，如需更换请先解绑。" : "生成绑定码后，在 QQ 私聊机器人发送绑定命令即可完成绑定。" }}
-              </p>
-              <label class="qq-channel-toggle">
-                <span>
-                  <b>QQ 私聊提醒</b>
-                  <small>开启后，已订阅的通知会通过 QQ 私聊发送；关闭后仅保留站内消息。</small>
-                </span>
-                <el-switch v-model="settings.qqBotNotifyEnabled" />
-              </label>
-              <div class="qq-channel-actions cpu-button-row">
-                <el-button
-                  v-if="!qqBotProfile?.binding"
-                  type="primary"
-                  plain
-                  :loading="qqBotLoading"
-                  :disabled="qqBotLoading || !qqBotProfile?.enabled"
-                  @click="refreshQqBotToken"
-                >
-                  {{ qqBotProfile?.activeBindToken ? "重新生成绑定码" : "生成绑定码" }}
-                </el-button>
-                <el-button
-                  v-if="qqBotProfile?.activeBindToken"
-                  plain
-                  :loading="qqBotLoading"
-                  :disabled="qqBotLoading"
-                  @click="copyQqBotCommand"
-                >
-                  复制完整绑定指令
-                </el-button>
-                <el-button
-                  v-if="qqBotProfile?.binding"
-                  type="danger"
-                  plain
-                  :loading="qqBotLoading"
-                  :disabled="qqBotLoading"
-                  @click="unbindQqBot"
-                >
-                  解绑 QQ
-                </el-button>
-                <el-button plain :loading="qqBotLoading" :disabled="qqBotLoading" @click="refreshQqBotProfile">刷新状态</el-button>
-              </div>
-            </template>
-          </div>
           <el-divider />
           <h4 v-if="!auth.forumHidden">订阅偏好</h4>
           <div v-if="!auth.forumHidden" class="switches">
@@ -312,7 +205,7 @@
           </div>
           <el-divider />
           <h4>小工具提醒</h4>
-          <button data-cpu-button="surface" type="button" class="settings-action-row" @click="openQqBotReminderSettings">
+          <button data-cpu-button="surface" type="button" class="settings-action-row" @click="openToolReminderSettings">
             <span class="settings-action-icon">
               <el-icon><Bell /></el-icon>
             </span>
@@ -396,15 +289,11 @@ import MessageList from "@/components/messages/MessageList.vue";
 import DirectMessages from "@/components/messages/DirectMessages.vue";
 import { messageApi } from "@/api/message";
 import { topicApi } from "@/api/topic";
-import { authApi, type QqBotProfile, type WechatProfile } from "@/api/auth";
+import { authApi, type WechatProfile } from "@/api/auth";
 import { useMessageStore } from "@/stores/message";
 import { useAuthStore } from "@/stores/auth";
 import { adminApi } from "@/api/admin";
 import { fmtDate } from "@/utils/format";
-import { copyText } from "@/utils/userGroup";
-import QRCode from "qrcode";
-import { buildQqAddFriendUrl } from "@/utils/qqContact";
-import { isServerHandledRedirect, resolveSafeRedirect } from "@/utils/redirect";
 import { forumContentExcerpt } from "@/utils/forumContent";
 import { isWechatBrowser as detectWechatBrowser, mountWechatSubscribeButton } from "@/utils/wechatBridge";
 
@@ -428,10 +317,6 @@ const visibleNoticeTabs = computed(() => mobileNoticeTabs.filter((item) =>
   !auth.forumHidden || !["reply", "like", "system"].includes(item.name)));
 const list = ref<any[]>([]);
 const settings = ref<any>(null);
-const qqBotProfile = ref<QqBotProfile | null>(null);
-const qqBotLoading = ref(false);
-const qqBotProfileError = ref("");
-const qqBotAddFriendQr = ref("");
 const wechatProfile = ref<WechatProfile | null>(null);
 const wechatLoading = ref(false);
 const wechatProfileError = ref("");
@@ -449,8 +334,6 @@ const requestingManualReview = ref(false);
 const reviewTarget = ref<{ kind: "topic" | "reply"; id: number; title: string; aiReviewStatus: string; hidden: boolean; topicId?: number; reviewable: boolean } | null>(null);
 const reviewTargetLoading = ref(false);
 let loadSeq = 0;
-let qqBotProfileSeq = 0;
-let qqBotAddFriendQrSeq = 0;
 let wechatProfileSeq = 0;
 let reviewTargetSeq = 0;
 let disposed = false;
@@ -473,41 +356,9 @@ const wechatChannelTagType = computed(() => {
   if (!wechatProfile.value?.enabled || !wechatProfile.value.binding) return "info";
   return wechatProfile.value.binding.enabled && wechatProfile.value.binding.subscribed ? "success" : "warning";
 });
-const qqBotBindingReturnUrl = computed(() => {
-  if (route.query.qqbot !== "bind") return "";
-  const target = resolveSafeRedirect(route.query.returnTo, "");
-  return isServerHandledRedirect(target) ? target : "";
-});
-const qqBotBindingReady = computed(() => Boolean(qqBotProfile.value?.binding?.enabled));
-const qqChannelStateText = computed(() => {
-  if (qqBotProfileError.value) return "状态未知";
-  if (!qqBotProfile.value?.enabled) return "未启用";
-  if (!qqBotProfile.value.binding) return "未绑定";
-  return qqBotProfile.value.binding.enabled ? "已绑定" : "已停用";
-});
-const qqChannelTagType = computed(() => {
-  if (qqBotProfileError.value) return "warning";
-  if (!qqBotProfile.value?.enabled || !qqBotProfile.value.binding) return "info";
-  return qqBotProfile.value.binding.enabled ? "success" : "warning";
-});
-const qqPostingText = computed(() => {
-  if (!qqBotProfile.value) return "—";
-  if (qqBotProfile.value.allowPrivatePost && qqBotProfile.value.allowGroupPost) return "私聊 / 群聊";
-  if (qqBotProfile.value.allowPrivatePost) return "仅私聊";
-  if (qqBotProfile.value.allowGroupPost) return "仅群聊";
-  return "未开启";
-});
-const qqBotBindCommandText = computed(() => {
-  if (qqBotProfile.value?.activeBindToken) return `绑定 ${qqBotProfile.value.activeBindToken.token}`;
-  return "绑定 绑定码";
-});
-const qqBotAddFriendUrl = computed(() => {
-  return buildQqAddFriendUrl(qqBotProfile.value?.botQqId);
-});
 onMounted(() => {
   disposed = false;
   void loadPage();
-  void loadQqBotProfile({ silent: true });
   void loadWechatProfile({ silent: true });
   if (route.query.wechat === "bound") {
     ElMessage.success("微信服务号绑定成功");
@@ -521,12 +372,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   loadSeq += 1;
-  qqBotProfileSeq += 1;
-  qqBotAddFriendQrSeq += 1;
   wechatProfileSeq += 1;
   reviewTargetSeq += 1;
   loading.value = false;
-  qqBotLoading.value = false;
   wechatLoading.value = false;
   saving.value = false;
   markingAll.value = false;
@@ -575,22 +423,6 @@ function directMessageQueryReset() {
     forumId: undefined,
   };
 }
-
-watch(qqBotAddFriendUrl, async (value) => {
-  const seq = ++qqBotAddFriendQrSeq;
-  qqBotAddFriendQr.value = "";
-  if (!value) return;
-  try {
-    const image = await QRCode.toDataURL(value, {
-      width: 320,
-      margin: 2,
-      color: { dark: "#172033", light: "#ffffffff" },
-    });
-    if (!disposed && seq === qqBotAddFriendQrSeq) qqBotAddFriendQr.value = image;
-  } catch {
-    if (!disposed && seq === qqBotAddFriendQrSeq) qqBotAddFriendQr.value = "";
-  }
-}, { immediate: true });
 
 async function reloadNoticeState() {
   if (disposed) return;
@@ -678,31 +510,8 @@ async function saveSettings() {
   }
 }
 
-function openQqBotReminderSettings() {
-  router.push("/messages/qqbot-reminders");
-}
-
-async function loadQqBotProfile(opts?: { silent?: boolean }) {
-  if (disposed) return;
-  const seq = ++qqBotProfileSeq;
-  qqBotLoading.value = true;
-  qqBotProfileError.value = "";
-  try {
-    const profile = await authApi.qqBotProfile({ suppressErrorMessage: true });
-    if (disposed || seq !== qqBotProfileSeq) return;
-    qqBotProfile.value = profile;
-  } catch (error) {
-    if (disposed || seq !== qqBotProfileSeq) return;
-    qqBotProfile.value = null;
-    qqBotProfileError.value = normalizeMessageActionError(error, "QQ 私聊状态加载失败");
-    if (!opts?.silent) ElMessage.error(qqBotProfileError.value);
-  } finally {
-    if (!disposed && seq === qqBotProfileSeq) qqBotLoading.value = false;
-  }
-}
-
-function refreshQqBotProfile() {
-  return loadQqBotProfile();
+function openToolReminderSettings() {
+  router.push("/messages/tool-reminders");
 }
 
 function onDirectNoticesRead(conversationId: number) {
@@ -859,57 +668,6 @@ async function unbindWechat() {
   }
 }
 
-function returnToQqBotReport() {
-  if (!qqBotBindingReady.value || !qqBotBindingReturnUrl.value) {
-    ElMessage.warning("请先完成 QQ 绑定并刷新状态");
-    return;
-  }
-  window.location.assign(qqBotBindingReturnUrl.value);
-}
-
-async function refreshQqBotToken() {
-  if (disposed || qqBotLoading.value) return;
-  qqBotLoading.value = true;
-  try {
-    await authApi.createQqBotBindToken({ suppressErrorMessage: true });
-    await loadQqBotProfile({ silent: true });
-    if (disposed) return;
-    ElMessage.success("绑定码已生成");
-  } catch (error) {
-    if (!disposed) ElMessage.error(normalizeMessageActionError(error, "绑定码生成失败"));
-  } finally {
-    if (!disposed) qqBotLoading.value = false;
-  }
-}
-
-async function copyQqBotCommand() {
-  if (disposed || qqBotLoading.value) return;
-  if (!qqBotProfile.value?.activeBindToken) {
-    ElMessage.warning("请先生成绑定码");
-    return;
-  }
-  await copyText(`绑定 ${qqBotProfile.value.activeBindToken.token}`);
-  ElMessage.success("已复制绑定指令");
-}
-
-async function unbindQqBot() {
-  if (disposed || qqBotLoading.value) return;
-  const confirmed = await ElMessageBox.confirm("确认解绑当前 QQ 私聊绑定？解绑后将不能通过 QQ 私聊接收提醒或投稿。", "解绑 QQ", { type: "warning" })
-    .then(() => true)
-    .catch(() => false);
-  if (!confirmed) return;
-  qqBotLoading.value = true;
-  try {
-    await authApi.deleteQqBotBinding({ suppressErrorMessage: true });
-    await loadQqBotProfile({ silent: true });
-    if (disposed) return;
-    ElMessage.success("QQ 私聊绑定已解绑");
-  } catch (error) {
-    if (!disposed) ElMessage.error(normalizeMessageActionError(error, "解绑失败"));
-  } finally {
-    if (!disposed) qqBotLoading.value = false;
-  }
-}
 
 async function loadPage() {
   if (disposed) return;
@@ -1123,7 +881,6 @@ function normalizeMessageActionError(error: unknown, fallback: string) {
 function normalizeMessageSettings(value: any) {
   return {
     ...value,
-    qqBotNotifyEnabled: value?.qqBotNotifyEnabled !== false,
     wechatNotifyEnabled: value?.wechatNotifyEnabled !== false,
   };
 }
@@ -1204,17 +961,6 @@ function normalizeMessageSettings(value: any) {
 
 .settings h4 { margin: 8px 0 6px; color: var(--cpu-text); }
 .hint { font-size: var(--cpu-fs-xs); color: var(--cpu-text-secondary); margin: 0 0 10px; }
-.qq-bind-guide {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-  padding: 14px;
-  border: 1px solid var(--cpu-border-soft);
-  border-radius: var(--cpu-radius-m);
-  background: var(--cpu-primary-soft);
-}
 .private-tab-label {
   display: inline-flex;
   align-items: center;
@@ -1234,23 +980,7 @@ function normalizeMessageSettings(value: any) {
   line-height: 1;
   box-sizing: border-box;
 }
-.qq-bind-guide-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 5px;
-}
-.qq-bind-guide-copy b {
-  color: var(--cpu-text);
-  font-size: var(--cpu-fs-m);
-  line-height: 1.4;
-}
-.qq-bind-guide-copy span {
-  color: var(--cpu-text-secondary);
-  font-size: var(--cpu-fs-xs);
-  line-height: 1.6;
-}
-.qq-channel-card {
+.notify-channel-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1283,8 +1013,7 @@ function normalizeMessageSettings(value: any) {
   border-radius: var(--cpu-radius-m);
   background: var(--cpu-bg-soft);
 }
-.channel-qr-box > img,
-.channel-qr-box > a > img {
+.channel-qr-box > img {
   display: block;
   width: 116px;
   height: 116px;
@@ -1295,90 +1024,70 @@ function normalizeMessageSettings(value: any) {
 .channel-qr-box > div { display: grid; gap: 5px; min-width: 0; }
 .channel-qr-box b { color: var(--cpu-text); font-size: var(--cpu-fs-m); }
 .channel-qr-box span { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-xs); line-height: 1.5; }
-.channel-qr-link { color: var(--cpu-primary); font-size: var(--cpu-fs-xs); text-decoration: none; }
-.qq-channel-head {
+.notify-channel-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
-.qq-channel-head > div {
+.notify-channel-head > div {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 4px;
 }
-.qq-channel-head b {
+.notify-channel-head b {
   color: var(--cpu-text);
   font-size: var(--cpu-fs-m);
   line-height: 1.35;
 }
-.qq-channel-head span,
-.qq-channel-hint {
+.notify-channel-head span,
+.notify-channel-hint {
   color: var(--cpu-text-secondary);
   font-size: var(--cpu-fs-xs);
   line-height: 1.55;
 }
-.qq-channel-hint {
+.notify-channel-hint {
   margin: 0;
 }
-.qq-channel-alert {
+.notify-channel-alert {
   margin-top: 2px;
 }
-.qq-channel-grid {
+.notify-channel-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
-.qq-channel-grid > div {
+.notify-channel-grid > div {
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--cpu-border-soft);
   border-radius: var(--cpu-radius-m);
   background: var(--cpu-surface-soft);
 }
-.qq-channel-grid span {
+.notify-channel-grid span {
   display: block;
   margin-bottom: 5px;
   color: var(--cpu-text-secondary);
   font-size: var(--cpu-fs-xs);
 }
-.qq-channel-grid b {
+.notify-channel-grid b {
   display: block;
   color: var(--cpu-text);
   font-size: var(--cpu-fs-m);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.qq-token-box {
-  display: grid;
-  gap: 5px;
-  padding: 12px;
-  border: 1px dashed color-mix(in srgb, var(--cpu-primary) 35%, transparent);
-  border-radius: var(--cpu-radius-m);
-  background: color-mix(in srgb, var(--cpu-primary) 8%, transparent);
-}
-.qq-token-box strong {
-  color: var(--cpu-primary);
-  font-size: var(--cpu-fs-xl);
-  line-height: 1.2;
-  letter-spacing: 1px;
-}
-.qq-token-box span {
-  color: var(--cpu-text-secondary);
-  font-size: var(--cpu-fs-xs);
-  line-height: 1.5;
-}
-.qq-channel-actions {
+.notify-channel-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
-.qq-channel-actions .el-button {
+.notify-channel-actions .el-button {
   margin-left: 0 !important;
 }
-.qq-channel-toggle {
+.notify-channel-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1388,18 +1097,18 @@ function normalizeMessageSettings(value: any) {
   border-radius: var(--cpu-radius-m);
   background: var(--cpu-surface-soft);
 }
-.qq-channel-toggle > span {
+.notify-channel-toggle > span {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 4px;
 }
-.qq-channel-toggle b {
+.notify-channel-toggle b {
   color: var(--cpu-text);
   font-size: var(--cpu-fs-m);
   line-height: 1.35;
 }
-.qq-channel-toggle small {
+.notify-channel-toggle small {
   color: var(--cpu-text-secondary);
   font-size: var(--cpu-fs-xs);
   line-height: 1.45;
@@ -1474,16 +1183,6 @@ function normalizeMessageSettings(value: any) {
 }
 
 @include compact-layout {
-  .qq-bind-guide {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .qq-bind-guide .el-button {
-    width: 100%;
-    margin-left: 0;
-  }
-
   .msg-page {
     width: 100%;
     max-width: 860px;
@@ -1707,11 +1406,11 @@ function normalizeMessageSettings(value: any) {
     padding: 12px;
   }
 
-  .qq-channel-head {
+  .notify-channel-head {
     align-items: flex-start;
   }
 
-  .qq-channel-grid {
+  .notify-channel-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1736,13 +1435,13 @@ function normalizeMessageSettings(value: any) {
     margin: 16px 0 10px;
   }
 
-  .qq-channel-card,
+  .notify-channel-card,
   .switch-item,
   .settings-action-row {
     border-radius: var(--cpu-radius-m);
   }
 
-  .qq-channel-card {
+  .notify-channel-card {
     background: var(--cpu-card);
     box-shadow: var(--cpu-shadow-sm);
   }
@@ -1854,14 +1553,14 @@ function normalizeMessageSettings(value: any) {
     padding-inline: 6px;
   }
 
-  .qq-channel-toggle,
+  .notify-channel-toggle,
   .switch-item,
-  .qq-channel-actions {
+  .notify-channel-actions {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .qq-channel-actions .el-button {
+  .notify-channel-actions .el-button {
     width: 100%;
   }
 
