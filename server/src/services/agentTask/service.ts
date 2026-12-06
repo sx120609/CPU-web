@@ -69,7 +69,11 @@ import {
 } from "./relayCatalog";
 import {
   createAgentTaskSchedule,
+  findProactiveSchedule,
+  PROACTIVE_DEFAULT_TIME,
+  PROACTIVE_GOAL,
   runDueAgentTaskSchedules,
+  updateAgentTaskSchedule,
   type AgentTaskScheduleInput,
 } from "./schedules";
 
@@ -254,6 +258,8 @@ async function notifyTaskStopped(row: AgentTask) {
   const waiting = row.status === "paused" && NOTIFY_PAUSE_REASONS.includes(row.pauseReason);
   if (!done && !failed && !waiting) return;
   if (listeners.has(row.id)) return;
+  // “主动找我”做完了：要说的已经用 notify_me 说了，没说就是没事，不再发“任务做完了”
+  if (done && await isProactiveSchedule(row.userId, row.scheduleId)) return;
   // 做完了而且任务自己已经用 notify_me 把结果发给用户了：不再多发一条“任务做完了”
   if (done && await prisma.notification.findFirst({
     where: {
@@ -575,15 +581,84 @@ async function describeSituation(task: AgentTaskRecord) {
   ]);
   const now = shanghaiNowParts(new Date());
   const scopes = PERSONAL_AGENT_SCOPE_KEYS.map((key) => PERSONAL_AGENT_SCOPE_LABELS[key].title).join("、");
+  const proactive = await findProactiveSchedule(task.userId).catch(() => null);
+  const proactiveRun = Boolean(task.scheduleId && proactive && proactive.id === task.scheduleId);
   return [
     `【用户】昵称：${user?.nickname || "同学"}；${user?.studentSso ? "已绑定学号" : "站内账号，未绑定学号"}。任务是用户本人发起的，${scopes}这些站内数据都可以直接读。`,
     `【现在】北京时间 ${now.date} ${now.time}（${now.weekday}）。`,
     describeNode(task.userId),
-    task.scheduleId ? "【来由】这是用户设的定时任务，到点自动开始的，用户这会儿不一定在看；成果要写得不看过程也能读懂。" : "",
+    proactiveRun
+      ? await describeProactiveRun(task.userId)
+      : task.scheduleId ? "【来由】这是用户设的定时任务，到点自动开始的，用户这会儿不一定在看；成果要写得不看过程也能读懂。" : "",
+    proactiveRun ? "" : proactive?.enabled
+      ? `【主动找我】已开启：每天 ${proactive.timeOfDay} 替用户把要紧的事看一遍，有事才发消息。`
+      : "【主动找我】没有开启。用户想让你“有事主动告诉我”“帮我盯着”时，用 proactive_set 打开。",
     memories.length
       ? `【用户让记住的事】\n${memories.slice(0, 30).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}（id ${item.id}）`).join("\n")}`
       : "",
   ].filter(Boolean).join("\n");
+}
+
+async function isProactiveSchedule(userId: number, scheduleId: string) {
+  if (!scheduleId) return false;
+  const row = await prisma.agentTaskSchedule.findFirst({ where: { id: scheduleId, userId }, select: { proactive: true } }).catch(() => null);
+  return Boolean(row?.proactive);
+}
+
+/** 最近几天“主动找我”发过的消息，免得天天重复说同一件事。 */
+async function recentProactiveNotices(userId: number) {
+  const rows = await prisma.notification.findMany({
+    where: {
+      userId,
+      source: AGENT_TASK_NOTICE_SOURCE,
+      createdAt: { gte: new Date(Date.now() - 4 * 86_400_000) },
+      payload: { contains: '"proactive":true' },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 6,
+    select: { title: true, content: true, createdAt: true },
+  }).catch(() => []);
+  return rows.map((row) => {
+    const at = shanghaiNowParts(row.createdAt);
+    return `- ${at.date} ${at.time}「${row.title}」${row.content.replace(/\s+/gu, " ").slice(0, 160)}`;
+  });
+}
+
+async function describeProactiveRun(userId: number) {
+  const recent = await recentProactiveNotices(userId);
+  return [
+    "【来由】这是用户打开的“主动找我”：每天这个时间替用户把要紧的事看一遍，有值得说的才发消息。用户这会儿不在看，不要问问题。",
+    "【这次要做的】",
+    "1. 读今天剩下的和明天的课表、日程（schedule_my_timetable_and_agenda，从今天起 2 天）。",
+    "2. 查近期考试（academic_exams_and_midterm）、新出的成绩（academic_grades_analysis）、宿舍电费（life_dorm_electric）、借阅到期（life_library_status）、校园待办（life_my_campus_tasks）、站内未读消息（community_my_messages）。一项查不到（没绑定、教务登录过期）就跳过，不为这个打扰用户，除非是教务登录过期导致明天的课表都读不到，那就提醒一句去课表页重新登录。",
+    "3. 挑出现在真正值得说的：明天的第一节课和地点（有早八、换了教室、调课停课要特别点出）、7 天内的考试、新出的成绩、电费快用完、3 天内到期的借阅、明天截止的待办和作业、日程和课冲突、有人在等回复的消息；也结合【用户让记住的事】里的目标和偏好。下面【最近主动发过的】里已经说过、而且没有变化的，不再说。",
+    "4. 有值得说的：用 notify_me 只发一条。标题一句话点明最要紧的那件事；正文按轻重一行一件，带上时间和地点，不写空话。能顺手办的直接办了再在消息里说一声（比如把 7 天内的考试用 agenda_add 加进日程并提前一天提醒，先看日程里是不是已经有了）。",
+    "5. 没有值得说的：不发消息，final 里写一句“今天没有需要提醒的”。",
+    recent.length ? `【最近主动发过的】\n${recent.join("\n")}` : "【最近主动发过的】还没有。",
+  ].join("\n");
+}
+
+/** 打开、关掉“主动找我”，或者改时间。第一次打开时建一条特别的定时任务，用这次的模型和密钥。 */
+export async function setAgentTaskProactive(actor: AgentTaskActor, input: { enabled: boolean; timeOfDay?: string; model?: string; keySource?: string }) {
+  const existing = await findProactiveSchedule(actor.userId);
+  if (existing) {
+    if (input.enabled) await requireAgentTaskEnabled(actor);
+    return updateAgentTaskSchedule(actor.userId, existing.id, {
+      enabled: input.enabled,
+      ...(input.timeOfDay ? { timeOfDay: input.timeOfDay } : {}),
+    });
+  }
+  if (!input.enabled) return null;
+  return createAgentTaskScheduleFor(actor, {
+    goal: PROACTIVE_GOAL,
+    kind: "daily",
+    timeOfDay: input.timeOfDay || PROACTIVE_DEFAULT_TIME,
+    weekdays: [],
+    tokenLimit: 0,
+    proactive: true,
+    ...(input.model ? { model: input.model } : {}),
+    ...(input.keySource ? { keySource: input.keySource } : {}),
+  });
 }
 
 async function buildToolContext(task: AgentTaskRecord, signal: AbortSignal, addArtifact: (file: { name: string; bytes: number }) => void) {
@@ -608,6 +683,12 @@ async function buildToolContext(task: AgentTaskRecord, signal: AbortSignal, addA
       keySource: task.keySource,
       ...(task.keySource === "own" && task.model ? { model: task.model } : {}),
     }),
+    setProactive: (input: { enabled: boolean; timeOfDay?: string }) => setAgentTaskProactive(actor, {
+      ...input,
+      keySource: task.keySource,
+      ...(task.keySource === "own" && task.model ? { model: task.model } : {}),
+    }),
+    proactiveRun: await isProactiveSchedule(task.userId, task.scheduleId),
     personal: {
       userId: task.userId,
       username: user.username,

@@ -77,6 +77,17 @@
 .at-hello { font-family: var(--sj-serif); font-size: 36px; font-weight: 400; line-height: 1.25; letter-spacing: 0.01em; text-wrap: balance; }
 .at-sub { max-width: 520px; margin-top: 12px; text-wrap: balance; color: var(--cpu-text-muted); font-size: 13px; }
 .at-fill { flex: 1 1 0; }
+.at-proactive { display: flex; align-items: center; gap: 12px; width: min(560px, 100%); box-sizing: border-box; margin-top: 18px; padding: 10px 10px 10px 16px; border-radius: 14px; text-align: left; background: var(--sj-inset); box-shadow: inset 0 0 0 1px var(--cpu-border-soft); }
+.at-proactive.is-on { background: none; }
+.at-proactive-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.at-proactive-copy b { font-size: 14px; font-weight: 500; }
+.at-proactive-copy small { color: var(--cpu-text-muted); font-size: 12px; line-height: 1.45; }
+.at-proactive .at-time input { width: 84px; }
+@media (max-width: 560px) {
+  .at-proactive { flex-wrap: wrap; }
+  .at-proactive-copy { flex-basis: 100%; }
+  .at-proactive .at-time { flex: 1; }
+}
 
 /* ---------- 对话 ---------- */
 .at-thread { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sj-fill-2) transparent; scrollbar-gutter: stable both-edges; }

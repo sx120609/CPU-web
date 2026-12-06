@@ -412,6 +412,8 @@ model AgentTaskSchedule {
   lastTaskId String    @default("")
   /// 上次没能触发的原因（比如密钥失效、已有任务在跑），给用户看。
   lastError  String    @default("")
+  /// “主动找我”：到点替用户把要紧的事看一遍，有事才发消息。每人最多一条。
+  proactive  Boolean   @default(false)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 

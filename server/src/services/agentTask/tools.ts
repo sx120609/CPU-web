@@ -46,6 +46,10 @@ export interface AgentTaskToolContext {
   task?: { id: string; scheduleId: string; model: string; keySource: string; schoolId: string };
   /** 按这个任务的模型和密钥建一个定时任务。 */
   createSchedule?: (input: { goal: string; kind: "daily" | "weekly"; timeOfDay: string; weekdays: number[] }) => Promise<AgentTaskScheduleView>;
+  /** 打开、关掉“主动找我”，或者改时间。 */
+  setProactive?: (input: { enabled: boolean; timeOfDay?: string }) => Promise<AgentTaskScheduleView | null>;
+  /** 这一次是“主动找我”到点开的。 */
+  proactiveRun?: boolean;
   /** 这一段运行里已经发给用户的消息，防止一轮轮重复发。 */
   notices?: string[];
 }

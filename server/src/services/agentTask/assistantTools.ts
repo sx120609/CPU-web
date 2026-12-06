@@ -77,7 +77,7 @@ const notifyTool: AgentTaskTool<typeof notifySchema> = {
         content: args.content,
         link,
         source: AGENT_TASK_NOTICE_SOURCE,
-        payload: JSON.stringify({ type: "agent-task-notice", taskId: ctx.task?.id ?? "" }),
+        payload: JSON.stringify({ type: "agent-task-notice", taskId: ctx.task?.id ?? "", ...(ctx.proactiveRun ? { proactive: true } : {}) }),
       },
     });
     ctx.notices.push(key);
@@ -190,6 +190,35 @@ const scheduleDeleteTool: AgentTaskTool<typeof scheduleDeleteSchema> = {
     if (!exists) return { ok: false, errorCode: "NOT_FOUND", message: "没有这个定时任务，先用 task_schedule_list 看一下" };
     await deleteAgentTaskSchedule(ctx.userId, args.id);
     return { ok: true };
+  },
+};
+
+const proactiveSchema = z.object({
+  enabled: z.boolean().describe("true 打开，false 关掉"),
+  time: z.string().trim().optional().describe("每天几点看，21:30 这样；不填默认 21:30（打开时）或不变（已打开时）"),
+}).strict();
+
+const proactiveTool: AgentTaskTool<typeof proactiveSchema> = {
+  name: "proactive_set",
+  description: "打开或关掉“主动找我”：每天到点替用户把接下来的课、考试、成绩、电费、借阅和消息看一遍，有要紧的才发一条消息，没事不打扰。用户说“有事主动告诉我”“帮我盯着”“每天提醒我要注意什么”时打开；说“别主动发了”时关掉。",
+  schema: proactiveSchema,
+  usesNode: false,
+  label: (args) => (args?.enabled === false ? "关掉“主动找我”" : `打开“主动找我”${args?.time ? `（每天 ${args.time}）` : ""}`),
+  async execute(args, ctx) {
+    if (ctx.proactiveRun) return { ok: false, errorCode: "NOT_HERE", message: "这一次就是“主动找我”，不用再设" };
+    if (!ctx.setProactive) return { ok: false, errorCode: "UNAVAILABLE", message: "现在设不了" };
+    if (args.time !== undefined && !isScheduleTime(args.time)) return { ok: false, errorCode: "INVALID_ARGS", message: "时间写成 21:30 这样（24 小时制）" };
+    return friendly(async () => {
+      const schedule = await ctx.setProactive!({ enabled: args.enabled, ...(args.time ? { timeOfDay: args.time } : {}) });
+      if (!schedule) return { ok: true, enabled: false };
+      return {
+        ok: true,
+        enabled: schedule.enabled,
+        when: schedule.when,
+        nextRunAt: schedule.nextRunAt,
+        hint: schedule.enabled ? "已打开。每次会用用户的中转站额度跑一小会儿；在拾间AI 任务页左边栏“定时”里能改时间或停用" : "已关掉",
+      };
+    });
   },
 };
 
@@ -438,6 +467,7 @@ const knowledgeTool: AgentTaskTool<typeof knowledgeSchema> = {
 export const ASSISTANT_TASK_TOOLS: AgentTaskTool<any>[] = [
   notifyTool,
   scheduleCreateTool, scheduleListTool, scheduleUpdateTool, scheduleDeleteTool,
+  proactiveTool,
   agendaAddTool, agendaUpdateTool, agendaDeleteTool,
   memorySaveTool, memoryForgetTool,
   knowledgeTool,

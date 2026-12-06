@@ -117,6 +117,8 @@ export interface AgentTaskSchedule {
   lastRunAt: string | null;
   lastTaskId: string;
   lastError: string;
+  /** “主动找我”那一条。 */
+  proactive?: boolean;
 }
 
 export interface AgentTaskDetail { task: AgentTask; steps: AgentTaskStep[] }
@@ -152,6 +154,8 @@ export const agentTaskApi = {
   schedules: (options?: RequestOptions) => request.get<{ schedules: AgentTaskSchedule[] }>(`${base}/schedules`, undefined, { ...quiet, ...options }),
   createSchedule: (input: AgentTaskScheduleInput, options?: RequestOptions) =>
     request.post<{ schedule: AgentTaskSchedule }>(`${base}/schedules`, input, options),
+  setProactive: (input: { enabled: boolean; timeOfDay?: string; model?: string; keySource?: AgentTaskKeySource }, options?: RequestOptions) =>
+    request.put<{ schedule: AgentTaskSchedule | null }>(`${base}/schedules/proactive`, input, options),
   updateSchedule: (id: string, patch: Partial<Pick<AgentTaskSchedule, "enabled" | "goal" | "kind" | "timeOfDay" | "weekdays" | "tokenLimit">>, options?: RequestOptions) =>
     request.put<{ schedule: AgentTaskSchedule }>(`${base}/schedules/${encodeURIComponent(id)}`, patch, options),
   removeSchedule: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/schedules/${encodeURIComponent(id)}`, options),

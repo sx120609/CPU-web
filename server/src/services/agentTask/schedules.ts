@@ -15,6 +15,10 @@ import { describeSchedule, isScheduleTime, nextScheduleRun, parseScheduleWeekday
 const MAX_LATE_MS = 6 * 60 * 60_000;
 const DUE_BATCH = 20;
 
+/** “主动找我”那条定时任务在列表里显示的目标；实际要做什么写在任务开头的现场信息里。 */
+export const PROACTIVE_GOAL = "主动找我：看一眼我接下来的课、考试、成绩、电费、借阅和消息，有要紧的才告诉我";
+export const PROACTIVE_DEFAULT_TIME = "21:30";
+
 export interface AgentTaskScheduleView {
   id: string;
   goal: string;
@@ -31,6 +35,8 @@ export interface AgentTaskScheduleView {
   lastRunAt: string | null;
   lastTaskId: string;
   lastError: string;
+  /** “主动找我”那一条。 */
+  proactive: boolean;
 }
 
 export interface AgentTaskScheduleInput {
@@ -41,6 +47,7 @@ export interface AgentTaskScheduleInput {
   tokenLimit: number;
   model: string;
   keySource: string;
+  proactive?: boolean;
 }
 
 function ruleOf(row: Pick<AgentTaskSchedule, "kind" | "timeOfDay" | "weekdays">) {
@@ -64,6 +71,7 @@ function toView(row: AgentTaskSchedule): AgentTaskScheduleView {
     lastRunAt: row.lastRunAt?.toISOString() ?? null,
     lastTaskId: row.lastTaskId,
     lastError: row.lastError,
+    proactive: row.proactive,
   };
 }
 
@@ -84,7 +92,11 @@ export async function createAgentTaskSchedule(owner: { userId: number; schoolId:
   const goal = input.goal.trim();
   if (isCampusAssistantPublicTopicRestricted(goal, [])) throw Errors.badRequest("这个话题拾间AI 不能处理，换一个任务吧");
   const rule = checkRule(input);
-  const count = await prisma.agentTaskSchedule.count({ where: { userId: owner.userId } });
+  // “主动找我”不占定时任务的名额，每人只有一条
+  if (input.proactive && await prisma.agentTaskSchedule.findFirst({ where: { userId: owner.userId, proactive: true }, select: { id: true } })) {
+    throw Errors.conflict("已经打开过“主动找我”了");
+  }
+  const count = input.proactive ? 0 : await prisma.agentTaskSchedule.count({ where: { userId: owner.userId, proactive: false } });
   if (count >= config.maxSchedulesPerUser) throw Errors.conflict(`定时任务最多 ${config.maxSchedulesPerUser} 个，先删掉不用的`);
   const row = await prisma.agentTaskSchedule.create({
     data: {
@@ -99,6 +111,7 @@ export async function createAgentTaskSchedule(owner: { userId: number; schoolId:
       timeOfDay: rule.timeOfDay,
       weekdays: rule.weekdays.join(","),
       nextRunAt: nextScheduleRun(rule, new Date()),
+      proactive: Boolean(input.proactive),
     },
   });
   return toView(row);
@@ -127,6 +140,11 @@ export async function updateAgentTaskSchedule(userId: number, id: string, patch:
   if (ruleChanged || (patch.enabled === true && !row.enabled)) data.nextRunAt = nextScheduleRun(rule, new Date());
   if (patch.enabled === true) data.lastError = "";
   return toView(await prisma.agentTaskSchedule.update({ where: { id }, data }));
+}
+
+export async function findProactiveSchedule(userId: number) {
+  const row = await prisma.agentTaskSchedule.findFirst({ where: { userId, proactive: true } });
+  return row ? toView(row) : null;
 }
 
 export async function deleteAgentTaskSchedule(userId: number, id: string) {

@@ -14,6 +14,7 @@ import {
   continueAgentTask,
   createAgentTask,
   createAgentTaskScheduleFor,
+  setAgentTaskProactive,
   deleteAgentTask,
   getAgentTask,
   getAgentTaskBalance,
@@ -135,6 +136,25 @@ agentTaskRouter.post(
   async (req, res, next) => {
     try {
       ok(res, { schedule: await createAgentTaskScheduleFor(actorOf(req), req.body) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+// “主动找我”：打开、关掉、改时间。要写在 /schedules/:id 前面
+agentTaskRouter.put(
+  "/schedules/proactive",
+  securityRateLimit("agent-task-create", 10, 60_000),
+  validate(z.object({
+    enabled: z.boolean(),
+    timeOfDay: scheduleRuleShape.timeOfDay.optional(),
+    model: modelSchema.optional(),
+    keySource: keySourceSchema.optional(),
+  }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, { schedule: await setAgentTaskProactive(actorOf(req), req.body) });
     } catch (error) {
       next(error);
     }

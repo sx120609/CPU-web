@@ -30,7 +30,7 @@
             <span class="at-side-open" :title="item.goal">
               <SjIcon name="history" />
               <span class="at-sched-copy">
-                <b>{{ item.goal }}</b>
+                <b>{{ item.proactive ? "主动找我" : item.goal }}</b>
                 <small :class="{ 'is-warn': item.lastError }">{{ item.lastError || (item.enabled ? `${item.when} · 下次 ${formatWhen(item.nextRunAt)}` : `${item.when} · 已停用`) }}</small>
               </span>
             </span>
@@ -78,6 +78,15 @@
         <div v-else-if="!current" class="at-stage">
           <h3 class="at-hello">交给拾间AI 一件事</h3>
           <p class="at-sub">它在后台一步步做，做完在这里交成果。中途可以关掉页面，也可以随时再补一句。</p>
+          <div v-if="options.key || options.platform" class="at-proactive" :class="{ 'is-on': proactive?.enabled }">
+            <span class="at-proactive-copy">
+              <b>主动找我</b>
+              <small v-if="proactive?.enabled">每天 {{ proactive.timeOfDay }} 帮你把接下来的课、考试、成绩、电费、借阅和消息看一遍，有要紧的才发你一条{{ proactive.lastError ? ` · ${proactive.lastError}` : "" }}</small>
+              <small v-else>每天到点帮你看一眼接下来的课、考试、成绩、电费、借阅和消息，有要紧的才发你一条，没事不打扰。每次用你的中转站额度跑一小会儿。</small>
+            </span>
+            <label class="at-time"><input v-model="proactiveTime" type="time" aria-label="每天几点" :disabled="busy" @change="changeProactiveTime" /></label>
+            <button type="button" class="at-btn" :class="{ 'is-quiet': proactive?.enabled }" :disabled="busy" @click="toggleProactive">{{ proactive?.enabled ? "关闭" : "打开" }}</button>
+          </div>
         </div>
 
         <!-- ------------------------------------------------------------ 对话 -->
@@ -448,6 +457,11 @@ const menu = ref<Menu>("");
 const options = ref<AgentTaskOptions | null>(null);
 const tasks = ref<AgentTask[]>([]);
 const schedules = ref<AgentTaskSchedule[]>([]);
+/** 普通的定时任务（“主动找我”不占名额）。 */
+const plainSchedules = computed(() => schedules.value.filter((item) => !item.proactive));
+const proactive = computed(() => schedules.value.find((item) => item.proactive) ?? null);
+const proactiveTime = ref("21:30");
+watch(proactive, (item) => { if (item) proactiveTime.value = item.timeOfDay; }, { immediate: true });
 const current = ref<AgentTask | null>(null);
 const steps = ref<AgentTaskStep[]>([]);
 const loadError = ref("");
@@ -654,7 +668,7 @@ function rowIcon(step: AgentTaskStep) {
   if (step.status === "error" || step.status === "blocked") return "x";
   const tool = step.tool;
   if (tool === "notify_me") return "up";
-  if (tool.startsWith("task_schedule_")) return "repeat";
+  if (tool.startsWith("task_schedule_") || tool === "proactive_set") return "repeat";
   if (tool.startsWith("agenda_")) return "task";
   if (tool === "campus_knowledge_search") return "search";
   if (tool.startsWith("memory_")) return "lib";
@@ -935,7 +949,7 @@ const limitNote = computed(() => {
   const value = options.value;
   if (!value) return "";
   if (!repeat.value && value.openTasks >= value.maxOpenTasks) return `已有 ${value.openTasks} 个任务在进行，等一个做完再开`;
-  if (repeat.value && schedules.value.length >= value.maxSchedules) return `定时任务最多 ${value.maxSchedules} 个`;
+  if (repeat.value && plainSchedules.value.length >= value.maxSchedules) return `定时任务最多 ${value.maxSchedules} 个`;
   return "";
 });
 
@@ -946,7 +960,7 @@ const canSend = computed(() => {
   const task = current.value;
   if (!task) {
     if (view.value !== "new" || text.length < 4 || !sourceReady.value) return false;
-    if (repeat.value) return schedules.value.length < value.maxSchedules && /^\d{2}:\d{2}$/u.test(repeatTime.value) && (repeatKind.value === "daily" || repeatDays.value.length > 0);
+    if (repeat.value) return plainSchedules.value.length < value.maxSchedules && /^\d{2}:\d{2}$/u.test(repeatTime.value) && (repeatKind.value === "daily" || repeatDays.value.length > 0);
     return value.openTasks < value.maxOpenTasks;
   }
   if (task.status === "failed") return false;
@@ -1194,7 +1208,7 @@ async function followTask(id: string) {
           const stick = nearEnd();
           putStep(step);
           // 任务自己设了、改了、删了定时任务：定时列表跟着变
-          if (step.kind === "tool" && step.status === "done" && /^task_schedule_(?:create|update|delete)$/u.test(step.tool)) {
+          if (step.kind === "tool" && step.status === "done" && /^(?:task_schedule_(?:create|update|delete)|proactive_set)$/u.test(step.tool)) {
             void agentTaskApi.schedules(quiet).then((result) => { schedules.value = result.schedules; }).catch(() => undefined);
           }
           if (stick) void scrollToEnd(true);
@@ -1409,6 +1423,42 @@ async function toggleSchedule(item: AgentTaskSchedule) {
   } finally {
     busy.value = false;
   }
+}
+
+function putSchedule(schedule: AgentTaskSchedule) {
+  const index = schedules.value.findIndex((entry) => entry.id === schedule.id);
+  if (index >= 0) schedules.value[index] = schedule;
+  else schedules.value.push(schedule);
+}
+
+async function setProactive(enabled: boolean, timeOfDay?: string) {
+  const value = options.value;
+  if (busy.value || !value) return;
+  busy.value = true;
+  try {
+    const { schedule } = await agentTaskApi.setProactive({
+      enabled,
+      ...(timeOfDay ? { timeOfDay } : {}),
+      keySource: keySource.value,
+      ...(keySource.value === "own" && model.value !== value.key?.model ? { model: model.value } : {}),
+    });
+    if (schedule) putSchedule(schedule);
+    if (enabled && schedule) ElMessage.success(`已打开：每天 ${schedule.timeOfDay} 帮你看一眼，有要紧的才发你`);
+  } catch {
+    // 原因已经由请求层提示过
+  } finally {
+    busy.value = false;
+  }
+}
+
+function toggleProactive() {
+  void setProactive(!proactive.value?.enabled, proactiveTime.value || undefined);
+}
+
+function changeProactiveTime() {
+  if (!/^\d{2}:\d{2}$/u.test(proactiveTime.value)) return;
+  // 没打开时只是选个时间，打开时一起带上
+  if (proactive.value?.enabled && proactive.value.timeOfDay !== proactiveTime.value) void setProactive(true, proactiveTime.value);
 }
 
 async function removeSchedule(item: AgentTaskSchedule) {
