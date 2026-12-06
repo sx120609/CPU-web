@@ -8,15 +8,18 @@ import {
   describeRelayKeyStatus,
   describeRelayModels,
   isChatModelId,
+  parseRelayRecentGroups,
   parseRelayTokenUsage,
   relayEndpointFor,
 } from "../src/services/agentTask/keys";
 import {
   estimateListCostUsd,
   forgetRelayFallbacks,
+  inferRelayKeyGroup,
   isEndpointUnsupportedError,
   parseBillingExpr,
   parseRelayCatalog,
+  relayAppliedGroup,
   relayEndpointKind,
   relayFallbackActive,
   relayFallbackDecision,
@@ -102,7 +105,94 @@ test("模型目录：接口类型、标价、分组倍率、额度换算；旧�
   const details = describeRelayModels(["claude-opus-5-5", "gpt-6.2-sol", "not-listed"], catalog);
   assert.equal(details["claude-opus-5-5"].endpoint, "messages");
   assert.equal(details["gpt-6.2-sol"].endpoint, "responses");
-  assert.deepEqual(details["not-listed"], { endpoint: "chat", price: null, groups: [] });
+  assert.deepEqual(details["not-listed"], { endpoint: "chat", price: null, groups: [], applied: null });
+});
+
+// 分组布局照木瓜API 的 /api/pricing（2026-12-06）：每个分组开放的模型都不一样。
+const groupedPricing = {
+  success: true,
+  group_ratio: { default: 1, auto: 1, "特价Claude": 0.3, "优质Claude": 2.4, "特价Codex": 0.28, "优质Codex": 0.5 },
+  auto_groups: ["default", "特价Codex", "优质Codex", "特价Claude", "优质Claude"],
+  data: [
+    { model_name: "claude-opus-5-5", enable_groups: ["优质Claude", "特价Claude"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 4 + c * 20 + cr * 0.2)' },
+    { model_name: "claude-fable-5", enable_groups: ["优质Claude", "特价Claude"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 8 + c * 40)' },
+    { model_name: "claude-haiku-5-5", enable_groups: ["优质Claude"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 1 + c * 5)' },
+    { model_name: "gpt-6-sol", enable_groups: ["特价Codex", "优质Codex"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 2 + c * 10)' },
+    { model_name: "gpt-6.1-terra", enable_groups: ["优质Codex"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 1 + c * 4)' },
+    { model_name: "gpt-image-2.6", enable_groups: ["default"], quota_type: 1, model_price: 0.1 },
+  ],
+};
+
+test("密钥在哪个分组：能用的模型正好是某个分组的就是它；跨了几个分组的是自动分组；对不上就不猜", () => {
+  const catalog = parseRelayCatalog(groupedPricing, status)!;
+  assert.deepEqual(catalog.autoGroups, ["default", "特价Codex", "优质Codex", "特价Claude", "优质Claude"]);
+
+  assert.deepEqual(inferRelayKeyGroup(catalog, ["claude-opus-5-5", "claude-fable-5"]), { kind: "group", group: "特价Claude" });
+  assert.deepEqual(inferRelayKeyGroup(catalog, ["claude-haiku-5-5", "claude-fable-5", "claude-opus-5-5"]), { kind: "group", group: "优质Claude" });
+  // 目录里没有的模型不影响判断
+  assert.deepEqual(inferRelayKeyGroup(catalog, ["gpt-6-sol", "brand-new-model"]), { kind: "group", group: "特价Codex" });
+  // 密钥限制了模型：列表比分组少，只有一个分组装得下时也认得出
+  assert.deepEqual(inferRelayKeyGroup(catalog, ["gpt-6.1-terra"]), { kind: "group", group: "优质Codex" });
+  // 两个分组都装得下：不猜
+  assert.equal(inferRelayKeyGroup(catalog, ["claude-opus-5-5"]), null);
+  // 自动分组：只算模型全在列表里的分组，顺序照站点的尝试顺序
+  assert.deepEqual(
+    inferRelayKeyGroup(catalog, ["claude-opus-5-5", "claude-fable-5", "claude-haiku-5-5", "gpt-6-sol", "gpt-6.1-terra", "gpt-image-2.6"]),
+    { kind: "auto", groups: ["default", "特价Codex", "优质Codex", "特价Claude", "优质Claude"] },
+  );
+  // 密钥的自动分组只勾了一部分：优质Claude 的 haiku 不在列表里，所以它不在其中
+  assert.deepEqual(inferRelayKeyGroup(catalog, ["claude-opus-5-5", "claude-fable-5", "gpt-6-sol"]), { kind: "auto", groups: ["特价Codex", "特价Claude"] });
+  // 又限制了模型、没有哪个分组列全：有模型在列表里的分组都算
+  assert.deepEqual(inferRelayKeyGroup(catalog, ["claude-opus-5-5", "gpt-6.1-terra"]), { kind: "auto", groups: ["优质Codex", "特价Claude", "优质Claude"] });
+  assert.equal(inferRelayKeyGroup(catalog, []), null);
+  assert.equal(inferRelayKeyGroup(catalog, ["brand-new-model"]), null);
+  assert.equal(inferRelayKeyGroup(null, ["claude-opus-5-5"]), null);
+  // 站点没开自动分组：跨分组的列表认不出
+  assert.equal(inferRelayKeyGroup({ ...catalog, autoGroups: [] }, ["claude-opus-5-5", "gpt-6-sol"]), null);
+});
+
+test("实际倍率：固定分组按分组算；自动分组先看最近的扣费记录，没有就按尝试顺序里的第一个；认不出是 null", () => {
+  const catalog = parseRelayCatalog(groupedPricing, status)!;
+  const cheap = { kind: "group", group: "特价Claude" } as const;
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-opus-5-5", cheap), { group: "特价Claude", ratio: 0.3, source: "key" });
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-opus-5-5", { kind: "group", group: "优质Claude" }), { group: "优质Claude", ratio: 2.4, source: "key" });
+  // 这个分组没开这个模型
+  assert.equal(relayAppliedGroup(catalog, "gpt-6-sol", cheap), null);
+
+  const auto = { kind: "auto", groups: ["default", "特价Codex", "优质Codex", "特价Claude", "优质Claude"] } as const;
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-opus-5-5", auto), { group: "特价Claude", ratio: 0.3, source: "auto" });
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-haiku-5-5", auto), { group: "优质Claude", ratio: 2.4, source: "auto" });
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-opus-5-5", { kind: "auto", groups: ["优质Claude"] }), { group: "优质Claude", ratio: 2.4, source: "auto" });
+  assert.equal(relayAppliedGroup(catalog, "claude-opus-5-5", { kind: "auto", groups: ["特价Codex"] }), null);
+
+  const recent = parseRelayRecentGroups({
+    success: true,
+    data: [
+      { type: 2, model_name: "claude-opus-5-5", group: "优质Claude", other: JSON.stringify({ group_ratio: 2.16, user_group_ratio: 2.16 }) },
+      { type: 2, model_name: "claude-opus-5-5", group: "特价Claude", other: JSON.stringify({ group_ratio: 0.3 }) },
+      { type: 5, model_name: "gpt-6-sol", group: "优质Codex", other: "" },
+      { type: 2, model_name: "gpt-6-sol", group: "特价Codex", other: "not json" },
+      { type: 2, model_name: "", group: "default" },
+      null,
+    ],
+  })!;
+  assert.deepEqual([...recent], [["claude-opus-5-5", { group: "优质Claude", ratio: 2.16 }], ["gpt-6-sol", { group: "特价Codex", ratio: null }]]);
+  // 记录里的倍率算上了账号单独的折扣，比目录准
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-opus-5-5", auto, recent), { group: "优质Claude", ratio: 2.16, source: "recent" });
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-opus-5-5", null, recent), { group: "优质Claude", ratio: 2.16, source: "recent" });
+  // 记录里没带倍率：按目录里这个分组的倍率
+  assert.deepEqual(relayAppliedGroup(catalog, "gpt-6-sol", null, recent), { group: "特价Codex", ratio: 0.28, source: "recent" });
+  // 密钥固定在一个分组时不看记录（可能是换分组之前留下的）
+  assert.deepEqual(relayAppliedGroup(catalog, "claude-opus-5-5", cheap, recent), { group: "特价Claude", ratio: 0.3, source: "key" });
+  assert.equal(relayAppliedGroup(catalog, "claude-fable-5", null, recent), null);
+  assert.equal(relayAppliedGroup(null, "claude-opus-5-5", auto), null);
+
+  assert.equal(parseRelayRecentGroups({ success: false, message: "Token not provided" }), null);
+  assert.equal(parseRelayRecentGroups(null), null);
+
+  const details = describeRelayModels(["claude-opus-5-5", "gpt-6-sol"], catalog, { keyGroup: cheap, recent: null });
+  assert.deepEqual(details["claude-opus-5-5"].applied, { group: "特价Claude", ratio: 0.3, source: "key" });
+  assert.equal(details["gpt-6-sol"].applied, null);
 });
 
 test("按标价估花费：命中缓存的按缓存价，没有缓存价按输入价；没有价目就是 0", () => {

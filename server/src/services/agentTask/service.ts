@@ -47,6 +47,7 @@ import {
   fetchRelayKeyStatus,
   fetchRelayTokenUsage,
   getUserRelayKey,
+  getUserRelayKeyGroup,
   listUserRelayModels,
   pickDefaultRelayModel,
   type RelayModelDetail,
@@ -787,8 +788,8 @@ export async function getAgentTaskModels(actor: AgentTaskActor, fresh = false) {
     return {
       models,
       model: pickDefaultRelayModel(models, config.relay, saved.model),
-      /** 每个模型走哪个接口、标价多少、在各分组里是几倍；中转站没有公开价目时价钱是 null。 */
-      details: describeRelayModels(models, await getRelayCatalog(config.relay)),
+      /** 每个模型走哪个接口、标价多少、这把密钥按哪个分组几倍算；中转站没有公开价目时价钱是 null。 */
+      details: describeRelayModels(models, await getRelayCatalog(config.relay), await getUserRelayKeyGroup(actor.userId)),
       problem: "",
       message: "",
     };

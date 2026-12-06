@@ -6,9 +6,12 @@ import { getAgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
   DEFAULT_QUOTA_PER_UNIT,
   getRelayCatalog,
+  inferRelayKeyGroup,
+  relayAppliedGroup,
   relayEndpointKind,
   relayEndpointUrl,
   relayGroupRatios,
+  type RelayAppliedGroup,
   type RelayCatalog,
   type RelayEndpointKind,
   type RelayModelPrice,
@@ -24,6 +27,9 @@ import {
 const PURPOSE = "agent-task-relay-key";
 const REQUEST_TIMEOUT_MS = 15_000;
 const MODELS_TTL_MS = 5 * 60_000;
+/** 密钥最近的扣费记录多久读一次。中转站对这个接口按来源地址限次，全站共用一个地址，所以读得很省。 */
+const RECENT_GROUPS_TTL_MS = 30 * 60_000;
+const RECENT_GROUPS_RETRY_MS = 5 * 60_000;
 
 const contextOf = (userId: number) => `user:${userId}`;
 
@@ -171,6 +177,41 @@ export async function fetchRelayTokenUsage(relay: Pick<AgentTaskRelay, "baseUrl"
   return null;
 }
 
+/** 这把密钥最近用各个模型时，中转站按哪个分组、几倍扣的费。 */
+export type RelayRecentGroups = Map<string, { group: string; ratio: number | null }>;
+
+/** new-api 的 /api/log/token 返回的样子：最近的记录在前，只看扣费记录（type 2），每个模型取最近一条。 */
+export function parseRelayRecentGroups(json: any): RelayRecentGroups | null {
+  if (!json || json.success !== true || !Array.isArray(json.data)) return null;
+  const recent: RelayRecentGroups = new Map();
+  for (const item of json.data) {
+    if (!item || typeof item !== "object" || Number(item.type) !== 2) continue;
+    const model = String(item.model_name ?? "").trim();
+    const group = String(item.group ?? "").trim();
+    if (!model || !group || recent.has(model)) continue;
+    let ratio: number | null = null;
+    try {
+      const other = typeof item.other === "string" ? JSON.parse(item.other) : item.other;
+      const value = Number(other?.group_ratio);
+      if (Number.isFinite(value) && value >= 0) ratio = value;
+    } catch {
+      // 明细读不懂：只留分组名，倍率按公开目录里的算
+    }
+    recent.set(model, { group, ratio });
+  }
+  return recent;
+}
+
+/** 读这把密钥最近的扣费记录。老的 one-api 没有这个接口，读不到回 null。 */
+export async function fetchRelayRecentGroups(relay: Pick<AgentTaskRelay, "baseUrl" | "name">, key: string): Promise<RelayRecentGroups | null> {
+  try {
+    const result = await relayGet(relay, "/api/log/token", key);
+    return result.ok ? parseRelayRecentGroups(result.json) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 密钥还剩多少额度。走 OpenAI 兼容的账单接口（new-api、one-api 都有）；
  * 密钥设成“无限额度”时查不到真实余额，回 null，页面上就不显示。
@@ -268,9 +309,11 @@ export async function getUserRelayKey(userId: number): Promise<UserRelayKey | nu
 }
 
 const modelCache = new Map<number, { at: number; models: string[]; limits: string[] | null }>();
+const recentGroupsCache = new Map<number, { until: number; value: RelayRecentGroups | null }>();
 
 export function forgetRelayModels(userId: number) {
   modelCache.delete(userId);
+  recentGroupsCache.delete(userId);
 }
 
 /** 这个用户现在能选的模型（按后台的推荐排好）。密钥设了模型限制的只列允许的那些。 */
@@ -292,14 +335,47 @@ export async function listUserRelayModels(userId: number, options: { fresh?: boo
   return arrangeRelayModels(models, config.relay, { limits, catalog });
 }
 
-/** 选模型时给人看的：走哪个接口、标价多少、在哪些分组里各是几倍。 */
+/** 这把密钥在哪个分组：从它能用的模型推出来的，加上最近的扣费记录。两样都可能没有。 */
+export interface RelayKeyGroupHint {
+  keyGroup: ReturnType<typeof inferRelayKeyGroup>;
+  recent: RelayRecentGroups | null;
+}
+
+/**
+ * 认出这个用户的密钥在哪个分组。先用刚取到的模型列表和公开目录比；比不出唯一的分组
+ * （自动分组，或者密钥限制了模型）才去读最近的扣费记录。任何一步失败都只是认不出，不抛错。
+ */
+export async function getUserRelayKeyGroup(userId: number): Promise<RelayKeyGroupHint> {
+  const none: RelayKeyGroupHint = { keyGroup: null, recent: null };
+  try {
+    const config = await getAgentTaskConfig();
+    const cached = modelCache.get(userId);
+    const catalog = await getRelayCatalog(config.relay);
+    if (!cached || !catalog) return none;
+    const keyGroup = inferRelayKeyGroup(catalog, cached.models);
+    if (keyGroup?.kind === "group") return { keyGroup, recent: null };
+    const seen = recentGroupsCache.get(userId);
+    if (seen && Date.now() < seen.until) return { keyGroup, recent: seen.value };
+    const saved = await getUserRelayKey(userId);
+    if (!saved) return { keyGroup, recent: null };
+    const recent = await fetchRelayRecentGroups(config.relay, saved.key);
+    recentGroupsCache.set(userId, { until: Date.now() + (recent ? RECENT_GROUPS_TTL_MS : RECENT_GROUPS_RETRY_MS), value: recent });
+    return { keyGroup, recent };
+  } catch {
+    return none;
+  }
+}
+
+/** 选模型时给人看的：走哪个接口、标价多少、在哪些分组里各是几倍，这把密钥实际按哪个分组算。 */
 export interface RelayModelDetail {
   endpoint: RelayEndpointKind;
   price: RelayModelPrice | null;
   groups: Array<{ group: string; ratio: number }>;
+  /** 认不出密钥在哪个分组时是 null，页面上就只说倍率的范围。 */
+  applied: RelayAppliedGroup | null;
 }
 
-export function describeRelayModels(models: string[], catalog: RelayCatalog | null): Record<string, RelayModelDetail> {
+export function describeRelayModels(models: string[], catalog: RelayCatalog | null, hint?: RelayKeyGroupHint | null): Record<string, RelayModelDetail> {
   const details: Record<string, RelayModelDetail> = {};
   for (const id of models) {
     const info = catalog?.models.get(id);
@@ -307,6 +383,7 @@ export function describeRelayModels(models: string[], catalog: RelayCatalog | nu
       endpoint: relayEndpointKind(id, info?.endpoints),
       price: info?.price ?? null,
       groups: relayGroupRatios(catalog, id),
+      applied: relayAppliedGroup(catalog, id, hint?.keyGroup ?? null, hint?.recent ?? null),
     };
   }
   return details;
@@ -344,6 +421,7 @@ export async function saveUserRelayKey(userId: number, rawKey: string, model = "
     update: { keyCipher, hint, model: chosen },
   });
   modelCache.set(userId, { at: Date.now(), models: available, limits });
+  recentGroupsCache.delete(userId);
   return { hint, model: chosen, models };
 }
 
@@ -357,6 +435,6 @@ export async function setUserRelayModel(userId: number, model: string) {
 
 export async function deleteUserRelayKey(userId: number) {
   await prisma.userAiKey.deleteMany({ where: { userId } });
-  modelCache.delete(userId);
+  forgetRelayModels(userId);
   return { ok: true };
 }

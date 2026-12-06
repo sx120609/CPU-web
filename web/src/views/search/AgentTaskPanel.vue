@@ -163,6 +163,10 @@
                 {{ options.relay.name }}密钥 {{ options.key.hint }}<template v-if="keyStatusText"> · {{ keyStatusText }}</template><template v-if="keyExpiryText"> · <em class="at-key-date" :class="{ 'is-warn': keyExpiringSoon }">{{ keyExpiryText }}</em></template>
                 <button type="button" class="at-text-btn" @click="openKey('new')">更换</button>
                 <a class="at-text-btn" :href="options.relay.topupUrl" target="_blank" rel="noopener">充值</a>
+                <small v-if="walletHidden" class="at-key-tip">
+                  想在这里看到钱包余额：在{{ options.relay.name }}编辑这把密钥，打开“允许查询用户额度”。
+                  <a :href="options.relay.keyUrl" target="_blank" rel="noopener">去设置</a>
+                </small>
               </span>
             </li>
           </ul>
@@ -549,30 +553,56 @@ function usageTitle(task: AgentTask) {
   return tokens;
 }
 
+/** 认得出密钥所在分组时，价钱都按那个分组的倍率折好再给人看。 */
+function appliedRatio(id: string) {
+  return modelDetails.value[id]?.applied?.ratio ?? 1;
+}
+
 function modelLabel(id: string) {
   const price = modelDetails.value[id]?.price;
   if (!price) return id;
-  if (price.input !== null && price.output !== null) return `${id} · ${formatPrice(price.input)} / ${formatPrice(price.output)}`;
-  if (price.perRequest !== null) return `${id} · ${formatPrice(price.perRequest)} 每次请求`;
+  const ratio = appliedRatio(id);
+  if (price.input !== null && price.output !== null) return `${id} · ${formatPrice(price.input * ratio)} / ${formatPrice(price.output * ratio)}`;
+  if (price.perRequest !== null) return `${id} · ${formatPrice(price.perRequest * ratio)} 每次请求`;
   return id;
+}
+
+function appliedGroupText(detail: AgentTaskModelDetail) {
+  const applied = detail.applied;
+  if (!applied) return "";
+  const times = applied.ratio === 1 ? "按标价" : `标价的 ${applied.ratio} 倍`;
+  if (applied.source === "key") return `密钥在“${applied.group}”分组，${times}`;
+  if (applied.source === "recent") return `这把密钥上次用它走的是“${applied.group}”分组，${times}`;
+  const highest = Math.max(...detail.groups.map((group) => group.ratio));
+  const other = highest > applied.ratio ? `；这个分组不通时会换到别的，最高 ${highest} 倍` : "";
+  return `自动分组，先走“${applied.group}”，${times}${other}`;
 }
 
 const modelPriceText = computed(() => {
   const detail = modelDetails.value[model.value];
   const price = detail?.price;
   if (!price || !options.value) return "";
+  const ratio = detail.applied?.ratio ?? 1;
   const parts: string[] = [];
-  if (price.input !== null) parts.push(`输入 ${formatPrice(price.input)}`);
-  if (price.output !== null) parts.push(`输出 ${formatPrice(price.output)}`);
-  if (price.cacheRead !== null) parts.push(`命中缓存 ${formatPrice(price.cacheRead)}`);
+  if (price.input !== null) parts.push(`输入 ${formatPrice(price.input * ratio)}`);
+  if (price.output !== null) parts.push(`输出 ${formatPrice(price.output * ratio)}`);
+  if (price.cacheRead !== null) parts.push(`命中缓存 ${formatPrice(price.cacheRead * ratio)}`);
   if (!parts.length && price.perRequest === null) return "";
+  const base = parts.length ? `${parts.join("，")}，每百万 token` : `每次请求 ${formatPrice((price.perRequest ?? 0) * ratio)}`;
+  const extra = parts.length && price.perRequest !== null ? `，另加每次请求 ${formatPrice(price.perRequest * ratio)}` : "";
+  const varies = price.varies ? "，长上下文或分时段价格不同" : "";
+  if (detail.applied) return `你的实际价格：${base}${extra}${varies}（${appliedGroupText(detail)}）。`;
   const ratios = [...new Set(detail.groups.map((group) => group.ratio))];
-  const ratioText = ratios.length && ratios.some((ratio) => ratio !== 1)
-    ? `再乘密钥所在分组的倍率（${ratios.length > 1 ? `${ratios[0]}–${ratios[ratios.length - 1]}` : ratios[0]}）`
+  const ratioText = ratios.length && ratios.some((value) => value !== 1)
+    ? `，再乘密钥所在分组的倍率（${ratios.length > 1 ? `${ratios[0]}–${ratios[ratios.length - 1]}` : ratios[0]}）`
     : "";
-  const base = parts.length ? `${parts.join("，")}，每百万 token` : `每次请求 ${formatPrice(price.perRequest ?? 0)}`;
-  const extra = parts.length && price.perRequest !== null ? `，另加每次请求 ${formatPrice(price.perRequest)}` : "";
-  return `${options.value.relay.name}标价：${base}${extra}${price.varies ? "，长上下文或分时段价格不同" : ""}${ratioText ? `，${ratioText}` : ""}。`;
+  return `${options.value.relay.name}标价：${base}${extra}${varies}${ratioText}。`;
+});
+
+/** 密钥不限额、又没让查账户余额：这里显示不出钱包里还有多少，告诉用户去哪打开。 */
+const walletHidden = computed(() => {
+  const status = keyStatus.value;
+  return Boolean(status?.unlimited && (status.accountRemainingUsd ?? null) === null);
 });
 
 const keyStatusText = computed(() => {
@@ -581,8 +611,8 @@ const keyStatusText = computed(() => {
   const account = status.accountRemainingUsd ?? null;
   const own = status.keyRemainingUsd ?? null;
   const parts: string[] = [];
-  if (status.unlimited) parts.push(account !== null ? `账户余额约 ${formatUsd(account)}` : "密钥不限额");
-  else if (own !== null && account !== null && Math.abs(own - account) >= 0.01) parts.push(`密钥额度剩约 ${formatUsd(own)}`, `账户余额约 ${formatUsd(account)}`);
+  if (status.unlimited) parts.push(account !== null ? `钱包余额约 ${formatUsd(account)}` : "密钥不限额");
+  else if (own !== null && account !== null && Math.abs(own - account) >= 0.01) parts.push(`密钥额度剩约 ${formatUsd(own)}`, `钱包余额约 ${formatUsd(account)}`);
   else if (own !== null) parts.push(`密钥额度剩约 ${formatUsd(own)}`);
   else if (status.remainingUsd !== null) parts.push(`余额约 ${formatUsd(status.remainingUsd)}`);
   if (status.modelLimits?.length) parts.push(`只能用 ${status.modelLimits.length} 个模型`);
@@ -1141,6 +1171,8 @@ onBeforeUnmount(() => {
 .at-fine { margin: 0; color: var(--cpu-text-muted); font-size: 12px; }
 .at-fine.is-warn, .at-item-copy small.is-warn { color: #b7791f; }
 .at-key-date { font-style: normal; }
+.at-key-tip { display: block; margin-top: 2px; color: var(--cpu-text-muted); font-size: 12px; }
+.at-key-tip a { color: var(--cpu-primary); }
 .at-key-date.is-warn { color: #b7791f; }
 .at-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0; padding: 72px 0 0; color: var(--cpu-text-muted); text-align: center; }
 .at-empty p { max-width: 380px; }

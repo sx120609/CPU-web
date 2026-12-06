@@ -77,6 +77,8 @@ export interface AgentTaskModelDetail {
   /** 中转站标价，美元／百万 token，分组倍率 1。 */
   price: AgentTaskModelPrice | null;
   groups: Array<{ group: string; ratio: number }>;
+  /** 这把密钥用这个模型时按哪个分组、几倍计费；认不出是 null。key 固定分组，auto 自动分组先走的，recent 最近一次实际扣的。 */
+  applied?: { group: string; ratio: number; source: "key" | "auto" | "recent" } | null;
 }
 export interface AgentTaskModels { models: string[]; model: string; problem: string; message: string; details?: Record<string, AgentTaskModelDetail> }
 export interface AgentTaskBalance {

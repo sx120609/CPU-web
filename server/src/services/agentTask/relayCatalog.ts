@@ -31,6 +31,8 @@ export interface RelayModelInfo {
 export interface RelayCatalog {
   models: Map<string, RelayModelInfo>;
   groupRatio: Map<string, number>;
+  /** “自动”分组依次尝试的分组；站点没开自动分组时是空的。 */
+  autoGroups: string[];
   /** 多少额度等于 1 美元。 */
   quotaPerUnit: number;
 }
@@ -215,10 +217,79 @@ export function parseRelayCatalog(pricing: unknown, status: unknown): RelayCatal
       price: tidyPrice(expr ? parseBillingExpr(expr) : priceFromRatio(item, quotaPerUnit)),
     });
   }
-  return models.size ? { models, groupRatio, quotaPerUnit } : null;
+  const autoGroups = Array.isArray(root?.auto_groups) ? (root!.auto_groups as unknown[]).map((name) => String(name)).filter(Boolean) : [];
+  return models.size ? { models, groupRatio, autoGroups, quotaPerUnit } : null;
 }
 
-/** 这个模型在各个分组里的倍率，从便宜到贵。密钥在哪个分组，中转站不告诉我们。 */
+// ---------- 密钥在哪个分组 ----------
+
+/**
+ * 密钥所在的分组。中转站不直接告诉我们，但 /v1/models 只列这个分组开放的模型，
+ * 和公开目录里各分组的模型一对就知道了；“自动”分组的密钥能用好几个分组的模型，
+ * groups 是它依次尝试的分组（密钥可以只选其中几个，模型没全列出来的分组不算）。
+ */
+export type RelayKeyGroup = { kind: "group"; group: string } | { kind: "auto"; groups: string[] };
+
+export function inferRelayKeyGroup(catalog: Pick<RelayCatalog, "models" | "autoGroups"> | null, keyModels: readonly string[]): RelayKeyGroup | null {
+  if (!catalog) return null;
+  const byGroup = new Map<string, Set<string>>();
+  for (const [model, info] of catalog.models) {
+    for (const group of info.groups) {
+      if (!byGroup.has(group)) byGroup.set(group, new Set());
+      byGroup.get(group)!.add(model);
+    }
+  }
+  const own = [...new Set(keyModels)].filter((model) => catalog.models.has(model));
+  if (!own.length) return null;
+  const holders = [...byGroup].filter(([, models]) => own.every((model) => models.has(model)));
+  // 正好是某个分组的全部模型：就是它。密钥另外限制了模型时列表会少，只有一个分组装得下也算
+  const exact = holders.filter(([, models]) => models.size === own.length);
+  if (exact.length === 1) return { kind: "group", group: exact[0][0] };
+  if (holders.length === 1) return { kind: "group", group: holders[0][0] };
+  if (holders.length) return null;
+  const auto = catalog.autoGroups.filter((group) => byGroup.has(group));
+  if (auto.length < 2 || !own.every((model) => auto.some((group) => byGroup.get(group)!.has(model)))) return null;
+  const listed = new Set(own);
+  const whole = auto.filter((group) => [...byGroup.get(group)!].every((model) => listed.has(model)));
+  // 密钥另外限制了模型时没有哪个分组是列全的：退回到“有模型在列表里”的那些分组
+  const groups = whole.length ? whole : auto.filter((group) => own.some((model) => byGroup.get(group)!.has(model)));
+  return { kind: "auto", groups };
+}
+
+/** 这把密钥用这个模型时按哪个分组、几倍计费。source 说明是怎么知道的。 */
+export interface RelayAppliedGroup {
+  group: string;
+  ratio: number;
+  /** key：密钥固定在这个分组；auto：自动分组先走这个，不通会换；recent：这把密钥最近一次用这个模型时扣的。 */
+  source: "key" | "auto" | "recent";
+}
+
+export function relayAppliedGroup(
+  catalog: Pick<RelayCatalog, "models" | "groupRatio"> | null,
+  model: string,
+  keyGroup: RelayKeyGroup | null,
+  recent?: ReadonlyMap<string, { group: string; ratio: number | null }> | null,
+): RelayAppliedGroup | null {
+  const groups = catalog?.models.get(model)?.groups ?? [];
+  const ratioOf = (group: string) => catalog?.groupRatio.get(group) ?? null;
+  if (keyGroup?.kind === "group") {
+    const ratio = ratioOf(keyGroup.group);
+    return ratio !== null && groups.includes(keyGroup.group) ? { group: keyGroup.group, ratio, source: "key" } : null;
+  }
+  // 最近的扣费记录最准：里面的倍率已经算上了给这个账号单独定的折扣
+  const seen = recent?.get(model);
+  if (seen) {
+    const ratio = seen.ratio ?? ratioOf(seen.group);
+    if (ratio !== null) return { group: seen.group, ratio, source: "recent" };
+  }
+  if (keyGroup?.kind === "auto" && catalog) {
+    const first = keyGroup.groups.find((group) => groups.includes(group) && catalog.groupRatio.has(group));
+    if (first) return { group: first, ratio: catalog.groupRatio.get(first)!, source: "auto" };
+  }
+  return null;
+}
+
+/** 这个模型在各个分组里的倍率，从便宜到贵。 */
 export function relayGroupRatios(catalog: RelayCatalog | null, model: string): Array<{ group: string; ratio: number }> {
   const info = catalog?.models.get(model);
   if (!catalog || !info) return [];
