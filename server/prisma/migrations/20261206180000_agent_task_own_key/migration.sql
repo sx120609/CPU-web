@@ -1,7 +1,5 @@
--- 任务改为按 token 计量、用用户自己的中转站密钥：去掉按“次”扣费的列，加上密钥来源、token 上限、定时任务。
-ALTER TABLE "AgentTask" DROP COLUMN IF EXISTS "budgetUnits";
-ALTER TABLE "AgentTask" DROP COLUMN IF EXISTS "chargedUnits";
-ALTER TABLE "AgentTask" DROP COLUMN IF EXISTS "chargedPoints";
+-- 任务改为按 token 计量、用用户自己的中转站密钥：加上密钥来源、token 上限、定时任务。
+-- 按“次”扣费的三列（budgetUnits / chargedUnits / chargedPoints）先留着不用：线上有旧记录，旧版本切换期间还在读写。
 ALTER TABLE "AgentTask" ADD COLUMN IF NOT EXISTS "keySource" TEXT NOT NULL DEFAULT 'own';
 ALTER TABLE "AgentTask" ADD COLUMN IF NOT EXISTS "tokenLimit" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "AgentTask" ADD COLUMN IF NOT EXISTS "scheduleId" TEXT NOT NULL DEFAULT '';

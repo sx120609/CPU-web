@@ -342,6 +342,10 @@ model AgentTask {
   tokenLimit   Int       @default(0)
   /// 由哪个定时任务触发的；手动开的为空。
   scheduleId   String    @default("")
+  /// 第一版按“次”计费留下的三列，已经不读不写。线上有旧记录，删列要等确认没有旧版本在跑之后单独做。
+  budgetUnits  Int       @default(0)
+  chargedUnits Int       @default(0)
+  chargedPoints Float    @default(0)
   costMicros   Float     @default(0)
   inputTokens  Float     @default(0)
   cachedTokens Float     @default(0)
