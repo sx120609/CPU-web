@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { normalizeKeywordText, reviewContentKeywords } from "./contentKeywordReview";
 
 // 树洞的纯规则：在岗判定、虚拟 ID、社群编号、溯源审批和提醒节流。数据库读写在 treehole.ts。
 
@@ -16,7 +17,8 @@ export const DEFAULT_ROOM_RULES = [
   "这里只显示虚拟 ID。不要打听、猜测或透露任何人的真实身份。",
   "群里听到的事留在群里：不截图、不转述、不外传。",
   "不交换手机号、QQ、微信等联系方式，不私下加好友。",
-  "尊重每个人的感受，不评判、不说教、不嘲笑，不发广告和无关内容。",
+  "尊重每个人的感受，不评判、不说教、不嘲笑，不说脏话、不人身攻击。",
+  "不发广告、政治敏感内容和其他无关或违法违规的内容。",
   "这里是同学间的互助陪伴，不能代替专业心理咨询。如果你或群里有人有伤害自己的想法，请马上联系小艾绒或学校心理发展中心。",
   "违反须知的消息会被撤回，严重的会被移出社群。",
 ].join("\n");
@@ -211,6 +213,46 @@ const ADD_FRIEND_PATTERN = /(?:加|➕|\+)\s*(?:我|一下|个)?\s*(?:qq|vx|wx|v
 export function looksLikeContactExchange(text: string) {
   const compact = String(text || "").replace(/[\s​-‍]+/gu, "");
   return PHONE_PATTERN.test(compact) || CONTACT_HANDLE_PATTERN.test(compact) || ADD_FRIEND_PATTERN.test(compact);
+}
+
+// 社群里拦下的粗口。只收脏话本身：“废物”“神经病”这类同学也会拿来说自己的词不收；
+// “他妈的”“妈逼”“鸡吧”和“他妈的手机”“我妈逼我考研”“吃炸鸡吧”分不开，也不收。拿不准的留给小艾绒撤回。
+const ROOM_PROFANITY = [
+  "傻逼", "傻屄", "傻b", "傻x", "傻叉", "傻屌", "傻哔", "煞笔", "煞逼",
+  "操你妈", "操你大爷", "操你全家", "操你祖宗", "我操你", "操他妈", "操她妈", "操尼玛",
+  "草你妈", "草你大爷", "草泥马", "草尼玛", "艹", "肏", "屄",
+  "日你妈", "日你大爷", "日你先人", "干你妈", "干你娘", "干死你",
+  "妈了个逼", "妈个逼", "妈卖批", "麻卖批", "尼玛逼", "滚你妈", "你妈死了", "死全家",
+  "骚逼", "臭逼", "贱逼", "烂逼", "逼养的", "鸡巴",
+  "婊子", "婊砸", "绿茶婊", "臭婊", "贱人", "贱货", "骚货", "烂货", "荡妇",
+  "狗日的", "狗娘养", "狗杂种", "王八蛋", "王八羔子", "龟孙", "龟儿子", "吃屎",
+  "你去死", "去死吧你", "你怎么不去死",
+].map(normalizeKeywordText);
+// 拼音缩写要整词出现才算，免得拦下 USB、Sb2O3 这类正常写法。
+const ROOM_PROFANITY_LATIN = /(?<![a-z0-9])(?:nmsl|cnm|cnmb|nmb|wdnmd|shabi|sb)(?![a-z0-9])/u;
+
+export const TREEHOLE_BLOCKED_WORDS_MAX = 300;
+
+/** 后台填的屏蔽词：一行一个（逗号、顿号也能分隔），忽略大小写、空格和标点；只有一个字的词容易误伤，不收。 */
+export function parseRoomBlockedWords(raw: string) {
+  const words = new Set<string>();
+  for (const part of String(raw || "").split(/[\n\r,，、;；]+/u)) {
+    const word = normalizeKeywordText(part);
+    if ([...word].length >= 2) words.add(word);
+    if (words.size >= TREEHOLE_BLOCKED_WORDS_MAX) break;
+  }
+  return [...words];
+}
+
+/** 社群消息能不能发：粗口、后台屏蔽词、全站违禁词（色情、枪支、毒品交易）都在本机比对，内容不离开服务器。 */
+export function roomMessageBlockReason(text: string, blockedWords = ""): "profanity" | "blocked-word" | "site-keyword" | null {
+  const raw = String(text || "");
+  if (!raw.trim()) return null;
+  const compact = normalizeKeywordText(raw);
+  if (ROOM_PROFANITY.some((term) => compact.includes(term)) || ROOM_PROFANITY_LATIN.test(raw.normalize("NFKC").toLowerCase())) return "profanity";
+  if (parseRoomBlockedWords(blockedWords).some((word) => compact.includes(word))) return "blocked-word";
+  if (reviewContentKeywords({ content: raw })) return "site-keyword";
+  return null;
 }
 
 export type RevealApprovalState = {

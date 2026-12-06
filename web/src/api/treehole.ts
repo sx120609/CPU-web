@@ -382,6 +382,7 @@ export interface TreeholeConfig extends TreeholeHelp {
   studentOnly: boolean;
   bookingPlace: string;
   roomRules: string;
+  roomBlockedWords: string;
 }
 
 type Page<T> = { total: number; page: number; size: number; list: T[] };

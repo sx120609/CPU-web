@@ -23,6 +23,7 @@ import {
   looksLikeContactExchange,
   nextRoomSeq,
   roomInfoChanges,
+  roomMessageBlockReason,
   roomCategoryLabel,
   DEFAULT_ROOM_RULES,
   roomMemberAlias,
@@ -184,6 +185,12 @@ treeholeRoomRouter.post("/rooms/:id/messages", validate(sendSchema), async (req,
     if (!body.content && !body.imageId) throw Errors.badRequest("消息不能为空");
     if (member.role === "visitor" && looksLikeContactExchange(body.content)) {
       throw Errors.badRequest("社群里不能交换联系方式或互加好友，保护好彼此的匿名");
+    }
+    if (member.role === "visitor" && body.content) {
+      const config = await loadTreeholeConfig(viewer.schoolId);
+      if (roomMessageBlockReason(body.content, config.roomBlockedWords)) {
+        throw Errors.badRequest("这条消息里有不适合发在社群里的用语，换个说法再发吧");
+      }
     }
     takeTreeholeRate(`room-message:${viewer.userId}`, 20, 60_000, "发得太快了，慢一点也没关系");
     const message = await prisma.$transaction(async (tx) => {

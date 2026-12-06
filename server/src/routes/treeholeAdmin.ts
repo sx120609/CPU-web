@@ -768,6 +768,7 @@ const configSchema = z.object({
   emergencyNote: z.string().max(200),
   bookingPlace: z.string().max(120).optional().default(""),
   roomRules: z.string().max(1000).optional().default(""),
+  roomBlockedWords: z.string().max(3000).optional().default(""),
 });
 
 treeholeAdminRouter.put("/config", validate(configSchema), async (req, res, next) => {

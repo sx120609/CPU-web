@@ -33,6 +33,8 @@ export type TreeholeConfig = {
   emergencyNote: string;
   bookingPlace: string;
   roomRules: string;
+  /** 社群屏蔽词，一行一个；只有核心管理员能看到。 */
+  roomBlockedWords: string;
 };
 
 export const DEFAULT_TREEHOLE_CONFIG: TreeholeConfig = {
@@ -46,6 +48,7 @@ export const DEFAULT_TREEHOLE_CONFIG: TreeholeConfig = {
   emergencyNote: "如果你正处在危险之中，请立即拨打 110 或 120，或拨打全国心理援助热线 12356。",
   bookingPlace: "",
   roomRules: "",
+  roomBlockedWords: "",
 };
 
 const CONFIG_LIMITS: Record<Exclude<keyof TreeholeConfig, "open" | "studentOnly">, number> = {
@@ -57,6 +60,7 @@ const CONFIG_LIMITS: Record<Exclude<keyof TreeholeConfig, "open" | "studentOnly"
   emergencyNote: 200,
   bookingPlace: 120,
   roomRules: 1000,
+  roomBlockedWords: 3000,
 };
 
 export function normalizeTreeholeConfig(raw: unknown): TreeholeConfig {

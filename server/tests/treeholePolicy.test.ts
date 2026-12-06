@@ -24,7 +24,47 @@ import {
   hostDisplayName,
   normalizeHostNickname,
   roomInfoChanges,
+  parseRoomBlockedWords,
+  roomMessageBlockReason,
 } from "../src/services/treeholePolicy";
+
+test("room messages with profanity are held back, however they are spaced or cased", () => {
+  for (const text of ["你就是个傻逼", "傻 * 逼", "ＳＢ", "你个sb", "草泥马", "NMSL", "操你妈的", "滚，你去死"]) {
+    assert.equal(roomMessageBlockReason(text), "profanity", text);
+  }
+});
+
+test("everyday venting is not mistaken for profanity", () => {
+  for (const text of [
+    "我妈逼我考研，真的受不了",
+    "他妈的手机一直响",
+    "我觉得自己就是个废物，是不是神经病",
+    "有时候真的想去死",
+    "晚上去吃炸鸡吧",
+    "玩了几把游戏心情好点了",
+    "USB 接口坏了，Sb2O3 的实验又没做出来",
+    "卧槽今天又被导师骂了",
+    "杂种优势那章没复习完",
+    "气死妈妈了",
+    "明天去操场跑步",
+  ]) {
+    assert.equal(roomMessageBlockReason(text), null, text);
+  }
+});
+
+test("admins' blocked words apply after trimming, and one-character words are ignored", () => {
+  const words = "某个词\n Two Words ，躺平、逼\n\n某个词";
+  assert.deepEqual(parseRoomBlockedWords(words), ["某个词", "twowords", "躺平"]);
+  assert.equal(roomMessageBlockReason("这里提到了某 个 词", words), "blocked-word");
+  assert.equal(roomMessageBlockReason("TWO-WORDS!", words), "blocked-word");
+  assert.equal(roomMessageBlockReason("被逼无奈", words), null);
+  assert.equal(roomMessageBlockReason("今天还行", words), null);
+  assert.equal(roomMessageBlockReason("", words), null);
+});
+
+test("site-wide prohibited keywords also stop a room message", () => {
+  assert.equal(roomMessageBlockReason("出售冰毒，量大从优"), "site-keyword");
+});
 
 // 2026-10-26 是周一。北京时间 19:30 = UTC 11:30。
 const mondayEvening = new Date("2026-10-26T11:30:00Z");
