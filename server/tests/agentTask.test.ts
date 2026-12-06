@@ -32,6 +32,8 @@ import { describeSchedule, nextScheduleRun, parseScheduleWeekdays } from "../src
 import { ALL_AGENT_TASK_TOOLS, NODE_TASK_TOOLS, type AgentTaskTool } from "../src/services/agentTask/tools";
 import {
   attachPersonalNode,
+  checkPersonalNodeDrain,
+  personalNodesDraining,
   getPersonalNodeState,
   handlePersonalNodeResult,
   onPersonalNodeChange,
@@ -546,6 +548,28 @@ test("节点报错、断开、被另一台顶掉、不支持的动作", async ()
   assert.equal(getPersonalNodeState(7).online, false);
   assert.ok(getPersonalNodeState(7).lastSeenAt);
   assert.deepEqual(changes, [false]);
+});
+
+test("部署交接时放开节点的长连接，让它重连到新实例", async () => {
+  let handoff = false;
+  resetPersonalNodesForTests(() => handoff);
+  const res = fakeResponse();
+  attachPersonalNode(7, hello(), res);
+  assert.equal(checkPersonalNodeDrain(), false);
+  assert.equal(res.writableEnded, false);
+  const pending = requestPersonalNode(7, "browser.open", { url: "https://example.com" });
+
+  handoff = true;
+  assert.equal(checkPersonalNodeDrain(), true);
+  // 连接由主站这头结束，旧实例端口上才排得空；节点收到 restart 后自己重连
+  assert.equal(res.writableEnded, true);
+  assert.ok(sent(res).some(([name, payload]) => name === "bye" && payload.reason === "restart"));
+  await assert.rejects(pending, (error: any) => error.code === PersonalNodeErrorCode.offline);
+  assert.equal(getPersonalNodeState(7).online, false);
+  // 交接开始后这个实例不再接新的节点连接
+  assert.equal(personalNodesDraining(), true);
+  resetPersonalNodesForTests();
+  assert.equal(personalNodesDraining(), false);
 });
 
 test("取消和等节点重连", async () => {

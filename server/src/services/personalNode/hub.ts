@@ -10,6 +10,7 @@ import {
   type PersonalNodeHello,
   type PersonalNodeResult,
 } from "./protocol";
+import { qqBotDrainRequested } from "../../utils/qqbotDeploymentDrain";
 
 /**
  * 在线的拾间节点，只放在内存里：一个账号同时只认最后连上的那台。
@@ -99,8 +100,40 @@ function closeSession(session: NodeSession, code: string, message: string, bye?:
   }
 }
 
+/**
+ * 蓝绿部署要退掉这个实例时，部署脚本先写下交接文件（和 QQBot 交接用的是同一个），再等这个实例端口上的
+ * 连接走完才退它。节点的事件流是一直不断的长连接，不主动放手就永远走不完，后面的部署全被挡住。
+ * 所以一看到交接文件就让节点断开：它过几秒重连，连到的是新实例。
+ */
+let drainRequested: () => boolean = qqBotDrainRequested;
+let draining = false;
+let drainWatch: NodeJS.Timeout | null = null;
+
+export function personalNodesDraining() {
+  if (!draining && drainRequested()) draining = true;
+  return draining;
+}
+
+/** 看一眼要不要交接；要的话断开所有节点。返回这个实例是不是在交接中。 */
+export function checkPersonalNodeDrain() {
+  if (!personalNodesDraining()) return false;
+  if (drainWatch) {
+    clearInterval(drainWatch);
+    drainWatch = null;
+  }
+  closeAllPersonalNodes("restart");
+  return true;
+}
+
+function watchDeploymentDrain() {
+  if (drainWatch || draining) return;
+  drainWatch = setInterval(checkPersonalNodeDrain, 2_000);
+  drainWatch.unref?.();
+}
+
 /** 节点连上来：接管这条响应当事件流，直到它断开。 */
 export function attachPersonalNode(userId: number, hello: PersonalNodeHello, res: Response) {
+  watchDeploymentDrain();
   const previous = sessions.get(userId);
   if (previous) {
     sessions.delete(userId);
@@ -252,7 +285,11 @@ export function closeAllPersonalNodes(reason = "restart") {
   for (const session of [...sessions.values()]) closeSession(session, PersonalNodeErrorCode.offline, "主站正在更新，节点稍后会自动连回来", reason);
 }
 
-export function resetPersonalNodesForTests() {
+export function resetPersonalNodesForTests(drainCheck: () => boolean = qqBotDrainRequested) {
+  drainRequested = drainCheck;
+  draining = false;
+  if (drainWatch) clearInterval(drainWatch);
+  drainWatch = null;
   for (const session of [...sessions.values()]) closeSession(session, PersonalNodeErrorCode.offline, "reset");
   sessions.clear();
   lastSeen.clear();

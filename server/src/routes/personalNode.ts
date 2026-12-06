@@ -2,7 +2,7 @@ import type { Request, Router } from "express";
 import { securityRateLimit } from "../middleware/securityRateLimit";
 import { isPlatformAdmin } from "../schools/store";
 import { agentTaskAllowedFor, getAgentTaskConfig } from "../services/agentTask/config";
-import { attachPersonalNode, handlePersonalNodeResult } from "../services/personalNode/hub";
+import { attachPersonalNode, handlePersonalNodeResult, personalNodesDraining } from "../services/personalNode/hub";
 import {
   PERSONAL_NODE_PROTOCOL_VERSION,
   personalNodeHelloSchema,
@@ -33,6 +33,8 @@ export function registerPersonalNodeRoutes(router: Router, loadAccessToken: (req
   router.post("/node/stream", securityRateLimit("personal-node", 30, 60_000), async (req, res, next) => {
     try {
       const token = await authorize(req);
+      // 这个实例正在被新版本替换：不再接新的长连接，节点稍后重连会连到新实例
+      if (personalNodesDraining()) throw Errors.unavailable("主站正在更新，节点稍后会自动连回来");
       const config = await getAgentTaskConfig();
       if (!agentTaskAllowedFor(config, isPlatformAdmin(token.user))) throw Errors.forbidden("拾间AI 任务暂未开放");
       const hello = personalNodeHelloSchema.safeParse(req.body);
