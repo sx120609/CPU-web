@@ -39,6 +39,7 @@ import {
   type SessionMessageRow,
 } from "../services/treeholeSessions";
 import {
+  canEndSession,
   generateVisitorAlias,
   hostDisplayName,
   normalizeTopics,
@@ -250,13 +251,13 @@ treeholeRouter.post("/sessions", validate(createSessionSchema), async (req, res,
       if (!user?.studentSso) throw Errors.forbidden(`树洞仅面向在校同学，请先用学校统一身份认证登录${getSchool(user?.schoolId).brandName}`);
     }
     if (!body.content && !body.imageId) throw Errors.badRequest("先说点什么吧");
-    const open = await prisma.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active" }, select: { id: true } });
+    const open = await prisma.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active", startedBy: "visitor" }, select: { id: true } });
     if (open) throw Errors.conflict("你还有一条留言没有结束，可以接着在里面说，或者先结束它再写新的");
     takeTreeholeRate(`session:${viewer.userId}`, 6, 24 * 60 * 60_000, "今天写的留言有点多了，可以接着之前的留言说");
 
     const session = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${-71000}::int, ${viewer.userId}::int)`;
-      const active = await tx.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active" }, select: { id: true } });
+      const active = await tx.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active", startedBy: "visitor" }, select: { id: true } });
       if (active) throw Errors.conflict("你还有一条留言没有结束，可以接着在里面说，或者先结束它再写新的");
       const now = new Date();
       const created = await tx.treeholeSession.create({
@@ -457,10 +458,12 @@ function counterpartUserId(session: { visitorId: number; host: { userId: number 
   return senderRole === "visitor" ? session.host?.userId ?? null : session.visitorId;
 }
 
-function messageReminder(session: { id: number; alias: string }, senderRole: "visitor" | "host") {
-  return senderRole === "visitor"
-    ? { title: "树洞有新消息", content: `${session.alias} 给你发来了新消息。`, link: `/treehole/session/${session.id}`, type: "treehole-message", extra: { sessionId: session.id } }
-    : { title: "小艾绒回复你了", content: "你在艾绒树洞的倾诉有了新回复。", link: `/treehole/session/${session.id}`, type: "treehole-message", extra: { sessionId: session.id } };
+function messageReminder(session: { id: number; alias: string; startedBy: string }, senderRole: "visitor" | "host") {
+  const base = { link: `/treehole/session/${session.id}`, type: "treehole-message", extra: { sessionId: session.id } };
+  if (senderRole === "visitor") return { ...base, title: "树洞有新消息", content: `${session.alias} 给你发来了新消息。` };
+  return session.startedBy === "host"
+    ? { ...base, title: "小艾绒给你发了新消息", content: "你和小艾绒的私聊有了新消息。" }
+    : { ...base, title: "小艾绒回复你了", content: "你在艾绒树洞的倾诉有了新回复。" };
 }
 
 async function remindIfStillUnread(sessionId: number, senderRole: "visitor" | "host", messageId: number) {
@@ -541,12 +544,15 @@ treeholeRouter.post("/sessions/:id/end", async (req, res, next) => {
   try {
     const viewer = viewerOf(res);
     const { session, role } = await loadSessionFor(parseTreeholeId(req.params.id, "会话编号"), viewer);
-    if (role !== "visitor") throw Errors.forbidden("只有来访者本人可以结束这次倾诉");
+    if (!canEndSession(role, session.startedBy)) throw Errors.forbidden("只有来访者本人可以结束这次倾诉");
     if (session.status !== "active") throw Errors.badRequest("这次倾诉已经结束了");
+    const notice = session.startedBy !== "host"
+      ? "来访者结束了本次倾诉，这个虚拟 ID 已失效。"
+      : role === "host" ? "小艾绒结束了这段私聊。" : "同学结束了这段私聊。";
     await prisma.$transaction(async (tx) => {
       const now = new Date();
-      await tx.treeholeMessage.create({ data: { sessionId: session.id, sender: "system", kind: "notice", content: "来访者结束了本次倾诉，这个虚拟 ID 已失效。" } });
-      await tx.treeholeSession.update({ where: { id: session.id }, data: { status: "ended", endedAt: now, endedBy: "visitor", lastMessageAt: now } });
+      await tx.treeholeMessage.create({ data: { sessionId: session.id, sender: "system", kind: "notice", content: notice } });
+      await tx.treeholeSession.update({ where: { id: session.id }, data: { status: "ended", endedAt: now, endedBy: role, lastMessageAt: now } });
     });
     ok(res, { ended: true });
   } catch (error) {

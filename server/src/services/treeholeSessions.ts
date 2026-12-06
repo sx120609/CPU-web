@@ -21,6 +21,7 @@ import {
 export const SESSION_INCLUDE = {
   host: { include: { shifts: true } },
   crisis: { select: { id: true, status: true } },
+  room: { select: { id: true, name: true } },
 } as const;
 
 export type SessionWithHost = Prisma.TreeholeSessionGetPayload<{ include: typeof SESSION_INCLUDE }>;
@@ -58,6 +59,9 @@ export function serializeSession(session: SessionWithHost, role: TreeholeSession
     topics: session.topics,
     claimStatus: claimStatusOf(session),
     claimedAt: session.claimedAt,
+    // 群管理员从社群里发起的私聊：startedBy 为 host，fromRoom 是来源社群。
+    startedBy: session.startedBy === "host" ? "host" as const : "visitor" as const,
+    fromRoom: session.startedBy === "host" && session.room ? { id: session.room.id, name: session.room.name } : null,
     // 留言待认领时还没有洞主
     host: host && presence ? {
       id: host.id,

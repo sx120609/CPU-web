@@ -51,6 +51,7 @@ const ACTION_LABELS: Record<string, string> = {
   "room.view": "查阅社群",
   "room.close": "关闭社群",
   "room.member.remove": "移出群成员",
+  "room.member.chat": "私聊群成员",
   "room.message.recall": "撤回群消息",
   "room.application.approve": "通过入群申请",
   "room.application.reject": "拒绝入群申请",

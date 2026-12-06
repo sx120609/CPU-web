@@ -630,8 +630,8 @@ treeholeAdminRouter.get("/stats", validate(statsSchema, "query"), async (req, re
     requireTreeholeAdmin(viewer);
     const { days } = req.query as unknown as z.infer<typeof statsSchema>;
     const since = new Date(Date.now() - days * 86_400_000);
-    const [sessions, cases, openCases, activeSessions, hosts, rooms, roomMessages, bookings] = await Promise.all([
-      prisma.treeholeSession.findMany({ where: { createdAt: { gte: since }, ...sessionsOfSchool(viewer.schoolId) }, select: { createdAt: true, mode: true, tag: true, hostId: true, status: true, topics: true, firstReplyAt: true } }),
+    const [allSessions, cases, openCases, activeSessions, hosts, rooms, roomMessages, bookings] = await Promise.all([
+      prisma.treeholeSession.findMany({ where: { createdAt: { gte: since }, ...sessionsOfSchool(viewer.schoolId) }, select: { createdAt: true, mode: true, tag: true, hostId: true, status: true, topics: true, firstReplyAt: true, startedBy: true } }),
       prisma.treeholeCrisisCase.findMany({ where: { createdAt: { gte: since }, ...casesOfSchool(viewer.schoolId) }, select: { urgency: true, status: true } }),
       prisma.treeholeCrisisCase.count({ where: { status: { not: "closed" }, ...casesOfSchool(viewer.schoolId) } }),
       prisma.treeholeSession.count({ where: { status: "active", ...sessionsOfSchool(viewer.schoolId) } }),
@@ -640,6 +640,8 @@ treeholeAdminRouter.get("/stats", validate(statsSchema, "query"), async (req, re
       prisma.treeholeRoomMessage.groupBy({ by: ["roomId"], where: { createdAt: { gte: since }, kind: { not: "notice" }, room: { schoolId: viewer.schoolId } }, _count: { _all: true } }),
       prisma.treeholeBooking.findMany({ where: { schoolId: viewer.schoolId, startAt: { gte: since } }, select: { hostId: true, status: true, startAt: true, endAt: true } }),
     ]);
+    // 群管理员发起的私聊单独计数，不混进留言数、已回复和标签统计。
+    const sessions = allSessions.filter((session) => session.startedBy !== "host");
     const byHost = new Map<number, number>();
     const bookingsByHost = new Map<number, number>();
     const byTopic = new Map<string, number>();
@@ -669,8 +671,9 @@ treeholeAdminRouter.get("/stats", validate(statsSchema, "query"), async (req, re
         live: sessions.filter((session) => session.mode === "live").length,
         unclaimed: sessions.filter((session) => session.hostId === null && session.status === "active").length,
         replied: sessions.filter((session) => session.firstReplyAt !== null).length,
-        focus: sessions.filter((session) => session.tag === "focus").length,
-        crisis: sessions.filter((session) => session.tag === "crisis").length,
+        chats: allSessions.length - sessions.length,
+        focus: allSessions.filter((session) => session.tag === "focus").length,
+        crisis: allSessions.filter((session) => session.tag === "crisis").length,
         ended: sessions.filter((session) => session.status === "ended").length,
         activeNow: activeSessions,
       },

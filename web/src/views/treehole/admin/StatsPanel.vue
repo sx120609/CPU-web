@@ -21,6 +21,7 @@
         <div class="th-stat"><div class="th-stat-label">未结案工单（当前）</div><div class="th-stat-value">{{ stats.cases.openNow }}</div></div>
         <div class="th-stat"><div class="th-stat-label">进行中会话（当前）</div><div class="th-stat-value">{{ stats.sessions.activeNow }}</div></div>
         <div class="th-stat"><div class="th-stat-label">预约取消或未接受</div><div class="th-stat-value">{{ stats.bookings.cancelled }}</div></div>
+        <div class="th-stat"><div class="th-stat-label">社群里发起的私聊</div><div class="th-stat-value">{{ stats.sessions.chats }}</div></div>
       </div>
 
       <h3 class="th-h3">留言标签</h3>

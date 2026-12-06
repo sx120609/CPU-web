@@ -52,6 +52,9 @@ export interface TreeholeSession {
   topics: string[];
   claimStatus: TreeholeClaimStatus;
   claimedAt: string | null;
+  /** host：群管理员从社群里发起的私聊 */
+  startedBy: "visitor" | "host";
+  fromRoom: { id: number; name: string } | null;
   /** 留言待认领时为空 */
   host: TreeholeHost | null;
   contact: string | null;
@@ -120,6 +123,15 @@ export interface TreeholeSessionDetail {
   inviteRooms?: Array<{ id: number; name: string; category: string; categoryLabel: string }>;
 }
 
+/** 引用的那条消息。recalled：原消息已撤回；hidden：是你进群之前的消息。这两种都不带原文。 */
+export interface TreeholeRoomQuote {
+  id: number;
+  alias: string;
+  isHost: boolean;
+  state: "ok" | "recalled" | "hidden";
+  text: string;
+}
+
 export interface TreeholeRoomMessage {
   id: number;
   memberId: number;
@@ -129,6 +141,7 @@ export interface TreeholeRoomMessage {
   kind: "text" | "image" | "notice";
   content: string;
   image: TreeholeImageRef | null;
+  quote: TreeholeRoomQuote | null;
   recalled: boolean;
   createdAt: string;
 }
@@ -177,6 +190,9 @@ export interface TreeholeRoomMember {
   recommendedBy: string | null;
   joinedAt: string;
   mine: boolean;
+  /** 我是群管理员、对方是群里的同学时可以私聊 */
+  canChat: boolean;
+  chatSessionId: number | null;
 }
 
 export interface TreeholePresence {
@@ -357,7 +373,7 @@ export interface TreeholeAdminRoom {
 
 export interface TreeholeStats {
   days: number;
-  sessions: { total: number; async: number; live: number; unclaimed: number; replied: number; focus: number; crisis: number; ended: number; activeNow: number };
+  sessions: { total: number; async: number; live: number; unclaimed: number; replied: number; chats: number; focus: number; crisis: number; ended: number; activeNow: number };
   topics: Array<{ topic: string; count: number }>;
   bookings: { total: number; pending: number; confirmed: number; done: number; cancelled: number };
   cases: { total: number; urgent: number; high: number; openNow: number };
@@ -434,7 +450,8 @@ export const treeholeApi = {
   room: (id: number) => request.get<TreeholeRoomDetail>(`/treehole/rooms/${id}`),
   roomMessages: (id: number, params: { after?: number; before?: number }) =>
     request.get<{ room: TreeholeRoomInfo; messages: TreeholeRoomMessage[]; recalledIds: number[]; hasMore: boolean; memberActive: boolean }>(`/treehole/rooms/${id}/messages`, params, quiet),
-  sendRoom: (id: number, payload: { content: string; imageId: number | null }) => request.post<TreeholeRoomMessage>(`/treehole/rooms/${id}/messages`, payload),
+  sendRoom: (id: number, payload: { content: string; imageId: number | null; replyToId: number | null }) => request.post<TreeholeRoomMessage>(`/treehole/rooms/${id}/messages`, payload),
+  chatWithMember: (roomId: number, memberId: number, content: string) => request.post<{ id: number; existing: boolean }>(`/treehole/rooms/${roomId}/members/${memberId}/chat`, { content }),
   leaveRoom: (id: number) => request.post<{ left: boolean }>(`/treehole/rooms/${id}/leave`),
   enterRoom: (id: number) => request.post<{ memberId: number }>(`/treehole/rooms/${id}/enter`),
   closeRoom: (id: number, reason: string) => request.post<{ closed: boolean }>(`/treehole/rooms/${id}/close`, { reason }),

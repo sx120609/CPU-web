@@ -62,10 +62,10 @@
       <template v-else-if="tab === 'sessions'">
         <section class="th-group th-group--flush">
           <div class="th-group-head">
-            <h2 class="th-h2">我认领的留言</h2>
+            <h2 class="th-h2">我认领的留言和私聊</h2>
             <span class="th-muted">{{ overview.activeSessions.length }} 条进行中</span>
           </div>
-          <div v-if="!overview.activeSessions.length" class="th-empty"><p>现在没有进行中的留言，可以去“待认领”看看。</p></div>
+          <div v-if="!overview.activeSessions.length" class="th-empty"><p>现在没有进行中的留言，可以去“待认领”看看。在社群里点同学的消息可以发起私聊。</p></div>
           <div v-else class="th-rows">
             <SessionRow v-for="session in overview.activeSessions" :key="session.id" :session="session" />
           </div>
@@ -225,11 +225,15 @@ const SessionRow = defineComponent({
         h("div", { class: "th-row-copy" }, [
           h("div", { class: "th-row-title" }, [
             session.alias,
-            h("em", { class: ["th-chip", claimStatusTone(session.claimStatus, ended)] }, claimStatusLabel(session.claimStatus, ended)),
+            // 私聊是自己发起的，没有“认领／回复”进度。
+            session.startedBy === "host"
+              ? [h("em", { class: "th-chip is-brand" }, "私聊"), ended ? h("em", { class: "th-chip" }, "已结束") : null]
+              : h("em", { class: ["th-chip", claimStatusTone(session.claimStatus, ended)] }, claimStatusLabel(session.claimStatus, ended)),
             session.tag && session.tag !== "normal" ? h("em", { class: ["th-chip", tagTone(session.tag)] }, tagLabel(session.tag)) : null,
             ...session.topics.map((topic) => h("em", { class: "th-chip" }, `#${topic}`)),
           ]),
           h("div", { class: "th-row-preview" }, session.preview || ""),
+          session.fromRoom ? h("p", { class: "th-meta" }, [h("span", `来自「${session.fromRoom.name}」`)]) : null,
         ]),
         session.unread ? h("span", { class: "th-badge" }, String(session.unread)) : null,
         h("span", { class: "th-muted" }, timeText(session.lastMessageAt)),

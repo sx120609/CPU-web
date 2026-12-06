@@ -19,12 +19,14 @@ import {
   type TreeholeViewer,
 } from "../services/treehole";
 import {
+  canQuoteRoomMessage,
   hostDisplayName,
   looksLikeContactExchange,
   nextRoomSeq,
   roomAiBlockMessage,
   roomInfoChanges,
   roomMessageBlockReason,
+  roomQuotePreview,
   roomCategoryLabel,
   DEFAULT_ROOM_RULES,
   roomMemberAlias,
@@ -37,6 +39,7 @@ import { reviewRoomMessageWithAi } from "../services/treeholeRoomReview";
 export const treeholeRoomRouter = Router();
 
 const ROOM_LOCK = -71001;
+const ROOM_CHAT_LOCK = -71002;
 const MESSAGE_PAGE = 50;
 
 async function loadRoomFor(roomId: number, viewer: TreeholeViewer) {
@@ -57,17 +60,35 @@ async function roomHostUserIds(roomId: number, store: Prisma.TransactionClient |
 }
 
 async function serializeRoomMessages(messages: TreeholeRoomMessage[], viewer: TreeholeViewer, me: TreeholeRoomMember | null) {
-  const memberIds = [...new Set(messages.map((message) => message.memberId))];
+  const quotedIds = [...new Set(messages.map((message) => message.replyToId).filter((id): id is number => typeof id === "number"))];
+  const quoted = quotedIds.length
+    ? await prisma.treeholeRoomMessage.findMany({
+      where: { id: { in: quotedIds }, roomId: { in: [...new Set(messages.map((message) => message.roomId))] } },
+      select: { id: true, roomId: true, memberId: true, kind: true, content: true, recalledAt: true, createdAt: true },
+    })
+    : [];
+  const quotedMap = new Map(quoted.map((row) => [row.id, row]));
+  const memberIds = [...new Set([...messages, ...quoted].map((message) => message.memberId))];
   const [members, images] = await Promise.all([
     memberIds.length ? prisma.treeholeRoomMember.findMany({ where: { id: { in: memberIds } }, select: { id: true, alias: true, role: true } }) : [],
     imageSummaries(messages.filter((message) => !message.recalledAt || viewer.isAdmin).map((message) => message.imageId)),
   ]);
   const memberMap = new Map(members.map((member) => [member.id, member]));
+  const quoteViewer = { role: me?.role === "visitor" ? "visitor" as const : "host" as const, joinedAt: me?.joinedAt ?? null };
   return messages.map((message) => {
     const author = memberMap.get(message.memberId);
     const recalled = Boolean(message.recalledAt);
     // 撤回的消息只有核心管理员还能看到原文，用于违规记录。
     const showOriginal = !recalled || viewer.isAdmin;
+    const source = message.replyToId ? quotedMap.get(message.replyToId) : null;
+    const quote = showOriginal && source && source.roomId === message.roomId
+      ? {
+        id: source.id,
+        alias: memberMap.get(source.memberId)?.alias ?? "已离开的成员",
+        isHost: memberMap.get(source.memberId)?.role === "host",
+        ...roomQuotePreview(source, quoteViewer),
+      }
+      : null;
     return {
       id: message.id,
       memberId: message.memberId,
@@ -77,6 +98,7 @@ async function serializeRoomMessages(messages: TreeholeRoomMessage[], viewer: Tr
       kind: message.kind,
       content: showOriginal ? message.content : "",
       image: showOriginal && message.imageId ? images.get(message.imageId) ?? null : null,
+      quote,
       recalled,
       createdAt: message.createdAt,
     };
@@ -175,6 +197,7 @@ treeholeRoomRouter.get("/rooms/:id/messages", validate(pageSchema, "query"), asy
 const sendSchema = z.object({
   content: z.string().trim().max(1000, "单条消息不能超过 1000 字").optional().default(""),
   imageId: z.number().int().positive().nullable().optional().default(null),
+  replyToId: z.number().int().positive().nullable().optional().default(null),
 });
 
 treeholeRoomRouter.post("/rooms/:id/messages", validate(sendSchema), async (req, res, next) => {
@@ -185,6 +208,13 @@ treeholeRoomRouter.post("/rooms/:id/messages", validate(sendSchema), async (req,
     if (!member) throw Errors.forbidden("你不在这个社群里");
     if (room.status !== "active") throw Errors.badRequest("这个社群已经关闭");
     if (!body.content && !body.imageId) throw Errors.badRequest("消息不能为空");
+    if (body.replyToId) {
+      const quoted = await prisma.treeholeRoomMessage.findFirst({
+        where: { id: body.replyToId, roomId: room.id },
+        select: { kind: true, recalledAt: true, createdAt: true },
+      });
+      if (!canQuoteRoomMessage(quoted, member)) throw Errors.badRequest("引用的那条消息已经不在了，去掉引用再发吧");
+    }
     if (member.role === "visitor" && looksLikeContactExchange(body.content)) {
       throw Errors.badRequest("社群里不能交换联系方式或互加好友，保护好彼此的匿名");
     }
@@ -204,7 +234,7 @@ treeholeRoomRouter.post("/rooms/:id/messages", validate(sendSchema), async (req,
     const message = await prisma.$transaction(async (tx) => {
       const image = body.imageId ? await claimTreeholeImage(tx, body.imageId, viewer.userId) : null;
       const created = await tx.treeholeRoomMessage.create({
-        data: { roomId: room.id, memberId: member.id, kind: image ? "image" : "text", content: body.content, imageId: image?.id ?? null },
+        data: { roomId: room.id, memberId: member.id, kind: image ? "image" : "text", content: body.content, imageId: image?.id ?? null, replyToId: body.replyToId },
       });
       await tx.treeholeRoom.update({ where: { id: room.id }, data: { lastMessageAt: created.createdAt } });
       await tx.treeholeRoomMember.update({ where: { id: member.id }, data: { readId: created.id } });
@@ -299,12 +329,20 @@ treeholeRoomRouter.post("/rooms/:id/close", validate(closeSchema), async (req, r
 treeholeRoomRouter.get("/rooms/:id/members", async (req, res, next) => {
   try {
     const viewer = viewerOf(res);
-    const { room, canModerate } = await loadRoomFor(parseTreeholeId(req.params.id, "社群编号"), viewer);
+    const { room, isRoomAdmin, canModerate } = await loadRoomFor(parseTreeholeId(req.params.id, "社群编号"), viewer);
     if (!canModerate) throw Errors.forbidden("只有群管理员可以查看成员");
     const members = await prisma.treeholeRoomMember.findMany({ where: { roomId: room.id, status: "active" }, orderBy: [{ role: "asc" }, { seq: "asc" }, { id: "asc" }] });
     const recommenderIds = [...new Set(members.map((member) => member.recommendedById).filter((id): id is number => typeof id === "number"))];
     const recommenders = recommenderIds.length ? await prisma.treeholeStaff.findMany({ where: { id: { in: recommenderIds } }, select: { id: true, hostCode: true, hostNickname: true } }) : [];
     const recommenderOf = new Map(recommenders.map((row) => [row.id, row]));
+    // 我和哪些成员还有没结束的私聊：成员列表里显示“继续私聊”。
+    const chats = isRoomAdmin && viewer.staff
+      ? await prisma.treeholeSession.findMany({
+        where: { startedBy: "host", hostId: viewer.staff.id, roomId: room.id, status: "active", roomMemberId: { in: members.map((member) => member.id) } },
+        select: { id: true, roomMemberId: true },
+      })
+      : [];
+    const chatOf = new Map(chats.map((row) => [row.roomMemberId, row.id]));
     ok(res, members.map((member) => ({
       id: member.id,
       alias: member.alias,
@@ -313,7 +351,70 @@ treeholeRoomRouter.get("/rooms/:id/members", async (req, res, next) => {
       recommendedBy: member.recommendedById ? hostDisplayName(recommenderOf.get(member.recommendedById)?.hostCode, recommenderOf.get(member.recommendedById)?.hostNickname) : null,
       joinedAt: member.joinedAt,
       mine: member.userId === viewer.userId,
+      canChat: isRoomAdmin && member.role === "visitor" && member.userId !== viewer.userId && room.status === "active",
+      chatSessionId: chatOf.get(member.id) ?? null,
     })));
+  } catch (error) {
+    next(error);
+  }
+});
+
+const chatSchema = z.object({
+  content: z.string().trim().min(2, "先写一句开场白，让同学知道你为什么找他").max(1000, "开场白不能超过 1000 字"),
+});
+
+// 私聊：群管理员担心某位同学时，单独开一段一对一对话。沿用留言倾诉的会话，高危转介等流程照常可用。
+treeholeRoomRouter.post("/rooms/:id/members/:memberId/chat", validate(chatSchema), async (req, res, next) => {
+  try {
+    const viewer = viewerOf(res);
+    const body = req.body as z.infer<typeof chatSchema>;
+    const { room, isRoomAdmin } = await loadRoomFor(parseTreeholeId(req.params.id, "社群编号"), viewer);
+    if (!isRoomAdmin) throw Errors.forbidden("只有群管理员可以私聊群里的同学");
+    const staff = requireTreeholeHost(viewer);
+    if (room.status !== "active") throw Errors.badRequest("社群已经关闭");
+    const target = await prisma.treeholeRoomMember.findFirst({ where: { id: parseTreeholeId(req.params.memberId, "成员编号"), roomId: room.id, status: "active" } });
+    if (!target) throw Errors.notFound("这位同学已经不在群里");
+    if (target.role !== "visitor" || target.userId === viewer.userId) throw Errors.badRequest("只能私聊群里的同学");
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ROOM_CHAT_LOCK}::int, ${target.id}::int)`;
+      // 只认“我在这个社群里向这位成员发起的私聊”：不能顺着它找到同学自己写的留言，那是另一个虚拟 ID。
+      const existing = await tx.treeholeSession.findFirst({
+        where: { startedBy: "host", hostId: staff.id, roomMemberId: target.id, status: "active" },
+        select: { id: true },
+      });
+      if (existing) return { id: existing.id, existing: true };
+      takeTreeholeRate(`room-chat:${viewer.userId}`, 10, 60 * 60_000, "发起的私聊有点多了，过一会儿再试");
+      const now = new Date();
+      const session = await tx.treeholeSession.create({
+        data: {
+          schoolId: viewer.schoolId,
+          visitorId: target.userId,
+          hostId: staff.id,
+          mode: "async",
+          startedBy: "host",
+          roomId: room.id,
+          roomMemberId: target.id,
+          alias: target.alias,
+          claimedAt: now,
+          firstReplyAt: now,
+          hostSeenAt: now,
+          visitorNotifiedAt: now,
+          lastMessageAt: now,
+        },
+      });
+      const first = await tx.treeholeMessage.create({ data: { sessionId: session.id, sender: "host", kind: "text", content: body.content } });
+      await tx.treeholeSession.update({ where: { id: session.id }, data: { hostReadId: first.id } });
+      await notifyTreehole([target.userId], {
+        title: "小艾绒想和你私聊",
+        content: `「${room.name}」的管理员 ${hostDisplayName(staff.hostCode, staff.hostNickname)} 给你发了一条私聊，只有你们两个人能看到。`,
+        link: `/treehole/session/${session.id}`,
+        type: "treehole-room-chat",
+        extra: { sessionId: session.id, roomId: room.id },
+      }, tx);
+      await writeTreeholeAudit({ actor: viewer, action: "room.member.chat", targetType: "room", targetId: room.id, detail: { name: room.name, alias: target.alias, sessionId: session.id } }, tx);
+      return { id: session.id, existing: false };
+    });
+    ok(res, result);
   } catch (error) {
     next(error);
   }

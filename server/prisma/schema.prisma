@@ -3284,7 +3284,11 @@ model TreeholeSession {
   topics            String[]  @default([]) // 留言标签：学业压力、情感、人际关系……
   claimedAt         DateTime?
   firstReplyAt      DateTime? // 洞主第一次回复的时间；用来区分“已认领”和“已回复”
-  alias             String // 本次会话的来访者虚拟 ID，结束后作废
+  alias             String // 本次会话的来访者虚拟 ID，结束后作废；私聊沿用同学当时的群内虚拟 ID
+  // 私聊：群管理员从社群里向某位同学发起的一对一对话。startedBy = host，roomId／roomMemberId 记来源。
+  startedBy         String    @default("visitor") // visitor / host
+  roomId            Int?
+  roomMemberId      Int? // TreeholeRoomMember.id
   status            String    @default("active") // active / ended
   tag               String    @default("normal") // normal / focus / crisis
   contact           String? // 来访者自愿留下的联系方式
@@ -3303,10 +3307,12 @@ model TreeholeSession {
 
   visitor  User                @relation("TreeholeVisitorSessions", fields: [visitorId], references: [id], onDelete: Restrict)
   host     TreeholeStaff?      @relation(fields: [hostId], references: [id], onDelete: Restrict)
+  room     TreeholeRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
   messages TreeholeMessage[]
   crisis   TreeholeCrisisCase?
 
   @@index([visitorId, lastMessageAt])
+  @@index([roomMemberId, status])
   @@index([hostId, status, lastMessageAt])
   @@index([schoolId, hostId, status, createdAt])
   @@index([tag, createdAt])
@@ -3424,6 +3430,7 @@ model TreeholeRoom {
   messages     TreeholeRoomMessage[]
   applications TreeholeRoomApplication[]
   proposal     TreeholeRoomProposal?
+  sessions     TreeholeSession[]
 
   @@index([schoolId, status, lastMessageAt])
   @@index([status, lastMessageAt])
@@ -3507,6 +3514,7 @@ model TreeholeRoomMessage {
   kind         String    @default("text") // text / image / notice
   content      String    @default("")
   imageId      Int?
+  replyToId    Int? // 引用的那条消息（同一社群里的 TreeholeRoomMessage.id）
   recalledAt   DateTime?
   recalledById Int? // userId
   createdAt    DateTime  @default(now())

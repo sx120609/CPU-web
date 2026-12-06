@@ -21,6 +21,7 @@ export const DEFAULT_ROOM_RULES = [
   "不发广告、政治敏感内容和其他无关或违法违规的内容。",
   "同学在群里发的文字会先经过自动审核（词库和 AI 服务），审核时只发送这条消息的文字，不带你的身份信息。",
   "这里是同学间的互助陪伴，不能代替专业心理咨询。如果你或群里有人有伤害自己的想法，请马上联系小艾绒或学校心理发展中心。",
+  "群管理员（小艾绒）担心你的状况时，可能会私聊你。私聊只有你和这位小艾绒能看到（社团核心管理员可以查阅），对方同样看不到你的真实身份，回不回复由你决定。",
   "违反须知的消息会被撤回，严重的会被移出社群。",
 ].join("\n");
 export const TREEHOLE_BOOKING_DAYS = 14;
@@ -334,6 +335,40 @@ export function shouldNotifyCounterpart(input: { seenAt?: Date | null; notifiedA
   if (!notifiedAt) return true;
   if (notifiedAt < seenAt) return true;
   return now.getTime() - notifiedAt >= TREEHOLE_RENOTIFY_MS;
+}
+
+export const ROOM_QUOTE_PREVIEW_MAX = 80;
+export type RoomQuoteState = "ok" | "recalled" | "hidden";
+
+/**
+ * 引用里显示的那一小段原文。原消息被撤回、或者是这位来访者进群之前的消息时不带内容：
+ * 来访者只能看到自己进群之后的消息，引用不能成为绕过去的口子。
+ */
+export function roomQuotePreview(
+  message: { kind: string; content: string; recalledAt: Date | null; createdAt: Date },
+  viewer: { role: "visitor" | "host" | "admin"; joinedAt?: Date | null },
+): { state: RoomQuoteState; text: string } {
+  if (message.recalledAt) return { state: "recalled", text: "" };
+  if (viewer.role === "visitor" && viewer.joinedAt && message.createdAt.getTime() < viewer.joinedAt.getTime()) return { state: "hidden", text: "" };
+  const words = [...message.content.replace(/\s+/gu, " ").trim()];
+  const text = words.length > ROOM_QUOTE_PREVIEW_MAX ? `${words.slice(0, ROOM_QUOTE_PREVIEW_MAX).join("")}…` : words.join("");
+  if (message.kind === "image") return { state: "ok", text: text ? `[图片] ${text}` : "[图片]" };
+  return { state: "ok", text };
+}
+
+/** 这条消息能不能被引用：系统提示和已撤回的不能，来访者也不能引用自己进群之前的消息。 */
+export function canQuoteRoomMessage(
+  message: { kind: string; recalledAt: Date | null; createdAt: Date } | null | undefined,
+  member: { role: string; joinedAt: Date },
+) {
+  if (!message || message.kind === "notice" || message.recalledAt) return false;
+  return member.role !== "visitor" || message.createdAt.getTime() >= member.joinedAt.getTime();
+}
+
+/** 留言只有来访者本人能结束；群管理员发起的私聊双方都能结束。核心管理员只能查阅。 */
+export function canEndSession(role: TreeholeSessionRole, startedBy: string) {
+  if (role === "visitor") return true;
+  return role === "host" && startedBy === "host";
 }
 
 export type RoomInfo = { name: string; category: string; intro: string };
