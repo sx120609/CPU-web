@@ -11,7 +11,22 @@ import QRCode from "qrcode";
 // Keep the QQBot image renderer in step with web/src/utils/markdown.ts. The
 // web renderer uses the same two delimiters and also promotes common bare
 // formula lines (for example `AUC = Dose / C`) to display math.
+/**
+ * GFM treats a single tilde as strikethrough, so `周一~周五 7:30~23:00` loses
+ * its middle. In Chinese text a lone ~ means "to" or a soft tone; only a
+ * doubled ~~ is strikethrough. Same rule as web/src/utils/markdownNormalize.ts.
+ */
+export const doubleTildeStrikethroughOnly = {
+  tokenizer: {
+    // false hands the text back to marked's own rule; undefined means "not strikethrough".
+    del(source: string): false | undefined {
+      return source.startsWith("~~") ? false : undefined;
+    },
+  },
+};
+
 const qqBotMarkdown = new Marked({ breaks: true, gfm: true });
+qqBotMarkdown.use(doubleTildeStrikethroughOnly);
 qqBotMarkdown.use({
   extensions: [
     {

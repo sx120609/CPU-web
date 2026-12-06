@@ -27,3 +27,19 @@ test("QQbot 在线回答页复用拾间AI布局并渲染 Markdown", () => {
   assert.doesNotMatch(html, /\*\*请先找回密码\*\*/u);
   assert.doesNotMatch(html, /<script>/iu);
 });
+
+test("QQbot 在线回答页不把单个波浪线当删除线", () => {
+  const html = renderQqBotAiReplyPage({
+    token: "abcdefghijklmnop",
+    question: "图书馆几点关门？",
+    answer: "- 自修室：周一~周五 7:30~23:00\n- 公共区域（2楼~6楼）：周一~周五 7:30~22:00\n\n原价 ~~30 元~~",
+    actions: [],
+    createdAt: new Date("2026-12-06T10:00:00Z"),
+    expiresAt: new Date("2027-01-06T10:00:00Z"),
+  });
+
+  assert.match(html, /周一~周五 7:30~23:00/u);
+  assert.match(html, /2楼~6楼/u);
+  assert.equal((html.match(/<del>/gu) || []).length, 1);
+  assert.match(html, /<del>30 元<\/del>/u);
+});

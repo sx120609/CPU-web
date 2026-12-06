@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
-import { marked } from "marked";
+import { Marked } from "marked";
 import { Router } from "express";
+import { doubleTildeStrikethroughOnly } from "../services/qqbot/aiReplyImage";
 import { getQqBotAiReplyShare, type QqBotAiReplyShareRecord } from "../services/qqbot/aiReplyShare";
 
 export const qqBotAiReplyRouter = Router();
@@ -110,12 +111,10 @@ export function renderQqBotAiReplyPage(record: QqBotAiReplyShareRecord): string 
   ].join("\n");
 }
 
+const shareMarkdown = new Marked({ breaks: true, gfm: true }, doubleTildeStrikethroughOnly);
+
 function renderShareMarkdown(markdown: string): string {
-  const raw = marked.parse(String(markdown || ""), {
-    async: false,
-    breaks: true,
-    gfm: true,
-  }) as string;
+  const raw = shareMarkdown.parse(String(markdown || ""), { async: false }) as string;
   const $ = cheerio.load('<div id="share-markdown">' + raw + "</div>", null, false);
   const root = $("#share-markdown");
   const allowedTags = new Set([

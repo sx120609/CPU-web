@@ -25,6 +25,20 @@ function normalizeStrongInLine(line: string) {
   return output + line.slice(from);
 }
 
+/**
+ * GFM 把单个波浪线也当删除线：`周一~周五 7:30~23:00` 会把中间一段划掉。
+ * 中文里单个 ~ 是“到”或语气符号，只有成对的 ~~ 才是删除线。
+ * 用法：marked.use(doubleTildeStrikethroughOnly)。
+ */
+export const doubleTildeStrikethroughOnly = {
+  tokenizer: {
+    // 返回 false 交回 marked 自带规则，返回 undefined 表示这里不是删除线
+    del(source: string): false | undefined {
+      return source.startsWith("~~") ? false : undefined;
+    },
+  },
+};
+
 // CJK punctuation, fullwidth forms (～，（）！), curly quotes, dashes, ellipsis and
 // the middle dot never belong to a bare URL.
 const URL_STOP_PATTERN = /[\u00B7\u2010-\u2027\u3000-\u303F\uFF00-\uFFEF]/u;

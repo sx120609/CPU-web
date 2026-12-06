@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { normalizeAdjacentStrongDelimiters, normalizeBareUrlBoundaries } from "./markdownNormalize";
+import { doubleTildeStrikethroughOnly, normalizeAdjacentStrongDelimiters, normalizeBareUrlBoundaries } from "./markdownNormalize";
 
 type KatexRenderer = typeof import("katex").default;
 
@@ -37,6 +37,7 @@ export function ensureMarkdownMathStyles(html: string) {
 }
 
 marked.setOptions({ breaks: true, gfm: true });
+marked.use(doubleTildeStrikethroughOnly);
 marked.use({
   extensions: [
     {
