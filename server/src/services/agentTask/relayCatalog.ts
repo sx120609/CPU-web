@@ -26,6 +26,8 @@ export interface RelayModelInfo {
   endpoints: string[];
   groups: string[];
   price: RelayModelPrice | null;
+  /** 中转站标的厂商名（OpenAI、Anthropic……），没标是空的。 */
+  vendor: string;
 }
 
 export interface RelayCatalog {
@@ -203,6 +205,13 @@ export function parseRelayCatalog(pricing: unknown, status: unknown): RelayCatal
     const ratio = toPrice(value);
     if (ratio !== null) groupRatio.set(name, ratio);
   }
+  const vendors = new Map<string, string>();
+  for (const entry of Array.isArray(root?.vendors) ? root!.vendors as unknown[] : []) {
+    if (!entry || typeof entry !== "object") continue;
+    const vendor = entry as Record<string, unknown>;
+    const name = String(vendor.name ?? "").trim().slice(0, 24);
+    if (name && vendor.id !== undefined && vendor.id !== null) vendors.set(String(vendor.id), name);
+  }
   const models = new Map<string, RelayModelInfo>();
   for (const entry of list) {
     if (!entry || typeof entry !== "object") continue;
@@ -215,6 +224,7 @@ export function parseRelayCatalog(pricing: unknown, status: unknown): RelayCatal
       endpoints: strings(item.supported_endpoint_types),
       groups: strings(item.enable_groups),
       price: tidyPrice(expr ? parseBillingExpr(expr) : priceFromRatio(item, quotaPerUnit)),
+      vendor: item.vendor_id === undefined || item.vendor_id === null ? "" : vendors.get(String(item.vendor_id)) ?? "",
     });
   }
   const autoGroups = Array.isArray(root?.auto_groups) ? (root!.auto_groups as unknown[]).map((name) => String(name)).filter(Boolean) : [];

@@ -240,17 +240,22 @@
               <!-- 模型 -->
               <div v-if="showModelChip" class="at-chipwrap">
                 <button type="button" class="at-chip" :aria-expanded="menu === 'model'" :disabled="modelLocked" :title="modelLocked ? '任务进行中不能换模型' : '换模型'" @click="toggleMenu('model')"><span>{{ shownModel || "选模型" }}</span><SjIcon v-if="!modelLocked" name="chevdown" /></button>
-                <div v-if="menu === 'model'" class="at-pop is-wide" role="menu">
+                <div v-if="menu === 'model'" class="at-pop is-wide" :class="{ 'is-tight': modelPopTight }" role="menu">
                   <label v-if="models.length > 8" class="at-pop-search"><SjIcon name="search" /><input v-model="modelQuery" type="search" placeholder="搜索模型" aria-label="搜索模型" /></label>
-                  <div class="at-pop-list">
-                    <button v-for="id in filteredModels" :key="id" type="button" role="menuitemradio" :aria-checked="id === shownModel" @click="pickModel(id)">
-                      <span><b>{{ id }}</b><small v-if="modelPrice(id)">{{ modelPrice(id) }}</small></span>
-                      <SjIcon v-if="id === shownModel" name="check" />
-                    </button>
-                    <p v-if="!filteredModels.length" class="at-pop-note">{{ modelsLoading ? "正在读取…" : modelsMessage || "没有找到" }}</p>
+                  <p v-if="modelPriceLegend && modelGroups.length" class="at-pop-cap">{{ modelPriceLegend }}</p>
+                  <div ref="modelListRef" class="at-pop-list">
+                    <template v-for="group in modelGroups" :key="group.name">
+                      <p v-if="group.name" class="at-pop-group">{{ group.name }}</p>
+                      <button v-for="id in group.models" :key="id" type="button" class="at-pop-model" role="menuitemradio" :aria-checked="id === shownModel" :title="id" @click="pickModel(id)">
+                        <b>{{ id }}</b>
+                        <small v-if="modelPrice(id)">{{ modelPrice(id) }}</small>
+                        <i><SjIcon v-if="id === shownModel" name="check" /></i>
+                      </button>
+                    </template>
+                    <p v-if="!modelGroups.length" class="at-pop-note">{{ modelsLoading ? "正在读取…" : modelsMessage || "没有找到" }}</p>
                   </div>
-                  <p v-if="modelsMessage && filteredModels.length" class="at-pop-note is-warn">{{ modelsMessage }}</p>
-                  <p v-else-if="modelPriceText" class="at-pop-note">{{ modelPriceText }}</p>
+                  <p v-if="modelsMessage && modelGroups.length" class="at-pop-note is-warn">{{ modelsMessage }}</p>
+                  <p v-else-if="modelPriceNote" class="at-pop-note is-model"><b>{{ modelPriceNote.head }}</b><span :title="modelPopTight ? modelPriceNote.rest : undefined">{{ modelPriceNote.rest }}</span></p>
                   <button type="button" class="at-pop-foot" :disabled="modelsLoading" @click="loadModels(true)"><SjIcon name="repeat" />{{ modelsLoading ? "正在读取…" : "重新读取模型列表" }}</button>
                 </div>
               </div>
@@ -402,6 +407,7 @@ import {
 } from "@/api/agentTask";
 import { getDesktopBridge } from "@/utils/clientInfo";
 import { useDesktopNode } from "@/utils/desktopNode";
+import { groupModels } from "@/utils/agentTaskModels";
 import SjIcon from "./SjIcon.vue";
 
 const props = defineProps<{
@@ -452,6 +458,9 @@ const keySource = ref<AgentTaskKeySource>("own");
 const model = ref("");
 const models = ref<string[]>([]);
 const modelQuery = ref("");
+const modelListRef = ref<HTMLElement | null>(null);
+/** 弹层上方地方不够：底下那段价钱说明收成一行，把高度让给列表。 */
+const modelPopTight = ref(false);
 const modelsMessage = ref("");
 const modelsLoading = ref(false);
 const keyStatus = ref<AgentTaskBalance | null>(null);
@@ -748,16 +757,23 @@ function usageTitle(task: AgentTask) {
   return tokens;
 }
 
-/** 列表里每个模型后面那句价钱：认得出密钥所在分组时按那个分组的倍率折好。 */
+/** 列表里每个模型后面的价钱（输入 / 输出）：认得出密钥所在分组时按那个分组的倍率折好。 */
 function modelPrice(id: string) {
   const detail = modelDetails.value[id];
   const price = detail?.price;
   if (!price) return "";
   const ratio = detail.applied?.ratio ?? 1;
-  if (price.input !== null && price.output !== null) return `输入 ${formatPrice(price.input * ratio)} · 输出 ${formatPrice(price.output * ratio)}`;
-  if (price.perRequest !== null) return `每次请求 ${formatPrice(price.perRequest * ratio)}`;
+  if (price.input !== null && price.output !== null) return `${formatPrice(price.input * ratio)} / ${formatPrice(price.output * ratio)}`;
+  if (price.perRequest !== null) return price.perRequest > 0 ? `${formatPrice(price.perRequest * ratio)} / 次` : "免费";
   return "";
 }
+
+/** 价钱那一列是什么：列表上方说一次，每行就不用重复“输入、输出”。 */
+const modelPriceLegend = computed(() => {
+  const shown = modelGroups.value.flatMap((group) => group.models).map((id) => modelDetails.value[id]).filter((detail) => detail?.price);
+  if (!shown.length) return "";
+  return shown.some((detail) => detail?.applied) ? "输入 / 输出，美元每百万 token，按你的密钥折算" : "输入 / 输出，美元每百万 token，标价";
+});
 
 function appliedGroupText(detail: AgentTaskModelDetail) {
   const applied = detail.applied;
@@ -766,29 +782,35 @@ function appliedGroupText(detail: AgentTaskModelDetail) {
   if (applied.source === "key") return `密钥在“${applied.group}”分组，${times}`;
   if (applied.source === "recent") return `这把密钥上次用它走的是“${applied.group}”分组，${times}`;
   const highest = Math.max(...detail.groups.map((group) => group.ratio));
-  const other = highest > applied.ratio ? `；这个分组不通时会换到别的，最高 ${highest} 倍` : "";
+  const other = highest > applied.ratio ? `；不通时换到别的分组，最高 ${highest} 倍` : "";
   return `自动分组，先走“${applied.group}”，${times}${other}`;
 }
 
-const modelPriceText = computed(() => {
+/** 当前模型的价钱细节：第一句是价钱，后面是怎么算的。 */
+const modelPriceNote = computed(() => {
   const detail = modelDetails.value[shownModel.value];
   const price = detail?.price;
-  if (!price || !options.value) return "";
+  if (!price || !options.value) return null;
   const ratio = detail.applied?.ratio ?? 1;
   const parts: string[] = [];
   if (price.input !== null) parts.push(`输入 ${formatPrice(price.input * ratio)}`);
   if (price.output !== null) parts.push(`输出 ${formatPrice(price.output * ratio)}`);
   if (price.cacheRead !== null) parts.push(`命中缓存 ${formatPrice(price.cacheRead * ratio)}`);
-  if (!parts.length && price.perRequest === null) return "";
-  const base = parts.length ? `${parts.join("，")}，每百万 token` : `每次请求 ${formatPrice((price.perRequest ?? 0) * ratio)}`;
-  const extra = parts.length && price.perRequest !== null ? `，另加每次请求 ${formatPrice(price.perRequest * ratio)}` : "";
-  const varies = price.varies ? "，长上下文或分时段价格不同" : "";
-  if (detail.applied) return `你的实际价格：${base}${extra}${varies}（${appliedGroupText(detail)}）。`;
+  if (!parts.length && price.perRequest === null) return null;
+  const base = parts.length ? parts.join(" · ") : price.perRequest ? `每次请求 ${formatPrice(price.perRequest * ratio)}` : "免费";
+  const extra = parts.length && price.perRequest !== null ? ` · 另加每次请求 ${formatPrice(price.perRequest * ratio)}` : "";
+  const head = `${shownModel.value}：${base}${extra}`;
+  const varies = price.varies ? "长上下文或分时段价格不同" : "";
+  const sentence = (list: string[]) => {
+    const text = list.filter(Boolean).join("，");
+    return text ? `${text}。` : "";
+  };
+  if (detail.applied) return { head, rest: sentence([varies]) + sentence([appliedGroupText(detail)]) };
   const ratios = [...new Set(detail.groups.map((group) => group.ratio))];
   const ratioText = ratios.length && ratios.some((value) => value !== 1)
-    ? `，再乘密钥所在分组的倍率（${ratios.length > 1 ? `${ratios[0]}–${ratios[ratios.length - 1]}` : ratios[0]}）`
+    ? `再乘密钥所在分组的倍率（${ratios.length > 1 ? `${ratios[0]}–${ratios[ratios.length - 1]}` : ratios[0]}）`
     : "";
-  return `${options.value.relay.name}标价：${base}${extra}${varies}${ratioText}。`;
+  return { head, rest: sentence([`${options.value.relay.name}标价`, varies, ratioText]) };
 });
 
 /** 密钥不限额、又没让查账户余额：这里显示不出钱包里还有多少，告诉用户去哪打开。 */
@@ -879,10 +901,10 @@ const shownModel = computed(() => {
   if (!task) return model.value;
   return modelLocked.value ? task.model : resumeModel.value || task.model;
 });
-const filteredModels = computed(() => {
-  const query = modelQuery.value.trim().toLowerCase();
-  return query ? models.value.filter((id) => id.toLowerCase().includes(query)) : models.value;
-});
+/** 选模型的列表：按厂商分组，同一系列里新版本在前，出图模型不列。 */
+const modelGroups = computed(() => groupModels(models.value, modelDetails.value, { selected: shownModel.value, query: modelQuery.value }));
+// 搜索时列表长短在变：重新量一次弹层的高度
+watch(modelQuery, () => { if (menu.value === "model") void nextTick(settleModelList); });
 const repeatLabel = computed(() => {
   const days = repeatKind.value === "daily" ? "每天" : `每周${repeatDays.value.map((day) => weekdayNames[day - 1]).join("")}`;
   return `${days} ${repeatTime.value}`;
@@ -932,7 +954,50 @@ function toggleMenu(name: Menu) {
   if (menu.value === "model") {
     modelQuery.value = "";
     if (!models.value.length) void loadModels();
+    void nextTick(settleModelList);
   }
+}
+
+/** 弹层朝上开，上面是站点顶栏：地方不够时把列表压矮；压到露不出八行，就先把价钱说明收成一行。 */
+async function settleModelList() {
+  const list = modelListRef.value;
+  if (!list) return;
+  list.style.maxHeight = "";
+  modelPopTight.value = false;
+  await nextTick();
+  let over = modelPopOverflow();
+  if (over > 0 && list.clientHeight - over < 240) {
+    modelPopTight.value = true;
+    await nextTick();
+    over = modelPopOverflow();
+  }
+  if (over > 0) list.style.maxHeight = `${Math.max(120, list.clientHeight - over)}px`;
+  revealSelectedModel();
+}
+
+/** 弹层顶出任务页多少像素；没顶出去是负数。 */
+function modelPopOverflow() {
+  const list = modelListRef.value;
+  const pop = list?.closest<HTMLElement>(".at-pop");
+  const root = list?.closest<HTMLElement>(".at");
+  if (!pop || !root) return 0;
+  // 开场动画还没走完时弹层比最后的位置低 6px，一并留出来
+  const limit = Math.max(root.getBoundingClientRect().top, 0) + 14;
+  return limit - pop.getBoundingClientRect().top;
+}
+
+/** 打开模型列表时把当前选的那个滚到看得见的地方，连同它那一组的组名。 */
+function revealSelectedModel() {
+  const list = modelListRef.value;
+  const row = list?.querySelector<HTMLElement>('[aria-checked="true"]');
+  if (!list || !row) return;
+  // 列表是定位容器，offsetTop 就是在列表里的位置
+  const top = row.offsetTop;
+  if (top + row.offsetHeight <= list.clientHeight) return;
+  let header: Element | null = row.previousElementSibling;
+  while (header && !header.classList.contains("at-pop-group")) header = header.previousElementSibling;
+  const headerTop = header instanceof HTMLElement ? header.offsetTop : top;
+  list.scrollTop = top - headerTop + row.offsetHeight <= list.clientHeight ? headerTop : top - (list.clientHeight - row.offsetHeight) / 2;
 }
 
 function closeMenuOnOutside(event: PointerEvent) {
@@ -1015,6 +1080,8 @@ async function loadModels(fresh = false) {
     modelsMessage.value = "模型列表暂时读不到，稍后再试";
   } finally {
     modelsLoading.value = false;
+    // 列表是开着弹层时才读回来的：内容变了，重新量一次高度
+    if (menu.value === "model") void nextTick(settleModelList);
   }
 }
 

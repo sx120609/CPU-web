@@ -373,6 +373,10 @@ export interface RelayModelDetail {
   groups: Array<{ group: string; ratio: number }>;
   /** 认不出密钥在哪个分组时是 null，页面上就只说倍率的范围。 */
   applied: RelayAppliedGroup | null;
+  /** 中转站标的厂商名，选模型时按它分组；没标是空的。 */
+  vendor: string;
+  /** 中转站把它标成出图模型：做不了任务，选模型时不列。 */
+  image: boolean;
 }
 
 export function describeRelayModels(models: string[], catalog: RelayCatalog | null, hint?: RelayKeyGroupHint | null): Record<string, RelayModelDetail> {
@@ -384,6 +388,8 @@ export function describeRelayModels(models: string[], catalog: RelayCatalog | nu
       price: info?.price ?? null,
       groups: relayGroupRatios(catalog, id),
       applied: relayAppliedGroup(catalog, id, hint?.keyGroup ?? null, hint?.recent ?? null),
+      vendor: info?.vendor ?? "",
+      image: Boolean(info?.endpoints.includes("image-generation")),
     };
   }
   return details;

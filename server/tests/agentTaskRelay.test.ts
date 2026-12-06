@@ -33,14 +33,15 @@ const relay = { baseUrl: "https://api.mugua.link" };
 // 取自木瓜API 的 /api/pricing（2026-12-06），只留测试要用的几条。
 const pricing = {
   success: true,
+  vendors: [{ id: 2, name: "OpenAI" }, { id: 3, name: "Anthropic" }, { id: -1009, name: "MiniMax" }, { id: 9 }, null],
   group_ratio: { default: 1, 优质Claude: 2.4, 特价Claude: 0.3, 特价Codex: 0.28, 优质Codex: 0.5, 特价国产: 0.4, 优质Gemini: 1.6 },
   data: [
-    { model_name: "claude-opus-5-5", quota_type: 0, model_ratio: 37.5, completion_ratio: 1, enable_groups: ["优质Claude", "特价Claude"], supported_endpoint_types: ["anthropic", "openai"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 4 + c * 20 + cr * 0.2 + cc1h * 8 + cc * 5)' },
-    { model_name: "gpt-6.2-sol", quota_type: 0, model_ratio: 37.5, completion_ratio: 2, enable_groups: ["优质Codex", "特价Codex"], supported_endpoint_types: ["openai"], billing_mode: "tiered_expr", billing_expr: 'len <= 272000 ? tier("standard", p * 2 + c * 10 + cr * 0.1 + cc * 2.5) : tier("long_context", p * 4 + c * 15 + cr * 0.2 + cc * 5)' },
+    { model_name: "claude-opus-5-5", vendor_id: 3, quota_type: 0, model_ratio: 37.5, completion_ratio: 1, enable_groups: ["优质Claude", "特价Claude"], supported_endpoint_types: ["anthropic", "openai"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 4 + c * 20 + cr * 0.2 + cc1h * 8 + cc * 5)' },
+    { model_name: "gpt-6.2-sol", vendor_id: 2, quota_type: 0, model_ratio: 37.5, completion_ratio: 2, enable_groups: ["优质Codex", "特价Codex"], supported_endpoint_types: ["openai"], billing_mode: "tiered_expr", billing_expr: 'len <= 272000 ? tier("standard", p * 2 + c * 10 + cr * 0.1 + cc * 2.5) : tier("long_context", p * 4 + c * 15 + cr * 0.2 + cc * 5)' },
     { model_name: "deepseek-v4.1-flash", quota_type: 0, model_ratio: 37.5, completion_ratio: 1, enable_groups: ["特价国产"], supported_endpoint_types: ["openai", "openai-response", "openai-response-compact", "anthropic", "gemini", "openai-alpha-search"], billing_mode: "tiered_expr", billing_expr: '(tier("base", p * 1 + c * 4 + cr * 0.02)) * (hour("Asia/Shanghai") >= 9 && hour("Asia/Shanghai") < 12 ? 2 : 1)' },
-    { model_name: "grok-4.7", quota_type: 0, model_ratio: 37.5, completion_ratio: 1, enable_groups: ["特价Grok"], supported_endpoint_types: ["openai", "openai-response"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 2 + c * 6 + cr * 0.5)' },
+    { model_name: "grok-4.7", vendor_id: 4, quota_type: 0, model_ratio: 37.5, completion_ratio: 1, enable_groups: ["特价Grok"], supported_endpoint_types: ["openai", "openai-response"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 2 + c * 6 + cr * 0.5)' },
     { model_name: "gemini-4-carbon", quota_type: 0, model_ratio: 37.5, completion_ratio: 4, enable_groups: ["优质Gemini"], supported_endpoint_types: ["gemini", "openai"], billing_mode: "tiered_expr", billing_expr: 'tier("base", p * 4 + c * 20 + cr * 0.2)' },
-    { model_name: "gpt-image-2.6", quota_type: 0, model_ratio: 37.5, completion_ratio: 2, enable_groups: ["default"], supported_endpoint_types: ["image-generation", "openai"], billing_mode: "tiered_expr", billing_expr: 'tier("base", fixed(0.12))' },
+    { model_name: "gpt-image-2.6", vendor_id: 2, quota_type: 0, model_ratio: 37.5, completion_ratio: 2, enable_groups: ["default"], supported_endpoint_types: ["image-generation", "openai"], billing_mode: "tiered_expr", billing_expr: 'tier("base", fixed(0.12))' },
     { model_name: "pictor-xl", quota_type: 1, model_ratio: 0, model_price: 0.1, enable_groups: ["default"], supported_endpoint_types: ["image-generation"] },
     { model_name: "legacy-chat", quota_type: 0, model_ratio: 1.25, completion_ratio: 4, cache_ratio: 0.1, enable_groups: ["default"], supported_endpoint_types: ["openai"] },
   ],
@@ -105,7 +106,17 @@ test("模型目录：接口类型、标价、分组倍率、额度换算；旧�
   const details = describeRelayModels(["claude-opus-5-5", "gpt-6.2-sol", "not-listed"], catalog);
   assert.equal(details["claude-opus-5-5"].endpoint, "messages");
   assert.equal(details["gpt-6.2-sol"].endpoint, "responses");
-  assert.deepEqual(details["not-listed"], { endpoint: "chat", price: null, groups: [], applied: null });
+  assert.deepEqual(details["not-listed"], { endpoint: "chat", price: null, groups: [], applied: null, vendor: "", image: false });
+
+  // 厂商名照中转站标的；编号对不上、没标的留空。出图模型单独标出来，选模型时不列
+  assert.equal(catalog.models.get("claude-opus-5-5")?.vendor, "Anthropic");
+  assert.equal(catalog.models.get("grok-4.7")?.vendor, "");
+  assert.equal(catalog.models.get("legacy-chat")?.vendor, "");
+  const shown = describeRelayModels(["gpt-6.2-sol", "gpt-image-2.6", "pictor-xl", "legacy-chat"], catalog);
+  assert.deepEqual([shown["gpt-6.2-sol"].vendor, shown["gpt-6.2-sol"].image], ["OpenAI", false]);
+  assert.deepEqual([shown["gpt-image-2.6"].vendor, shown["gpt-image-2.6"].image], ["OpenAI", true]);
+  assert.equal(shown["pictor-xl"].image, true);
+  assert.equal(shown["legacy-chat"].image, false);
 });
 
 // 分组布局照木瓜API 的 /api/pricing（2026-12-06）：每个分组开放的模型都不一样。
