@@ -32,8 +32,6 @@ import { describeSchedule, nextScheduleRun, parseScheduleWeekdays } from "../src
 import { ALL_AGENT_TASK_TOOLS, NODE_TASK_TOOLS, type AgentTaskTool } from "../src/services/agentTask/tools";
 import {
   attachPersonalNode,
-  checkPersonalNodeDrain,
-  personalNodesDraining,
   getPersonalNodeState,
   handlePersonalNodeResult,
   onPersonalNodeChange,
@@ -43,6 +41,7 @@ import {
 } from "../src/services/personalNode/hub";
 import { PersonalNodeError, PersonalNodeErrorCode, type PersonalNodeHello } from "../src/services/personalNode/protocol";
 import { checkNodeBrowserUrl, isPrivateHostname } from "../src/services/personalNode/urlPolicy";
+import { checkDeploymentDrain, deploymentDraining, onDeploymentDrain, resetDeploymentDrainForTests } from "../src/utils/deploymentDrain";
 
 // ---------- 按 token 计量 ----------
 
@@ -552,24 +551,35 @@ test("节点报错、断开、被另一台顶掉、不支持的动作", async ()
 
 test("部署交接时放开节点的长连接，让它重连到新实例", async () => {
   let handoff = false;
-  resetPersonalNodesForTests(() => handoff);
+  resetPersonalNodesForTests();
+  resetDeploymentDrainForTests(() => handoff);
   const res = fakeResponse();
   attachPersonalNode(7, hello(), res);
-  assert.equal(checkPersonalNodeDrain(), false);
+  assert.equal(checkDeploymentDrain(), false);
   assert.equal(res.writableEnded, false);
   const pending = requestPersonalNode(7, "browser.open", { url: "https://example.com" });
 
   handoff = true;
-  assert.equal(checkPersonalNodeDrain(), true);
+  assert.equal(checkDeploymentDrain(), true);
   // 连接由主站这头结束，旧实例端口上才排得空；节点收到 restart 后自己重连
   assert.equal(res.writableEnded, true);
   assert.ok(sent(res).some(([name, payload]) => name === "bye" && payload.reason === "restart"));
   await assert.rejects(pending, (error: any) => error.code === PersonalNodeErrorCode.offline);
   assert.equal(getPersonalNodeState(7).online, false);
-  // 交接开始后这个实例不再接新的节点连接
-  assert.equal(personalNodesDraining(), true);
-  resetPersonalNodesForTests();
-  assert.equal(personalNodesDraining(), false);
+
+  // 交接开始后才登记的长连接立刻结束；自己先结束的连接取消登记后不会再被动
+  let closed = 0;
+  onDeploymentDrain(() => { closed += 1; });
+  assert.equal(closed, 1);
+  resetDeploymentDrainForTests(() => handoff);
+  handoff = false;
+  const off = onDeploymentDrain(() => { closed += 1; });
+  off();
+  handoff = true;
+  assert.equal(checkDeploymentDrain(), true);
+  assert.equal(closed, 1);
+  resetDeploymentDrainForTests();
+  assert.equal(deploymentDraining(), false);
 });
 
 test("取消和等节点重连", async () => {

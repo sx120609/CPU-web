@@ -20,6 +20,16 @@ test("deployment waits for pending work and a fresh quiet period, closing only o
   now = 40000; drain.tick(); assert.equal(closed, 1);
 });
 
+test("work that never finishes cannot hold the deployment past the hard limit", () => {
+  let now = 0, requested = false, closed = 0;
+  const drain = createQqBotDeploymentDrain({ now: () => now, requested: () => requested, pending: () => 1, connected: () => true, close: () => closed++ });
+  requested = true; now = 1000; drain.tick(); assert.equal(closed, 0);
+  now = 180999; drain.tick(); assert.equal(closed, 0);
+  now = 181000; drain.tick(); assert.equal(closed, 1);
+  assert.equal(drain.closing(), true);
+  now = 400000; drain.tick(); assert.equal(closed, 1);
+});
+
 test("a real NapCat connection waits for a handler and delayed reply before reconnecting", { timeout: 20000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "qqbot-drain-"));
   const file = path.join(directory, "request.json");

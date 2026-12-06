@@ -27,6 +27,7 @@ import {
   type AgentTaskActor,
 } from "../services/agentTask/service";
 import { Errors, ok } from "../utils/response";
+import { onDeploymentDrain } from "../utils/deploymentDrain";
 
 /** 拾间AI 任务。挂在 /api/search/assistant/tasks 下，登录和拾间AI 的开关由上一层把关。 */
 export const agentTaskRouter = Router();
@@ -225,9 +226,11 @@ agentTaskRouter.get("/:id/stream", securityRateLimit("agent-task-stream", 120, 6
     const heartbeat = setInterval(() => write(res, "heartbeat", { at: Date.now() }), HEARTBEAT_MS);
     heartbeat.unref?.();
     let unsubscribe = () => {};
+    let offDrain = () => {};
     const finish = () => {
       clearInterval(heartbeat);
       unsubscribe();
+      offDrain();
       if (!res.writableEnded && res.headersSent) res.end();
     };
     unsubscribe = subscribeAgentTask(id, (event) => {
@@ -253,6 +256,8 @@ agentTaskRouter.get("/:id/stream", securityRateLimit("agent-task-stream", 120, 6
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders();
     res.on("close", finish);
+    // 任务没停这条流就不结束。主站换版本时由这头结束，页面会自己重新订阅，连到的是新实例
+    offDrain = onDeploymentDrain(finish);
     write(res, "snapshot", snapshot);
     ready = true;
     for (const item of buffered) write(res, item.event, item.payload);

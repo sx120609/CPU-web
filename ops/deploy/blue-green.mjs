@@ -6,7 +6,7 @@ import { access, cp, glob, lstat, mkdir, readFile, readdir, readlink, realpath, 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertCommit, readArtifactManifest, verifyArtifactManifest } from './artifact-manifest.mjs'
-import { atomicWrite, cutover, memoryHeadroomMb, probe, replaceConfig, replaceUpstream, runtimeEnvironment, selectPrunableReleases } from './blue-green-core.mjs'
+import { drainPrevious, atomicWrite, cutover, memoryHeadroomMb, probe, replaceConfig, replaceUpstream, runtimeEnvironment, selectPrunableReleases } from './blue-green-core.mjs'
 import { readGateway, assertSameGateway, waitForUpstreamIdle, awaitGatewayMigration } from './agent-gateway.mjs'
 import { prepareQqBotHandoff, verifyQqBotHandoff } from './qqbot-handoff.mjs'
 import { installServerModules, pruneServerModules, readServerModulesEntry, serverModulesKey } from './server-modules.mjs'
@@ -296,6 +296,8 @@ export async function deploy() {
   await verifyArtifactManifest({ manifest, expectedCommit: commit, directory: artifact })
   const basePort = integer(process.env.PORT, 23333, 1024, 65000)
   const drainSeconds = integer(process.env.DEPLOY_DRAIN_SECONDS, 120, 0, 86400)
+  // A release that still has connections this long after traffic moved is retired anyway; 0 retains it instead.
+  const drainForceSeconds = integer(process.env.DEPLOY_DRAIN_FORCE_SECONDS, 300, 0, 86400)
   const keepReleases = integer(process.env.DEPLOY_KEEP_RELEASES, 3, 1, 1000)
   const nginx = process.env.NGINX_BIN || '/www/server/nginx/sbin/nginx'
   const siteConfig = path.resolve(process.env.NGINX_SITE_CONFIG || '/www/server/panel/vhost/nginx/cpu.lizmt.cn.conf')
@@ -326,7 +328,7 @@ export async function deploy() {
       log(`Warning: old releases were not pruned: ${error.message}`)
     }
   }
-  const waitForUpstream = port => waitForUpstreamIdle(port, drainSeconds, {
+  const waitForUpstream = (port, seconds = drainSeconds) => waitForUpstreamIdle(port, seconds, {
     connections: async target => Boolean(await run('ss', ['-Hnt', 'state', 'established', `( sport = :${target} or dport = :${target} )`])),
   })
   const retire = async (previous, candidate, workers) => {
@@ -338,12 +340,16 @@ export async function deploy() {
     }
     const qqbotHandoff = await prepareQqBotHandoff(previous, candidate)
     if (qqbotHandoff?.required) log('Waiting for QQBot to finish pending work and reconnect to the new release')
-    const drainedUpstream = candidate.gateway
-      ? await waitForUpstream(previous.port)
-      : await waitForWorkers(workers, drainSeconds)
-    if (!drainedUpstream) {
+    const upstream = await drainPrevious({
+      wait: seconds => candidate.gateway ? waitForUpstream(previous.port, seconds) : waitForWorkers(workers, seconds),
+      drainSeconds, forceSeconds: drainForceSeconds, log,
+    })
+    if (upstream === 'retained') {
       log('Old upstream connections have not drained. Both releases are retained; run update again after they drain.')
       return false
+    }
+    if (upstream === 'forced') {
+      log(`Connections to the previous release are still open ${Math.max(drainSeconds, drainForceSeconds)}s after traffic moved. They are long-lived streams; retiring the release so their clients reconnect to the new one.`)
     }
     for (const item of await configSnapshots(candidate, previous.port, candidate.port)) {
       if (await readFile(item.file, 'utf8') !== item.after) {

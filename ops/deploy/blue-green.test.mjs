@@ -6,7 +6,7 @@ import { createServer, request } from 'node:http'
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { atomicWrite, cutover, memoryHeadroomMb, probe, replaceConfig, replaceUpstream, runtimeEnvironment, selectPrunableReleases } from './blue-green-core.mjs'
+import { atomicWrite, cutover, drainPrevious, memoryHeadroomMb, probe, replaceConfig, replaceUpstream, runtimeEnvironment, selectPrunableReleases } from './blue-green-core.mjs'
 import { hasSchemaChanges, linkSharedDirectory, collectWorkshopPackages, SHARED_SERVER_DIRECTORIES, configSnapshots, restoreConfigs, findProxyConfig, resolveProxyConfigs, publishWebAssets, pruneReleases, verifyWeb } from './blue-green.mjs'
 
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)))
@@ -82,6 +82,33 @@ test('drain timeout leaves both instances alive and never enables a second backg
   assert.equal(await cutover(f.options), false)
   assert.equal(f.events.at(-1), 'draining')
   assert.ok(!f.events.includes('activate'))
+})
+
+test('a release whose connections never close is retired once the hard limit passes', async () => {
+  const waits = []
+  const never = async seconds => { waits.push(seconds); return false }
+  assert.equal(await drainPrevious({ wait: never, drainSeconds: 120, forceSeconds: 300 }), 'forced')
+  assert.deepEqual(waits, [120, 180])
+
+  // A limit shorter than the normal wait adds no second wait.
+  waits.length = 0
+  assert.equal(await drainPrevious({ wait: never, drainSeconds: 120, forceSeconds: 60 }), 'forced')
+  assert.deepEqual(waits, [120])
+
+  // 0 keeps the old behaviour: both releases stay and the deployment is unfinished.
+  waits.length = 0
+  assert.equal(await drainPrevious({ wait: never, drainSeconds: 120, forceSeconds: 0 }), 'retained')
+  assert.deepEqual(waits, [120])
+})
+
+test('connections that close in time are never cut', async () => {
+  assert.equal(await drainPrevious({ wait: async () => true, drainSeconds: 120, forceSeconds: 300 }), 'drained')
+  let calls = 0
+  const messages = []
+  const late = async () => ++calls === 2
+  assert.equal(await drainPrevious({ wait: late, drainSeconds: 120, forceSeconds: 300, log: message => messages.push(message) }), 'drained')
+  assert.equal(calls, 2)
+  assert.equal(messages.length, 1)
 })
 
 test('nginx rewrites only the intended literal loopback upstream', () => {
