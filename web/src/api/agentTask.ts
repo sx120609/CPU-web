@@ -39,7 +39,12 @@ export interface AgentTask {
 
 export interface AgentTaskStep {
   seq: number;
-  kind: "note" | "tool" | "system" | string;
+  /**
+   * note 它说的话；tool 一步工具；system 开始、暂停、完成这类节点；
+   * user 用户说的话（label 是原话，status 为 running 表示还排着没交给它）；
+   * answer 一轮的成果（label 标题，detail 正文）；plan 计划清单（label 是 JSON：[{ text, state }]）。
+   */
+  kind: "note" | "tool" | "system" | "user" | "answer" | "plan" | string;
   tool: string;
   label: string;
   status: "running" | "done" | "error" | "blocked" | string;
@@ -127,6 +132,9 @@ export const agentTaskApi = {
   stop: (id: string, options?: RequestOptions) => request.post<{ ok: boolean }>(`${one(id)}/stop`, {}, options),
   resume: (id: string, input: { message: string; tokenLimit?: number; model?: string }, options?: RequestOptions) =>
     request.post<AgentTaskDetail>(`${one(id)}/continue`, input, options),
+  /** 任务还在做的时候再说一句：先排着，它做完手上这一步就会看到。 */
+  sendMessage: (id: string, message: string, options?: RequestOptions) =>
+    request.post<{ ok: boolean; seq: number }>(`${one(id)}/message`, { message }, options),
   setTokenLimit: (id: string, tokenLimit: number, options?: RequestOptions) =>
     request.put<{ task: AgentTask }>(`${one(id)}/token-limit`, { tokenLimit }, options),
   remove: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(one(id), options),

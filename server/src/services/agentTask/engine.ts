@@ -37,7 +37,12 @@ export interface AgentTaskContext {
   activeMs: number;
   /** 上一轮问模型用了多少 token，用来估收尾要留多少。 */
   lastRoundTokens?: number;
+  /** 模型最近给的那份计划（JSON），用来判断这一轮的计划变没变。 */
+  plan?: string;
 }
+
+/** 模型列的计划里的一项，界面上是一份带勾的清单。 */
+export interface AgentTaskPlanItem { text: string; state: "todo" | "doing" | "done" }
 
 export interface AgentTaskRecord {
   id: string;
@@ -71,7 +76,8 @@ export interface AgentTaskRecord {
 
 export interface AgentTaskStepRecord {
   seq: number;
-  kind: "note" | "tool" | "system";
+  /** user：用户说的话（status 为 running 表示还在排队，没交给模型）；answer：一轮的成果（label 标题，detail 正文）；plan：计划清单（label 是 JSON）。 */
+  kind: "note" | "tool" | "system" | "user" | "answer" | "plan";
   tool: string;
   label: string;
   status: "running" | "done" | "error" | "blocked";
@@ -97,6 +103,10 @@ export interface AgentTaskDeps {
   /** 已有步骤的最大序号。 */
   lastStepSeq: (id: string) => Promise<number>;
   saveStep: (id: string, step: AgentTaskStepRecord) => Promise<void>;
+  /** 新步骤的序号交给库来排（任务跑着的时候用户也会往里写消息），返回排到的序号。不给就用本地计数加 saveStep。 */
+  appendStep?: (id: string, step: Omit<AgentTaskStepRecord, "seq">) => Promise<number>;
+  /** 取走用户在任务进行中发来、还没交给模型的消息。 */
+  takeUserMessages?: (id: string) => Promise<string[]>;
   callModel: (input: { taskId: string; model: string; systemPrompt: string; messages: Array<{ role: "user" | "assistant"; content: string }>; signal: AbortSignal }) => Promise<AgentTaskModelReply>;
   /** 第一条用户消息里的现场信息：用户、时间、电脑。 */
   describeSituation: (task: AgentTaskRecord) => Promise<string>;
@@ -128,6 +138,7 @@ export function parseAgentTaskContext(raw: string): AgentTaskContext {
       messages: Array.isArray(value.messages) ? value.messages.filter((item) => item && typeof item.content === "string") : [],
       activeMs: Number.isFinite(value.activeMs) ? Number(value.activeMs) : 0,
       ...(Number.isFinite(value.lastRoundTokens) && Number(value.lastRoundTokens) > 0 ? { lastRoundTokens: Number(value.lastRoundTokens) } : {}),
+      ...(typeof value.plan === "string" && value.plan ? { plan: value.plan } : {}),
     };
   } catch {
     return { messages: [], activeMs: 0 };
@@ -144,6 +155,8 @@ export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTo
     '4. 资料够了：toolCalls 写 []，在 final 里交成果：{"title":"不超过 20 个字的标题","answer":"给用户看的完整成果，用 Markdown","files":["这次存下的文件名"]}。',
     "5. 动手前先想清楚要哪几样资料，不重复查同一个东西；一个网页先读开头，确实需要再接着读。每一步都在花用户自己的 token，够用就收。",
     "6. 收到“该收尾了”的系统提示后不许再调工具，立刻根据已有资料交 final，没查到的如实写明。",
+    '7. 要做三步以上的事：第一轮在 JSON 里加一项 plan，把要做的事列成 3~7 步，每步一句短话："plan":[{"text":"查近三年的综述","state":"doing"},{"text":"整理成要点","state":"todo"}]，state 只有 todo、doing、done。之后只有某一步做完了或计划变了才再带 plan（带就带完整的一份），没变化不要带。用户会一直看着这份清单。',
+    "8. 任务进行中用户可能再发来“用户补充”：结合它调整后面的做法和计划，最后的成果要一并照顾到。",
     "【工具怎么选】",
     "- 用户本人的课表、日程、成绩、考试、电费、借阅、站内公告和帖子：用站内工具（清单里带［授权］的）。某项显示未授权时照样调用一次，结果会说明要用户去开启哪项授权，在成果里转告即可。",
     "- 站外的资料：web_search 找网址，web_open 读正文，web_read_more 接着读，web_links 找下一页。这些在用户自己电脑上的节点浏览器里执行；用户在那个浏览器里登录过的网站，读到的是登录后的内容。",
@@ -174,6 +187,34 @@ interface ParsedReply {
   final: { title: string; answer: string; files: string[] } | null;
   /** 没按 JSON 写，直接写了正文。 */
   plain: string;
+  /** 这一轮带了计划才有。 */
+  plan: AgentTaskPlanItem[] | null;
+}
+
+const PLAN_MAX_ITEMS = 12;
+
+/** 模型写的计划：字符串或 { text, state } 都收，状态认不出的当还没做。 */
+export function parseAgentTaskPlan(value: unknown): AgentTaskPlanItem[] | null {
+  if (!Array.isArray(value)) return null;
+  const items: AgentTaskPlanItem[] = [];
+  for (const raw of value.slice(0, PLAN_MAX_ITEMS)) {
+    const record = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+    const text = String(record ? record.text ?? record.title ?? record.content ?? "" : raw ?? "").replace(/\s+/gu, " ").trim().slice(0, 80);
+    if (!text) continue;
+    const state = String(record?.state ?? record?.status ?? "").trim().toLowerCase();
+    items.push({
+      text,
+      state: /^(?:done|completed|complete|finished)$/u.test(state) || record?.done === true
+        ? "done"
+        : /^(?:doing|in_progress|in-progress|running|active)$/u.test(state) ? "doing" : "todo",
+    });
+  }
+  return items.length ? items : null;
+}
+
+/** 用户中途补充的话，接进模型上下文的写法。 */
+export function agentTaskFollowContent(messages: string[], situation: string) {
+  return [...messages.map((message) => `【用户补充】${message}`), `【系统提示】${situation}`].join("\n");
 }
 
 export function parseAgentTaskReply(content: string): ParsedReply | null {
@@ -184,7 +225,7 @@ export function parseAgentTaskReply(content: string): ParsedReply | null {
     value = parseAssistantJson(text);
   } catch {
     // 开头不像 JSON 也不像代码块：模型直接写了正文
-    if (!/^[{[`]/u.test(text) && !/"(?:toolCalls|final)"\s*:/u.test(text)) return { note: "", toolCalls: [], final: null, plain: text };
+    if (!/^[{[`]/u.test(text) && !/"(?:toolCalls|final)"\s*:/u.test(text)) return { note: "", toolCalls: [], final: null, plain: text, plan: null };
     return null;
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -207,7 +248,7 @@ export function parseAgentTaskReply(content: string): ParsedReply | null {
         files: (Array.isArray(finalRaw?.files) ? finalRaw!.files as unknown[] : []).map((item) => String(item).trim()).filter(Boolean).slice(0, 20),
       }
     : null;
-  return { note: String(record.note ?? "").trim().slice(0, 600), toolCalls, final, plain: "" };
+  return { note: String(record.note ?? "").trim().slice(0, 600), toolCalls, final, plain: "", plan: parseAgentTaskPlan(record.plan) };
 }
 
 function truncateResult(value: unknown, maxChars = RESULT_MAX_CHARS): unknown {
@@ -302,10 +343,39 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
     });
   };
 
-  const addStep = async (step: Omit<AgentTaskStepRecord, "seq" | "detail" | "tool"> & { detail?: string; tool?: string }) => {
-    const record: AgentTaskStepRecord = { seq: ++seq, tool: step.tool ?? "", detail: step.detail ?? "", kind: step.kind, label: step.label.slice(0, 300), status: step.status };
+  /** full：用户的话、成果、计划这几种要原样存，不截短。 */
+  const addStep = async (step: Omit<AgentTaskStepRecord, "seq" | "detail" | "tool"> & { detail?: string; tool?: string; full?: boolean }) => {
+    const body = { tool: step.tool ?? "", detail: step.detail ?? "", kind: step.kind, label: step.full ? step.label : step.label.slice(0, 300), status: step.status };
+    if (deps.appendStep) {
+      seq = await deps.appendStep(taskId, body);
+      return { seq, ...body } satisfies AgentTaskStepRecord;
+    }
+    const record: AgentTaskStepRecord = { seq: ++seq, ...body };
     await deps.saveStep(taskId, record);
     return record;
+  };
+
+  /** 计划变了才记一步；界面上那份清单跟着换。 */
+  const notePlan = async (plan: AgentTaskPlanItem[] | null) => {
+    if (!plan) return;
+    const serialized = JSON.stringify(plan);
+    if (serialized === context.plan) return;
+    context.plan = serialized;
+    await addStep({ kind: "plan", label: serialized, status: "done", full: true });
+  };
+
+  /** 交成果时把计划里剩下的都勾上：活已经做完了。 */
+  const finishPlan = async () => {
+    const plan = parseAgentTaskPlan(context.plan ? JSON.parse(context.plan) : null);
+    if (plan?.some((item) => item.state !== "done")) await notePlan(plan.map((item) => ({ ...item, state: "done" as const })));
+  };
+
+  /** 用户在任务进行中发来的话：接到上下文最后，下一轮模型就看得到。 */
+  const takeIncoming = async () => {
+    const incoming = await deps.takeUserMessages?.(taskId) ?? [];
+    if (!incoming.length) return false;
+    context.messages.push({ role: "user", kind: "follow", content: agentTaskFollowContent(incoming, "这是任务进行中用户新加的要求：结合它调整后面的做法和计划，最后的成果要一并照顾到。") });
+    return true;
   };
 
   const pause = async (reason: Exclude<AgentTaskPauseReason, "" | "restart">, message: string) => {
@@ -326,6 +396,7 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
   try {
     if (!context.messages.length) {
       context.messages.push({ role: "user", kind: "goal", content: `【任务】${task.goal}\n${await deps.describeSituation(task)}` });
+      await addStep({ kind: "user", label: task.goal, status: "done", full: true });
       await addStep({ kind: "system", label: "开始", status: "done" });
     }
     await persist({ status: "running", pauseReason: "", error: "" });
@@ -339,6 +410,7 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
 
     while (true) {
       if (signal.aborted) return await stopForAbort();
+      await takeIncoming();
 
       // 上限以库里最新的为准：用户可能在任务跑着的时候调高了
       const latest = await deps.load(taskId);
@@ -407,12 +479,21 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
       if (parsed && finalAnswer && !wantsTools) {
         context.messages.push({ role: "assistant", kind: "model", content: reply.content });
         if (parsed.note) await addStep({ kind: "note", label: parsed.note, status: "done" });
+        await notePlan(parsed.plan);
+        const title = parsed.final?.title || task.title;
+        await addStep({ kind: "answer", label: title, detail: finalAnswer, status: "done", full: true });
+        // 交成果的这会儿用户又补了一句：不收工，接着按新的要求做
+        if (!finalMode && await takeIncoming()) {
+          await persist({ title, result: finalAnswer });
+          continue;
+        }
+        await finishPlan();
         await addStep({ kind: "system", label: "完成", status: "done" });
         await persist({
           status: "done",
           pauseReason: "",
           error: "",
-          title: parsed.final?.title || task.title,
+          title,
           result: finalAnswer,
         });
         return;
@@ -424,14 +505,16 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
         if (formatFailures >= MAX_FORMAT_FAILURES && finalMode) {
           // 活已经干了，只是最后这份成果没写出来：把过程里记下的要点交给用户，不让前面的白做
           const notes = collectAgentTaskNotes(context.messages);
+          const fallback = notes.length
+            ? `这次没能整理出完整的成果，下面是过程中确认的要点：\n\n${notes.map((note) => `- ${note}`).join("\n")}`
+            : "这次没能整理出成果，可以调高上限让它接着做。";
           await addStep({ kind: "system", label: "没能写出完整的成果，先把过程里记下的要点交给你", status: "done" });
+          await addStep({ kind: "answer", label: task.title, detail: fallback, status: "done", full: true });
           await persist({
             status: "done",
             pauseReason: "",
             error: "",
-            result: notes.length
-              ? `这次没能整理出完整的成果，下面是过程中确认的要点：\n\n${notes.map((note) => `- ${note}`).join("\n")}`
-              : "这次没能整理出成果，可以调高上限让它接着做。",
+            result: fallback,
           });
           return;
         }
@@ -454,8 +537,13 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
       formatFailures = 0;
 
       // —— 调工具 ——
-      context.messages.push({ role: "assistant", kind: "model", content: JSON.stringify({ note: parsed.note, toolCalls: parsed.toolCalls.slice(0, MAX_TOOLS_PER_ROUND), final: null }) });
+      context.messages.push({
+        role: "assistant",
+        kind: "model",
+        content: JSON.stringify({ note: parsed.note, ...(parsed.plan ? { plan: parsed.plan } : {}), toolCalls: parsed.toolCalls.slice(0, MAX_TOOLS_PER_ROUND), final: null }),
+      });
       if (parsed.note) await addStep({ kind: "note", label: parsed.note, status: "done" });
+      await notePlan(parsed.plan);
 
       const results: Array<{ tool: string; args: unknown; result: unknown }> = [];
       let nodeWentOffline = false;

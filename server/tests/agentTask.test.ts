@@ -13,6 +13,7 @@ import {
   collectAgentTaskNotes,
   compactAgentTaskMessages,
   parseAgentTaskContext,
+  parseAgentTaskPlan,
   parseAgentTaskReply,
   runAgentTask,
   type AgentTaskDeps,
@@ -184,7 +185,7 @@ test("长对话的缓存断点打在最后一条消息上，系统提示照旧",
 
 test("模型回复：工具调用、成果、代码块包着的、直接写正文的", () => {
   assert.deepEqual(parseAgentTaskReply('{"note":"先搜","toolCalls":[{"tool":"web_search","args":{"query":"a"}}],"final":null}'), {
-    note: "先搜", toolCalls: [{ tool: "web_search", args: { query: "a" } }], final: null, plain: "",
+    note: "先搜", toolCalls: [{ tool: "web_search", args: { query: "a" } }], final: null, plain: "", plan: null,
   });
   const done = parseAgentTaskReply('```json\n{"note":"","toolCalls":[],"final":{"title":"报告","answer":"# 结论","files":["a.md"]}}\n```');
   assert.deepEqual(done?.final, { title: "报告", answer: "# 结论", files: ["a.md"] });
@@ -228,6 +229,8 @@ function harness(options: {
   config?: Partial<AgentTaskConfig>;
   record?: Partial<AgentTaskRecord>;
   nodeBack?: boolean;
+  /** 第几次去取用户中途发来的话时给出哪些（从 0 数）。 */
+  incoming?: Record<number, string[]>;
 }) {
   const taskConfig = { ...config, ...options.config };
   const record: AgentTaskRecord = {
@@ -239,12 +242,14 @@ function harness(options: {
   const steps = new Map<number, AgentTaskStepRecord>();
   const state = { calls: [] as Array<Array<{ role: string; content: string }>>, systemPrompts: new Set<string>() };
   let replyIndex = 0;
+  let takeIndex = 0;
   const deps: AgentTaskDeps = {
     config: taskConfig,
     load: async () => ({ ...record }),
     update: async (_id, patch) => { Object.assign(record, patch); },
     lastStepSeq: async () => Math.max(0, ...steps.keys()),
     saveStep: async (_id, step) => { steps.set(step.seq, { ...step }); },
+    ...(options.incoming ? { takeUserMessages: async () => options.incoming![takeIndex++] ?? [] } : {}),
     callModel: async (input) => {
       state.calls.push(input.messages.map((item) => ({ ...item })));
       state.systemPrompts.add(input.systemPrompt);
@@ -262,7 +267,14 @@ function harness(options: {
     sleep: async () => undefined,
     tools: new Map((options.tools ?? []).map((tool) => [tool.name, tool])),
   };
-  return { deps, record, steps, state, labels: () => [...steps.values()].sort((a, b) => a.seq - b.seq).map((step) => `${step.kind}:${step.status}:${step.label}`) };
+  const ordered = () => [...steps.values()].sort((a, b) => a.seq - b.seq);
+  // 过程里的步骤：用户的话、成果、计划这三种是对话记录，另外看
+  const process = (step: AgentTaskStepRecord) => !["user", "answer", "plan"].includes(step.kind);
+  return {
+    deps, record, steps, state,
+    labels: () => ordered().filter(process).map((step) => `${step.kind}:${step.status}:${step.label}`),
+    talk: () => ordered().filter((step) => !process(step)).map((step) => `${step.kind}:${step.status}:${step.label}${step.detail ? `=${step.detail}` : ""}`),
+  };
 }
 
 const echoTool: AgentTaskTool<any> = {
@@ -298,6 +310,63 @@ test("查两轮再交成果：过程落库，token 一轮一轮记上", async ()
   assert.equal(context.lastRoundTokens, 5_200);
   assert.equal(context.messages[0].kind, "goal");
   assert.match(context.messages[0].content, /【任务】查一下\n【现在】/u);
+});
+
+test("对话记录：用户的话、每一轮的成果、计划清单都按先后记下来", async () => {
+  const plan = (states: string[]) => states.map((state, index) => ({ text: `第 ${index + 1} 步`, state }));
+  const withPlan = (states: string[], rest: Record<string, unknown>) => JSON.stringify({ note: "", plan: plan(states), toolCalls: [], final: null, ...rest });
+  const h = harness({
+    replies: [
+      withPlan(["doing", "todo"], { toolCalls: [{ tool: "echo", args: { text: "a" } }] }),
+      // 计划没变：不重复记
+      withPlan(["doing", "todo"], { toolCalls: [{ tool: "echo", args: { text: "b" } }] }),
+      withPlan(["done", "doing"], { toolCalls: [{ tool: "echo", args: { text: "c" } }] }),
+      final("做完了", "成果标题"),
+    ],
+    tools: [echoTool],
+  });
+  await runAgentTask("t1", new AbortController().signal, h.deps);
+  assert.equal(h.record.status, "done");
+  assert.deepEqual(h.talk(), [
+    "user:done:查一下",
+    `plan:done:${JSON.stringify(plan(["doing", "todo"]))}`,
+    `plan:done:${JSON.stringify(plan(["done", "doing"]))}`,
+    "answer:done:成果标题=做完了",
+    // 交了成果，剩下没勾的一并勾上
+    `plan:done:${JSON.stringify(plan(["done", "done"]))}`,
+  ]);
+  // 模型看得到自己上一轮列的计划
+  assert.match(h.state.calls[1].at(-2)!.content, /"plan":\[/u);
+  assert.equal(parseAgentTaskContext(h.record.context).plan, JSON.stringify(plan(["done", "done"])));
+});
+
+test("计划怎么认：字符串、各种状态写法都收，空的不要", () => {
+  assert.deepEqual(parseAgentTaskPlan(["查资料", { text: " 整理\n成表 ", status: "in_progress" }, { title: "交成果", done: true }, { text: "" }, 3]), [
+    { text: "查资料", state: "todo" },
+    { text: "整理 成表", state: "doing" },
+    { text: "交成果", state: "done" },
+    { text: "3", state: "todo" },
+  ]);
+  assert.equal(parseAgentTaskPlan([]), null);
+  assert.equal(parseAgentTaskPlan("查资料"), null);
+  assert.equal(parseAgentTaskReply(call("echo", { text: "a" }))?.plan, null);
+});
+
+test("任务进行中用户补一句：下一轮模型就看得到；交成果时刚好又来一句就接着做", async () => {
+  const h = harness({
+    replies: [call("echo", { text: "a" }), final("第一份"), call("echo", { text: "b" }), final("第二份")],
+    tools: [echoTool],
+    // 第 0 次（开头）没有；第 1 次（第二轮前）来一句；第 2 次（交第一份成果时）又来一句
+    incoming: { 1: ["顺便看看 b"], 2: ["再加一张表"] },
+  });
+  await runAgentTask("t1", new AbortController().signal, h.deps);
+  assert.equal(h.record.status, "done");
+  assert.equal(h.record.result, "第二份");
+  assert.equal(h.record.modelCalls, 4);
+  assert.match(h.state.calls[1].at(-1)!.content, /【用户补充】顺便看看 b\n【系统提示】这是任务进行中用户新加的要求/u);
+  assert.match(h.state.calls[2].at(-1)!.content, /【用户补充】再加一张表/u);
+  assert.deepEqual(h.talk(), ["user:done:查一下", "answer:done:标题=第一份", "answer:done:标题=第二份"]);
+  assert.deepEqual(h.labels(), ["system:done:开始", "tool:done:回声 a", "tool:done:回声 b", "system:done:完成"]);
 });
 
 test("快到 token 上限时提示收尾，不再执行工具", async () => {

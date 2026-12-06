@@ -21,6 +21,7 @@ import {
   getAgentTaskOptions,
   listAgentTasks,
   requireAgentTaskEnabled,
+  sendAgentTaskMessage,
   setAgentTaskTokenLimit,
   stopAgentTask,
   subscribeAgentTask,
@@ -285,10 +286,23 @@ agentTaskRouter.put("/:id/token-limit", validate(z.object({ tokenLimit: tokenLim
 });
 
 agentTaskRouter.post(
+  "/:id/message",
+  securityRateLimit("agent-task-message", 20, 60_000),
+  validate(z.object({ message: z.string().trim().min(1, "写一句要它做什么").max(2_000) }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, await sendAgentTaskMessage(actorOf(req), idParam(req), req.body));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.post(
   "/:id/continue",
   securityRateLimit("agent-task-create", 10, 60_000),
   validate(z.object({
-    message: z.string().trim().max(1_000).default(""),
+    message: z.string().trim().max(2_000).default(""),
     tokenLimit: tokenLimitSchema.optional(),
     model: modelSchema.optional(),
   }).strict()),

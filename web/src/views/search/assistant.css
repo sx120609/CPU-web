@@ -21,6 +21,10 @@
 .sj-side--overlay { position: absolute; z-index: 6; inset: 0 auto 0 0; width: min(300px, 84%); background: var(--cpu-bg); box-shadow: var(--sj-shadow); animation: sj-slide-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .sj-scrim { position: absolute; z-index: 5; inset: 0; background: var(--sj-scrim); }
 .sj-side-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding-left: 8px; }
+.sj-switch { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: 10px; background: var(--sj-fill); }
+.sj-switch button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 28px; border-radius: 8px; color: var(--cpu-text-secondary); font-size: 13px; transition: background-color 0.2s, color 0.2s; }
+.sj-switch button.is-on { color: var(--cpu-text); background: var(--cpu-card); font-weight: 500; box-shadow: 0 0 0 0.5px var(--cpu-border-soft), 0 1px 2px rgba(0, 0, 0, 0.05); }
+.sj-switch em { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; color: var(--cpu-button-on-primary); background: var(--cpu-primary); font-size: 12px; font-style: normal; line-height: 16px; text-align: center; }
 .sj-side-new { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; color: var(--cpu-primary); font-weight: 500; transition: background-color 0.2s; }
 .sj-side-new svg { font-size: 16px; }
 .sj-side-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 10px; color: var(--cpu-text-muted); background: var(--sj-fill); }
@@ -204,6 +208,7 @@
 @media (hover: hover) {
   .sj-icon-btn:not(:disabled):hover { color: var(--cpu-text); background: var(--sj-fill); }
   .sj-side-new:hover, .sj-side-item:not(.is-active):hover { background: var(--sj-hover); }
+  .sj-switch button:not(.is-on):hover { color: var(--cpu-text); }
   .sj-mode:hover, .sj-prompt:not(:disabled):hover, .sj-sources a:hover { background: var(--sj-fill-2); }
   .sj-user-tools button:hover, .sj-msg-tools button:not(:disabled):hover { color: var(--cpu-text); background: var(--sj-fill); }
   .sj-action:hover { background: var(--sj-hover); }

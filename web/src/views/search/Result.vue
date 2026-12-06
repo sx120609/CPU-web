@@ -9,7 +9,7 @@
     }"
   >
     <aside
-      v-if="auth.isLoggedIn && (historyDocked || historyOpen)"
+      v-if="auth.isLoggedIn && !tasksOpen && (historyDocked || historyOpen)"
       class="sj-side"
       :class="{ 'sj-side--overlay': !historyDocked }"
       :role="historyDocked ? undefined : 'dialog'"
@@ -19,7 +19,11 @@
         <span class="sj-brand"><SparkMark /><b>拾间AI</b></span>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="关闭历史对话" @click="historyOpen = false"><SjIcon name="x" /></button>
       </div>
-      <button type="button" class="sj-side-new" @click="tasksOpen = false; startNewConversation()"><SjIcon name="plus" />新对话</button>
+      <div v-if="tasksAvailable" class="sj-switch" role="tablist" aria-label="拾间AI">
+        <button type="button" role="tab" aria-selected="true" class="is-on">对话</button>
+        <button type="button" role="tab" aria-selected="false" title="交给拾间AI 一件要做很多步的事" @click="openTasks">任务<em v-if="activeTaskCount">{{ activeTaskCount }}</em></button>
+      </div>
+      <button type="button" class="sj-side-new" @click="startNewConversation()"><SjIcon name="plus" />新对话</button>
       <label v-if="sessions.length > 4" class="sj-side-search">
         <SjIcon name="search" />
         <input v-model="historyQuery" type="search" aria-label="搜索对话" placeholder="搜索" />
@@ -44,7 +48,7 @@
               />
             </form>
             <template v-else>
-              <button type="button" class="sj-side-open" :title="session.title" @click="tasksOpen = false; openConversation(session.id)">{{ session.title }}</button>
+              <button type="button" class="sj-side-open" :title="session.title" @click="openConversation(session.id)">{{ session.title }}</button>
               <button type="button" class="sj-side-tool" aria-label="重命名" title="重命名" @click="startRename(session)"><SjIcon name="edit" /></button>
               <button type="button" class="sj-side-tool" aria-label="删除此对话" title="删除" @click="deleteConversation(session.id)"><SjIcon name="trash" /></button>
             </template>
@@ -55,10 +59,10 @@
       <p class="sj-side-caption"><i :class="`is-${cloudSyncState}`"></i>{{ historyCaption }}</p>
     </aside>
     <transition name="sj-fade">
-      <div v-if="auth.isLoggedIn && historyOpen && !historyDocked" class="sj-scrim" aria-hidden="true" @click="historyOpen = false"></div>
+      <div v-if="auth.isLoggedIn && historyOpen && !historyDocked && !tasksOpen" class="sj-scrim" aria-hidden="true" @click="historyOpen = false"></div>
     </transition>
 
-    <AgentTaskPanel v-if="tasksOpen" :key="initialTaskId" :initial-task-id="initialTaskId" @close="tasksOpen = false" @active="activeTaskCount = $event">
+    <AgentTaskPanel v-if="tasksOpen" :key="initialTaskId" :initial-task-id="initialTaskId" :docked="historyDocked" @close="tasksOpen = false" @active="activeTaskCount = $event">
       <template #result="{ text }">
         <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
       </template>
@@ -72,7 +76,7 @@
         </template>
         <span class="sj-gap"></span>
         <button
-          v-if="tasksAvailable"
+          v-if="tasksAvailable && !historyDocked"
           type="button"
           class="sj-mode sj-tasks"
           :aria-label="activeTaskCount ? `任务，${activeTaskCount} 个正在进行` : '任务'"

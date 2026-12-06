@@ -308,6 +308,8 @@ export type DesktopBridge = {
   platform?: string;
   getVersionName?: () => string;
   openLearning?: (platformId?: string) => Promise<void>;
+  /** 用系统默认浏览器打开一个网址 */
+  openExternalUrl?: (url: string) => void;
   /** 这个页面在桌面端的哪个标签里。"assistant" 是常驻的“拾间AI”标签，页面按应用界面显示 */
   surface?: "site" | "assistant";
   /** 在“药大拾间”主站标签里打开站内路径（含 query、hash） */

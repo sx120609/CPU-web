@@ -34,6 +34,7 @@ import { AgentTaskModelError, classifyUpstreamError, taskTokensUsed } from "./bi
 import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
   AGENT_TASK_STOP_REASON,
+  agentTaskFollowContent,
   parseAgentTaskContext,
   runAgentTask,
   type AgentTaskDeps,
@@ -293,6 +294,35 @@ async function saveStep(taskId: string, step: AgentTaskStepRecord) {
     update: { label: step.label, status: step.status, detail: step.detail },
   });
   emit(taskId, { type: "step", step: toStepView(row) });
+}
+
+const MAX_QUEUED_MESSAGES = 5;
+
+/**
+ * 加一步，序号由库来排：任务跑着的时候引擎和用户（发消息）都会往里写，
+ * 撞了序号就取新的再来，谁也不会盖掉谁。
+ */
+async function appendStep(taskId: string, step: Omit<AgentTaskStepRecord, "seq">) {
+  for (let attempt = 0; ; attempt += 1) {
+    const last = (await prisma.agentTaskStep.aggregate({ where: { taskId }, _max: { seq: true } }))._max.seq ?? 0;
+    try {
+      const row = await prisma.agentTaskStep.create({ data: { taskId, seq: last + 1, ...step } });
+      emit(taskId, { type: "step", step: toStepView(row) });
+      return row.seq;
+    } catch (error) {
+      if (String((error as { code?: unknown })?.code ?? "") !== "P2002" || attempt >= 5) throw error;
+    }
+  }
+}
+
+/** 取走用户在任务进行中发来、还在排队的话，标成已经交给模型。 */
+async function takeUserMessages(taskId: string) {
+  const rows = await prisma.agentTaskStep.findMany({ where: { taskId, kind: "user", status: "running" }, orderBy: { seq: "asc" } });
+  for (const row of rows) {
+    const updated = await prisma.agentTaskStep.update({ where: { id: row.id }, data: { status: "done" } });
+    emit(taskId, { type: "step", step: toStepView(updated) });
+  }
+  return rows.map((row) => row.label);
 }
 
 // ---------- 模型 ----------
@@ -598,6 +628,8 @@ async function buildDeps(task: { userId: number; keySource: string }): Promise<A
     update: updateTask,
     lastStepSeq: async (id) => (await prisma.agentTaskStep.aggregate({ where: { taskId: id }, _max: { seq: true } }))._max.seq ?? 0,
     saveStep,
+    appendStep,
+    takeUserMessages,
     // 每一轮都重新取线路：用户中途换了密钥，下一轮就用新的
     callModel: async (input) => callTaskModel(await resolveTaskRoute({ userId: task.userId, keySource: task.keySource, model: input.model }), input),
     describeSituation,
@@ -936,6 +968,22 @@ export async function setAgentTaskTokenLimit(userId: number, id: string, value: 
   return { task: toView(updated) };
 }
 
+/**
+ * 任务还在做的时候再说一句：先排着，这一步做完就交给模型。
+ * 任务已经停下的走 continueAgentTask。
+ */
+export async function sendAgentTaskMessage(actor: AgentTaskActor, id: string, input: { message: string }) {
+  await requireAgentTaskEnabled(actor);
+  const row = await ownTask(actor.userId, id);
+  const message = input.message.trim();
+  if (isCampusAssistantPublicTopicRestricted(message, [])) throw Errors.badRequest("这个话题拾间AI 不能处理");
+  if (row.status !== "queued" && row.status !== "running") throw Errors.conflict("任务已经停下了");
+  const queued = await prisma.agentTaskStep.count({ where: { taskId: id, kind: "user", status: "running" } });
+  if (queued >= MAX_QUEUED_MESSAGES) throw Errors.conflict("排着的话有点多，等它处理完再说");
+  const seq = await appendStep(id, { kind: "user", tool: "", label: message, status: "running", detail: "" });
+  return { ok: true, seq };
+}
+
 /** 接着做：可以调 token 上限、换模型，也可以补一句新的要求。 */
 export async function continueAgentTask(
   actor: AgentTaskActor,
@@ -949,7 +997,8 @@ export async function continueAgentTask(
   if (!context.messages.length) throw Errors.conflict("这个任务还没开始过，重新开一个吧");
   const message = input.message.trim();
   if (message && isCampusAssistantPublicTopicRestricted(message, [])) throw Errors.badRequest("这个话题拾间AI 不能处理");
-  if (row.status !== "paused" && !message) throw Errors.badRequest("写一句还要它做什么");
+  const queued = await prisma.agentTaskStep.count({ where: { taskId: id, kind: "user", status: "running" } });
+  if (row.status !== "paused" && !message && !queued) throw Errors.badRequest("写一句还要它做什么");
   const tokenLimit = input.tokenLimit === undefined ? row.tokenLimit : normalizeTokenLimit(input.tokenLimit);
   if (tokenLimit > 0 && taskTokensUsed(row) >= tokenLimit) {
     throw Errors.badRequest("已经用到这次定的 token 上限了，先把上限调高，或者改成不设上限");
@@ -961,18 +1010,19 @@ export async function continueAgentTask(
   }
   const now = shanghaiNowParts(new Date());
   const node = getPersonalNodeState(actor.userId);
-  context.messages.push({
-    role: "user",
-    kind: "follow",
-    content: [
-      message ? `【用户补充】${message}` : "【用户】接着做。",
-      `【系统提示】现在是北京时间 ${now.date} ${now.time}；电脑${node.online ? "在线" : "不在线"}。可以继续调用工具，做完在 final 里交一份完整的新成果。`,
-    ].join("\n"),
-  });
   const open = await prisma.agentTask.count({ where: { userId: actor.userId, status: { in: ["queued", "running"] } } });
   if (open >= MAX_OPEN_TASKS_PER_USER) throw Errors.conflict(`已经有 ${open} 个任务在排队或进行，等一个做完再接着做`);
   const claimed = await prisma.agentTask.updateMany({ where: { id, status: row.status }, data: { status: "queued" } });
   if (claimed.count !== 1) throw Errors.conflict("任务状态刚刚变了，刷新后再试");
+  // 停下之前排着没来得及交出去的话，这次一起带上
+  const said = [...await takeUserMessages(id), ...(message ? [message] : [])];
+  if (message) await appendStep(id, { kind: "user", tool: "", label: message, status: "done", detail: "" });
+  const situation = `现在是北京时间 ${now.date} ${now.time}；电脑${node.online ? "在线" : "不在线"}。可以继续调用工具，做完在 final 里交一份完整的新成果。`;
+  context.messages.push({
+    role: "user",
+    kind: "follow",
+    content: said.length ? agentTaskFollowContent(said, situation) : `【用户】接着做。\n【系统提示】${situation}`,
+  });
   await updateTask(id, { status: "queued", pauseReason: "", error: "", tokenLimit, model, context: JSON.stringify(context) });
   void pump();
   return getAgentTask(actor.userId, id);
