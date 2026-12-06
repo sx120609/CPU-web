@@ -62,7 +62,7 @@
         <button v-if="current && isActive(current.status) && localNodeOnline && nodeState" type="button" class="at-pill" @click="desktopNode.showBrowser">
           <i :class="{ 'is-live': nodeState.browsing }"></i>{{ nodeState.browsing ? "看它操作" : "AI 浏览器" }}
         </button>
-        <span v-if="current" class="at-usage" :title="usageTitle(current)">
+        <span v-if="current && (isActive(current.status) || !lastAnswerKey)" class="at-usage" :title="usageTitle(current)">
           {{ usageText(current) }}
         </span>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="回到对话" title="回到对话" @click="emit('close')"><SjIcon name="ask" /></button>
@@ -140,6 +140,7 @@
                 <div class="at-msg-tools">
                   <button type="button" :aria-label="copiedKey === item.key ? '已复制' : '复制'" title="复制" @click="copyAnswer(item)"><SjIcon :name="copiedKey === item.key ? 'check' : 'copy'" /></button>
                   <button type="button" aria-label="下载成 Markdown 文件" title="下载" @click="downloadAnswer(item)"><SjIcon name="down" /></button>
+                  <span class="at-msg-meta" :title="item.key === lastAnswerKey && !isActive(current.status) ? usageTitle(current) : undefined">AI 生成<template v-if="item.key === lastAnswerKey && !isActive(current.status)"> · {{ usageText(current) }}</template></span>
                 </div>
               </article>
 
@@ -205,7 +206,7 @@
         <div class="at-dock">
           <button v-if="current && awayFromEnd" type="button" class="at-to-end" aria-label="回到最新" title="回到最新" @click="scrollToEnd(true)"><SjIcon name="chevdown" /></button>
 
-          <details v-if="current && plan.length" class="at-plan" :open="planOpen" @toggle="planOpen = ($event.target as HTMLDetailsElement).open">
+          <details v-if="current && plan.length && (isActive(current.status) || current.status === 'paused')" class="at-plan" :open="planOpen" @toggle="planOpen = ($event.target as HTMLDetailsElement).open">
             <summary>
               <SjIcon name="task" />
               <span>计划</span>
@@ -288,8 +289,8 @@
                 </div>
               </div>
 
-              <!-- 这台电脑 -->
-              <div class="at-chipwrap">
+              <!-- 这台电脑（只在开新任务时；做着的任务要用电脑会在上面单独提示） -->
+              <div v-if="!current" class="at-chipwrap">
                 <button type="button" class="at-chip" :aria-expanded="menu === 'node'" @click="toggleMenu('node')"><i class="at-led" :class="options.node.online ? 'is-ok' : localNodeConnecting ? 'is-warn' : 'is-off'"></i><span class="at-chip-long">{{ options.node.online ? (nodeFullAccess ? "电脑 · 完全权限" : "电脑已连接") : localNodeConnecting ? "正在连接电脑" : "电脑未连接" }}</span><SjIcon name="device" class="at-chip-ico" /></button>
                 <div v-if="menu === 'node'" class="at-pop is-form">
                   <template v-if="options.node.online">
@@ -334,7 +335,6 @@
           </form>
 
           <p v-if="!current && limitNote" class="at-footnote is-note">{{ limitNote }}</p>
-          <p v-else class="at-footnote">内容由 AI 生成，请注意甄别</p>
         </div>
 
         <div v-if="!current" class="at-examples">
@@ -583,6 +583,15 @@ const nodeAbilities = computed(() => {
 // ------------------------------------------------------------------ 对话
 const queuedSteps = computed(() => steps.value.filter((step) => step.kind === "user" && step.status === "running"));
 const queuedItems = computed(() => queuedSteps.value.map((step) => ({ key: `q${step.seq}`, text: step.label })));
+
+/** 最后一份成果：用量和“AI 生成”标在它下面，不再占顶栏和输入框下面的位置。 */
+const lastAnswerKey = computed(() => {
+  for (let index = items.value.length - 1; index >= 0; index -= 1) {
+    const item = items.value[index];
+    if (item.type === "answer") return item.key;
+  }
+  return "";
+});
 
 const items = computed<Item[]>(() => {
   const task = current.value;
@@ -936,7 +945,7 @@ const placeholder = computed(() => {
   if (isActive(task.status)) return "再说一句，它做完这一步就会看到";
   if (task.status === "paused") return "可以补一句要求再接着做";
   if (task.status === "failed") return "这个任务没做成";
-  return "接着说，比如：再补上 2024 年之后的文献，重新整理一份";
+  return "接着说，让它补充或改一改";
 });
 
 const sendLabel = computed(() => {

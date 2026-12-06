@@ -6,6 +6,10 @@
 .at :where(a) { color: inherit; text-decoration: none; }
 .at :where(p, h2, h3, ol, ul) { margin: 0; padding: 0; }
 .at :where(ol, ul) { list-style: none; }
+/* 成果正文里的列表照常带圆点／序号，不然只剩缩进看着像排版乱了 */
+.at :deep(.sj-prose ul) { list-style: disc; }
+.at :deep(.sj-prose ol) { list-style: decimal; }
+.at :deep(.sj-prose ul ul) { list-style: circle; }
 .at :where(summary) { list-style: none; cursor: pointer; }
 .at :where(summary)::-webkit-details-marker { display: none; }
 .at-gap { flex: 1; }
@@ -98,6 +102,7 @@
 .at-msg.is-queued small { color: var(--cpu-text-muted); font-size: 12px; }
 .at-msg.is-answer { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .at-msg-tools { display: flex; align-items: center; margin: -4px 0 0 -8px; }
+.at-msg-meta { min-width: 0; margin-left: 6px; overflow: hidden; color: var(--cpu-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .at-msg-tools button { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: var(--cpu-text-muted); font-size: 15px; transition: background-color 0.2s, color 0.2s; }
 .at-line { color: var(--cpu-text-muted); font-size: 13px; }
 
