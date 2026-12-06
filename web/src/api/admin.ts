@@ -799,29 +799,38 @@ export interface AiCostConfig {
   maxUnitsPerQuestion: number;
 }
 
+export interface AgentTaskAdminRelay {
+  name: string;
+  baseUrl: string;
+  /** 用户去注册的链接：填自己的邀请链接。 */
+  signupUrl: string;
+  keyUrl: string;
+  topupUrl: string;
+  defaultModel: string;
+  models: string[];
+  restrictModels: boolean;
+}
+
 export interface AgentTaskAdminConfig {
   audience: "off" | "admin" | "all";
+  relay: AgentTaskAdminRelay;
+  platformForAdmins: boolean;
   serviceId: string;
   model: string;
-  budgetChoices: number[];
-  maxBudgetUnits: number;
-  tokensPerUnit: number;
-  markup: number;
-  minUnitsPerCall: number;
-  reserveUnits: number;
+  /** 0 表示“不设上限”这个选项。 */
+  tokenLimitChoices: number[];
   maxSteps: number;
   maxMinutes: number;
   maxConcurrent: number;
   dailyTasksPerUser: number;
+  maxSchedulesPerUser: number;
 }
 
-export interface AgentTaskAdminPricing {
-  ready: boolean;
-  model: string;
-  serviceName: string;
-  tokensPerUnit: number;
-  unitYuan: number;
-  price: { match: string; input: number; cached: number; output: number };
+export interface AgentTaskAdminSetup {
+  relay: AgentTaskAdminRelay;
+  platform: { ready: boolean; model: string; serviceName: string };
+  savedKeys: number;
+  activeSchedules: number;
 }
 
 export interface AgentTaskAdminRow {
@@ -830,11 +839,11 @@ export interface AgentTaskAdminRow {
   title: string;
   status: string;
   pauseReason: string;
+  keySource: "own" | "platform";
   model: string;
-  budgetUnits: number;
-  chargedUnits: number;
-  chargedPoints: number;
-  usedUnits: number;
+  tokenLimit: number;
+  usedTokens: number;
+  /** 只有站内线路的任务有：上游账单口径。 */
   costYuan: number;
   inputTokens: number;
   cachedTokens: number;
@@ -842,13 +851,14 @@ export interface AgentTaskAdminRow {
   modelCalls: number;
   stepCount: number;
   usesNode: boolean;
+  scheduled: boolean;
   createdAt: string;
   finishedAt: string | null;
 }
 
 export interface AgentTaskAdminOverview {
   config: AgentTaskAdminConfig;
-  pricing: AgentTaskAdminPricing;
+  setup: AgentTaskAdminSetup;
   tasks: AgentTaskAdminRow[];
   services: Array<{ id: string; name: string; disabled: boolean }>;
   assistantModel: string;
@@ -1539,7 +1549,7 @@ export const adminApi = {
   saveAiCost: (config: AiCostConfig) => request.put<AiCostConfig>("/admin/ai-cost", config),
   aiAgentTasks: () => request.get<AgentTaskAdminOverview>("/admin/ai-agent-tasks", undefined, { cacheTtlMs: 0 }),
   saveAiAgentTaskConfig: (config: AgentTaskAdminConfig) =>
-    request.put<{ config: AgentTaskAdminConfig; pricing: AgentTaskAdminPricing }>("/admin/ai-agent-tasks/config", config),
+    request.put<{ config: AgentTaskAdminConfig; setup: AgentTaskAdminSetup }>("/admin/ai-agent-tasks/config", config),
   harmonyLiveView: (options?: RequestOptions) => request.get<HarmonyLiveViewSettings>("/admin/harmony-live-view", undefined, options),
   updateHarmonyLiveView: (payload: Pick<HarmonyLiveViewSettings, "mode" | "keyPath" | "testMessage"> & { testers: string[] }) =>
     request.patch<Partial<HarmonyLiveViewSettings>>("/admin/harmony-live-view", payload),

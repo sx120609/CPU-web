@@ -905,6 +905,7 @@ const renderNodeState = (state) => {
   el("node-reconnect").hidden = state.phase !== "replaced";
   el("node-workspace").textContent = state.workspace || "—";
   el("node-workspace-reset").hidden = Boolean(state.usingDefaultWorkspace);
+  el("node-interactive").checked = state.interactive !== false;
   const recent = Array.isArray(state.recent) ? state.recent : [];
   el("node-recent").textContent = recent.length
     ? recent.map((entry) => `${new Date(entry.at).toLocaleTimeString("zh-CN", { hour12: false })}  ${entry.ok ? "" : "没成功：" }${entry.text}`).join("\n")
@@ -927,6 +928,16 @@ const bindNode = () => {
       say(enabled ? "拾间节点已开启。" : "拾间节点已关闭。");
     } catch (error) {
       el("node-enabled").checked = !enabled;
+      say(errorText(error, "没改成，请再试一次。"), true);
+    }
+  });
+  el("node-interactive").addEventListener("change", async () => {
+    const enabled = el("node-interactive").checked;
+    try {
+      renderNodeState(await shell.personalNode.setInteractive(enabled));
+      say(enabled ? "已允许任务操作网页。" : "任务不能再操作网页，只能打开、读取和下载。");
+    } catch (error) {
+      el("node-interactive").checked = !enabled;
       say(errorText(error, "没改成，请再试一次。"), true);
     }
   });

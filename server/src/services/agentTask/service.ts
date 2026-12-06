@@ -1,16 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { AgentTask, AgentTaskStep } from "@prisma/client";
+import type { AgentTask, AgentTaskSchedule, AgentTaskStep } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { Errors } from "../../utils/response";
 import { getSchool } from "../../schools/registry";
-import {
-  beginMeteredLog,
-  createAiMeter,
-  getAiCostConfig,
-  priceFor,
-  runWithAiMeter,
-  type AiCostConfig,
-} from "../aiCost";
+import { isPlatformAdmin } from "../../schools/store";
+import { beginMeteredLog, createAiMeter, runWithAiMeter } from "../aiCost";
 import {
   buildAiPromptCacheKey,
   readAiJsonTextStream,
@@ -18,7 +12,6 @@ import {
   type AiProviderCandidate,
 } from "../aiJsonApi";
 import { isCampusAssistantPublicTopicRestricted } from "../campusAssistant";
-import { getCampusAssistantQuotaStatus } from "../campusAssistantQuota";
 import { resolveForumAccess } from "../forumAccess";
 import {
   MEMORY_CATEGORY_LABELS,
@@ -37,15 +30,8 @@ import {
 } from "../personalNode/hub";
 import { scheduleWidgetSessions } from "../scheduleWidgetSession";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
-import {
-  chargeTaskUnits,
-  estimateStepsForBudget,
-  refundTaskUnits,
-  resolveTokensPerUnit,
-  settledTaskUnits,
-  taskUsedUnits,
-} from "./billing";
-import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig } from "./config";
+import { AgentTaskModelError, classifyUpstreamError, taskTokensUsed } from "./billing";
+import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
   AGENT_TASK_STOP_REASON,
   parseAgentTaskContext,
@@ -56,21 +42,42 @@ import {
   type AgentTaskStatus,
   type AgentTaskStepRecord,
 } from "./engine";
+import {
+  fetchRelayBalance,
+  getUserRelayKey,
+  listUserRelayModels,
+  pickDefaultRelayModel,
+  relayEndpointFor,
+} from "./keys";
+import {
+  createAgentTaskSchedule,
+  runDueAgentTaskSchedules,
+  type AgentTaskScheduleInput,
+} from "./schedules";
 
 /**
  * 任务的排队、接管、续跑和对外的增删查。同一个进程里同一个人同时只跑一个任务，全站同时跑的有上限。
  * 进程要退出时把在跑的放回队列；进程被直接杀掉的，过两分钟由下一个进程接手。
+ *
+ * 模型费用：用户用自己在中转站的密钥（own），钱由中转站按 token 向用户结算，本站只数 token；
+ * 管理员可以走站内线路（platform），成本记在站里。
  */
 
 const DEFAULT_API_URL = "https://api.deepseek.com/chat/completions";
-const SCENE = "agent-task";
+const SCENE_PLATFORM = "agent-task";
+const SCENE_OWN = "agent-task-own";
 const PUMP_INTERVAL_MS = 5_000;
+const SCHEDULE_INTERVAL_MS = 30_000;
 const LEASE_HEARTBEAT_MS = 30_000;
 const STALE_RUNNING_MS = 2 * 60_000;
 const KEEP_DAYS = 180;
-const MAX_OPEN_TASKS_PER_USER = 3;
+const MAX_OPEN_TASKS_PER_USER = 5;
 const MODEL_TIMEOUT_MS = 180_000;
 const MAX_OUTPUT_TOKENS = 8_000;
+const MIN_TOKEN_LIMIT = 50_000;
+const MAX_TOKEN_LIMIT = 500_000_000;
+
+export type AgentTaskKeySource = "own" | "platform";
 
 export interface AgentTaskView {
   id: string;
@@ -79,12 +86,19 @@ export interface AgentTaskView {
   status: AgentTaskStatus;
   pauseReason: string;
   message: string;
-  budgetUnits: number;
-  chargedUnits: number;
-  /** 到目前为止实际花的次数，保留一位小数。 */
-  usedUnits: number;
+  keySource: AgentTaskKeySource;
+  model: string;
+  /** 这次任务最多用多少 token，0 不设上限。 */
+  tokenLimit: number;
+  /** 到目前为止用的 token：输入（含命中缓存的）加输出。 */
+  usedTokens: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
   stepCount: number;
   usesNode: boolean;
+  /** 由定时任务开的。 */
+  scheduled: boolean;
   result: string;
   artifacts: Array<{ name: string; bytes: number }>;
   createdAt: string;
@@ -138,12 +152,11 @@ function parseArtifacts(raw: string) {
   }
 }
 
-function usedUnitsOf(row: Pick<AgentTask, "model" | "costMicros" | "modelCalls" | "context">, config: AgentTaskConfig, cost: AiCostConfig, endpoint?: string) {
-  return taskUsedUnits({ config, cost, model: row.model, endpoint, costMicros: row.costMicros, modelCalls: row.modelCalls });
+function keySourceOf(value: string): AgentTaskKeySource {
+  return value === "platform" ? "platform" : "own";
 }
 
-/** 列表用：不解析上下文，单价按模型名取（带域名的单价行只在详情里生效，差别只在小数位）。 */
-function toView(row: AgentTask, config: AgentTaskConfig, cost: AiCostConfig, endpoint?: string): AgentTaskView {
+function toView(row: AgentTask): AgentTaskView {
   return {
     id: row.id,
     goal: row.goal,
@@ -151,12 +164,16 @@ function toView(row: AgentTask, config: AgentTaskConfig, cost: AiCostConfig, end
     status: row.status as AgentTaskStatus,
     pauseReason: row.pauseReason,
     message: row.error,
-    budgetUnits: row.budgetUnits,
-    chargedUnits: row.chargedUnits,
-    // 最后一轮可能略微超出上限，超出的部分不向用户收，也就不显示
-    usedUnits: Math.min(row.budgetUnits, Math.round(usedUnitsOf(row, config, cost, endpoint) * 10) / 10),
+    keySource: keySourceOf(row.keySource),
+    model: row.model,
+    tokenLimit: row.tokenLimit,
+    usedTokens: taskTokensUsed(row),
+    inputTokens: Math.round(row.inputTokens),
+    cachedTokens: Math.round(row.cachedTokens),
+    outputTokens: Math.round(row.outputTokens),
     stepCount: row.stepCount,
     usesNode: row.usesNode,
+    scheduled: Boolean(row.scheduleId),
     result: row.result,
     artifacts: parseArtifacts(row.artifacts),
     createdAt: row.createdAt.toISOString(),
@@ -170,11 +187,6 @@ function toStepView(step: Pick<AgentTaskStep, "seq" | "kind" | "tool" | "label" 
   return { seq: step.seq, kind: step.kind, tool: step.tool, label: step.label, status: step.status, detail: step.detail, at: step.updatedAt.toISOString() };
 }
 
-async function viewOf(row: AgentTask) {
-  const [config, cost] = await Promise.all([getAgentTaskConfig(), getAiCostConfig()]);
-  return toView(row, config, cost, parseAgentTaskContext(row.context).endpoint);
-}
-
 function toRecord(row: AgentTask): AgentTaskRecord {
   return {
     id: row.id,
@@ -184,9 +196,9 @@ function toRecord(row: AgentTask): AgentTaskRecord {
     status: row.status as AgentTaskStatus,
     pauseReason: row.pauseReason as AgentTaskRecord["pauseReason"],
     model: row.model,
-    budgetUnits: row.budgetUnits,
-    chargedUnits: row.chargedUnits,
-    chargedPoints: row.chargedPoints,
+    keySource: row.keySource,
+    tokenLimit: row.tokenLimit,
+    scheduleId: row.scheduleId,
     costMicros: row.costMicros,
     inputTokens: row.inputTokens,
     cachedTokens: row.cachedTokens,
@@ -203,6 +215,32 @@ function toRecord(row: AgentTask): AgentTaskRecord {
 }
 
 const TERMINAL: AgentTaskStatus[] = ["done", "failed", "stopped"];
+/** 停在这些原因上要用户来处理，值得发一条站内通知。 */
+const NOTIFY_PAUSE_REASONS = ["limit", "key", "balance", "model"];
+
+/** 任务停下来时页面没开着：发一条站内通知，点进去就是这个任务。 */
+async function notifyTaskStopped(row: AgentTask) {
+  const done = row.status === "done";
+  const failed = row.status === "failed";
+  const waiting = row.status === "paused" && NOTIFY_PAUSE_REASONS.includes(row.pauseReason);
+  if (!done && !failed && !waiting) return;
+  if (listeners.has(row.id)) return;
+  const name = row.title || row.goal.replace(/\s+/gu, " ").slice(0, 24);
+  await prisma.notification.create({
+    data: {
+      userId: row.userId,
+      category: "system",
+      level: "normal",
+      title: done ? `任务做完了：${name}` : failed ? `任务没能做完：${name}` : `任务停下了，等你处理：${name}`,
+      content: done
+        ? row.result.replace(/[#*`>\-|]/gu, "").replace(/\s+/gu, " ").trim().slice(0, 120)
+        : row.error.slice(0, 200),
+      source: "拾间AI",
+      link: `/search?task=${row.id}`,
+      payload: JSON.stringify({ type: "agent-task", taskId: row.id, status: row.status, pauseReason: row.pauseReason }),
+    },
+  }).catch(() => undefined);
+}
 
 async function updateTask(id: string, patch: Partial<AgentTaskRecord>) {
   const data: Record<string, unknown> = { ...patch };
@@ -213,7 +251,8 @@ async function updateTask(id: string, patch: Partial<AgentTaskRecord>) {
   }
   if (patch.status && (TERMINAL.includes(patch.status) || patch.status === "paused")) data.finishedAt = new Date();
   const row = await prisma.agentTask.update({ where: { id }, data });
-  emit(id, { type: "task", task: await viewOf(row) });
+  if (patch.status && patch.status !== "running" && patch.status !== "queued") await notifyTaskStopped(row);
+  emit(id, { type: "task", task: toView(row) });
   if (patch.status && patch.status !== "running") emit(id, { type: "end" });
 }
 
@@ -230,7 +269,7 @@ async function saveStep(taskId: string, step: AgentTaskStepRecord) {
 
 export interface AgentTaskRoute { model: string; providers: AiProviderCandidate[] }
 
-/** 任务走哪条线路：后台单独指定了服务（比如中转站）就先走它，拾间AI 的线路接在后面兜底。 */
+/** 站内线路（只给管理员）：后台单独指定了服务就先走它，拾间AI 的线路接在后面兜底。 */
 export function resolveAgentTaskRoute(config: Pick<AgentTaskConfig, "serviceId" | "model">): AgentTaskRoute | null {
   const site = getSiteConfig();
   if (!site.aiReviewEnabled) return null;
@@ -240,31 +279,63 @@ export function resolveAgentTaskRoute(config: Pick<AgentTaskConfig, "serviceId" 
   if (own) {
     providers = [
       { serviceId: own.id, name: own.name, provider: own.provider, apiUrl: own.apiUrl, apiKey: own.apiKey },
-      // 兜底线路上保持各自原来的模型，免得把中转站的模型名发给不认得它的上游
+      // 兜底线路上保持各自原来的模型，免得把指定服务的模型名发给不认得它的上游
       ...providers.filter((item) => item.serviceId !== own.id).map((item) => ({ ...item, model: item.model || site.assistantModel })),
     ];
   }
-  providers = providers.map((item) => ({ ...item, scene: SCENE }));
+  providers = providers.map((item) => ({ ...item, scene: SCENE_PLATFORM }));
   const ready = providers.some((item) => isAiProviderReady({ provider: item.provider, apiUrl: item.apiUrl, apiKey: item.apiKey, model }));
   return ready ? { model, providers } : null;
+}
+
+/** 用用户自己的密钥走中转站：只有这一条线路，不回退到站内线路（不替用户垫钱）。 */
+export function buildRelayRoute(relay: AgentTaskRelay, key: string, model: string): AgentTaskRoute {
+  return {
+    model,
+    providers: [{ serviceId: "user-relay", name: relay.name, provider: "openai", apiUrl: relayEndpointFor(relay, model), apiKey: key, model, scene: SCENE_OWN }],
+  };
+}
+
+interface ResolvedTaskRoute { route: AgentTaskRoute; own: boolean; relayName: string }
+
+async function resolveTaskRoute(task: { userId: number; keySource: string; model: string }): Promise<ResolvedTaskRoute> {
+  const config = await getAgentTaskConfig();
+  if (keySourceOf(task.keySource) === "platform") {
+    const route = resolveAgentTaskRoute(config);
+    if (!route) throw new AgentTaskModelError("other", "站内线路现在不可用");
+    return { route: { ...route, model: task.model || route.model }, own: false, relayName: "" };
+  }
+  const saved = await getUserRelayKey(task.userId);
+  if (!saved) throw new AgentTaskModelError("auth", `还没有保存${config.relay.name}的密钥，或者保存的密钥读不出来了，重新贴一次。`);
+  const model = task.model || saved.model;
+  if (!model) throw new AgentTaskModelError("model", "还没有选模型。");
+  return { route: buildRelayRoute(config.relay, saved.key, model), own: true, relayName: config.relay.name };
+}
+
+/** 上游用户那边的问题，说成用户看得懂、知道去哪处理的话。句末带句号，后面还要接一句。 */
+export function relayProblemMessage(problem: "auth" | "balance" | "model", relayName: string, model: string) {
+  if (problem === "auth") return `${relayName}不认保存的密钥了（可能被删除、禁用或过期）。到${relayName}重新建一个密钥贴进来。`;
+  if (problem === "balance") return `${relayName}那边的余额不够了，充值之后就能接着做。`;
+  return `这个密钥在${relayName}用不了模型 ${model}（没有这个模型，或者密钥所在的分组不包含它），换一个模型。`;
 }
 
 /** 有的上游不认 stream_options：碰到一次就记住，之后不再带。 */
 const usageOptionRejected = new Set<string>();
 
-async function callTaskModel(route: AgentTaskRoute, input: Parameters<AgentTaskDeps["callModel"]>[0], paid: boolean): Promise<AgentTaskModelReply> {
-  const meter = createAiMeter(paid);
+async function callTaskModel(resolved: ResolvedTaskRoute, input: Parameters<AgentTaskDeps["callModel"]>[0]): Promise<AgentTaskModelReply> {
+  const { route } = resolved;
+  const meter = createAiMeter(false, resolved.own);
   return runWithAiMeter(meter, async () => {
     beginMeteredLog(null);
     const send = (includeUsage: boolean) => sendAiJsonRequestWithProviderFallback({
       providers: route.providers,
       fallbackEndpoint: DEFAULT_API_URL,
-      model: input.model || route.model,
+      model: route.model,
       temperature: 0.2,
       maxTokens: MAX_OUTPUT_TOKENS,
       messages: [{ role: "system", content: input.systemPrompt }, ...input.messages],
       // 同一个任务的每一轮用同一个键，上游才会把它们路由到同一份前缀缓存
-      promptCacheKey: buildAiPromptCacheKey("agent-task-v1", [input.model, input.taskId]),
+      promptCacheKey: buildAiPromptCacheKey("agent-task-v1", [route.model, input.taskId]),
       enablePromptCacheRetention: true,
       stream: true,
       signal: input.signal,
@@ -283,8 +354,13 @@ async function callTaskModel(route: AgentTaskRoute, input: Parameters<AgentTaskD
       }
     }
     if (!upstream.response.ok) {
+      const status = upstream.response.status;
       const text = upstream.errorText || await upstream.response.text().catch(() => "");
-      throw new Error(`AI 请求失败：${upstream.response.status}${text ? ` ${text.slice(0, 160)}` : ""}`);
+      if (resolved.own) {
+        const problem = classifyUpstreamError(status, text);
+        if (problem !== "other") throw new AgentTaskModelError(problem, relayProblemMessage(problem, resolved.relayName, route.model), status);
+      }
+      throw new Error(`AI 请求失败：${status}${text ? ` ${text.slice(0, 160)}` : ""}`);
     }
     const content = await readAiJsonTextStream(upstream.response, upstream.mode, () => undefined);
     const log = meter.logs[0];
@@ -294,7 +370,6 @@ async function callTaskModel(route: AgentTaskRoute, input: Parameters<AgentTaskD
       input: log?.input ?? 0,
       cached: log?.cached ?? 0,
       output: log?.output ?? 0,
-      endpoint: upstream.endpoint,
     };
   });
 }
@@ -305,6 +380,18 @@ function hostOf(url: string) {
 
 // ---------- 现场 ----------
 
+function describeNode(userId: number) {
+  const node = getPersonalNodeState(userId);
+  if (!node.online) return "【电脑】不在线：网页和文件工具现在用不了，只能用站内工具。";
+  const features = node.features ?? [];
+  const extras = [
+    features.includes("browser.act") ? "可以点击和填写网页" : "只能读网页，不能点击和填写（用户没有允许，或桌面端版本旧）",
+    features.includes("files.binary") ? "可以读 PDF、Word 等文档" : "",
+    features.includes("files.download") ? "可以下载文件" : "",
+  ].filter(Boolean).join("，");
+  return `【电脑】在线（${node.platform || "桌面端"}），网页和文件工具可以用；${extras}。`;
+}
+
 async function describeSituation(task: AgentTaskRecord) {
   const [user, permissions] = await Promise.all([
     prisma.user.findUnique({ where: { id: task.userId }, select: { nickname: true, studentSso: true } }),
@@ -313,16 +400,14 @@ async function describeSituation(task: AgentTaskRecord) {
   const active = personalAgentActive(permissions);
   const memories = active && permissions.memory ? await personalAgentStore.listMemories(task.userId) : [];
   const now = shanghaiNowParts(new Date());
-  const node = getPersonalNodeState(task.userId);
   const scopes = PERSONAL_AGENT_SCOPE_KEYS
     .map((key) => `${key}(${PERSONAL_AGENT_SCOPE_LABELS[key].title})=${active && permissions[key] ? "已授权" : "未授权"}`)
     .join("，");
   return [
     `【用户】昵称：${user?.nickname || "同学"}；${user?.studentSso ? "已绑定学号" : "站内账号，未绑定学号"}。站内数据授权：${scopes}。`,
     `【现在】北京时间 ${now.date} ${now.time}（${now.weekday}）。`,
-    node.online
-      ? `【电脑】在线（${node.platform || "桌面端"}），网页和文件工具可以用。`
-      : "【电脑】不在线：网页和文件工具现在用不了，只能用站内工具。",
+    describeNode(task.userId),
+    task.scheduleId ? "【来由】这是用户设的定时任务，到点自动开始的，用户这会儿不一定在看；成果要写得不看过程也能读懂。" : "",
     memories.length
       ? `【用户让记住的事】\n${memories.slice(0, 30).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}`).join("\n")}`
       : "",
@@ -366,12 +451,10 @@ async function buildToolContext(task: AgentTaskRecord, signal: AbortSignal, addA
   };
 }
 
-async function buildDeps(route: AgentTaskRoute): Promise<AgentTaskDeps> {
-  const [config, cost] = await Promise.all([getAgentTaskConfig(), getAiCostConfig()]);
-  let paid = false;
+async function buildDeps(task: { userId: number; keySource: string }): Promise<AgentTaskDeps> {
+  const config = await getAgentTaskConfig();
   return {
     config,
-    cost,
     load: async (id) => {
       const row = await prisma.agentTask.findUnique({ where: { id } });
       return row ? toRecord(row) : null;
@@ -379,15 +462,10 @@ async function buildDeps(route: AgentTaskRoute): Promise<AgentTaskDeps> {
     update: updateTask,
     lastStepSeq: async (id) => (await prisma.agentTaskStep.aggregate({ where: { taskId: id }, _max: { seq: true } }))._max.seq ?? 0,
     saveStep,
-    callModel: (input) => callTaskModel(route, input, paid),
+    // 每一轮都重新取线路：用户中途换了密钥，下一轮就用新的
+    callModel: async (input) => callTaskModel(await resolveTaskRoute({ userId: task.userId, keySource: task.keySource, model: input.model }), input),
     describeSituation,
     buildToolContext,
-    charge: async (userId, units, charges) => {
-      const result = await chargeTaskUnits(userId, units, charges);
-      if (result.pointsSpent > 0) paid = true;
-      return result;
-    },
-    refund: refundTaskUnits,
     nodeOnline: (userId) => getPersonalNodeState(userId).online,
     waitForNode: waitForPersonalNode,
     brandName: (schoolId) => getSchool(schoolId).brandName,
@@ -411,8 +489,6 @@ async function pump() {
   pumping = true;
   try {
     const config = await getAgentTaskConfig();
-    const route = resolveAgentTaskRoute(config);
-    if (!route) return;
     while (running.size < config.maxConcurrent && !shuttingDown) {
       const next = await prisma.agentTask.findFirst({
         where: {
@@ -421,7 +497,7 @@ async function pump() {
           userId: { notIn: [...new Set([...running.values()].map((item) => item.userId))] },
         },
         orderBy: { createdAt: "asc" },
-        select: { id: true, userId: true, status: true, updatedAt: true },
+        select: { id: true, userId: true, status: true, updatedAt: true, keySource: true },
       });
       if (!next) break;
       // 按读到的状态和时间认领，被别的进程抢先了就看下一个
@@ -430,7 +506,7 @@ async function pump() {
         data: { status: "running" },
       });
       if (claimed.count !== 1) continue;
-      launch(next.id, next.userId, route);
+      launch(next.id, next.userId, next.keySource);
     }
   } catch (error) {
     console.warn("[agent-task] pump failed", error instanceof Error ? error.message : error);
@@ -443,14 +519,14 @@ async function pump() {
   }
 }
 
-function launch(taskId: string, userId: number, route: AgentTaskRoute) {
+function launch(taskId: string, userId: number, keySource: string) {
   const controller = new AbortController();
   running.set(taskId, { controller, userId });
   const lease = setInterval(() => {
     void prisma.agentTask.updateMany({ where: { id: taskId, status: "running" }, data: { updatedAt: new Date() } }).catch(() => undefined);
   }, LEASE_HEARTBEAT_MS);
   lease.unref?.();
-  void buildDeps(route)
+  void buildDeps({ userId, keySource })
     .then((deps) => runAgentTask(taskId, controller.signal, deps))
     .catch((error) => console.error("[agent-task] run failed", taskId, error))
     .finally(() => {
@@ -460,15 +536,33 @@ function launch(taskId: string, userId: number, route: AgentTaskRoute) {
     });
 }
 
+let scheduling = false;
+
+/** 到点的定时任务各开一个任务。 */
+async function runSchedules() {
+  if (!runnerStarted || shuttingDown || scheduling) return;
+  scheduling = true;
+  try {
+    const started = await runDueAgentTaskSchedules(createTaskFromSchedule);
+    if (started) void pump();
+  } catch (error) {
+    console.warn("[agent-task] schedules failed", error instanceof Error ? error.message : error);
+  } finally {
+    scheduling = false;
+  }
+}
+
 /** 在拥有后台任务的那个进程里调用一次。 */
 export function startAgentTaskRunner() {
   if (runnerStarted) return;
   runnerStarted = true;
   const timer = setInterval(() => void pump(), PUMP_INTERVAL_MS);
   timer.unref?.();
+  const schedules = setInterval(() => void runSchedules(), SCHEDULE_INTERVAL_MS);
+  schedules.unref?.();
   const cleanup = setInterval(() => void cleanupOldAgentTasks(), 6 * 60 * 60_000);
   cleanup.unref?.();
-  // 电脑重新连上：把因为它掉线而停下的任务接着跑
+  // 电脑连上了：把等着它的任务接着跑
   onPersonalNodeChange((userId, online) => {
     if (!online) return;
     void prisma.agentTask.updateMany({ where: { userId, status: "paused", pauseReason: "node" }, data: { status: "queued", pauseReason: "", error: "" } })
@@ -479,6 +573,7 @@ export function startAgentTaskRunner() {
   process.once("SIGTERM", onExit);
   process.once("SIGINT", onExit);
   void pump();
+  void runSchedules();
 }
 
 /** 进程要退出：在跑的放回队列，节点和页面的长连接都断开，免得拖住退出。 */
@@ -499,7 +594,7 @@ async function cleanupOldAgentTasks() {
 
 export interface AgentTaskActor { userId: number; schoolId: string; isAdmin: boolean }
 
-async function requireEnabled(actor: AgentTaskActor) {
+export async function requireAgentTaskEnabled(actor: AgentTaskActor) {
   const config = await getAgentTaskConfig();
   if (!agentTaskAllowedFor(config, actor.isAdmin)) throw Errors.forbidden("拾间AI 任务暂未开放");
   return config;
@@ -511,44 +606,99 @@ async function ownTask(userId: number, id: string) {
   return row;
 }
 
-/** 新建任务前给页面看的：开没开、能选几档、电脑在不在线、额度还剩多少。 */
+function platformAvailable(config: AgentTaskConfig, actor: Pick<AgentTaskActor, "isAdmin">) {
+  if (!actor.isAdmin || !config.platformForAdmins) return null;
+  return resolveAgentTaskRoute(config);
+}
+
+export function normalizeTokenLimit(value: number) {
+  const limit = Math.floor(Number(value) || 0);
+  if (limit <= 0) return 0;
+  if (limit < MIN_TOKEN_LIMIT || limit > MAX_TOKEN_LIMIT) throw Errors.badRequest(`token 上限要在 ${MIN_TOKEN_LIMIT / 10_000} 万到 ${MAX_TOKEN_LIMIT / 100_000_000} 亿之间，或者不设上限`);
+  return limit;
+}
+
+/** 新建任务前给页面看的：开没开、中转站在哪注册充值、密钥存没存、电脑在不在线。 */
 export async function getAgentTaskOptions(actor: AgentTaskActor) {
   const config = await getAgentTaskConfig();
-  const enabled = agentTaskAllowedFor(config, actor.isAdmin) && Boolean(resolveAgentTaskRoute(config));
-  const [quota, open] = await Promise.all([
-    getCampusAssistantQuotaStatus(actor.userId),
+  const enabled = agentTaskAllowedFor(config, actor.isAdmin);
+  const [saved, open] = await Promise.all([
+    enabled ? getUserRelayKey(actor.userId) : Promise.resolve(null),
     prisma.agentTask.count({ where: { userId: actor.userId, status: { in: ["queued", "running"] } } }),
   ]);
+  const platform = platformAvailable(config, actor);
   return {
     enabled,
-    budgetChoices: config.budgetChoices.map((units) => ({ units, steps: estimateStepsForBudget(units, config.reserveUnits) })),
-    maxBudgetUnits: config.maxBudgetUnits,
+    relay: { name: config.relay.name, signupUrl: config.relay.signupUrl, keyUrl: config.relay.keyUrl, topupUrl: config.relay.topupUrl },
+    key: saved ? { hint: saved.hint, model: saved.model } : null,
+    /** 站内线路：只有管理员看得到。 */
+    platform: platform ? { model: platform.model } : null,
+    tokenLimitChoices: config.tokenLimitChoices,
     node: getPersonalNodeState(actor.userId),
-    quota: { remaining: quota.remaining, points: quota.points, totalRemaining: quota.totalRemaining, freePaused: Boolean(quota.freePaused) },
     openTasks: open,
     maxOpenTasks: MAX_OPEN_TASKS_PER_USER,
+    maxSchedules: config.maxSchedulesPerUser,
   };
 }
 
-export async function createAgentTask(actor: AgentTaskActor, input: { goal: string; budgetUnits: number }) {
-  const config = await requireEnabled(actor);
-  const route = resolveAgentTaskRoute(config);
-  if (!route) throw Errors.forbidden("拾间AI 暂未启用");
+/** 这个密钥现在能用哪些模型。中转站连不上或密钥失效时把原因带回去，页面照样能打开。 */
+export async function getAgentTaskModels(actor: AgentTaskActor, fresh = false) {
+  const config = await requireAgentTaskEnabled(actor);
+  const saved = await getUserRelayKey(actor.userId);
+  if (!saved) return { models: [] as string[], model: "", problem: "", message: "" };
+  try {
+    const models = await listUserRelayModels(actor.userId, { fresh });
+    return { models, model: pickDefaultRelayModel(models, config.relay, saved.model), problem: "", message: "" };
+  } catch (error) {
+    const problem = error instanceof AgentTaskModelError ? error.problem : "other";
+    return { models: [] as string[], model: saved.model, problem, message: error instanceof Error ? error.message : "模型列表暂时取不到" };
+  }
+}
+
+export async function getAgentTaskBalance(actor: AgentTaskActor) {
+  const config = await requireAgentTaskEnabled(actor);
+  const saved = await getUserRelayKey(actor.userId);
+  if (!saved) return { remainingUsd: null as number | null };
+  const balance = await fetchRelayBalance(config.relay, saved.key);
+  return { remainingUsd: balance?.remainingUsd ?? null };
+}
+
+interface TaskSource { keySource: AgentTaskKeySource; model: string }
+
+/** 这次任务用谁的密钥、哪个模型。 */
+async function resolveTaskSource(actor: AgentTaskActor, config: AgentTaskConfig, input: { keySource?: string; model?: string }): Promise<TaskSource> {
+  const platform = platformAvailable(config, actor);
+  const saved = await getUserRelayKey(actor.userId);
+  const wantsPlatform = input.keySource === "platform" || (!input.keySource && !saved && Boolean(platform));
+  if (wantsPlatform) {
+    if (!platform) throw Errors.forbidden("站内线路只对管理员开放");
+    return { keySource: "platform", model: platform.model };
+  }
+  if (!saved) throw Errors.badRequest(`先填上你在${config.relay.name}的密钥，任务用它来调用模型`);
+  const model = (input.model || saved.model || "").trim();
+  if (!model) throw Errors.badRequest("先选一个模型");
+  // 模型列表取得到就核对一下；中转站一时连不上不拦着，真用不了任务会停下来说明
+  const models = await listUserRelayModels(actor.userId).catch(() => null);
+  if (models && !models.includes(model)) throw Errors.badRequest("这个密钥用不了这个模型，换一个");
+  return { keySource: "own", model };
+}
+
+export async function createAgentTask(
+  actor: AgentTaskActor,
+  input: { goal: string; tokenLimit: number; model?: string; keySource?: string; scheduleId?: string },
+) {
+  const config = await requireAgentTaskEnabled(actor);
   const goal = input.goal.trim();
   if (isCampusAssistantPublicTopicRestricted(goal, [])) throw Errors.badRequest("这个话题拾间AI 不能处理，换一个任务吧");
-  const budgetUnits = Math.floor(input.budgetUnits);
-  if (budgetUnits < 2 || budgetUnits > config.maxBudgetUnits) throw Errors.badRequest(`上限要在 2 到 ${config.maxBudgetUnits} 次之间`);
+  const tokenLimit = normalizeTokenLimit(input.tokenLimit);
+  const source = await resolveTaskSource(actor, config, input);
   const dayStart = new Date(`${shanghaiNowParts(new Date()).date}T00:00:00+08:00`);
-  const [open, today, quota] = await Promise.all([
+  const [open, today] = await Promise.all([
     prisma.agentTask.count({ where: { userId: actor.userId, status: { in: ["queued", "running"] } } }),
     config.dailyTasksPerUser > 0 ? prisma.agentTask.count({ where: { userId: actor.userId, createdAt: { gte: dayStart } } }) : Promise.resolve(0),
-    getCampusAssistantQuotaStatus(actor.userId),
   ]);
   if (open >= MAX_OPEN_TASKS_PER_USER) throw Errors.conflict(`已经有 ${open} 个任务在排队或进行，等一个做完再开`);
   if (config.dailyTasksPerUser > 0 && today >= config.dailyTasksPerUser) throw Errors.forbidden("今天开的任务已经到上限，明天再来");
-  if (quota.totalRemaining < 1) {
-    throw Errors.forbidden(quota.freePaused ? "今天的免费额度已经发完，有 AI 点数才能开任务" : "今天的拾间AI 额度和点数都用完了，明天 00:00 恢复");
-  }
   const row = await prisma.agentTask.create({
     data: {
       id: randomUUID(),
@@ -557,42 +707,52 @@ export async function createAgentTask(actor: AgentTaskActor, input: { goal: stri
       goal,
       title: goal.replace(/\s+/gu, " ").slice(0, 24),
       status: "queued",
-      model: route.model,
-      budgetUnits,
+      model: source.model,
+      keySource: source.keySource,
+      tokenLimit,
+      scheduleId: input.scheduleId ?? "",
     },
   });
   void pump();
-  return viewOf(row);
+  return toView(row);
+}
+
+async function createTaskFromSchedule(schedule: AgentTaskSchedule) {
+  const user = await prisma.user.findUnique({ where: { id: schedule.userId }, select: { role: true, schoolId: true } });
+  if (!user) throw new Error("账号不存在");
+  return createAgentTask(
+    { userId: schedule.userId, schoolId: schedule.schoolId || user.schoolId || "", isAdmin: isPlatformAdmin(user) },
+    { goal: schedule.goal, tokenLimit: schedule.tokenLimit, model: schedule.model, keySource: schedule.keySource, scheduleId: schedule.id },
+  );
+}
+
+/** 建一个定时任务：先按现在的密钥和模型核对一遍，免得到点了才发现开不了。 */
+export async function createAgentTaskScheduleFor(
+  actor: AgentTaskActor,
+  input: Omit<AgentTaskScheduleInput, "model" | "keySource"> & { model?: string; keySource?: string },
+) {
+  const config = await requireAgentTaskEnabled(actor);
+  const tokenLimit = normalizeTokenLimit(input.tokenLimit);
+  const source = await resolveTaskSource(actor, config, input);
+  return createAgentTaskSchedule(actor, {
+    ...input,
+    tokenLimit,
+    keySource: source.keySource,
+    // 没特意选模型的不写死：以后换了默认模型，定时任务跟着换
+    model: source.keySource === "own" && !input.model ? "" : source.model,
+  });
 }
 
 export async function listAgentTasks(userId: number) {
-  const [rows, config, cost] = await Promise.all([
-    prisma.agentTask.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 40 }),
-    getAgentTaskConfig(),
-    getAiCostConfig(),
-  ]);
+  const rows = await prisma.agentTask.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 40 });
   // 列表里不带成果正文
-  return rows.map((row) => ({ ...toView(row, config, cost), result: "" }));
+  return rows.map((row) => ({ ...toView(row), result: "" }));
 }
 
 export async function getAgentTask(userId: number, id: string) {
   const row = await ownTask(userId, id);
-  const steps = await prisma.agentTaskStep.findMany({ where: { taskId: id }, orderBy: { seq: "asc" }, take: 600 });
-  return { task: await viewOf(row), steps: steps.map(toStepView) };
-}
-
-/** 把没在跑的任务按实际花的结算：多扣的退回。 */
-async function settleIdleTask(row: AgentTask) {
-  const [config, cost] = await Promise.all([getAgentTaskConfig(), getAiCostConfig()]);
-  const context = parseAgentTaskContext(row.context);
-  const target = settledTaskUnits({ usedUnits: usedUnitsOf(row, config, cost, context.endpoint), budgetUnits: row.budgetUnits, modelCalls: row.modelCalls });
-  if (row.chargedUnits <= target) return { chargedUnits: row.chargedUnits, chargedPoints: row.chargedPoints, context: row.context };
-  const { refunded, pointsReturned } = await refundTaskUnits(row.userId, row.chargedUnits - target, context.charges);
-  return {
-    chargedUnits: row.chargedUnits - refunded,
-    chargedPoints: Math.max(0, row.chargedPoints - pointsReturned),
-    context: JSON.stringify(context),
-  };
+  const steps = await prisma.agentTaskStep.findMany({ where: { taskId: id }, orderBy: { seq: "asc" }, take: 800 });
+  return { task: toView(row), steps: steps.map(toStepView) };
 }
 
 export async function stopAgentTask(userId: number, id: string) {
@@ -605,26 +765,44 @@ export async function stopAgentTask(userId: number, id: string) {
   if (row.status === "queued" || row.status === "paused" || row.status === "running") {
     // running 但不在这个进程里：上一个进程留下的，直接标成已停止
     const claimed = await prisma.agentTask.updateMany({ where: { id, status: row.status }, data: { status: "stopped" } });
-    if (claimed.count === 1) await updateTask(id, { status: "stopped", pauseReason: "", error: "", ...(await settleIdleTask(row)) });
+    if (claimed.count === 1) await updateTask(id, { status: "stopped", pauseReason: "", error: "" });
   }
   return { ok: true };
 }
 
-/** 接着做：可以追加次数，也可以补一句新的要求。 */
-export async function continueAgentTask(actor: AgentTaskActor, id: string, input: { addUnits: number; message: string }) {
-  const config = await requireEnabled(actor);
+/** 任务还在跑的时候调 token 上限：下一轮就按新的算。 */
+export async function setAgentTaskTokenLimit(userId: number, id: string, value: number) {
+  const row = await ownTask(userId, id);
+  if (TERMINAL.includes(row.status as AgentTaskStatus) && row.status !== "done") throw Errors.conflict("这个任务已经结束了");
+  const tokenLimit = normalizeTokenLimit(value);
+  const updated = await prisma.agentTask.update({ where: { id }, data: { tokenLimit } });
+  emit(id, { type: "task", task: toView(updated) });
+  return { task: toView(updated) };
+}
+
+/** 接着做：可以调 token 上限、换模型，也可以补一句新的要求。 */
+export async function continueAgentTask(
+  actor: AgentTaskActor,
+  id: string,
+  input: { message: string; tokenLimit?: number; model?: string },
+) {
+  const config = await requireAgentTaskEnabled(actor);
   const row = await ownTask(actor.userId, id);
   if (!["paused", "done", "stopped"].includes(row.status)) throw Errors.conflict("这个任务现在不能接着做");
   const context = parseAgentTaskContext(row.context);
   if (!context.messages.length) throw Errors.conflict("这个任务还没开始过，重新开一个吧");
   const message = input.message.trim();
   if (message && isCampusAssistantPublicTopicRestricted(message, [])) throw Errors.badRequest("这个话题拾间AI 不能处理");
-  const addUnits = Math.max(0, Math.floor(input.addUnits));
-  const budgetUnits = row.budgetUnits + addUnits;
-  if (budgetUnits > config.maxBudgetUnits) throw Errors.badRequest(`一个任务最多 ${config.maxBudgetUnits} 次`);
-  if (row.status !== "paused" && !message && !addUnits) throw Errors.badRequest("写一句还要它做什么");
-  const quota = await getCampusAssistantQuotaStatus(actor.userId);
-  if (quota.totalRemaining < 1) throw Errors.forbidden("拾间AI 额度和点数都用完了");
+  if (row.status !== "paused" && !message) throw Errors.badRequest("写一句还要它做什么");
+  const tokenLimit = input.tokenLimit === undefined ? row.tokenLimit : normalizeTokenLimit(input.tokenLimit);
+  if (tokenLimit > 0 && taskTokensUsed(row) >= tokenLimit) {
+    throw Errors.badRequest("已经用到这次定的 token 上限了，先把上限调高，或者改成不设上限");
+  }
+  let model = row.model;
+  if (input.model && input.model !== row.model) {
+    if (keySourceOf(row.keySource) !== "own") throw Errors.badRequest("站内线路的模型在后台改");
+    model = (await resolveTaskSource(actor, config, { keySource: "own", model: input.model })).model;
+  }
   const now = shanghaiNowParts(new Date());
   const node = getPersonalNodeState(actor.userId);
   context.messages.push({
@@ -632,14 +810,14 @@ export async function continueAgentTask(actor: AgentTaskActor, id: string, input
     kind: "follow",
     content: [
       message ? `【用户补充】${message}` : "【用户】接着做。",
-      `【系统提示】现在是北京时间 ${now.date} ${now.time}；电脑${node.online ? "在线" : "不在线"}。${addUnits ? "用户追加了额度，" : ""}可以继续调用工具，做完在 final 里交一份完整的新成果。`,
+      `【系统提示】现在是北京时间 ${now.date} ${now.time}；电脑${node.online ? "在线" : "不在线"}。可以继续调用工具，做完在 final 里交一份完整的新成果。`,
     ].join("\n"),
   });
   const open = await prisma.agentTask.count({ where: { userId: actor.userId, status: { in: ["queued", "running"] } } });
   if (open >= MAX_OPEN_TASKS_PER_USER) throw Errors.conflict(`已经有 ${open} 个任务在排队或进行，等一个做完再接着做`);
   const claimed = await prisma.agentTask.updateMany({ where: { id, status: row.status }, data: { status: "queued" } });
   if (claimed.count !== 1) throw Errors.conflict("任务状态刚刚变了，刷新后再试");
-  await updateTask(id, { status: "queued", pauseReason: "", error: "", budgetUnits, context: JSON.stringify(context) });
+  await updateTask(id, { status: "queued", pauseReason: "", error: "", tokenLimit, model, context: JSON.stringify(context) });
   void pump();
   return getAgentTask(actor.userId, id);
 }
@@ -647,52 +825,44 @@ export async function continueAgentTask(actor: AgentTaskActor, id: string, input
 export async function deleteAgentTask(userId: number, id: string) {
   const row = await ownTask(userId, id);
   if (running.has(id) || row.status === "queued" || row.status === "running") throw Errors.conflict("任务还在进行，先停止再删除");
-  if (row.status === "paused") await settleIdleTask(row);
   await prisma.agentTask.delete({ where: { id } });
   return { ok: true };
 }
 
-/** 后台看的：现在任务实际走哪条线路、哪个模型，一次约合多少钱。 */
-export async function describeAgentTaskPricing() {
-  const [config, cost] = await Promise.all([getAgentTaskConfig(), getAiCostConfig()]);
+/** 后台看的：线路是否就绪、有多少人存了密钥、有多少定时任务。 */
+export async function describeAgentTaskSetup() {
+  const config = await getAgentTaskConfig();
   const route = resolveAgentTaskRoute(config);
   const first = route?.providers[0];
-  const model = first?.model || route?.model || "";
-  const tokensPerUnit = resolveTokensPerUnit(config, cost);
-  const price = priceFor(cost, model, first?.apiUrl || "");
+  const [keys, schedules] = await Promise.all([
+    prisma.userAiKey.count(),
+    prisma.agentTaskSchedule.count({ where: { enabled: true } }),
+  ]);
   return {
-    ready: Boolean(route),
-    model,
-    serviceName: first?.name || "",
-    tokensPerUnit,
-    /** 用户被扣一次，对应上游账单上的多少钱。 */
-    unitYuan: Math.round(((price.input * tokensPerUnit) / 1e6 / config.markup) * 10_000) / 10_000,
-    price: { match: price.match, input: price.input, cached: price.cached, output: price.output },
+    relay: config.relay,
+    platform: { ready: Boolean(route), model: first?.model || route?.model || "", serviceName: first?.name || "" },
+    savedKeys: keys,
+    activeSchedules: schedules,
   };
 }
 
-/** 后台看的：最近的任务和花费。 */
+/** 后台看的：最近的任务和用量。站内线路的任务才有成本，用户自带密钥的只有 token。 */
 export async function listAgentTasksForAdmin(limit = 50) {
-  const [rows, config, cost] = await Promise.all([
-    prisma.agentTask.findMany({
-      orderBy: { createdAt: "desc" },
-      take: Math.max(1, Math.min(200, limit)),
-      include: { user: { select: { id: true, nickname: true, username: true } } },
-    }),
-    getAgentTaskConfig(),
-    getAiCostConfig(),
-  ]);
+  const rows = await prisma.agentTask.findMany({
+    orderBy: { createdAt: "desc" },
+    take: Math.max(1, Math.min(200, limit)),
+    include: { user: { select: { id: true, nickname: true, username: true } } },
+  });
   return rows.map((row) => ({
     id: row.id,
     user: { id: row.user.id, nickname: row.user.nickname },
     title: row.title,
     status: row.status,
     pauseReason: row.pauseReason,
+    keySource: keySourceOf(row.keySource),
     model: row.model,
-    budgetUnits: row.budgetUnits,
-    chargedUnits: row.chargedUnits,
-    chargedPoints: row.chargedPoints,
-    usedUnits: Math.round(usedUnitsOf(row, config, cost, parseAgentTaskContext(row.context).endpoint) * 10) / 10,
+    tokenLimit: row.tokenLimit,
+    usedTokens: taskTokensUsed(row),
     costYuan: Math.round(row.costMicros / 1e4) / 100,
     inputTokens: Math.round(row.inputTokens),
     cachedTokens: Math.round(row.cachedTokens),
@@ -700,6 +870,7 @@ export async function listAgentTasksForAdmin(limit = 50) {
     modelCalls: row.modelCalls,
     stepCount: row.stepCount,
     usesNode: row.usesNode,
+    scheduled: Boolean(row.scheduleId),
     createdAt: row.createdAt.toISOString(),
     finishedAt: row.finishedAt?.toISOString() ?? null,
   }));

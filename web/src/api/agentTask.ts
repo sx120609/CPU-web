@@ -4,20 +4,27 @@ import { buildSseHeaders, consumeSseResponse } from "./search";
 /** 拾间AI 任务：交给它一件要做很多步的事，它在后台做，做完交一份成果。 */
 
 export type AgentTaskStatus = "queued" | "running" | "paused" | "done" | "failed" | "stopped";
+export type AgentTaskKeySource = "own" | "platform";
 
 export interface AgentTask {
   id: string;
   goal: string;
   title: string;
   status: AgentTaskStatus;
-  /** budget 次数上限用完；quota 账号额度用完；node 电脑掉线；upstream 模型没响应；restart 主站更新 */
+  /** limit 到了 token 上限；key 密钥失效；balance 中转站余额不够；model 模型用不了；node 等电脑；upstream 模型没响应；restart 主站更新 */
   pauseReason: string;
   message: string;
-  budgetUnits: number;
-  chargedUnits: number;
-  usedUnits: number;
+  keySource: AgentTaskKeySource;
+  model: string;
+  /** 这次最多用多少 token，0 不设上限。 */
+  tokenLimit: number;
+  usedTokens: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
   stepCount: number;
   usesNode: boolean;
+  scheduled: boolean;
   result: string;
   artifacts: Array<{ name: string; bytes: number }>;
   createdAt: string;
@@ -41,34 +48,86 @@ export interface AgentTaskNodeState {
   deviceName?: string;
   platform?: string;
   lastSeenAt?: string;
+  features?: string[];
 }
 
 export interface AgentTaskOptions {
   enabled: boolean;
-  budgetChoices: Array<{ units: number; steps: number }>;
-  maxBudgetUnits: number;
+  /** 模型从哪家中转站走：名字，和去注册、建密钥、充值的页面。 */
+  relay: { name: string; signupUrl: string; keyUrl: string; topupUrl: string };
+  /** 存过的密钥，只有首尾几位。 */
+  key: { hint: string; model: string } | null;
+  /** 站内线路，只有管理员有。 */
+  platform: { model: string } | null;
+  tokenLimitChoices: number[];
   node: AgentTaskNodeState;
-  quota: { remaining: number; points: number; totalRemaining: number; freePaused: boolean };
   openTasks: number;
   maxOpenTasks: number;
+  maxSchedules: number;
+}
+
+export interface AgentTaskModels { models: string[]; model: string; problem: string; message: string }
+
+export interface AgentTaskSchedule {
+  id: string;
+  goal: string;
+  kind: "daily" | "weekly";
+  timeOfDay: string;
+  weekdays: number[];
+  when: string;
+  tokenLimit: number;
+  model: string;
+  keySource: AgentTaskKeySource;
+  enabled: boolean;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  lastTaskId: string;
+  lastError: string;
 }
 
 export interface AgentTaskDetail { task: AgentTask; steps: AgentTaskStep[] }
 
+export interface AgentTaskCreateInput { goal: string; tokenLimit: number; model?: string; keySource?: AgentTaskKeySource }
+export interface AgentTaskScheduleInput extends AgentTaskCreateInput { kind: "daily" | "weekly"; timeOfDay: string; weekdays: number[] }
+
 const base = "/search/assistant/tasks";
 const quiet: RequestOptions = { cacheTtlMs: 0 };
+const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
 export const agentTaskApi = {
   options: (options?: RequestOptions) => request.get<AgentTaskOptions>(`${base}/options`, undefined, { ...quiet, ...options }),
   list: (options?: RequestOptions) => request.get<{ tasks: AgentTask[] }>(base, undefined, { ...quiet, ...options }),
-  get: (id: string, options?: RequestOptions) => request.get<AgentTaskDetail>(`${base}/${encodeURIComponent(id)}`, undefined, { ...quiet, ...options }),
-  create: (goal: string, budgetUnits: number, options?: RequestOptions) =>
-    request.post<{ task: AgentTask }>(base, { goal, budgetUnits }, options),
-  stop: (id: string, options?: RequestOptions) => request.post<{ ok: boolean }>(`${base}/${encodeURIComponent(id)}/stop`, {}, options),
-  resume: (id: string, input: { addUnits: number; message: string }, options?: RequestOptions) =>
-    request.post<AgentTaskDetail>(`${base}/${encodeURIComponent(id)}/continue`, input, options),
-  remove: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/${encodeURIComponent(id)}`, options),
+  get: (id: string, options?: RequestOptions) => request.get<AgentTaskDetail>(one(id), undefined, { ...quiet, ...options }),
+  create: (input: AgentTaskCreateInput, options?: RequestOptions) => request.post<{ task: AgentTask }>(base, input, options),
+  stop: (id: string, options?: RequestOptions) => request.post<{ ok: boolean }>(`${one(id)}/stop`, {}, options),
+  resume: (id: string, input: { message: string; tokenLimit?: number; model?: string }, options?: RequestOptions) =>
+    request.post<AgentTaskDetail>(`${one(id)}/continue`, input, options),
+  setTokenLimit: (id: string, tokenLimit: number, options?: RequestOptions) =>
+    request.put<{ task: AgentTask }>(`${one(id)}/token-limit`, { tokenLimit }, options),
+  remove: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(one(id), options),
+
+  saveKey: (key: string, options?: RequestOptions) =>
+    request.put<{ hint: string; model: string; models: string[] }>(`${base}/key`, { key }, options),
+  setModel: (model: string, options?: RequestOptions) => request.put<{ model: string }>(`${base}/key/model`, { model }, options),
+  removeKey: (options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/key`, options),
+  models: (fresh = false, options?: RequestOptions) =>
+    request.get<AgentTaskModels>(`${base}/models`, fresh ? { fresh: 1 } : undefined, { ...quiet, ...options }),
+  balance: (options?: RequestOptions) => request.get<{ remainingUsd: number | null }>(`${base}/balance`, undefined, { ...quiet, ...options }),
+
+  schedules: (options?: RequestOptions) => request.get<{ schedules: AgentTaskSchedule[] }>(`${base}/schedules`, undefined, { ...quiet, ...options }),
+  createSchedule: (input: AgentTaskScheduleInput, options?: RequestOptions) =>
+    request.post<{ schedule: AgentTaskSchedule }>(`${base}/schedules`, input, options),
+  updateSchedule: (id: string, patch: Partial<Pick<AgentTaskSchedule, "enabled" | "goal" | "kind" | "timeOfDay" | "weekdays" | "tokenLimit">>, options?: RequestOptions) =>
+    request.put<{ schedule: AgentTaskSchedule }>(`${base}/schedules/${encodeURIComponent(id)}`, patch, options),
+  removeSchedule: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/schedules/${encodeURIComponent(id)}`, options),
 };
+
+/** 给人看的 token 数：8600、1.2 万、356 万。 */
+export function formatTokens(tokens: number) {
+  if (tokens < 10_000) return String(Math.round(tokens));
+  const wan = tokens / 10_000;
+  return `${wan >= 100 ? Math.round(wan) : Math.round(wan * 10) / 10} 万`;
+}
 
 export interface AgentTaskFollowHandlers {
   onSnapshot: (detail: AgentTaskDetail) => void;

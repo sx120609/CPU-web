@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * 拾间节点：用户在自己电脑上（桌面端里）开的一个小后端，只主动连出来，替本人的拾间AI 任务
- * 打开网页、读内容、往指定文件夹里存文件。主站是大脑，节点只执行下面这几种动作。
+ * 打开网页、读内容、点按钮填表单、下载文件、往指定文件夹里存文件。主站是大脑，节点只执行下面这几种动作。
  *
  * 连接走普通 HTTPS：节点 POST /api/oauth/node/stream 拿到一条事件流收指令，
  * 做完 POST /api/oauth/node/result 交回结果。不用 WebSocket，反代不需要另外配置。
@@ -10,7 +10,7 @@ import { z } from "zod";
 export const PERSONAL_NODE_PROTOCOL_VERSION = 1;
 
 /** 协议号不变的前提下后加的能力；节点握手时报出自己会哪些，主站只派它会的。 */
-export const PERSONAL_NODE_FEATURES = ["browser.read", "files"] as const;
+export const PERSONAL_NODE_FEATURES = ["browser.read", "files", "browser.act", "files.download", "files.binary"] as const;
 export type PersonalNodeFeature = typeof PERSONAL_NODE_FEATURES[number];
 
 export const personalNodeHelloSchema = z.object({
@@ -36,8 +36,39 @@ export interface PersonalNodePage {
 
 export interface PersonalNodeLink { text: string; url: string }
 
+/** 页面上一个能点、能填的东西。ref 只在这一次页面加载里有效。 */
+export interface PersonalNodeElement {
+  ref: string;
+  role: string;
+  name: string;
+  value?: string;
+  type?: string;
+  href?: string;
+  checked?: boolean;
+  disabled?: boolean;
+  /** 下拉框里的各项（显示的文字）。 */
+  options?: string[];
+}
+
+/** 操作之后页面的样子：到了哪、正文开头。 */
+export interface PersonalNodeActResult {
+  url: string;
+  title: string;
+  navigated?: boolean;
+  text?: string;
+  value?: string;
+  /** 下拉框选中项显示的文字。 */
+  label?: string;
+  /** 这次点击其实是个下载链接：节点没有下载，把地址交回来。 */
+  downloadUrl?: string;
+  /** 操作期间网页弹过的提示框的文字；确认框节点一律按了取消。 */
+  dialog?: string;
+}
+
+export interface PersonalNodeBinary { name?: string; url?: string; mime: string; bytes: number; base64: string }
+
 export type PersonalNodeActionMap = {
-  /** 打开网址并读正文开头。只做跳转和读取，不点按钮、不填表。 */
+  /** 打开网址并读正文开头。 */
   "browser.open": { input: { url: string; maxChars?: number }; output: PersonalNodePage };
   /** 接着读当前页面 offset 之后的正文。 */
   "browser.read": { input: { offset: number; maxChars?: number }; output: PersonalNodePage };
@@ -47,6 +78,18 @@ export type PersonalNodeActionMap = {
   "files.write": { input: { name: string; content: string }; output: { name: string; bytes: number } };
   "files.read": { input: { name: string; maxChars?: number }; output: { name: string; content: string; truncated: boolean } };
   "files.list": { input: Record<string, never>; output: { files: Array<{ name: string; bytes: number; modifiedAt: string }> } };
+  /** 当前页面上能操作的东西。用户在节点里关掉“允许操作网页”后，下面五个动作节点不再报这项能力。 */
+  "browser.snapshot": { input: { limit?: number }; output: { url: string; title: string; elements: PersonalNodeElement[]; truncated?: boolean } };
+  "browser.click": { input: { ref: string }; output: PersonalNodeActResult };
+  /** 往输入框里填字。密码、验证码、银行卡这类输入框节点自己会拒绝。 */
+  "browser.type": { input: { ref: string; text: string; submit?: boolean; clear?: boolean }; output: PersonalNodeActResult };
+  "browser.select": { input: { ref: string; value: string }; output: PersonalNodeActResult };
+  "browser.back": { input: Record<string, never>; output: PersonalNodeActResult };
+  /** 把一个网址上的文件下载进工作文件夹。 */
+  "files.download": { input: { url: string; name?: string }; output: { name: string; bytes: number; mime: string } };
+  /** 用节点浏览器的登录状态取一个文档的原始内容，交给主站读出文字。 */
+  "browser.fetch": { input: { url: string; maxBytes?: number }; output: PersonalNodeBinary };
+  "files.readBinary": { input: { name: string }; output: PersonalNodeBinary };
 };
 export type PersonalNodeAction = keyof PersonalNodeActionMap;
 
@@ -58,6 +101,14 @@ export const PERSONAL_NODE_ACTION_FEATURE: Record<PersonalNodeAction, PersonalNo
   "files.write": "files",
   "files.read": "files",
   "files.list": "files",
+  "browser.snapshot": "browser.act",
+  "browser.click": "browser.act",
+  "browser.type": "browser.act",
+  "browser.select": "browser.act",
+  "browser.back": "browser.act",
+  "files.download": "files.download",
+  "browser.fetch": "files.binary",
+  "files.readBinary": "files.binary",
 };
 
 export const personalNodeResultSchema = z.object({
@@ -72,9 +123,11 @@ export const personalNodeResultSchema = z.object({
 }).strict();
 export type PersonalNodeResult = z.infer<typeof personalNodeResultSchema>;
 
-/** 节点能存的文件类型：都是文本。 */
+/** 任务自己写的文件：都是文本。下载下来的原件类型由节点另外把关。 */
 export const PERSONAL_NODE_FILE_EXTENSIONS = ["md", "txt", "csv", "html", "json"] as const;
 export const PERSONAL_NODE_MAX_FILE_CHARS = 400_000;
+/** 交给主站读文字的文档，一份最多这么大（结果要经一次 JSON 请求传回来）。 */
+export const PERSONAL_NODE_MAX_BINARY_BYTES = 8 * 1024 * 1024;
 
 export class PersonalNodeError extends Error {
   constructor(readonly code: string, message: string) {

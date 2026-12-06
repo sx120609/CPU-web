@@ -42,6 +42,8 @@ export type PersonalNodePreferences = {
   workspace: string;
   /** 这台设备的节点编号，第一次开启时生成，之后不变。 */
   nodeId: string;
+  /** 允许任务在节点浏览器里点击、填写、提交。关掉后只能打开、读取和下载。 */
+  interactive: boolean;
 };
 
 const DEFAULTS: Preferences = {
@@ -63,7 +65,7 @@ const DEFAULTS: Preferences = {
   // 空对象表示"沿用脚本自己的默认值"。客户端界面只覆盖用户显式改过的项，
   // 不把脚本的整套默认值抄一份过来 —— 抄了就得跟着脚本升级同步维护。
   scriptConfig: {},
-  personalNode: { enabled: false, workspace: "", nodeId: "" }
+  personalNode: { enabled: false, workspace: "", nodeId: "", interactive: true }
 };
 
 const MODES: CampusMode[] = ["pppoe", "campus", "auto"];
@@ -104,7 +106,8 @@ const mergePersonalNode = (raw: unknown, current: PersonalNodePreferences): Pers
     enabled: asBoolean(patch.enabled, current.enabled),
     // 工作文件夹可以被清空（恢复默认），所以只认字符串，不看真值
     workspace: typeof patch.workspace === "string" ? patch.workspace.trim().slice(0, 500) : current.workspace,
-    nodeId: typeof patch.nodeId === "string" && /^[\w-]{8,64}$/.test(patch.nodeId) ? patch.nodeId : current.nodeId
+    nodeId: typeof patch.nodeId === "string" && /^[\w-]{8,64}$/.test(patch.nodeId) ? patch.nodeId : current.nodeId,
+    interactive: asBoolean(patch.interactive, current.interactive)
   };
 };
 

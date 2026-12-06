@@ -4,18 +4,21 @@ import { JwxtReauthRequiredError, type PersonalAgentToolContext } from "../perso
 import { getPersonalNodeState, requestPersonalNode } from "../personalNode/hub";
 import {
   PERSONAL_NODE_FILE_EXTENSIONS,
+  PERSONAL_NODE_MAX_BINARY_BYTES,
   PERSONAL_NODE_MAX_FILE_CHARS,
   PersonalNodeError,
   PersonalNodeErrorCode,
   type PersonalNodeAction,
   type PersonalNodeActionMap,
+  type PersonalNodeActResult,
 } from "../personalNode/protocol";
 import { checkNodeBrowserUrl } from "../personalNode/urlPolicy";
 import { getSiteOrigin } from "../siteSettings";
+import { DocumentTextError, extractDocumentText } from "./docText";
 
 /**
  * 任务里能用的工具：个人模式原有的站内工具（照原来的分项授权），加上经由用户电脑上的拾间节点
- * 执行的网页和文件工具。节点工具只读网页、只往工作文件夹里写文本。
+ * 执行的网页和文件工具：读网页、点按钮填表单、读文档、下载文件、往工作文件夹里存文本。
  */
 
 export interface AgentTaskArtifact { name: string; bytes: number }
@@ -27,6 +30,10 @@ export interface AgentTaskToolContext {
   addArtifact: (file: AgentTaskArtifact) => void;
   /** 可注入，测试时不连真节点。 */
   node?: <A extends PersonalNodeAction>(action: A, input: PersonalNodeActionMap[A]["input"]) => Promise<PersonalNodeActionMap[A]["output"]>;
+  /** 这一段运行里读过的文档，接着往下读时不用再取一次。 */
+  docs?: Map<string, { kind: string; text: string }>;
+  /** 最近一次看到的页面元素：ref → 名字，用来拦住不该点的按钮。 */
+  elements?: Map<string, string>;
 }
 
 export interface AgentTaskTool<TArgs extends z.ZodTypeAny = z.ZodTypeAny> {
@@ -142,7 +149,7 @@ const webOpenSchema = z.object({
 
 const webOpenTool: AgentTaskTool<typeof webOpenSchema> = {
   name: "web_open",
-  description: `在用户电脑上的节点浏览器里打开一个网页并读正文开头（约 ${PAGE_CHARS} 字）。用户在节点浏览器里登录过的网站能读到登录后的内容。只读，不点按钮、不填表。`,
+  description: `在用户电脑上的节点浏览器里打开一个网页并读正文开头（约 ${PAGE_CHARS} 字）。用户在节点浏览器里登录过的网站能读到登录后的内容。网址指向 PDF、Word 这类文档时改用 doc_read。`,
   schema: webOpenSchema,
   usesNode: true,
   label: (args) => {
@@ -230,7 +237,7 @@ const fileReadSchema = z.object({
 
 const fileReadTool: AgentTaskTool<typeof fileReadSchema> = {
   name: "file_read",
-  description: "读工作文件夹里的一个文本文件（.md .txt .csv .html .json）。",
+  description: "读工作文件夹里的一个文本文件（.md .txt .csv .html .json）。PDF、Word、表格这类用 doc_read。",
   schema: fileReadSchema,
   usesNode: true,
   label: (args) => `读文件 ${args?.name || ""}`,
@@ -240,8 +247,226 @@ const fileReadTool: AgentTaskTool<typeof fileReadSchema> = {
   },
 };
 
+// ---------- 操作网页 ----------
+
+const ACT_TEXT_CHARS = 3_000;
+/** 这些按钮留给用户自己点：花钱的、不可撤销的。 */
+const RISKY_ACTION = /支付|付款|结算|下单|购买|立即抢|转账|充值|提现|打赏|注销|删除账[号户]|解绑|pay\b|checkout|purchase|buy now|place order|delete account/iu;
+
+const whatField = z.string().trim().max(30).optional().describe("这一步在操作什么，给用户看的几个字，比如“下一页”“搜索框”");
+
+function actResult(page: PersonalNodeActResult, ctx: AgentTaskToolContext) {
+  if (page.navigated) ctx.elements?.clear();
+  return {
+    ok: true,
+    url: page.url,
+    title: page.title,
+    ...(page.navigated ? { navigated: true, hint: "页面变了，之前的 ref 都作废，要操作先重新 page_elements" } : {}),
+    ...(page.value !== undefined ? { value: String(page.value).slice(0, 200) } : {}),
+    ...(page.label ? { label: String(page.label).slice(0, 120) } : {}),
+    ...(page.dialog ? { dialog: String(page.dialog).slice(0, 600), dialogHint: "网页弹了提示框，内容见 dialog。确认框一律按了“取消”；确实要点“确定”的，在成果里请用户自己到节点浏览器里操作" } : {}),
+    ...(page.downloadUrl ? { downloadUrl: String(page.downloadUrl).slice(0, 2_000), hint: "这是个下载链接，文件没有下载。要读用 doc_read，要存下来用 file_download，传这个 downloadUrl" } : {}),
+    ...(page.text ? { text: page.text.slice(0, ACT_TEXT_CHARS) } : {}),
+  };
+}
+
+const pageElementsSchema = z.object({}).strict();
+
+const pageElementsTool: AgentTaskTool<typeof pageElementsSchema> = {
+  name: "page_elements",
+  description: "列出节点浏览器当前网页上能点、能填的东西（按钮、链接、输入框、下拉框、勾选框），每个带一个 ref。要点击或填写之前先调用它。",
+  schema: pageElementsSchema,
+  usesNode: true,
+  label: () => "看页面上能操作的东西",
+  async execute(_args, ctx) {
+    const snapshot = await callNode(ctx, "browser.snapshot", { limit: 150 });
+    ctx.elements = new Map(snapshot.elements.map((item) => [item.ref, item.name]));
+    return {
+      ok: true,
+      url: snapshot.url,
+      title: snapshot.title,
+      elements: snapshot.elements.map((item) => ({
+        ref: item.ref,
+        role: item.role,
+        name: String(item.name || "").slice(0, 80),
+        ...(item.type ? { type: item.type } : {}),
+        ...(item.value ? { value: String(item.value).slice(0, 60) } : {}),
+        ...(typeof item.checked === "boolean" ? { checked: item.checked } : {}),
+        ...(item.disabled ? { disabled: true } : {}),
+        ...(Array.isArray(item.options) && item.options.length ? { options: item.options.slice(0, 30).map((option) => String(option).slice(0, 40)) } : {}),
+      })),
+      ...(snapshot.truncated ? { truncated: true, hint: "页面上能操作的东西太多，只列了前面一部分" } : {}),
+    };
+  },
+};
+
+const pageClickSchema = z.object({
+  ref: z.string().trim().min(1).max(40).describe("page_elements 给出的 ref"),
+  what: whatField,
+}).strict();
+
+const pageClickTool: AgentTaskTool<typeof pageClickSchema> = {
+  name: "page_click",
+  description: "点击当前网页上的一个按钮、链接或勾选框，返回点完之后的网址和正文开头。付款、下单、注销这类按钮不能点，留给用户自己做。",
+  schema: pageClickSchema,
+  usesNode: true,
+  label: (args) => (args?.what ? `点击「${args.what}」` : "点击页面上的按钮"),
+  async execute(args, ctx) {
+    const name = ctx.elements?.get(args.ref) ?? "";
+    if (RISKY_ACTION.test(name) || RISKY_ACTION.test(args.what ?? "")) {
+      return { ok: false, errorCode: "LEFT_TO_USER", message: "这一步涉及付款或不可撤销的操作，不能替用户点。停在这里，在成果里写清楚做到哪了、剩下这一步请用户自己确认。" };
+    }
+    return actResult(await callNode(ctx, "browser.click", { ref: args.ref }), ctx);
+  },
+};
+
+const pageTypeSchema = z.object({
+  ref: z.string().trim().min(1).max(40).describe("page_elements 给出的输入框 ref"),
+  text: z.string().max(2_000).describe("要填进去的字"),
+  submit: z.boolean().optional().describe("填完按回车提交（搜索框常用）"),
+  what: whatField,
+}).strict();
+
+const pageTypeTool: AgentTaskTool<typeof pageTypeSchema> = {
+  name: "page_type",
+  description: "往当前网页的一个输入框里填字（会先清空原来的内容），可以顺便按回车提交。密码、验证码、银行卡号的输入框不能填。",
+  schema: pageTypeSchema,
+  usesNode: true,
+  label: (args) => (args?.what ? `填写「${args.what}」` : "填写输入框"),
+  async execute(args, ctx) {
+    return actResult(await callNode(ctx, "browser.type", { ref: args.ref, text: args.text, clear: true, ...(args.submit ? { submit: true } : {}) }), ctx);
+  },
+};
+
+const pageSelectSchema = z.object({
+  ref: z.string().trim().min(1).max(40).describe("page_elements 给出的下拉框 ref"),
+  value: z.string().trim().min(1).max(120).describe("要选的那一项的文字"),
+  what: whatField,
+}).strict();
+
+const pageSelectTool: AgentTaskTool<typeof pageSelectSchema> = {
+  name: "page_select",
+  description: "在当前网页的一个下拉框里选一项。",
+  schema: pageSelectSchema,
+  usesNode: true,
+  label: (args) => `选择${args?.what ? `「${args.what}」` : "下拉项"}`,
+  async execute(args, ctx) {
+    return actResult(await callNode(ctx, "browser.select", { ref: args.ref, value: args.value }), ctx);
+  },
+};
+
+const pageBackSchema = z.object({}).strict();
+
+const pageBackTool: AgentTaskTool<typeof pageBackSchema> = {
+  name: "page_back",
+  description: "节点浏览器回到上一页。",
+  schema: pageBackSchema,
+  usesNode: true,
+  label: () => "回到上一页",
+  async execute(_args, ctx) {
+    const page = await callNode(ctx, "browser.back", {});
+    return actResult({ ...page, navigated: true }, ctx);
+  },
+};
+
+// ---------- 文档和下载 ----------
+
+const DOC_CHARS = 12_000;
+const MAX_CACHED_DOCS = 6;
+
+const docReadSchema = z.object({
+  url: z.string().trim().max(2_000).optional().describe("文档的完整网址；和 name 二选一"),
+  name: z.string().trim().max(90).optional().describe("工作文件夹里的文件名；和 url 二选一"),
+  offset: z.number().int().min(0).max(20_000_000).optional().describe("从第几个字接着读，取上一次结果里的 nextOffset"),
+}).strict();
+
+const docReadTool: AgentTaskTool<typeof docReadSchema> = {
+  name: "doc_read",
+  description: `读一份文档里的文字：PDF、Word（.docx）、PPT（.pptx）、Excel（.xlsx）和纯文本。可以给网址（用节点浏览器的登录状态去取），也可以给工作文件夹里的文件名。一次约 ${DOC_CHARS} 字，长文档用 offset 接着读。扫描件（纯图片的 PDF）读不出字。`,
+  schema: docReadSchema,
+  usesNode: true,
+  label: (args) => {
+    if (args?.name) return `读文档 ${args.name}`;
+    try { return `读 ${new URL(args?.url || "").hostname} 上的文档`; } catch { return "读文档"; }
+  },
+  async execute(args, ctx) {
+    if (Boolean(args.url) === Boolean(args.name)) return { ok: false, errorCode: "INVALID_ARGS", message: "url 和 name 填一个" };
+    let key: string;
+    let load: () => Promise<{ buffer: Buffer; name: string }>;
+    if (args.url) {
+      if (leaksIdentity(ctx, args.url)) return { ok: false, errorCode: "PRIVACY", message: IDENTITY_MESSAGE };
+      const checked = checkNodeBrowserUrl(args.url, { siteHosts: siteHosts() });
+      if (!checked.ok) return { ok: false, errorCode: "URL_NOT_ALLOWED", message: checked.message };
+      const url = checked.url;
+      key = `url:${url}`;
+      load = async () => {
+        const file = await callNode(ctx, "browser.fetch", { url, maxBytes: PERSONAL_NODE_MAX_BINARY_BYTES });
+        let name = "document";
+        try { name = decodeURIComponent(new URL(url).pathname.split("/").pop() || name); } catch { /* 网址里的文件名解不出来就用默认的 */ }
+        return { buffer: Buffer.from(file.base64 || "", "base64"), name };
+      };
+    } else {
+      const name = args.name!;
+      key = `file:${name}`;
+      load = async () => {
+        const file = await callNode(ctx, "files.readBinary", { name });
+        return { buffer: Buffer.from(file.base64 || "", "base64"), name: file.name || name };
+      };
+    }
+    ctx.docs ??= new Map();
+    let doc = ctx.docs.get(key);
+    if (!doc) {
+      const file = await load();
+      try {
+        doc = await extractDocumentText(file);
+      } catch (error) {
+        if (error instanceof DocumentTextError) return { ok: false, errorCode: "DOC_UNREADABLE", message: error.message };
+        throw error;
+      }
+      if (ctx.docs.size >= MAX_CACHED_DOCS) ctx.docs.delete(ctx.docs.keys().next().value!);
+      ctx.docs.set(key, doc);
+    }
+    const offset = Math.min(args.offset ?? 0, doc.text.length);
+    const text = doc.text.slice(offset, offset + DOC_CHARS);
+    const nextOffset = offset + text.length;
+    return {
+      ok: true,
+      kind: doc.kind,
+      text,
+      totalChars: doc.text.length,
+      ...(nextOffset < doc.text.length ? { nextOffset, hint: "后面还有，需要时带上 offset 接着读" } : {}),
+    };
+  },
+};
+
+const fileDownloadSchema = z.object({
+  url: z.string().trim().min(8).max(2_000).describe("要下载的文件的完整网址"),
+  name: z.string().trim().max(90).optional().describe("存成什么文件名；不填用网站给的名字"),
+}).strict();
+
+const fileDownloadTool: AgentTaskTool<typeof fileDownloadSchema> = {
+  name: "file_download",
+  description: "把一个网址上的文件（PDF、Office 文档、表格、图片、压缩包）下载到用户电脑上的工作文件夹，并在 final.files 里列出文件名。只要读内容不用下载，用 doc_read。",
+  schema: fileDownloadSchema,
+  usesNode: true,
+  label: (args) => {
+    try { return `下载 ${new URL(args?.url || "").hostname} 上的文件`; } catch { return "下载文件"; }
+  },
+  async execute(args, ctx) {
+    if (leaksIdentity(ctx, args.url)) return { ok: false, errorCode: "PRIVACY", message: IDENTITY_MESSAGE };
+    const checked = checkNodeBrowserUrl(args.url, { siteHosts: siteHosts() });
+    if (!checked.ok) return { ok: false, errorCode: "URL_NOT_ALLOWED", message: checked.message };
+    const saved = await callNode(ctx, "files.download", { url: checked.url, ...(args.name ? { name: args.name } : {}) });
+    ctx.addArtifact({ name: saved.name, bytes: saved.bytes });
+    return { ok: true, name: saved.name, bytes: saved.bytes };
+  },
+};
+
 export const NODE_TASK_TOOLS: AgentTaskTool<any>[] = [
-  webSearchTool, webOpenTool, webReadMoreTool, webLinksTool, fileSaveTool, fileListTool, fileReadTool,
+  webSearchTool, webOpenTool, webReadMoreTool, webLinksTool,
+  docReadTool, fileDownloadTool,
+  pageElementsTool, pageClickTool, pageTypeTool, pageSelectTool, pageBackTool,
+  fileSaveTool, fileListTool, fileReadTool,
 ];
 
 /** 个人模式原有的站内工具，照原来的授权执行。 */

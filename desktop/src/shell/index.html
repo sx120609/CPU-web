@@ -345,7 +345,7 @@
               <h2 class="caption">工作文件夹</h2>
               <div class="group">
                 <div class="row">
-                  <span class="row-text"><strong class="row-path" id="node-workspace">—</strong><small>任务只能在这个文件夹里读写文本文件，不会覆盖已有的文件</small></span>
+                  <span class="row-text"><strong class="row-path" id="node-workspace">—</strong><small>任务只能在这个文件夹里读写文本、存放下载的文档，不会覆盖已有的文件</small></span>
                 </div>
                 <div class="row row-actions">
                   <button class="btn btn-quiet" id="node-workspace-reset" type="button" hidden>恢复默认</button>
@@ -356,6 +356,11 @@
 
               <h2 class="caption">节点浏览器</h2>
               <div class="group">
+                <label class="row switch">
+                  <span class="row-text"><strong>允许操作网页</strong><small>开启后任务可以在网页上点击、填写和提交；密码、验证码和支付信息不会代填</small></span>
+                  <input type="checkbox" id="node-interactive" />
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </label>
                 <label class="row">
                   <span class="row-text"><strong>登录网站</strong><small>想让任务读到登录后的内容，在这里打开网站，自己登录一次</small></span>
                   <input class="control control-text" type="text" id="node-url" autocomplete="off" spellcheck="false" placeholder="例如 www.cnki.net" />
@@ -366,7 +371,7 @@
                   <button class="btn btn-primary" id="node-browser-open" type="button">打开</button>
                 </div>
               </div>
-              <p class="footnote">节点浏览器只打开和读取网页：不点按钮、不填表、不下载文件，也去不了本机和局域网里的地址。这里的登录状态和主站、网课互不相通。</p>
+              <p class="footnote">节点浏览器可以打开、读取网页，也可以点击、填写和下载文件，但去不了本机和局域网里的地址。密码、验证码和支付信息任务不会代填，要你自己在这里填。这里的登录状态和主站、网课互不相通。</p>
 
               <details class="logs">
                 <summary>最近操作</summary>

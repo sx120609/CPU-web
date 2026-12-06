@@ -24,7 +24,10 @@ try {
 
 const {
   checkNodeUrl, isNodeRequestAllowed, isPrivateAddress, isPrivateHostname, safeNodeFileName, nextFreeFileName,
-  tidyPageText, slicePage, tidyLinks, unwrapSearchRedirect, createEventStreamParser, reconnectDelayMs
+  tidyPageText, slicePage, tidyLinks, unwrapSearchRedirect, createEventStreamParser, reconnectDelayMs,
+  NODE_DOWNLOAD_EXTENSIONS, NODE_BINARY_EXTENSIONS, NODE_WORKSPACE_EXTENSIONS, NODE_MAX_REDIRECTS,
+  cleanMime, mimeOfExtension, extensionOfMime, fileNameFromContentDisposition, deriveDownloadName, fetchKindOf,
+  checkRedirectHop, refererFor, nodeFeatures, isNodeRef, sensitiveFieldReason, typingModeOf, tidySnapshot
 } = policy;
 const { createNodeClient, NodeActionError } = clientModule;
 
@@ -54,6 +57,11 @@ const check = (name, fn) => {
 check("公网网页放行", () => {
   assert.equal(checkNodeUrl("https://www.cnki.net/kns?x=1", ["cputime.cn"]).ok, true);
   assert.equal(checkNodeUrl("http://example.com/", ["cputime.cn"]).ok, true);
+  // 任务给的网址卡长度；网页自己跳转的（第三方登录那种一长串参数）放宽，但内网照样拦
+  const long = `https://login.example.com/authorize?state=${"a".repeat(3000)}`;
+  assert.equal(checkNodeUrl(long, ["cputime.cn"]).ok, false);
+  assert.equal(checkNodeUrl(long, ["cputime.cn"], 20_000).ok, true);
+  assert.equal(checkNodeUrl(`http://192.168.1.1/?x=${"a".repeat(3000)}`, [], 20_000).ok, false);
 });
 
 check("本机、局域网和各种绕法都拦下", () => {
@@ -150,6 +158,225 @@ check("链接去重、筛选、限量，丢掉非网页链接", () => {
   ]);
   assert.equal(tidyLinks([{ text: "下载", url: "https://b.example.com/file" }], "药学", 10).length, 0);
   assert.equal(tidyLinks(Array.from({ length: 50 }, (_, i) => ({ text: `第${i}条`, url: `https://x.example.com/${i}` })), "", 5).length, 5);
+});
+
+/* ------------------------------------------------------------ 下载和文档 */
+
+check("下载、读文档各有各的类型白名单，文本文件的规矩不变", () => {
+  assert.equal(safeNodeFileName("论文.PDF", NODE_DOWNLOAD_EXTENSIONS), "论文.pdf");
+  assert.equal(safeNodeFileName("图.webp", NODE_DOWNLOAD_EXTENSIONS), "图.webp");
+  assert.equal(safeNodeFileName("讲义.pptx", NODE_BINARY_EXTENSIONS), "讲义.pptx");
+  assert.equal(safeNodeFileName("表.xlsx", NODE_BINARY_EXTENSIONS), "表.xlsx");
+  assert.equal(safeNodeFileName("旧表.xls", NODE_BINARY_EXTENSIONS), null);
+  assert.equal(safeNodeFileName("论文.pdf"), null);
+  for (const name of ["a.exe", "a.bat", "a.js", "a.lnk", "../a.pdf", "sub/a.pdf", "C:\\a.pdf", "a.pdf.", "con.pdf", "a.svg", "a.docm"]) {
+    assert.equal(safeNodeFileName(name, NODE_DOWNLOAD_EXTENSIONS), null, name);
+  }
+  for (const extension of ["md", "txt", "csv", "html", "json", "pdf", "docx", "zip", "png"]) {
+    assert.ok(NODE_WORKSPACE_EXTENSIONS.includes(extension), extension);
+  }
+  assert.equal(NODE_WORKSPACE_EXTENSIONS.includes("exe"), false);
+});
+
+check("类型和扩展名互相对得上", () => {
+  assert.equal(cleanMime("Application/PDF; charset=binary"), "application/pdf");
+  assert.equal(cleanMime(undefined), "");
+  assert.equal(mimeOfExtension("PDF"), "application/pdf");
+  assert.equal(mimeOfExtension("jpeg"), "image/jpeg");
+  assert.equal(mimeOfExtension("exe"), "application/octet-stream");
+  assert.equal(extensionOfMime("text/csv; charset=utf-8"), "csv");
+  assert.equal(extensionOfMime("application/vnd.openxmlformats-officedocument.wordprocessingml.document"), "docx");
+  assert.equal(extensionOfMime("application/x-msdownload"), "");
+});
+
+check("响应头里的文件名各种写法都认", () => {
+  assert.equal(fileNameFromContentDisposition('attachment; filename="report.pdf"'), "report.pdf");
+  assert.equal(fileNameFromContentDisposition("attachment; filename=report.pdf"), "report.pdf");
+  assert.equal(fileNameFromContentDisposition("attachment; filename*=UTF-8''%E6%8A%A5%E5%91%8A.docx"), "报告.docx");
+  assert.equal(fileNameFromContentDisposition("attachment; filename=\"x.pdf\"; filename*=utf-8''%E6%8A%A5%E5%91%8A.pdf"), "报告.pdf");
+  assert.equal(fileNameFromContentDisposition("attachment; filename=%E6%8A%A5%E5%91%8A.pdf"), "报告.pdf");
+  assert.equal(fileNameFromContentDisposition(`attachment; filename="${Buffer.from("报告.pdf").toString("latin1")}"`), "报告.pdf");
+  assert.equal(fileNameFromContentDisposition('attachment; filename="a\\"b.pdf"'), 'a"b.pdf');
+  assert.equal(fileNameFromContentDisposition("inline"), "");
+  assert.equal(fileNameFromContentDisposition(undefined), "");
+});
+
+check("下载存成什么名字：指定的优先，其次响应头，再次网址", () => {
+  const named = (source) => {
+    const result = deriveDownloadName(source);
+    return result.ok ? result.name : `!${result.code}`;
+  };
+  assert.equal(named({ url: "https://a.example.com/files/paper.pdf", mime: "application/pdf" }), "paper.pdf");
+  assert.equal(named({ url: "https://a.example.com/files/%E8%AE%BA%E6%96%87.PDF" }), "论文.pdf");
+  assert.equal(named({ url: "https://a.example.com/dl?id=3", contentDisposition: 'attachment; filename="讲义.pptx"' }), "讲义.pptx");
+  assert.equal(named({ url: "https://a.example.com/download.php?id=3", mime: "application/pdf" }), "download.pdf");
+  assert.equal(named({ url: "https://a.example.com/", mime: "application/pdf" }), "下载.pdf");
+  assert.equal(named({ url: "https://a.example.com/x.pdf", name: "我的论文" }), "我的论文.pdf");
+  assert.equal(named({ url: "https://a.example.com/x.pdf", name: "我的论文.pdf" }), "我的论文.pdf");
+  assert.equal(named({ url: "https://a.example.com/x.pdf", name: "v1.2" }), "v1.2.pdf");
+  // 对方给的名字里夹着路径和怪字符：只取最后一段，换掉不合规矩的字符
+  assert.equal(named({ url: "https://a.example.com/x", contentDisposition: 'attachment; filename="..\\\\..\\\\evil?.pdf"' }), "evil_.pdf");
+  assert.equal(named({ url: "https://a.example.com/x", contentDisposition: 'attachment; filename="/etc/a:b.txt"' }), "a_b.txt");
+  assert.equal(named({ url: `https://a.example.com/${"长".repeat(200)}.pdf` }).length <= 80, true);
+  assert.equal(named({ url: "https://a.example.com/con.pdf" }), "下载.pdf");
+});
+
+check("程序、脚本、不认识的类型和冒充文件的网页都不下载", () => {
+  const code = (source) => {
+    const result = deriveDownloadName(source);
+    return result.ok ? result.name : result.code;
+  };
+  assert.equal(code({ url: "https://a.example.com/setup.exe", mime: "application/octet-stream" }), "NODE_ACTION_REFUSED");
+  assert.equal(code({ url: "https://a.example.com/run.bat", mime: "text/plain" }), "NODE_ACTION_REFUSED");
+  assert.equal(code({ url: "https://a.example.com/x.pdf", contentDisposition: 'attachment; filename="a.pdf.exe"' }), "NODE_ACTION_REFUSED");
+  assert.equal(code({ url: "https://a.example.com/a.js", mime: "application/pdf" }), "NODE_ACTION_REFUSED");
+  assert.equal(code({ url: "https://a.example.com/a.tar.gz", mime: "application/gzip" }), "NODE_ACTION_REFUSED");
+  assert.equal(code({ url: "https://a.example.com/blob", mime: "application/octet-stream" }), "NODE_ACTION_REFUSED");
+  assert.equal(code({ url: "https://a.example.com/x.exe", name: "论文.pdf", mime: "application/x-msdownload" }), "NODE_ACTION_REFUSED");
+  // 说是 PDF，给回来的却是网页（多半是登录页）
+  assert.equal(code({ url: "https://a.example.com/paper.pdf", mime: "text/html; charset=utf-8" }), "NODE_ACTION_FAILED");
+  assert.equal(code({ url: "https://a.example.com/page", mime: "text/html" }), "page.html");
+  for (const name of ["../a.pdf", "sub/a.pdf", "C:\\a.pdf", "a<b>.pdf", "x".repeat(90)]) {
+    assert.equal(code({ url: "https://a.example.com/x.pdf", name }), "BAD_FILE_NAME", name);
+  }
+});
+
+check("取文档只认几种类型，以响应头为准，说不清才看扩展名", () => {
+  const kind = (source) => {
+    const result = fetchKindOf(source);
+    return result.ok ? result.extension : null;
+  };
+  assert.deepEqual(fetchKindOf({ mime: "application/pdf", url: "https://a.example.com/view?id=1" }),
+    { ok: true, extension: "pdf", mime: "application/pdf" });
+  assert.equal(kind({ mime: "application/octet-stream", url: "https://a.example.com/a.docx" }), "docx");
+  assert.equal(kind({ mime: "application/zip", url: "https://a.example.com/a.pptx" }), "pptx");
+  assert.equal(kind({ mime: "", url: "https://a.example.com/x", contentDisposition: 'attachment; filename="a.pdf"' }), "pdf");
+  assert.equal(kind({ mime: "text/plain; charset=utf-8", url: "https://a.example.com/readme.md" }), "md");
+  assert.equal(kind({ mime: "text/plain", url: "https://a.example.com/notes" }), "txt");
+  assert.equal(kind({ mime: "application/json", url: "https://a.example.com/api" }), "json");
+  assert.equal(kind({ mime: "text/csv", url: "https://a.example.com/export" }), "csv");
+  // 网页、图片、表格、压缩包、程序都不取；网址以 .pdf 结尾但其实是网页的也不取
+  assert.equal(kind({ mime: "text/html", url: "https://a.example.com/a.pdf" }), null);
+  assert.equal(kind({ mime: "image/png", url: "https://a.example.com/a.png" }), null);
+  assert.equal(kind({ mime: "application/vnd.ms-excel", url: "https://a.example.com/a.xls" }), null);
+  assert.equal(kind({ mime: "application/zip", url: "https://a.example.com/a.zip" }), null);
+  assert.equal(kind({ mime: "application/octet-stream", url: "https://a.example.com/a.exe" }), null);
+  assert.equal(kind({ mime: "application/x-msdownload", url: "https://a.example.com/a.pdf" }), null);
+});
+
+check("下载途中的每一跳都查：内网、主站、跳太多次都停下", () => {
+  assert.deepEqual(checkRedirectHop("https://a.example.com/dl?id=1", "/files/a.pdf", 1, ["cputime.cn"]),
+    { ok: true, url: "https://a.example.com/files/a.pdf" });
+  assert.equal(checkRedirectHop("https://a.example.com/dl", "https://cdn.example.net/a.pdf", NODE_MAX_REDIRECTS, []).ok, true);
+  for (const location of [
+    "http://127.0.0.1:8080/a.pdf", "http://192.168.1.1/a.pdf", "http://[::1]/a.pdf", "//localhost/a.pdf",
+    "file:///C:/Windows/win.ini", "http://169.254.169.254/latest/meta-data", "https://user:pass@example.com/a.pdf"
+  ]) {
+    const hop = checkRedirectHop("https://a.example.com/dl", location, 1, []);
+    assert.equal(hop.ok, false, location);
+    assert.equal(hop.code, "URL_NOT_ALLOWED", location);
+  }
+  assert.equal(checkRedirectHop("https://a.example.com/dl", "https://cputime.cn/api/x", 1, ["cputime.cn"]).code, "URL_NOT_ALLOWED");
+  assert.equal(checkRedirectHop("https://a.example.com/dl", "https://b.example.com/a.pdf", NODE_MAX_REDIRECTS + 1, []).code, "NODE_ACTION_FAILED");
+  assert.equal(checkRedirectHop("https://a.example.com/dl", "http://[bad", 1, []).ok, false);
+});
+
+check("取文件时带的来源页不比浏览器多给", () => {
+  assert.equal(refererFor("https://a.example.com/list?page=2#top", "https://a.example.com/files/a.pdf"), "https://a.example.com/list?page=2");
+  assert.equal(refererFor("https://a.example.com/list?page=2", "https://cdn.example.net/a.pdf"), "https://a.example.com/");
+  assert.equal(refererFor("https://a.example.com/list", "http://b.example.com/a.pdf"), "");
+  assert.equal(refererFor("about:blank", "https://a.example.com/a.pdf"), "");
+  assert.equal(refererFor("", "https://a.example.com/a.pdf"), "");
+});
+
+/* ------------------------------------------------------------ 操作网页 */
+
+check("关掉“允许操作网页”就不再报会操作", () => {
+  assert.deepEqual(nodeFeatures(true), ["browser.read", "files", "browser.act", "files.download", "files.binary"]);
+  assert.deepEqual(nodeFeatures(false), ["browser.read", "files", "files.download", "files.binary"]);
+});
+
+check("元素编号只认快照编出来的那种", () => {
+  for (const ref of ["e1", "e12", "e200", "e9999"]) assert.equal(isNodeRef(ref), true, ref);
+  for (const ref of ["", "e0", "e01", "12", "E1", "e1 ", "e12345", 'e1"],[x="', "e1]", null, undefined, 3, {}]) {
+    assert.equal(isNodeRef(ref), false, String(ref));
+  }
+});
+
+check("密码、验证码、支付信息和文件选择框不代填", () => {
+  for (const field of [
+    { type: "password" }, { type: "PASSWORD" }, { type: "file" },
+    { type: "text", autocomplete: "current-password" }, { type: "text", autocomplete: "new-password" },
+    { type: "text", autocomplete: "cc-number" }, { type: "tel", autocomplete: "section-pay CC-CSC" },
+    { type: "text", autocomplete: "cc-exp" }, { type: "text", autocomplete: "one-time-code" },
+    { type: "number", autocomplete: "One-Time-Code" }
+  ]) {
+    assert.equal(typeof sensitiveFieldReason(field), "string", JSON.stringify(field));
+  }
+  for (const field of [
+    { type: "text" }, { type: "search", autocomplete: "off" }, { type: "email", autocomplete: "username" },
+    { type: "", autocomplete: "" }, {}, { type: "text", autocomplete: "street-address" }
+  ]) {
+    assert.equal(sensitiveFieldReason(field), null, JSON.stringify(field));
+  }
+});
+
+check("哪些元素能填字、怎么填", () => {
+  assert.equal(typingModeOf({ tag: "INPUT", type: "text" }), "typed");
+  assert.equal(typingModeOf({ tag: "INPUT", type: "search" }), "typed");
+  assert.equal(typingModeOf({ tag: "input", type: "" }), "typed");
+  assert.equal(typingModeOf({ tag: "TEXTAREA", type: "" }), "typed");
+  assert.equal(typingModeOf({ tag: "DIV", editable: true }), "typed");
+  assert.equal(typingModeOf({ tag: "INPUT", type: "date" }), "direct");
+  assert.equal(typingModeOf({ tag: "INPUT", type: "number" }), "direct");
+  assert.equal(typingModeOf({ tag: "INPUT", type: "email" }), "direct");
+  for (const type of ["checkbox", "radio", "submit", "button", "hidden", "image", "reset"]) {
+    assert.equal(typingModeOf({ tag: "INPUT", type }), null, type);
+  }
+  assert.equal(typingModeOf({ tag: "SELECT", editable: true }), null);
+  assert.equal(typingModeOf({ tag: "DIV", editable: false }), null);
+  assert.equal(typingModeOf({ tag: "BUTTON" }), null);
+});
+
+check("页面交上来的元素清单要再收拾：核对、裁剪、限量，密码的值不往外带", () => {
+  const { elements, truncated } = tidySnapshot({
+    elements: [
+      { ref: "e1", role: "link", name: "  下载\n  全文  ", href: "https://a.example.com/a.pdf" },
+      { ref: "e2", role: "textbox", name: "账号", type: "text", value: "zhang" },
+      { ref: "e3", role: "textbox", name: "密码", type: "password", value: "hunter2" },
+      { ref: "e4", role: "textbox", name: "验证码", type: "text", autocomplete: "one-time-code", value: "123456" },
+      { ref: "e5", role: "textbox", name: "卡号", type: "text", autocomplete: "cc-number", value: "4111111111111111" },
+      { ref: "e6", role: "checkbox", name: "记住我", type: "checkbox", checked: true },
+      { ref: "e7", role: "combobox", name: "省份", value: "江苏", options: ["  江苏 ", "浙江", "", 3] },
+      { ref: "e8", role: "weird", name: "x".repeat(300), disabled: true, href: "javascript:alert(1)", extra: { a: 1 } },
+      { ref: "e2", role: "button", name: "重复的编号" },
+      { ref: "x9", role: "button", name: "编号不对" },
+      { ref: 'e9"],[x="', role: "button", name: "想往选择器里塞东西" },
+      null, "x", 5
+    ],
+    more: false
+  }, 80);
+  assert.equal(truncated, false);
+  assert.deepEqual(elements.map((element) => element.ref), ["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8"]);
+  assert.deepEqual(elements[0], { ref: "e1", role: "link", name: "下载 全文", href: "https://a.example.com/a.pdf" });
+  assert.deepEqual(elements[1], { ref: "e2", role: "textbox", name: "账号", type: "text", value: "zhang" });
+  assert.deepEqual(elements[2], { ref: "e3", role: "textbox", name: "密码", type: "password" });
+  assert.equal("value" in elements[3], false);
+  assert.equal("value" in elements[4], false);
+  assert.equal(JSON.stringify(elements).includes("hunter2"), false);
+  assert.equal(JSON.stringify(elements).includes("autocomplete"), false);
+  assert.deepEqual(elements[5], { ref: "e6", role: "checkbox", name: "记住我", type: "checkbox", checked: true });
+  assert.deepEqual(elements[6].options, ["江苏", "浙江", "3"]);
+  assert.deepEqual(elements[7], { ref: "e8", role: "button", name: "x".repeat(80), disabled: true });
+
+  const many = { elements: Array.from({ length: 300 }, (_, index) => ({ ref: `e${index + 1}`, role: "button", name: `第${index}个` })) };
+  assert.equal(tidySnapshot(many, undefined).elements.length, 80);
+  assert.equal(tidySnapshot(many, undefined).truncated, true);
+  assert.equal(tidySnapshot(many, 9999).elements.length, 200);
+  assert.equal(tidySnapshot(many, 0).elements.length, 1);
+  assert.equal(tidySnapshot({ elements: many.elements.slice(0, 5), more: true }, 80).truncated, true);
+  assert.deepEqual(tidySnapshot(null, 10), { elements: [], truncated: false });
+  assert.deepEqual(tidySnapshot("oops", 10), { elements: [], truncated: false });
 });
 
 /* ---------------------------------------------------------------- 事件流 */

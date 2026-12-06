@@ -175,6 +175,8 @@ model User {
   campusAssistantConversations CampusAssistantConversation[]
   nextSyncRecords              NextSyncRecord[]
   agentTasks                   AgentTask[]
+  agentTaskSchedules           AgentTaskSchedule[]
+  aiKey                        UserAiKey?
   oauthAuthorizationCodes      OAuthAuthorizationCode[]
   oauthAccessTokens            OAuthAccessToken[]
   workshopWorks                WorkshopWork[]
@@ -331,14 +333,15 @@ model AgentTask {
   goal         String
   /// queued / running / paused / done / failed / stopped
   status       String    @default("queued")
-  /// 暂停的原因：budget（到了本次上限）/ quota（额度和点数不够）/ node（电脑离线）/ restart（服务重启后等接上）
+  /// 暂停的原因：limit（到了本次的 token 上限）/ key（密钥失效）/ balance（中转站余额不够）/ model（这个密钥用不了这个模型）/ node（电脑离线）/ upstream（模型没响应）/ restart（服务重启后等接上）
   pauseReason  String    @default("")
   model        String    @default("")
-  /// 用户同意的上限（次）和已经扣的次数。
-  budgetUnits  Int       @default(0)
-  chargedUnits Int       @default(0)
-  /// 其中从点数里扣的点数，退还时用。
-  chargedPoints Float    @default(0)
+  /// 模型费用谁付：own（用户自己的中转站密钥）/ platform（站内线路，只给管理员）。
+  keySource    String    @default("own")
+  /// 用户给这次任务定的 token 上限，0 不设上限。
+  tokenLimit   Int       @default(0)
+  /// 由哪个定时任务触发的；手动开的为空。
+  scheduleId   String    @default("")
   costMicros   Float     @default(0)
   inputTokens  Float     @default(0)
   cachedTokens Float     @default(0)
@@ -364,6 +367,50 @@ model AgentTask {
 
   @@index([userId, createdAt])
   @@index([status, updatedAt])
+}
+
+/// 用户自己在中转站的密钥：任务用它调用模型，费用由中转站直接向用户结算。密钥加密保存，接口只回尾号。
+model UserAiKey {
+  userId    Int      @id
+  keyCipher String
+  /// 给用户认的首尾几位，如 sk-ab…x9z2
+  hint      String   @default("")
+  /// 用户选的模型；空着用后台的默认模型。
+  model     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// 定时任务：到点自动开一个任务。时间按北京时间。
+model AgentTaskSchedule {
+  id         String    @id
+  userId     Int
+  schoolId   String    @default("")
+  goal       String
+  model      String    @default("")
+  keySource  String    @default("own")
+  tokenLimit Int       @default(0)
+  /// daily（每天）/ weekly（每周几）
+  kind       String    @default("daily")
+  /// 北京时间 HH:mm
+  timeOfDay  String    @default("08:00")
+  /// weekly 用：周几，1~7 表示周一到周日，逗号分隔
+  weekdays   String    @default("")
+  enabled    Boolean   @default(true)
+  nextRunAt  DateTime
+  lastRunAt  DateTime?
+  lastTaskId String    @default("")
+  /// 上次没能触发的原因（比如密钥失效、已有任务在跑），给用户看。
+  lastError  String    @default("")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
+  @@index([userId])
 }
 
 model AgentTaskStep {

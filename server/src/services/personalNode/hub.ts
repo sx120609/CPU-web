@@ -24,6 +24,14 @@ const DEFAULT_TIMEOUT_MS: Record<PersonalNodeAction, number> = {
   "files.write": 20_000,
   "files.read": 20_000,
   "files.list": 20_000,
+  "browser.snapshot": 20_000,
+  "browser.click": 40_000,
+  "browser.type": 40_000,
+  "browser.select": 30_000,
+  "browser.back": 40_000,
+  "files.download": 150_000,
+  "browser.fetch": 90_000,
+  "files.readBinary": 30_000,
 };
 
 interface PendingCommand {
@@ -181,7 +189,12 @@ export function requestPersonalNode<A extends PersonalNodeAction>(
     return Promise.reject(new PersonalNodeError(PersonalNodeErrorCode.offline, "电脑上的拾间节点不在线"));
   }
   if (!session.hello.features.includes(PERSONAL_NODE_ACTION_FEATURE[action])) {
-    return Promise.reject(new PersonalNodeError(PersonalNodeErrorCode.unsupported, "电脑上的拾间节点版本太旧，还不支持这个操作，请更新桌面端"));
+    return Promise.reject(new PersonalNodeError(
+      PersonalNodeErrorCode.unsupported,
+      PERSONAL_NODE_ACTION_FEATURE[action] === "browser.act" && session.hello.features.includes("files.binary")
+        ? "用户在拾间节点里关掉了“允许操作网页”，现在只能读网页，不能点击和填写"
+        : "电脑上的拾间节点版本太旧，还不支持这个操作，请更新桌面端",
+    ));
   }
   if (options.signal?.aborted) {
     return Promise.reject(new PersonalNodeError(PersonalNodeErrorCode.cancelled, "已取消"));

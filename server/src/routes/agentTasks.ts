@@ -4,13 +4,24 @@ import { securityRateLimit } from "../middleware/securityRateLimit";
 import { validate } from "../middleware/validate";
 import { requestSchoolId } from "../schools/modules";
 import { isPlatformAdmin } from "../schools/store";
+import { deleteUserRelayKey, saveUserRelayKey, setUserRelayModel } from "../services/agentTask/keys";
+import {
+  deleteAgentTaskSchedule,
+  listAgentTaskSchedules,
+  updateAgentTaskSchedule,
+} from "../services/agentTask/schedules";
 import {
   continueAgentTask,
   createAgentTask,
+  createAgentTaskScheduleFor,
   deleteAgentTask,
   getAgentTask,
+  getAgentTaskBalance,
+  getAgentTaskModels,
   getAgentTaskOptions,
   listAgentTasks,
+  requireAgentTaskEnabled,
+  setAgentTaskTokenLimit,
   stopAgentTask,
   subscribeAgentTask,
   type AgentTaskActor,
@@ -23,13 +34,22 @@ export const agentTaskRouter = Router();
 const taskIdSchema = z.string().uuid();
 const HEARTBEAT_MS = 15_000;
 
+const tokenLimitSchema = z.number().int().min(0).max(500_000_000);
+const modelSchema = z.string().trim().max(120);
+const keySourceSchema = z.enum(["own", "platform"]);
+const scheduleRuleShape = {
+  kind: z.enum(["daily", "weekly"]),
+  timeOfDay: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, "时间写成 08:00 这样"),
+  weekdays: z.array(z.number().int().min(1).max(7)).max(7),
+};
+
 function actorOf(req: Request): AgentTaskActor {
   return { userId: req.user!.userId, schoolId: requestSchoolId(req), isAdmin: isPlatformAdmin(req.user) };
 }
 
-function taskId(req: Request) {
+function idParam(req: Request, message = "任务不存在") {
   const parsed = taskIdSchema.safeParse(req.params.id);
-  if (!parsed.success) throw Errors.notFound("任务不存在");
+  if (!parsed.success) throw Errors.notFound(message);
   return parsed.data;
 }
 
@@ -40,6 +60,114 @@ agentTaskRouter.get("/options", async (req, res, next) => {
     next(error);
   }
 });
+
+// ---------- 密钥和模型 ----------
+
+agentTaskRouter.put(
+  "/key",
+  securityRateLimit("agent-task-key", 10, 60_000),
+  validate(z.object({ key: z.string().trim().min(16, "密钥没贴全，整串复制过来再试").max(300, "这不像一个密钥，整串复制过来再试"), model: modelSchema.default("") }).strict()),
+  async (req, res, next) => {
+    try {
+      await requireAgentTaskEnabled(actorOf(req));
+      ok(res, await saveUserRelayKey(req.user!.userId, req.body.key, req.body.model));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.put("/key/model", validate(z.object({ model: modelSchema.min(1) }).strict()), async (req, res, next) => {
+  try {
+    await requireAgentTaskEnabled(actorOf(req));
+    ok(res, await setUserRelayModel(req.user!.userId, req.body.model));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.delete("/key", async (req, res, next) => {
+  try {
+    ok(res, await deleteUserRelayKey(req.user!.userId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.get("/models", securityRateLimit("agent-task-models", 30, 60_000), async (req, res, next) => {
+  try {
+    ok(res, await getAgentTaskModels(actorOf(req), req.query.fresh === "1"));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.get("/balance", securityRateLimit("agent-task-models", 30, 60_000), async (req, res, next) => {
+  try {
+    ok(res, await getAgentTaskBalance(actorOf(req)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------- 定时任务 ----------
+
+agentTaskRouter.get("/schedules", async (req, res, next) => {
+  try {
+    ok(res, { schedules: await listAgentTaskSchedules(req.user!.userId) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.post(
+  "/schedules",
+  securityRateLimit("agent-task-create", 10, 60_000),
+  validate(z.object({
+    goal: z.string().trim().min(4, "把要做的事写具体一点").max(2_000),
+    ...scheduleRuleShape,
+    tokenLimit: tokenLimitSchema,
+    model: modelSchema.optional(),
+    keySource: keySourceSchema.optional(),
+  }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, { schedule: await createAgentTaskScheduleFor(actorOf(req), req.body) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.put(
+  "/schedules/:id",
+  validate(z.object({
+    goal: z.string().trim().min(4, "把要做的事写具体一点").max(2_000, "写得太长了，精简到 2000 字以内").optional(),
+    kind: scheduleRuleShape.kind.optional(),
+    timeOfDay: scheduleRuleShape.timeOfDay.optional(),
+    weekdays: scheduleRuleShape.weekdays.optional(),
+    tokenLimit: tokenLimitSchema.optional(),
+    enabled: z.boolean().optional(),
+  }).strict()),
+  async (req, res, next) => {
+    try {
+      if (req.body.enabled) await requireAgentTaskEnabled(actorOf(req));
+      ok(res, { schedule: await updateAgentTaskSchedule(req.user!.userId, idParam(req, "定时任务不存在"), req.body) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.delete("/schedules/:id", async (req, res, next) => {
+  try {
+    ok(res, await deleteAgentTaskSchedule(req.user!.userId, idParam(req, "定时任务不存在")));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ---------- 任务 ----------
 
 agentTaskRouter.get("/", async (req, res, next) => {
   try {
@@ -54,7 +182,9 @@ agentTaskRouter.post(
   securityRateLimit("agent-task-create", 10, 60_000),
   validate(z.object({
     goal: z.string().trim().min(4, "把要做的事写具体一点").max(2_000),
-    budgetUnits: z.number().int().min(2).max(10_000),
+    tokenLimit: tokenLimitSchema,
+    model: modelSchema.optional(),
+    keySource: keySourceSchema.optional(),
   }).strict()),
   async (req, res, next) => {
     try {
@@ -67,7 +197,7 @@ agentTaskRouter.post(
 
 agentTaskRouter.get("/:id", async (req, res, next) => {
   try {
-    ok(res, await getAgentTask(req.user!.userId, taskId(req)));
+    ok(res, await getAgentTask(req.user!.userId, idParam(req)));
   } catch (error) {
     next(error);
   }
@@ -82,7 +212,7 @@ function write(res: Response, event: string, payload: unknown) {
 /** 先发当前的全貌，再跟着推；任务停下（做完、暂停、失败）就结束这条流。 */
 agentTaskRouter.get("/:id/stream", securityRateLimit("agent-task-stream", 120, 60_000), async (req, res, next) => {
   try {
-    const id = taskId(req);
+    const id = idParam(req);
     const userId = req.user!.userId;
     // 先订阅再读，中间发生的变化不会漏
     const buffered: Array<{ event: string; payload: unknown }> = [];
@@ -135,7 +265,15 @@ agentTaskRouter.get("/:id/stream", securityRateLimit("agent-task-stream", 120, 6
 
 agentTaskRouter.post("/:id/stop", async (req, res, next) => {
   try {
-    ok(res, await stopAgentTask(req.user!.userId, taskId(req)));
+    ok(res, await stopAgentTask(req.user!.userId, idParam(req)));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.put("/:id/token-limit", validate(z.object({ tokenLimit: tokenLimitSchema }).strict()), async (req, res, next) => {
+  try {
+    ok(res, await setAgentTaskTokenLimit(req.user!.userId, idParam(req), req.body.tokenLimit));
   } catch (error) {
     next(error);
   }
@@ -145,12 +283,13 @@ agentTaskRouter.post(
   "/:id/continue",
   securityRateLimit("agent-task-create", 10, 60_000),
   validate(z.object({
-    addUnits: z.number().int().min(0).max(10_000).default(0),
     message: z.string().trim().max(1_000).default(""),
+    tokenLimit: tokenLimitSchema.optional(),
+    model: modelSchema.optional(),
   }).strict()),
   async (req, res, next) => {
     try {
-      ok(res, await continueAgentTask(actorOf(req), taskId(req), req.body));
+      ok(res, await continueAgentTask(actorOf(req), idParam(req), req.body));
     } catch (error) {
       next(error);
     }
@@ -159,7 +298,7 @@ agentTaskRouter.post(
 
 agentTaskRouter.delete("/:id", async (req, res, next) => {
   try {
-    ok(res, await deleteAgentTask(req.user!.userId, taskId(req)));
+    ok(res, await deleteAgentTask(req.user!.userId, idParam(req)));
   } catch (error) {
     next(error);
   }

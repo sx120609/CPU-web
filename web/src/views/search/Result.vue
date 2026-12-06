@@ -58,7 +58,7 @@
       <div v-if="auth.isLoggedIn && historyOpen && !historyDocked" class="sj-scrim" aria-hidden="true" @click="historyOpen = false"></div>
     </transition>
 
-    <AgentTaskPanel v-if="tasksOpen" @close="tasksOpen = false" @active="activeTaskCount = $event">
+    <AgentTaskPanel v-if="tasksOpen" :key="initialTaskId" :initial-task-id="initialTaskId" @close="tasksOpen = false" @active="activeTaskCount = $event">
       <template #result="{ text }">
         <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
       </template>
@@ -446,6 +446,8 @@ const agentStateLoaded = ref(false);
 // 任务：只在完整页面里露出入口，悬浮窗太小放不下
 const tasksAvailable = ref(false);
 const tasksOpen = ref(false);
+/** 从站内通知点进来要直接打开的任务。 */
+const initialTaskId = ref("");
 const activeTaskCount = ref(0);
 const agentPermissions = ref<PersonalAgentPermissions>({
   enabled: true,
@@ -673,6 +675,8 @@ watch(() => auth.isLoggedIn, (loggedIn) => {
   void loadPersonalAgentState();
   void loadTaskEntry();
 });
+
+watch(() => route.query.task, () => openTaskFromRoute());
 
 watch(() => route.query.q, async (value) => {
   if (embedded) return;
@@ -1190,6 +1194,7 @@ async function loadTaskEntry() {
     const options = await agentTaskApi.options({ suppressErrorMessage: true, suppressAuthRedirect: true, suppressAuthMessage: true });
     tasksAvailable.value = options.enabled;
     activeTaskCount.value = options.openTasks;
+    openTaskFromRoute();
   } catch {
     tasksAvailable.value = false;
   }
@@ -1198,6 +1203,15 @@ async function loadTaskEntry() {
 function openTasks() {
   historyOpen.value = false;
   tasksOpen.value = true;
+}
+
+/** 地址里带 ?task=：打开任务面板并定位到那个任务，然后把参数从地址里去掉。 */
+function openTaskFromRoute() {
+  const wanted = typeof route.query.task === "string" ? route.query.task : "";
+  if (embedded || !wanted || !tasksAvailable.value) return;
+  initialTaskId.value = wanted;
+  openTasks();
+  void router.replace({ name: "search" });
 }
 
 function openPersonalMode() {

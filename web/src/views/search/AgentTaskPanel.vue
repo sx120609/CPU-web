@@ -1,11 +1,11 @@
 <template>
   <section class="at">
     <header class="at-head">
-      <button type="button" class="at-icon-btn" :aria-label="view === 'list' ? '回到对话' : '回到任务列表'" @click="goBack"><SjIcon name="back" /></button>
+      <button type="button" class="at-icon-btn" :aria-label="view === 'list' ? '回到对话' : '返回'" @click="goBack"><SjIcon name="back" /></button>
       <h2>{{ headTitle }}</h2>
       <span class="at-gap"></span>
       <button v-if="view === 'detail' && current && !isActive(current.status)" type="button" class="at-icon-btn" aria-label="删除这个任务" title="删除" :disabled="busy" @click="removeCurrent"><SjIcon name="trash" /></button>
-      <button v-if="view !== 'new' && options?.enabled" type="button" class="at-pill" @click="openNew"><SjIcon name="plus" />新任务</button>
+      <button v-if="(view === 'list' || view === 'detail') && options?.enabled" type="button" class="at-pill" @click="openNew"><SjIcon name="plus" />新任务</button>
     </header>
 
     <div ref="bodyRef" class="at-body">
@@ -14,10 +14,49 @@
 
         <p v-else-if="!options" class="at-empty">正在读取…</p>
 
+        <!-- ------------------------------------------------------ 接上模型 -->
+        <form v-else-if="view === 'key'" class="at-new" @submit.prevent="saveKey">
+          <h3 class="at-title">{{ options.key ? `换一个${options.relay.name}密钥` : "先接上模型" }}</h3>
+          <p class="at-lead">任务用你自己在{{ options.relay.name }}的额度调用模型：用了多少 token 就由{{ options.relay.name }}扣多少，钱不经过拾间，拾间也不另外收。</p>
+          <ol class="at-setup">
+            <li>
+              <b>注册{{ options.relay.name }}</b>
+              <span>已经有账号的跳过这一步。</span>
+              <a class="at-link" :href="options.relay.signupUrl" target="_blank" rel="noopener">去注册<SjIcon name="out" /></a>
+            </li>
+            <li>
+              <b>充值，再建一个密钥</b>
+              <span>充多少用多少。密钥在“令牌”页里新建，建好后复制“sk-”开头的那一串。</span>
+              <span class="at-links">
+                <a class="at-link" :href="options.relay.topupUrl" target="_blank" rel="noopener">去充值<SjIcon name="out" /></a>
+                <a class="at-link" :href="options.relay.keyUrl" target="_blank" rel="noopener">建密钥<SjIcon name="out" /></a>
+              </span>
+            </li>
+            <li>
+              <b>把密钥贴到这里</b>
+              <input
+                ref="keyRef"
+                v-model="keyInput"
+                class="at-input is-line"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="密钥"
+                placeholder="sk-…"
+              />
+            </li>
+          </ol>
+          <div class="at-submit">
+            <button type="submit" class="at-primary" :disabled="busy || keyInput.trim().length < 16">{{ busy ? "正在检查…" : "保存" }}</button>
+            <button v-if="options.key" type="button" class="at-text-btn is-danger" :disabled="busy" @click="removeKey">删除已保存的密钥</button>
+          </div>
+          <p class="at-fine">保存前会用它向{{ options.relay.name }}要一次模型列表，确认能用。密钥加密存在拾间，只在替你跑任务时使用，页面上只显示首尾几位，随时可以删掉。</p>
+        </form>
+
         <!-- ---------------------------------------------------------- 新任务 -->
         <form v-else-if="view === 'new'" class="at-new" @submit.prevent="create">
           <h3 class="at-title">交给拾间AI 一件事</h3>
-          <p class="at-lead">它在后台一步步做：查你授权过的站内数据，借你的电脑上网查资料、把结果存成文件。做完在这里交成果，中途可以关掉页面。</p>
+          <p class="at-lead">它在后台一步步做：查你授权过的站内数据，借你的电脑上网查资料、读文档、点页面填表单、把结果存成文件。做完在这里交成果，中途可以关掉页面。</p>
           <textarea
             ref="goalRef"
             v-model="goal"
@@ -31,36 +70,89 @@
             <button v-for="example in examples" :key="example" type="button" @click="useExample(example)">{{ example }}</button>
           </div>
 
+          <template v-if="options.platform">
+            <h4 class="at-label">用谁的额度</h4>
+            <div class="at-choices is-two" role="radiogroup" aria-label="用谁的额度">
+              <button type="button" role="radio" :aria-checked="keySource === 'own'" :class="{ 'is-on': keySource === 'own' }" @click="keySource = 'own'">
+                <b>我的{{ options.relay.name }}密钥</b><small>{{ options.key ? options.key.hint : "还没有填" }}</small>
+              </button>
+              <button type="button" role="radio" :aria-checked="keySource === 'platform'" :class="{ 'is-on': keySource === 'platform' }" @click="keySource = 'platform'">
+                <b>站内线路</b><small>仅管理员 · {{ options.platform.model }}</small>
+              </button>
+            </div>
+          </template>
+
+          <template v-if="keySource === 'own'">
+            <div v-if="!options.key" class="at-card">
+              <p>还没有接上模型。任务用你自己在{{ options.relay.name }}的额度，按 token 计费。</p>
+              <button type="button" class="at-secondary" @click="openKey('new')">去接上</button>
+            </div>
+            <template v-else>
+              <h4 class="at-label">模型</h4>
+              <div class="at-row">
+                <select v-model="model" class="at-select" aria-label="模型" :disabled="!models.length">
+                  <option v-if="!models.length" :value="model">{{ model || "正在读取…" }}</option>
+                  <option v-for="item in models" :key="item" :value="item">{{ item }}</option>
+                </select>
+                <button type="button" class="at-icon-btn" aria-label="重新读取模型列表" title="重新读取" :disabled="modelsLoading" @click="loadModels(true)"><SjIcon name="repeat" /></button>
+              </div>
+              <p v-if="modelsMessage" class="at-fine is-warn">{{ modelsMessage }}</p>
+            </template>
+          </template>
+
           <h4 class="at-label">这次最多用</h4>
-          <div class="at-choices" role="radiogroup" aria-label="这次最多用多少次">
+          <div class="at-choices" :class="`is-n${Math.min(4, options.tokenLimitChoices.length)}`" role="radiogroup" aria-label="这次最多用多少 token">
             <button
-              v-for="choice in options.budgetChoices"
-              :key="choice.units"
+              v-for="choice in options.tokenLimitChoices"
+              :key="choice"
               type="button"
               role="radio"
-              :aria-checked="budget === choice.units"
-              :class="{ 'is-on': budget === choice.units }"
-              @click="budget = choice.units"
-            ><b>{{ choice.units }} 次</b><small>约 {{ choice.steps }} 步</small></button>
+              :aria-checked="tokenLimit === choice"
+              :class="{ 'is-on': tokenLimit === choice }"
+              @click="tokenLimit = choice"
+            ><b>{{ choice ? formatTokens(choice) : "不设上限" }}</b><small>{{ choice ? "token" : "用多少算多少" }}</small></button>
           </div>
-          <p class="at-fine">按实际用量计次，最多用到这个上限，没用完的不扣；中途停止只算已经用掉的。</p>
+          <p class="at-fine">{{ keySource === "own" ? `用掉的 token 由${options.relay.name}按它的价格扣。` : "站内线路的花费记在站点账上。" }}到了上限会先停下来问你，不会自己往上加。</p>
+
+          <label class="at-check">
+            <input v-model="repeat" type="checkbox" />
+            <span>定时重复做</span>
+          </label>
+          <div v-if="repeat" class="at-repeat">
+            <div class="at-choices is-two" role="radiogroup" aria-label="多久一次">
+              <button type="button" role="radio" :aria-checked="repeatKind === 'daily'" :class="{ 'is-on': repeatKind === 'daily' }" @click="repeatKind = 'daily'"><b>每天</b></button>
+              <button type="button" role="radio" :aria-checked="repeatKind === 'weekly'" :class="{ 'is-on': repeatKind === 'weekly' }" @click="repeatKind = 'weekly'"><b>每周几</b></button>
+            </div>
+            <div v-if="repeatKind === 'weekly'" class="at-days" role="group" aria-label="每周哪几天">
+              <button v-for="(name, index) in weekdayNames" :key="name" type="button" :aria-pressed="repeatDays.includes(index + 1)" :class="{ 'is-on': repeatDays.includes(index + 1) }" @click="toggleDay(index + 1)">{{ name }}</button>
+            </div>
+            <label class="at-time">
+              <span>几点开始（北京时间）</span>
+              <input v-model="repeatTime" type="time" required />
+            </label>
+            <p class="at-fine">到点自动开一个任务，做完发站内通知。那时电脑没开的话，要用电脑的步骤会等电脑上线再做。</p>
+          </div>
 
           <ul class="at-facts">
             <li :class="options.node.online ? 'is-ok' : 'is-off'">
               <i></i>
-              <span v-if="options.node.online">电脑已连接{{ options.node.deviceName ? `（${options.node.deviceName}）` : "" }}，可以上网查资料、存文件</span>
+              <span v-if="options.node.online">电脑已连接{{ options.node.deviceName ? `（${options.node.deviceName}）` : "" }}：{{ nodeAbilities }}</span>
               <span v-else>电脑没有连接，这次只能用站内数据。要上网查资料，在桌面端“工具 → 拾间节点”里开启</span>
             </li>
-            <li :class="options.quota.totalRemaining >= budget ? 'is-ok' : 'is-warn'">
+            <li v-if="keySource === 'own' && options.key" class="is-ok">
               <i></i>
-              <span>今日还剩 {{ options.quota.remaining }} 次，AI 点数 {{ options.quota.points }}<template v-if="options.quota.totalRemaining < budget">；不够这个上限，用完会先停下</template></span>
+              <span>
+                {{ options.relay.name }}密钥 {{ options.key.hint }}<template v-if="balance !== null"> · 余额约 ${{ balance.toFixed(2) }}</template>
+                <button type="button" class="at-text-btn" @click="openKey('new')">更换</button>
+                <a class="at-text-btn" :href="options.relay.topupUrl" target="_blank" rel="noopener">充值</a>
+              </span>
             </li>
           </ul>
 
           <div class="at-submit">
-            <button type="submit" class="at-primary" :disabled="!canCreate">{{ busy ? "正在开始…" : "开始" }}</button>
-            <span v-if="options.quota.totalRemaining < 1" class="at-fine">今天的额度和点数都用完了</span>
-            <span v-else-if="options.openTasks >= options.maxOpenTasks" class="at-fine">已有 {{ options.openTasks }} 个任务在进行，等一个做完再开</span>
+            <button type="submit" class="at-primary" :disabled="!canCreate">{{ busy ? "正在保存…" : repeat ? "保存定时任务" : "开始" }}</button>
+            <span v-if="!repeat && options.openTasks >= options.maxOpenTasks" class="at-fine">已有 {{ options.openTasks }} 个任务在进行，等一个做完再开</span>
+            <span v-else-if="repeat && schedules.length >= options.maxSchedules" class="at-fine">定时任务最多 {{ options.maxSchedules }} 个</span>
           </div>
         </form>
 
@@ -69,23 +161,41 @@
           <div v-if="!options.enabled" class="at-empty">
             <p>任务功能暂未对你的账号开放。</p>
           </div>
-          <div v-else-if="!tasks.length" class="at-empty">
+          <div v-else-if="!tasks.length && !schedules.length" class="at-empty">
             <h3 class="at-title">还没有任务</h3>
-            <p>要做很多步的事交给任务：查资料、汇总、整理成文件。它在后台做，做完告诉你。</p>
+            <p>要做很多步的事交给任务：查资料、读文档、汇总、整理成文件。它在后台做，做完告诉你。</p>
             <button type="button" class="at-primary" @click="openNew">开一个任务</button>
           </div>
-          <ul v-else class="at-list">
-            <li v-for="task in tasks" :key="task.id">
-              <button type="button" class="at-item" @click="openTask(task.id)">
-                <i class="at-dot" :class="`is-${task.status}`"></i>
-                <span class="at-item-copy">
-                  <strong>{{ task.title || task.goal }}</strong>
-                  <small>{{ statusText(task) }} · {{ usageText(task) }} · {{ relativeTime(task.updatedAt) }}</small>
-                </span>
-                <SjIcon name="chev" />
-              </button>
-            </li>
-          </ul>
+          <template v-else>
+            <ul v-if="tasks.length" class="at-list">
+              <li v-for="task in tasks" :key="task.id">
+                <button type="button" class="at-item" @click="openTask(task.id)">
+                  <i class="at-dot" :class="`is-${task.status}`"></i>
+                  <span class="at-item-copy">
+                    <strong>{{ task.title || task.goal }}</strong>
+                    <small>{{ statusText(task) }} · {{ usageText(task) }} · {{ relativeTime(task.updatedAt) }}<template v-if="task.scheduled"> · 定时</template></small>
+                  </span>
+                  <SjIcon name="chev" />
+                </button>
+              </li>
+            </ul>
+
+            <template v-if="schedules.length">
+              <h4 class="at-label">定时任务</h4>
+              <ul class="at-list is-sched">
+                <li v-for="item in schedules" :key="item.id" :class="{ 'is-off': !item.enabled }">
+                  <span class="at-sched-mark"><SjIcon name="history" /></span>
+                  <span class="at-item-copy">
+                    <strong>{{ item.goal }}</strong>
+                    <small>{{ item.when }} · {{ item.enabled ? `下次 ${formatWhen(item.nextRunAt)}` : "已停用" }}<template v-if="item.tokenLimit"> · 每次最多 {{ formatTokens(item.tokenLimit) }} token</template></small>
+                    <small v-if="item.lastError" class="is-warn">{{ item.lastError }}</small>
+                  </span>
+                  <button type="button" class="at-text-btn" :disabled="busy" @click="toggleSchedule(item)">{{ item.enabled ? "停用" : "启用" }}</button>
+                  <button type="button" class="at-icon-btn" aria-label="删除这个定时任务" title="删除" :disabled="busy" @click="removeSchedule(item)"><SjIcon name="trash" /></button>
+                </li>
+              </ul>
+            </template>
+          </template>
         </template>
 
         <!-- ------------------------------------------------------------ 详情 -->
@@ -97,11 +207,12 @@
               <i class="at-dot" :class="`is-${current.status}`"></i>
               <b>{{ statusText(current) }}</b>
               <span class="at-gap"></span>
-              <span class="at-usage">{{ usageText(current) }}</span>
+              <span class="at-usage" :title="usageTitle(current)">{{ usageText(current) }}</span>
             </span>
-            <span class="at-meter" aria-hidden="true"><i :style="{ width: `${usagePercent}%` }"></i></span>
+            <span v-if="current.tokenLimit > 0" class="at-meter" aria-hidden="true"><i :style="{ width: `${usagePercent}%` }"></i></span>
             <p v-if="current.message">{{ current.message }}</p>
             <p v-else-if="current.status === 'queued'">排队中，马上开始。可以先关掉页面。</p>
+            <p class="at-state-meta">{{ current.keySource === "platform" ? "站内线路" : options.relay.name }} · {{ current.model }}</p>
           </div>
 
           <details v-if="steps.length" class="at-steps" :open="stepsOpen" @toggle="stepsOpen = ($event.target as HTMLDetailsElement).open">
@@ -131,11 +242,26 @@
 
           <div v-if="isActive(current.status)" class="at-actions">
             <button type="button" class="at-secondary" :disabled="busy" @click="stopCurrent">停止</button>
-            <span class="at-fine">停止后只算已经用掉的次数</span>
+            <button v-if="current.tokenLimit > 0" type="button" class="at-text-btn" :disabled="busy" @click="liftLimit">改成不设上限</button>
+            <span class="at-fine">停止后不再产生新的用量</span>
           </div>
 
           <form v-else-if="canResume" class="at-resume" @submit.prevent="resumeCurrent">
             <h4 class="at-label">{{ current.status === "paused" ? "接着做" : "还要它做什么" }}</h4>
+
+            <div v-if="current.pauseReason === 'key' || current.pauseReason === 'balance'" class="at-card">
+              <p>{{ current.pauseReason === "key" ? `换上新的${options.relay.name}密钥后，从停下的地方接着做。` : `到${options.relay.name}充值后，从停下的地方接着做。` }}</p>
+              <button v-if="current.pauseReason === 'key'" type="button" class="at-secondary" @click="openKey('detail')">更换密钥</button>
+              <a v-else class="at-secondary" :href="options.relay.topupUrl" target="_blank" rel="noopener">去充值</a>
+            </div>
+
+            <div v-if="current.pauseReason === 'model' && current.keySource === 'own'" class="at-row">
+              <select v-model="resumeModel" class="at-select" aria-label="换一个模型" :disabled="!models.length">
+                <option v-if="!models.length" :value="resumeModel">{{ resumeModel || "正在读取…" }}</option>
+                <option v-for="item in models" :key="item" :value="item">{{ item }}</option>
+              </select>
+            </div>
+
             <textarea
               v-model="followUp"
               class="at-input"
@@ -144,18 +270,22 @@
               aria-label="补充要求"
               :placeholder="current.status === 'paused' ? '可以补一句要求，也可以直接接着做' : '例如：再补上 2024 年之后的文献，重新整理一份'"
             ></textarea>
-            <div class="at-choices is-compact" role="radiogroup" aria-label="追加次数">
-              <button type="button" role="radio" :aria-checked="addUnits === 0" :class="{ 'is-on': addUnits === 0 }" @click="addUnits = 0"><b>不追加</b><small>还剩 {{ formatUnits(headroom) }} 次</small></button>
+
+            <div v-if="current.tokenLimit > 0" class="at-choices" :class="`is-n${Math.min(4, raiseChoices.length + (limitReached ? 0 : 1))}`" role="radiogroup" aria-label="token 上限">
+              <button v-if="!limitReached" type="button" role="radio" :aria-checked="resumeLimit === current.tokenLimit" :class="{ 'is-on': resumeLimit === current.tokenLimit }" @click="resumeLimit = current.tokenLimit">
+                <b>上限不变</b><small>还剩 {{ formatTokens(Math.max(0, current.tokenLimit - current.usedTokens)) }}</small>
+              </button>
               <button
-                v-for="choice in addChoices"
+                v-for="choice in raiseChoices"
                 :key="choice"
                 type="button"
                 role="radio"
-                :aria-checked="addUnits === choice"
-                :class="{ 'is-on': addUnits === choice }"
-                @click="addUnits = choice"
-              ><b>+{{ choice }} 次</b><small>上限到 {{ current.budgetUnits + choice }}</small></button>
+                :aria-checked="resumeLimit === choice"
+                :class="{ 'is-on': resumeLimit === choice }"
+                @click="resumeLimit = choice"
+              ><b>{{ choice ? `上限到 ${formatTokens(choice)}` : "不设上限" }}</b><small>{{ choice ? "token" : "用多少算多少" }}</small></button>
             </div>
+
             <div class="at-submit">
               <button type="submit" class="at-primary" :disabled="!canSubmitResume">{{ busy ? "正在开始…" : "接着做" }}</button>
             </div>
@@ -174,11 +304,19 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import {
   agentTaskApi,
   followAgentTask,
+  formatTokens,
   type AgentTask,
+  type AgentTaskKeySource,
   type AgentTaskOptions,
+  type AgentTaskSchedule,
   type AgentTaskStep,
 } from "@/api/agentTask";
 import SjIcon from "./SjIcon.vue";
+
+const props = defineProps<{
+  /** 从通知点进来：直接打开这个任务。 */
+  initialTaskId?: string;
+}>();
 
 const emit = defineEmits<{
   (event: "close"): void;
@@ -192,22 +330,40 @@ const examples = [
   "对照我的课表和日程，排一份这两周的期末复习计划",
   "查三家药企的校招岗位和截止时间，做成表格存下来",
 ];
+const weekdayNames = ["一", "二", "三", "四", "五", "六", "日"];
 
-const view = ref<"list" | "new" | "detail">("list");
+type View = "list" | "new" | "detail" | "key";
+
+const view = ref<View>("list");
+const keyReturn = ref<View>("new");
 const options = ref<AgentTaskOptions | null>(null);
 const tasks = ref<AgentTask[]>([]);
+const schedules = ref<AgentTaskSchedule[]>([]);
 const current = ref<AgentTask | null>(null);
 const steps = ref<AgentTaskStep[]>([]);
 const loadError = ref("");
 const busy = ref(false);
 const goal = ref("");
-const budget = ref(0);
+const keySource = ref<AgentTaskKeySource>("own");
+const tokenLimit = ref(-1);
+const model = ref("");
+const models = ref<string[]>([]);
+const modelsMessage = ref("");
+const modelsLoading = ref(false);
+const balance = ref<number | null>(null);
+const keyInput = ref("");
+const repeat = ref(false);
+const repeatKind = ref<"daily" | "weekly">("daily");
+const repeatDays = ref<number[]>([1, 2, 3, 4, 5]);
+const repeatTime = ref("08:00");
 const followUp = ref("");
-const addUnits = ref(0);
+const resumeLimit = ref(0);
+const resumeModel = ref("");
 const stepsOpen = ref(true);
 const copied = ref(false);
 const bodyRef = ref<HTMLElement | null>(null);
 const goalRef = ref<HTMLTextAreaElement | null>(null);
+const keyRef = ref<HTMLInputElement | null>(null);
 
 let follow: AbortController | null = null;
 let listTimer = 0;
@@ -217,45 +373,68 @@ const isActive = (status: string) => status === "queued" || status === "running"
 
 const headTitle = computed(() => {
   if (view.value === "new") return "新任务";
+  if (view.value === "key") return "接上模型";
   if (view.value === "detail") return current.value?.title || "任务";
   return "任务";
 });
-const canCreate = computed(() => Boolean(
-  options.value?.enabled
-  && !busy.value
-  && goal.value.trim().length >= 4
-  && budget.value > 0
-  && options.value.quota.totalRemaining >= 1
-  && options.value.openTasks < options.value.maxOpenTasks,
-));
+const sourceReady = computed(() => {
+  const value = options.value;
+  if (!value) return false;
+  return keySource.value === "platform" ? Boolean(value.platform) : Boolean(value.key && model.value);
+});
+const canCreate = computed(() => {
+  const value = options.value;
+  if (!value?.enabled || busy.value || goal.value.trim().length < 4 || tokenLimit.value < 0 || !sourceReady.value) return false;
+  if (repeat.value) {
+    return schedules.value.length < value.maxSchedules && /^\d{2}:\d{2}$/u.test(repeatTime.value) && (repeatKind.value === "daily" || repeatDays.value.length > 0);
+  }
+  return value.openTasks < value.maxOpenTasks;
+});
+const nodeAbilities = computed(() => {
+  const features = options.value?.node.features ?? [];
+  const list = ["上网查资料", "存文件"];
+  if (features.includes("files.binary")) list.push("读 PDF 和文档");
+  if (features.includes("files.download")) list.push("下载");
+  if (features.includes("browser.act")) list.push("点击和填写网页");
+  const text = `可以${list.join("、")}`;
+  if (features.length && !features.includes("files.binary")) return `${text}。桌面端更新后还能读文档、操作网页`;
+  if (features.includes("files.binary") && !features.includes("browser.act")) return `${text}。“允许操作网页”在节点里关着`;
+  return text;
+});
 const usagePercent = computed(() => {
   const task = current.value;
-  if (!task || task.budgetUnits <= 0) return 0;
-  const spent = isActive(task.status) || task.status === "paused" ? task.usedUnits : task.chargedUnits;
-  return Math.min(100, Math.round((spent / task.budgetUnits) * 100));
+  if (!task || task.tokenLimit <= 0) return 0;
+  return Math.min(100, Math.round((task.usedTokens / task.tokenLimit) * 100));
 });
 const toolStepCount = computed(() => steps.value.filter((step) => step.kind === "tool").length || steps.value.length);
-const headroom = computed(() => Math.max(0, (current.value?.budgetUnits ?? 0) - (current.value?.usedUnits ?? 0)));
-const addChoices = computed(() => {
+const limitReached = computed(() => {
   const task = current.value;
-  const max = options.value?.maxBudgetUnits ?? 0;
-  if (!task) return [];
-  return (options.value?.budgetChoices ?? []).slice(0, 2).map((choice) => choice.units).filter((units) => task.budgetUnits + units <= max);
+  return Boolean(task && task.tokenLimit > 0 && task.usedTokens >= task.tokenLimit);
+});
+/** 接着做时能调到的上限：翻一倍、后台给的更高几档、不设上限。 */
+const raiseChoices = computed(() => {
+  const task = current.value;
+  if (!task || task.tokenLimit <= 0) return [];
+  const higher = (options.value?.tokenLimitChoices ?? []).filter((choice) => choice > task.tokenLimit);
+  const list = [...new Set([task.tokenLimit * 2, ...higher])].sort((a, b) => a - b).slice(0, 2);
+  return [...list, 0];
 });
 const canResume = computed(() => Boolean(options.value?.enabled && current.value && ["paused", "done", "stopped"].includes(current.value.status)));
 const canSubmitResume = computed(() => {
   const task = current.value;
   if (!task || busy.value) return false;
-  if (task.status === "paused") return task.pauseReason !== "budget" || addUnits.value > 0;
-  return followUp.value.trim().length > 0 || addUnits.value > 0;
+  if (limitReached.value && resumeLimit.value === task.tokenLimit) return false;
+  if (task.status === "paused") return true;
+  return followUp.value.trim().length > 0;
 });
 
-/** 结束了的任务说实际扣了多少（按整次结算），还在做的说已经用到哪了。 */
 function usageText(task: AgentTask) {
-  if (task.status === "done" || task.status === "failed" || task.status === "stopped") {
-    return task.chargedUnits > 0 ? `共扣 ${task.chargedUnits} 次` : "没有扣次数";
-  }
-  return `用了 ${formatUnits(task.usedUnits)} / ${task.budgetUnits} 次`;
+  const used = `用了 ${formatTokens(task.usedTokens)} token`;
+  return task.tokenLimit > 0 && (isActive(task.status) || task.status === "paused") ? `${used} / 上限 ${formatTokens(task.tokenLimit)}` : used;
+}
+
+function usageTitle(task: AgentTask) {
+  return `输入 ${formatTokens(task.inputTokens)}（其中命中缓存 ${formatTokens(task.cachedTokens)}），输出 ${formatTokens(task.outputTokens)}`;
 }
 
 function statusText(task: AgentTask) {
@@ -264,8 +443,10 @@ function statusText(task: AgentTask) {
   if (task.status === "done") return "做完了";
   if (task.status === "failed") return "没做成";
   if (task.status === "stopped") return "已停止";
-  if (task.pauseReason === "budget") return "次数用完，先停下了";
-  if (task.pauseReason === "quota") return "额度用完，先停下了";
+  if (task.pauseReason === "limit") return "到上限，先停下了";
+  if (task.pauseReason === "key") return "密钥用不了，先停下了";
+  if (task.pauseReason === "balance") return "余额不够，先停下了";
+  if (task.pauseReason === "model") return "模型用不了，先停下了";
   if (task.pauseReason === "node") return "等电脑连上";
   return "先停下了";
 }
@@ -275,10 +456,6 @@ function stepIcon(step: AgentTaskStep) {
   if (step.status === "done") return "check";
   if (step.status === "running") return "repeat";
   return "x";
-}
-
-function formatUnits(value: number) {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 function formatBytes(bytes: number) {
@@ -296,6 +473,17 @@ function relativeTime(iso: string) {
   return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
 }
 
+/** 下一次什么时候跑：今天 / 明天 / 几月几日，加时间。 */
+function formatWhen(iso: string) {
+  const date = new Date(iso);
+  const today = new Date();
+  const days = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
+  const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  if (days === 0) return `今天 ${time}`;
+  if (days === 1) return `明天 ${time}`;
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${time}`;
+}
+
 function reportActive() {
   emit("active", tasks.value.filter((task) => isActive(task.status)).length);
 }
@@ -307,15 +495,50 @@ function mergeTask(task: AgentTask) {
   reportActive();
 }
 
+async function loadModels(fresh = false) {
+  if (!options.value?.key || modelsLoading.value) return;
+  modelsLoading.value = true;
+  try {
+    const result = await agentTaskApi.models(fresh, quiet);
+    models.value = result.models;
+    modelsMessage.value = result.message;
+    if (!model.value || (result.models.length && !result.models.includes(model.value))) model.value = result.model;
+  } catch {
+    modelsMessage.value = "模型列表暂时读不到，稍后再试";
+  } finally {
+    modelsLoading.value = false;
+  }
+}
+
+async function loadBalance() {
+  if (!options.value?.key) {
+    balance.value = null;
+    return;
+  }
+  balance.value = (await agentTaskApi.balance(quiet).catch(() => ({ remainingUsd: null }))).remainingUsd;
+}
+
 async function loadOptions() {
-  options.value = await agentTaskApi.options(quiet);
-  if (!options.value.budgetChoices.some((choice) => choice.units === budget.value)) {
-    budget.value = options.value.budgetChoices[0]?.units ?? 0;
+  const value = await agentTaskApi.options(quiet);
+  options.value = value;
+  if (!value.tokenLimitChoices.includes(tokenLimit.value)) tokenLimit.value = value.tokenLimitChoices[0] ?? 0;
+  if (!value.key && value.platform) keySource.value = "platform";
+  else if (!value.platform) keySource.value = "own";
+  if (value.key) {
+    if (!model.value) model.value = value.key.model;
+    void loadModels();
+    void loadBalance();
+  } else {
+    models.value = [];
+    model.value = "";
+    balance.value = null;
   }
 }
 
 async function loadList() {
-  tasks.value = (await agentTaskApi.list(quiet)).tasks;
+  const [list, repeats] = await Promise.all([agentTaskApi.list(quiet), agentTaskApi.schedules(quiet)]);
+  tasks.value = list.tasks;
+  schedules.value = repeats.schedules;
   reportActive();
 }
 
@@ -401,7 +624,6 @@ async function openTask(id: string) {
   current.value = tasks.value.find((task) => task.id === id) ?? null;
   steps.value = [];
   followUp.value = "";
-  addUnits.value = 0;
   loadError.value = "";
   stepsOpen.value = !current.value?.result;
   void followTask(id);
@@ -409,14 +631,33 @@ async function openTask(id: string) {
 
 function openNew() {
   stopFollow();
-  view.value = "new";
   void loadOptions().catch(() => undefined);
+  // 既没有密钥、也走不了站内线路：先去接上模型
+  if (options.value && !options.value.key && !options.value.platform) {
+    openKey("new");
+    return;
+  }
+  view.value = "new";
   void nextTick(() => goalRef.value?.focus());
+}
+
+function openKey(back: View) {
+  stopFollow();
+  keyReturn.value = back;
+  keyInput.value = "";
+  view.value = "key";
+  void nextTick(() => keyRef.value?.focus());
 }
 
 function goBack() {
   if (view.value === "list") {
     emit("close");
+    return;
+  }
+  if (view.value === "key") {
+    if (keyReturn.value === "detail" && current.value) void openTask(current.value.id);
+    else if (keyReturn.value === "new" && (options.value?.key || options.value?.platform)) view.value = "new";
+    else view.value = "list";
     return;
   }
   stopFollow();
@@ -430,17 +671,127 @@ function useExample(example: string) {
   goalRef.value?.focus();
 }
 
+function toggleDay(day: number) {
+  repeatDays.value = repeatDays.value.includes(day)
+    ? repeatDays.value.filter((item) => item !== day)
+    : [...repeatDays.value, day].sort((a, b) => a - b);
+}
+
+async function saveKey() {
+  if (busy.value || keyInput.value.trim().length < 16) return;
+  busy.value = true;
+  try {
+    const saved = await agentTaskApi.saveKey(keyInput.value.trim());
+    keyInput.value = "";
+    models.value = saved.models;
+    model.value = saved.model;
+    modelsMessage.value = "";
+    keySource.value = "own";
+    await loadOptions();
+    ElMessage.success("密钥能用，已经保存");
+    goBack();
+  } catch {
+    // 原因已经由请求层提示过
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function removeKey() {
+  if (busy.value) return;
+  try {
+    await ElMessageBox.confirm("删掉之后，用这个密钥的任务和定时任务都跑不了，直到你再填一个。", "删除已保存的密钥", {
+      confirmButtonText: "删除",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
+  }
+  busy.value = true;
+  try {
+    await agentTaskApi.removeKey();
+    await loadOptions();
+    view.value = "list";
+  } catch {
+    // 同上
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function create() {
   if (!canCreate.value) return;
   busy.value = true;
+  const input = {
+    goal: goal.value.trim(),
+    tokenLimit: tokenLimit.value,
+    keySource: keySource.value,
+    ...(keySource.value === "own" && model.value !== options.value?.key?.model ? { model: model.value } : {}),
+  };
   try {
-    const { task } = await agentTaskApi.create(goal.value.trim(), budget.value);
-    goal.value = "";
-    mergeTask(task);
-    await openTask(task.id);
+    if (repeat.value) {
+      const { schedule } = await agentTaskApi.createSchedule({
+        ...input,
+        kind: repeatKind.value,
+        timeOfDay: repeatTime.value,
+        weekdays: repeatKind.value === "weekly" ? repeatDays.value : [],
+      });
+      schedules.value.push(schedule);
+      goal.value = "";
+      repeat.value = false;
+      view.value = "list";
+      ElMessage.success(`定时任务已保存：${schedule.when}`);
+    } else {
+      const { task } = await agentTaskApi.create({ ...input, ...(keySource.value === "own" ? { model: model.value } : {}) });
+      // 这次选了别的模型：记成默认，下次不用再选
+      const saved = options.value?.key;
+      if (keySource.value === "own" && saved && saved.model !== model.value) {
+        const chosen = model.value;
+        void agentTaskApi.setModel(chosen, quiet).then(() => { saved.model = chosen; }).catch(() => undefined);
+      }
+      goal.value = "";
+      mergeTask(task);
+      await openTask(task.id);
+    }
   } catch {
     // 原因已经由请求层提示过
     void loadOptions().catch(() => undefined);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function toggleSchedule(item: AgentTaskSchedule) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    const { schedule } = await agentTaskApi.updateSchedule(item.id, { enabled: !item.enabled });
+    schedules.value = schedules.value.map((entry) => (entry.id === schedule.id ? schedule : entry));
+  } catch {
+    // 同上
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function removeSchedule(item: AgentTaskSchedule) {
+  if (busy.value) return;
+  try {
+    await ElMessageBox.confirm("以后不再自动开这个任务；已经做过的任务和成果都留着。", "删除这个定时任务", {
+      confirmButtonText: "删除",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
+  }
+  busy.value = true;
+  try {
+    await agentTaskApi.removeSchedule(item.id);
+    schedules.value = schedules.value.filter((entry) => entry.id !== item.id);
+  } catch {
+    // 同上
   } finally {
     busy.value = false;
   }
@@ -469,17 +820,35 @@ async function stopCurrent() {
   }
 }
 
+async function liftLimit() {
+  const task = current.value;
+  if (!task || busy.value) return;
+  busy.value = true;
+  try {
+    const updated = await agentTaskApi.setTokenLimit(task.id, 0);
+    current.value = updated.task;
+    mergeTask(updated.task);
+  } catch {
+    // 同上
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function resumeCurrent() {
   const task = current.value;
   if (!task || !canSubmitResume.value) return;
   busy.value = true;
   try {
-    const detail = await agentTaskApi.resume(task.id, { addUnits: addUnits.value, message: followUp.value.trim() });
+    const detail = await agentTaskApi.resume(task.id, {
+      message: followUp.value.trim(),
+      ...(task.tokenLimit > 0 && resumeLimit.value !== task.tokenLimit ? { tokenLimit: resumeLimit.value } : {}),
+      ...(task.keySource === "own" && resumeModel.value && resumeModel.value !== task.model ? { model: resumeModel.value } : {}),
+    });
     current.value = detail.task;
     steps.value = detail.steps;
     mergeTask(detail.task);
     followUp.value = "";
-    addUnits.value = 0;
     stepsOpen.value = true;
     void followTask(task.id);
   } catch {
@@ -542,17 +911,26 @@ function downloadResult() {
 watch(current, (task, previous) => {
   // 刚做完：把过程收起来，让成果露出来
   if (task?.result && previous && previous.id === task.id && !previous.result) stepsOpen.value = false;
-  if (task && task.status === "paused" && task.pauseReason === "budget" && addUnits.value === 0) addUnits.value = addChoices.value[0] ?? 0;
+  if (!task) return;
+  const changed = !previous || previous.id !== task.id || previous.status !== task.status || previous.tokenLimit !== task.tokenLimit;
+  if (!changed) return;
+  // 到上限停下的：默认选调高一档，省得用户再点一次
+  resumeLimit.value = task.tokenLimit > 0 && task.usedTokens >= task.tokenLimit ? raiseChoices.value[0] ?? 0 : task.tokenLimit;
+  resumeModel.value = task.model;
 });
 
 onMounted(async () => {
   await reload();
-  // 有正在做的就直接打开它，省一步
-  const active = tasks.value.find((task) => isActive(task.status));
-  if (active) void openTask(active.id);
-  else if (options.value?.enabled && !tasks.value.length) view.value = "new";
+  if (props.initialTaskId && tasks.value.some((task) => task.id === props.initialTaskId)) {
+    void openTask(props.initialTaskId);
+  } else {
+    // 有正在做的就直接打开它，省一步
+    const active = tasks.value.find((task) => isActive(task.status));
+    if (active) void openTask(active.id);
+    else if (options.value?.enabled && !tasks.value.length && !schedules.value.length) openNew();
+  }
   listTimer = window.setInterval(() => {
-    if (view.value === "list" && tasks.value.some((task) => isActive(task.status) || (task.status === "paused" && task.pauseReason === "node"))) {
+    if (view.value === "list" && (schedules.value.some((item) => item.enabled) || tasks.value.some((task) => isActive(task.status) || (task.status === "paused" && task.pauseReason === "node")))) {
       void loadList().catch(() => undefined);
     }
   }, 10_000);
@@ -569,7 +947,8 @@ onBeforeUnmount(() => {
 .at { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .at :where(button) { margin: 0; padding: 0; border: 0; color: inherit; background: none; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .at :where(button:disabled) { cursor: default; }
-.at :where(button:focus-visible, summary:focus-visible, textarea:focus-visible) { outline: 2px solid var(--cpu-primary); outline-offset: 2px; }
+.at :where(a) { color: inherit; text-decoration: none; }
+.at :where(button:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible) { outline: 2px solid var(--cpu-primary); outline-offset: 2px; }
 .at-gap { flex: 1; }
 
 .at-head { display: flex; flex: none; align-items: center; gap: 4px; height: 52px; padding: 0 14px 0 10px; }
@@ -585,6 +964,7 @@ onBeforeUnmount(() => {
 .at-lead, .at-empty p { margin: 0; color: var(--cpu-text-secondary); }
 .at-label { margin: 4px 0 -8px; color: var(--cpu-text-muted); font-size: 12px; font-weight: 400; }
 .at-fine { margin: 0; color: var(--cpu-text-muted); font-size: 12px; }
+.at-fine.is-warn, .at-item-copy small.is-warn { color: #b7791f; }
 .at-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0; padding: 72px 0 0; color: var(--cpu-text-muted); text-align: center; }
 .at-empty p { max-width: 380px; }
 .at-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 12px; color: var(--cpu-text-secondary); background: var(--sj-inset); font-size: 13px; }
@@ -592,16 +972,47 @@ onBeforeUnmount(() => {
 
 .at-new, .at-resume { display: flex; flex-direction: column; gap: 16px; }
 .at-input { display: block; width: 100%; box-sizing: border-box; padding: 14px 16px; border: 0; border-radius: 16px; outline: 0; color: var(--cpu-text); background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border), var(--sj-composer-shadow); font: inherit; line-height: 1.6; resize: vertical; }
+.at-input.is-line { height: 40px; margin-top: 8px; padding: 0 14px; border-radius: 12px; box-shadow: 0 0 0 0.5px var(--cpu-border); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
 .at-input::placeholder { color: var(--cpu-text-muted); }
 .at-examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
 .at-examples button { padding: 5px 12px; border-radius: 999px; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 13px; transition: background-color 0.2s; }
 
+.at-setup { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; counter-reset: at-step; }
+.at-setup li { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 0 0 20px 36px; counter-increment: at-step; }
+.at-setup li::before { content: counter(at-step); position: absolute; top: 0; left: 0; display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 12px; font-weight: 600; }
+.at-setup li:not(:last-child)::after { content: ""; position: absolute; top: 28px; bottom: 6px; left: 10.5px; width: 1px; background: var(--cpu-border); }
+.at-setup b { font-size: 14px; font-weight: 600; line-height: 22px; }
+.at-setup span { color: var(--cpu-text-secondary); font-size: 13px; }
+.at-links { display: flex; flex-wrap: wrap; gap: 16px; }
+.at-link { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 2px; color: var(--cpu-primary); font-size: 13px; font-weight: 500; }
+.at-link svg { font-size: 12px; }
+.at-text-btn { margin-left: 10px; color: var(--cpu-primary); font-size: 13px; }
+.at-text-btn.is-danger { margin-left: 4px; color: var(--cpu-text-muted); }
+.at-text-btn:disabled { opacity: 0.5; }
+
+.at-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--sj-inset); }
+.at-card p { margin: 0; color: var(--cpu-text-secondary); font-size: 13px; }
+.at-card .at-secondary { display: inline-flex; flex: none; align-items: center; }
+.at-row { display: flex; align-items: center; gap: 6px; }
+.at-select { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; color: var(--cpu-text); background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border); font: inherit; font-size: 14px; }
+
 .at-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.at-choices button { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; box-shadow: inset 0 0 0 0.5px var(--cpu-border); transition: background-color 0.2s, box-shadow 0.2s; }
-.at-choices button b { font-size: 14px; font-weight: 600; }
-.at-choices button small { color: var(--cpu-text-muted); font-size: 12px; }
+.at-choices.is-two, .at-choices.is-n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.at-choices.is-n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.at-choices.is-n1 { grid-template-columns: minmax(0, 1fr); }
+.at-choices button { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 14px; border-radius: 12px; box-shadow: inset 0 0 0 0.5px var(--cpu-border); transition: background-color 0.2s, box-shadow 0.2s; }
+.at-choices button b { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.at-choices button small { overflow: hidden; color: var(--cpu-text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .at-choices button.is-on { background: color-mix(in srgb, var(--cpu-primary) 8%, transparent); box-shadow: inset 0 0 0 1.5px var(--cpu-primary); }
-.at-choices.is-compact button { padding: 8px 12px; }
+
+.at-check { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; font-size: 14px; cursor: pointer; }
+.at-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--cpu-primary); }
+.at-repeat { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 14px; background: var(--sj-inset); }
+.at-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.at-days button { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: var(--cpu-text-secondary); box-shadow: inset 0 0 0 0.5px var(--cpu-border); font-size: 13px; transition: background-color 0.2s, color 0.2s; }
+.at-days button.is-on { color: var(--cpu-button-on-primary); background: var(--cpu-button-primary); box-shadow: none; }
+.at-time { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--cpu-text-secondary); font-size: 13px; }
+.at-time input { height: 36px; padding: 0 10px; border: 0; border-radius: 10px; color: var(--cpu-text); background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
 
 .at-facts { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; color: var(--cpu-text-secondary); font-size: 13px; list-style: none; }
 .at-facts li { display: flex; align-items: baseline; gap: 10px; }
@@ -610,11 +1021,12 @@ onBeforeUnmount(() => {
 .at-facts .is-warn i { background: #d99a1c; }
 .at-facts .is-off i { background: none; box-shadow: inset 0 0 0 1.5px var(--cpu-text-muted); }
 
-.at-submit, .at-actions { display: flex; align-items: center; gap: 12px; }
+.at-submit, .at-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .at-primary { height: 38px; padding: 0 22px; border-radius: 999px; color: var(--cpu-button-on-primary); background: var(--cpu-button-primary); font-size: 14px; font-weight: 500; transition: filter 0.2s; }
 .at-primary:disabled { opacity: 0.4; }
-.at-secondary { height: 36px; padding: 0 18px; border-radius: 999px; color: var(--cpu-text); background: var(--sj-fill); font-size: 14px; font-weight: 500; transition: background-color 0.2s; }
+.at-secondary { height: 36px; padding: 0 18px; border-radius: 999px; color: var(--cpu-text); background: var(--sj-fill); font-size: 14px; font-weight: 500; line-height: 36px; transition: background-color 0.2s; }
 .at-secondary:disabled { opacity: 0.5; }
+.at-actions .at-text-btn { margin-left: 0; }
 
 .at-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .at-list li + li { box-shadow: 0 -0.5px 0 var(--cpu-border-soft); }
@@ -623,6 +1035,11 @@ onBeforeUnmount(() => {
 .at-item-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .at-item-copy strong { overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .at-item-copy small { overflow: hidden; color: var(--cpu-text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.at-list.is-sched { margin-top: 4px; }
+.at-list.is-sched li { display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 8px; }
+.at-list.is-sched li.is-off .at-item-copy strong { color: var(--cpu-text-muted); }
+.at-list.is-sched .at-text-btn { flex: none; margin-left: 0; }
+.at-sched-mark { display: grid; width: 8px; flex: none; place-items: center; color: var(--cpu-text-muted); font-size: 14px; }
 
 .at-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--cpu-text-muted); }
 .at-dot.is-running, .at-dot.is-queued { background: var(--cpu-primary); animation: at-pulse 1.6s ease-in-out infinite; }
@@ -639,6 +1056,7 @@ onBeforeUnmount(() => {
 .at-meter { display: block; height: 3px; overflow: hidden; border-radius: 2px; background: var(--cpu-track); }
 .at-meter i { display: block; height: 100%; border-radius: 2px; background: var(--cpu-primary); transition: width 0.4s ease; }
 .at-state p { margin: 0; color: var(--cpu-text-secondary); font-size: 13px; }
+.at-state p.at-state-meta { overflow: hidden; color: var(--cpu-text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .at-steps { color: var(--cpu-text-secondary); font-size: 13px; }
 .at-steps summary { display: inline-flex; align-items: center; gap: 6px; padding: 3px 0; border-radius: 6px; color: var(--cpu-text-muted); list-style: none; cursor: pointer; }
@@ -672,8 +1090,9 @@ onBeforeUnmount(() => {
   .at-pill:hover, .at-examples button:hover, .at-secondary:not(:disabled):hover { background: var(--sj-fill-2); }
   .at-item:hover { background: var(--sj-hover); }
   .at-primary:not(:disabled):hover { filter: brightness(1.06); }
-  .at-choices button:not(.is-on):hover { background: var(--sj-hover); }
+  .at-choices button:not(.is-on):hover, .at-days button:not(.is-on):hover { background: var(--sj-hover); }
   .at-result-tools button:hover { color: var(--cpu-text); background: var(--sj-fill); }
+  .at-link:hover, .at-text-btn:not(:disabled):hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .at-dot, .at-steps li.is-running .at-step-mark svg { animation: none; }
@@ -681,8 +1100,10 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .at-inner { padding: 8px 16px 32px; }
   .at-title { font-size: 18px; }
-  .at-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .at-choices { gap: 6px; }
+  .at-choices.is-n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .at-choices button { padding: 8px 10px; }
   .at-goal { max-width: 100%; }
+  .at-card { flex-direction: column; align-items: flex-start; }
 }
 </style>

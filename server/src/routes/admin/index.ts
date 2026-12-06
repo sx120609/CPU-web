@@ -1,6 +1,6 @@
 import { aiCostConfigSchema, getAiCostOverview, saveAiCostConfig } from "../../services/aiCost";
 import { agentTaskConfigSchema, getAgentTaskConfig, saveAgentTaskConfig } from "../../services/agentTask/config";
-import { describeAgentTaskPricing, listAgentTasksForAdmin } from "../../services/agentTask/service";
+import { describeAgentTaskSetup, listAgentTasksForAdmin } from "../../services/agentTask/service";
 import { holidayPreviewSchema, previewRequestedHolidays } from "../../services/publicHolidayCalendar";
 import { ensureApnsChannels } from "../../services/apnsChannels";
 import { getApnsConfig, normalizeApnsConfig, saveApnsConfig } from "../../services/apnsConfig";
@@ -3612,12 +3612,12 @@ adminRouter.get("/ai-review/logs", adminOnly, async (req, res, next) => {
 
 adminRouter.get("/ai-agent-tasks", adminOnly, async (_req, res, next) => {
   try {
-    const [config, tasks, pricing] = await Promise.all([getAgentTaskConfig(), listAgentTasksForAdmin(60), describeAgentTaskPricing()]);
+    const [config, tasks, setup] = await Promise.all([getAgentTaskConfig(), listAgentTasksForAdmin(60), describeAgentTaskSetup()]);
     const site = getSiteConfig();
     ok(res, {
       config,
       tasks,
-      pricing,
+      setup,
       // 选线路用：只给编号和名字，不带地址和密钥
       services: site.aiServices.map((service) => ({ id: service.id, name: service.name, disabled: service.disabled === true })),
       assistantModel: site.assistantModel,
@@ -3628,7 +3628,7 @@ adminRouter.get("/ai-agent-tasks", adminOnly, async (_req, res, next) => {
 adminRouter.put("/ai-agent-tasks/config", adminOnly, validate(agentTaskConfigSchema), async (req, res, next) => {
   try {
     const config = await saveAgentTaskConfig(req.body);
-    ok(res, { config, pricing: await describeAgentTaskPricing() });
+    ok(res, { config, setup: await describeAgentTaskSetup() });
   } catch (e) { next(e); }
 });
 

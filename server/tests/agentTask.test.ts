@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import { z } from "zod";
-import { DEFAULT_AI_COST_CONFIG, priceFor, tokenCostMicros } from "../src/services/aiCost";
+import { createAiMeter } from "../src/services/aiCost";
 import { toAnthropicMessagesBody } from "../src/services/aiJsonApi";
-import { estimateStepsForBudget, planTaskRound, settledTaskUnits, taskUsedUnits, type TaskCharge } from "../src/services/agentTask/billing";
-import { DEFAULT_AGENT_TASK_CONFIG, agentTaskAllowedFor, type AgentTaskConfig } from "../src/services/agentTask/config";
+import { AgentTaskModelError, classifyUpstreamError, formatTokens, planTokenRound, taskTokensUsed } from "../src/services/agentTask/billing";
+import { DEFAULT_AGENT_TASK_CONFIG, agentTaskAllowedFor, agentTaskConfigSchema, type AgentTaskConfig } from "../src/services/agentTask/config";
+import { extractDocumentText } from "../src/services/agentTask/docText";
 import {
   AGENT_TASK_STOP_REASON,
   buildAgentTaskSystemPrompt,
@@ -19,6 +20,15 @@ import {
   type AgentTaskRecord,
   type AgentTaskStepRecord,
 } from "../src/services/agentTask/engine";
+import {
+  arrangeRelayModels,
+  isChatModelId,
+  normalizeRelayKey,
+  pickDefaultRelayModel,
+  relayEndpointFor,
+  relayKeyHint,
+} from "../src/services/agentTask/keys";
+import { describeSchedule, nextScheduleRun, parseScheduleWeekdays } from "../src/services/agentTask/scheduleTime";
 import { ALL_AGENT_TASK_TOOLS, NODE_TASK_TOOLS, type AgentTaskTool } from "../src/services/agentTask/tools";
 import {
   attachPersonalNode,
@@ -32,74 +42,122 @@ import {
 import { PersonalNodeError, PersonalNodeErrorCode, type PersonalNodeHello } from "../src/services/personalNode/protocol";
 import { checkNodeBrowserUrl, isPrivateHostname } from "../src/services/personalNode/urlPolicy";
 
-// ---------- 计费 ----------
+// ---------- 按 token 计量 ----------
 
-const cost = { ...DEFAULT_AI_COST_CONFIG, prices: [{ match: "opus-5-5", input: 30, cached: 1.5, output: 150 }, { match: "", input: 20, cached: 2, output: 100 }] };
-const config: AgentTaskConfig = { ...DEFAULT_AGENT_TASK_CONFIG, tokensPerUnit: 12_000, reserveUnits: 3, minUnitsPerCall: 0.05 };
+const config: AgentTaskConfig = { ...DEFAULT_AGENT_TASK_CONFIG };
 
-test("花费按任务所用模型的输入单价折成次数，缓存和输出各按各的价", () => {
-  // 12000 个全价输入 token 正好一次
-  const micros = tokenCostMicros(cost, "claude-opus-5-5", { input: 12_000, cached: 0, output: 0, estimated: false });
-  assert.equal(taskUsedUnits({ config, cost, model: "claude-opus-5-5", costMicros: micros, modelCalls: 1 }), 1);
-  // 输出贵五倍，命中缓存只有二十分之一
-  const mixed = tokenCostMicros(cost, "claude-opus-5-5", { input: 0, cached: 24_000, output: 2_400, estimated: false });
-  assert.ok(Math.abs(taskUsedUnits({ config, cost, model: "claude-opus-5-5", costMicros: mixed, modelCalls: 1 }) - 1.1) < 1e-9);
-  // 加收两成
-  assert.ok(Math.abs(taskUsedUnits({ config: { ...config, markup: 1.2 }, cost, model: "claude-opus-5-5", costMicros: micros, modelCalls: 1 }) - 1.2) < 1e-9);
+test("用量就是输入加输出的 token；不设上限时一直能跑", () => {
+  assert.equal(taskTokensUsed({ inputTokens: 12_000.4, outputTokens: 800 }), 12_800);
+  assert.equal(planTokenRound({ usedTokens: 0, tokenLimit: 0 }), "run");
+  assert.equal(planTokenRound({ usedTokens: 900_000_000, tokenLimit: 0, lastRoundTokens: 500_000 }), "run");
 });
 
-test("单价填成 0 或上游不报用量时，按调用次数保底", () => {
-  const free = { ...cost, prices: [{ match: "", input: 0, cached: 0, output: 0 }] };
-  assert.equal(taskUsedUnits({ config, cost: free, model: "local", costMicros: 0, modelCalls: 40 }), 2);
+test("快到上限时只许收尾：留两轮的量，至少留 5%，最多留一半；用完就停", () => {
+  assert.equal(planTokenRound({ usedTokens: 0, tokenLimit: 1_000_000 }), "run");
+  // 没有上一轮可参考：留 5%
+  assert.equal(planTokenRound({ usedTokens: 940_000, tokenLimit: 1_000_000 }), "run");
+  assert.equal(planTokenRound({ usedTokens: 950_000, tokenLimit: 1_000_000 }), "final");
+  // 上一轮用了 8 万：留 16 万
+  assert.equal(planTokenRound({ usedTokens: 830_000, tokenLimit: 1_000_000, lastRoundTokens: 80_000 }), "run");
+  assert.equal(planTokenRound({ usedTokens: 850_000, tokenLimit: 1_000_000, lastRoundTokens: 80_000 }), "final");
+  // 一轮就很大：最多留一半，前一半照常干活
+  assert.equal(planTokenRound({ usedTokens: 100_000, tokenLimit: 1_000_000, lastRoundTokens: 400_000 }), "run");
+  assert.equal(planTokenRound({ usedTokens: 500_000, tokenLimit: 1_000_000, lastRoundTokens: 400_000 }), "final");
+  assert.equal(planTokenRound({ usedTokens: 1_000_000, tokenLimit: 1_000_000 }), "exhausted");
+  assert.equal(planTokenRound({ usedTokens: 1_200_000, tokenLimit: 1_000_000 }), "exhausted");
 });
 
-test("同一个模型在中转站另有单价：带域名的行只对那个域名生效", () => {
-  const relay = { prices: [...cost.prices, { match: "opus-5-5@relay.example.com", input: 12, cached: 0.6, output: 60 }] };
-  assert.equal(priceFor(relay, "claude-opus-5-5", "https://api.relay.example.com/v1/chat/completions").input, 12);
-  assert.equal(priceFor(relay, "claude-opus-5-5", "https://api.anthropic.com/v1/messages").input, 30);
-  assert.equal(priceFor(relay, "claude-opus-5-5").input, 30);
-  assert.equal(priceFor(relay, "gpt-x", "https://api.relay.example.com/v1").input, 20);
-  // 折算用的也是中转站的价：同样的花费在便宜的线路上折出来次数一样多
-  const micros = tokenCostMicros(relay, "claude-opus-5-5", { input: 12_000, cached: 0, output: 0, estimated: false }, "https://relay.example.com/v1");
-  assert.equal(taskUsedUnits({ config, cost: { ...cost, ...relay }, model: "claude-opus-5-5", endpoint: "https://relay.example.com/v1", costMicros: micros, modelCalls: 1 }), 1);
+test("中转站报的错分得清：余额不够、密钥不对、模型用不了、别的", () => {
+  assert.equal(classifyUpstreamError(401, '{"error":{"message":"Invalid token (request id: 2026)","type":"new_api_error"}}'), "auth");
+  assert.equal(classifyUpstreamError(401, '{"error":{"message":"无效的令牌","type":"new_api_error"}}'), "auth");
+  assert.equal(classifyUpstreamError(403, '{"error":{"message":"该令牌已过期","type":"new_api_error"}}'), "auth");
+  // 额度用完有的也回 401 / 403，按内容认
+  assert.equal(classifyUpstreamError(403, '{"error":{"message":"用户额度不足, 剩余额度: ＄0.000000","type":"new_api_error"}}'), "balance");
+  assert.equal(classifyUpstreamError(401, '{"error":{"message":"该令牌额度已用尽","type":"new_api_error"}}'), "balance");
+  assert.equal(classifyUpstreamError(403, '{"error":{"message":"token quota is not enough","code":"pre_consume_token_quota_failed"}}'), "balance");
+  assert.equal(classifyUpstreamError(429, '{"error":{"code":"insufficient_user_quota","message":"预扣费额度失败"}}'), "balance");
+  assert.equal(classifyUpstreamError(402, ""), "balance");
+  assert.equal(classifyUpstreamError(503, '{"error":{"message":"当前分组 default 下对于模型 claude-opus-5-5 无可用渠道","type":"new_api_error"}}'), "model");
+  assert.equal(classifyUpstreamError(403, '{"error":{"message":"该令牌无权访问模型 gpt-6-sol"}}'), "model");
+  assert.equal(classifyUpstreamError(404, '{"error":{"code":"model_not_found","message":"The model `x` does not exist"}}'), "model");
+  assert.equal(classifyUpstreamError(502, "Bad Gateway"), "other");
+  assert.equal(classifyUpstreamError(429, '{"error":{"message":"rate limit exceeded"}}'), "other");
 });
 
-test("每轮开始前比已花的多扣一次，快到上限时只许收尾，花完就停", () => {
-  assert.deepEqual(planTaskRound({ usedUnits: 0, budgetUnits: 10, reserveUnits: 3 }), { mode: "run", chargeTo: 1 });
-  assert.deepEqual(planTaskRound({ usedUnits: 2.3, budgetUnits: 10, reserveUnits: 3 }), { mode: "run", chargeTo: 4 });
-  assert.deepEqual(planTaskRound({ usedUnits: 7.2, budgetUnits: 10, reserveUnits: 3 }), { mode: "final", chargeTo: 9 });
-  assert.deepEqual(planTaskRound({ usedUnits: 9.6, budgetUnits: 10, reserveUnits: 3 }), { mode: "final", chargeTo: 10 });
-  assert.deepEqual(planTaskRound({ usedUnits: 10, budgetUnits: 10, reserveUnits: 3 }), { mode: "exhausted", chargeTo: 10 });
-  // 上限比预留还小：先干活，到一半再收尾
-  assert.equal(planTaskRound({ usedUnits: 0, budgetUnits: 2, reserveUnits: 3 }).mode, "run");
-  assert.equal(planTaskRound({ usedUnits: 1.2, budgetUnits: 2, reserveUnits: 3 }).mode, "final");
+test("token 数写成人看的样子", () => {
+  assert.equal(formatTokens(8_600), "8600");
+  assert.equal(formatTokens(12_400), "1.2 万");
+  assert.equal(formatTokens(1_000_000), "100 万");
+  assert.equal(formatTokens(3_560_000), "356 万");
 });
 
-test("一轮花得多了，预扣和收尾的余量跟着涨，不让用户先欠着", () => {
-  // 上一轮花了 1.7 次：下一轮按 2.125 次预扣，收尾留两轮的量
-  assert.deepEqual(planTaskRound({ usedUnits: 16.9, budgetUnits: 30, reserveUnits: 3, lastRoundUnits: 1.7 }), { mode: "run", chargeTo: 20 });
-  assert.deepEqual(planTaskRound({ usedUnits: 26, budgetUnits: 30, reserveUnits: 3, lastRoundUnits: 1.7 }), { mode: "final", chargeTo: 29 });
-  // 便宜的轮次和原来一样
-  assert.deepEqual(planTaskRound({ usedUnits: 2.3, budgetUnits: 10, reserveUnits: 3, lastRoundUnits: 0.3 }), { mode: "run", chargeTo: 4 });
-  // 预扣永远不超过上限
-  assert.deepEqual(planTaskRound({ usedUnits: 8.5, budgetUnits: 10, reserveUnits: 3, lastRoundUnits: 4 }), { mode: "final", chargeTo: 10 });
+test("用用户自己的密钥调用：本站只记 token，不记成本", () => {
+  assert.equal(createAiMeter(false, true).external, true);
+  assert.equal(createAiMeter().external, undefined);
 });
 
-test("结算：按实际花的向上取整，至少一次，最多到上限，没调过模型不收", () => {
-  assert.equal(settledTaskUnits({ usedUnits: 0, budgetUnits: 10, modelCalls: 0 }), 0);
-  assert.equal(settledTaskUnits({ usedUnits: 0.2, budgetUnits: 10, modelCalls: 1 }), 1);
-  assert.equal(settledTaskUnits({ usedUnits: 3.01, budgetUnits: 10, modelCalls: 6 }), 4);
-  assert.equal(settledTaskUnits({ usedUnits: 4, budgetUnits: 10, modelCalls: 6 }), 4);
-  assert.equal(settledTaskUnits({ usedUnits: 12.4, budgetUnits: 10, modelCalls: 30 }), 10);
-  assert.equal(estimateStepsForBudget(10, 3), 14);
+// ---------- 中转站密钥和模型 ----------
+
+test("密钥：去掉 Bearer 前缀和首尾空白，太短或带空格的不收；只露首尾几位", () => {
+  assert.equal(normalizeRelayKey("  Bearer sk-abcdefghijklmnopqrstuvwxyz  "), "sk-abcdefghijklmnopqrstuvwxyz");
+  assert.throws(() => normalizeRelayKey("sk-short"));
+  assert.throws(() => normalizeRelayKey("sk-abcdefgh ijklmnopqrstuvwxyz"));
+  assert.throws(() => normalizeRelayKey("密钥密钥密钥密钥密钥密钥密钥密钥密钥"));
+  assert.equal(relayKeyHint("sk-abcdefghijklmnopqrstuvwxyz"), "sk-ab…wxyz");
 });
 
-test("开放范围：默认只有管理员", () => {
+test("Claude 走 Messages 接口，别的走 Chat Completions；地址末尾的斜杠不碍事", () => {
+  assert.equal(relayEndpointFor({ baseUrl: "https://api.mugua.link" }, "claude-opus-5-5"), "https://api.mugua.link/v1/messages");
+  assert.equal(relayEndpointFor({ baseUrl: "https://api.mugua.link/" }, "gpt-6-sol"), "https://api.mugua.link/v1/chat/completions");
+  assert.equal(relayEndpointFor({ baseUrl: "https://api.mugua.link" }, "deepseek-v4-pro"), "https://api.mugua.link/v1/chat/completions");
+});
+
+test("模型列表：生图、向量、语音的不给选；后台推荐的排前面，可以只许推荐的", () => {
+  assert.equal(isChatModelId("claude-sonnet-5-5"), true);
+  assert.equal(isChatModelId("gpt-image-2"), false);
+  assert.equal(isChatModelId("text-embedding-3-large"), false);
+  assert.equal(isChatModelId("tts-1"), false);
+  const available = ["gpt-image-2", "glm-5.4", "claude-sonnet-5-5", "deepseek-v4-pro", "claude-sonnet-5-5"];
+  assert.deepEqual(arrangeRelayModels(available, { models: ["deepseek-v4-pro", "not-there"], restrictModels: false }), ["deepseek-v4-pro", "claude-sonnet-5-5", "glm-5.4"]);
+  assert.deepEqual(arrangeRelayModels(available, { models: ["deepseek-v4-pro", "not-there"], restrictModels: true }), ["deepseek-v4-pro"]);
+  assert.deepEqual(arrangeRelayModels(available, { models: [], restrictModels: false }), ["claude-sonnet-5-5", "deepseek-v4-pro", "glm-5.4"]);
+  const models = ["a", "b", "c"];
+  assert.equal(pickDefaultRelayModel(models, { defaultModel: "b" }, "c"), "c");
+  assert.equal(pickDefaultRelayModel(models, { defaultModel: "b" }, "gone"), "b");
+  assert.equal(pickDefaultRelayModel(models, { defaultModel: "gone" }), "a");
+  assert.equal(pickDefaultRelayModel([], { defaultModel: "b" }), "");
+});
+
+test("开放范围：默认只有管理员；默认接的是木瓜API，旧的按次计费字段不认也不报错", () => {
   assert.equal(DEFAULT_AGENT_TASK_CONFIG.audience, "admin");
   assert.equal(agentTaskAllowedFor({ audience: "admin" }, true), true);
   assert.equal(agentTaskAllowedFor({ audience: "admin" }, false), false);
   assert.equal(agentTaskAllowedFor({ audience: "all" }, false), true);
   assert.equal(agentTaskAllowedFor({ audience: "off" }, true), false);
+  assert.equal(DEFAULT_AGENT_TASK_CONFIG.relay.baseUrl, "https://api.mugua.link");
+  assert.deepEqual(DEFAULT_AGENT_TASK_CONFIG.tokenLimitChoices, [1_000_000, 3_000_000, 10_000_000, 0]);
+  const old = agentTaskConfigSchema.parse({ audience: "all", budgetChoices: [10, 30], tokensPerUnit: 12_000, markup: 1.2 });
+  assert.equal(old.audience, "all");
+  assert.equal(old.relay.name, "木瓜API");
+  assert.throws(() => agentTaskConfigSchema.parse({ relay: { signupUrl: "http://insecure.example.com" } }));
+});
+
+// ---------- 定时 ----------
+
+test("定时任务按北京时间算下一次：每天、每周几、跨天跨周", () => {
+  const at = (iso: string) => new Date(iso);
+  // 2026-12-06 是周日
+  assert.equal(nextScheduleRun({ kind: "daily", timeOfDay: "08:00", weekdays: [] }, at("2026-12-06T07:59:00+08:00")).toISOString(), at("2026-12-06T08:00:00+08:00").toISOString());
+  assert.equal(nextScheduleRun({ kind: "daily", timeOfDay: "08:00", weekdays: [] }, at("2026-12-06T08:00:00+08:00")).toISOString(), at("2026-12-07T08:00:00+08:00").toISOString());
+  // 北京时间凌晨，UTC 还在前一天
+  assert.equal(nextScheduleRun({ kind: "daily", timeOfDay: "00:30", weekdays: [] }, at("2026-12-06T00:10:00+08:00")).toISOString(), at("2026-12-06T00:30:00+08:00").toISOString());
+  assert.equal(nextScheduleRun({ kind: "weekly", timeOfDay: "21:30", weekdays: [1, 3] }, at("2026-12-06T22:00:00+08:00")).toISOString(), at("2026-12-07T21:30:00+08:00").toISOString());
+  assert.equal(nextScheduleRun({ kind: "weekly", timeOfDay: "21:30", weekdays: [1, 3] }, at("2026-12-07T21:30:00+08:00")).toISOString(), at("2026-12-09T21:30:00+08:00").toISOString());
+  assert.equal(nextScheduleRun({ kind: "weekly", timeOfDay: "09:00", weekdays: [7] }, at("2026-12-06T09:00:00+08:00")).toISOString(), at("2026-12-13T09:00:00+08:00").toISOString());
+  assert.deepEqual(parseScheduleWeekdays("3,1,1,9,x"), [1, 3]);
+  assert.equal(describeSchedule({ kind: "daily", timeOfDay: "08:00", weekdays: [] }), "每天 08:00");
+  assert.equal(describeSchedule({ kind: "weekly", timeOfDay: "08:00", weekdays: [1, 2, 3, 4, 5] }), "工作日 08:00");
+  assert.equal(describeSchedule({ kind: "weekly", timeOfDay: "21:30", weekdays: [3, 1] }), "每周一、三 21:30");
 });
 
 // ---------- 上游请求 ----------
@@ -163,9 +221,8 @@ test("系统提示在一个任务里不变：不含时间和用户信息，列�
 // ---------- 引擎 ----------
 
 function harness(options: {
-  replies: Array<string | Error | { content: string; units: number }>;
-  budgetUnits?: number;
-  wallet?: number;
+  replies: Array<string | Error | { content: string; tokens: number }>;
+  tokenLimit?: number;
   tools?: AgentTaskTool<any>[];
   config?: Partial<AgentTaskConfig>;
   record?: Partial<AgentTaskRecord>;
@@ -174,18 +231,15 @@ function harness(options: {
   const taskConfig = { ...config, ...options.config };
   const record: AgentTaskRecord = {
     id: "t1", userId: 7, schoolId: "cpu", goal: "查一下", status: "running", pauseReason: "", model: "claude-opus-5-5",
-    budgetUnits: options.budgetUnits ?? 10, chargedUnits: 0, chargedPoints: 0, costMicros: 0, inputTokens: 0, cachedTokens: 0,
+    keySource: "own", tokenLimit: options.tokenLimit ?? 0, scheduleId: "", costMicros: 0, inputTokens: 0, cachedTokens: 0,
     outputTokens: 0, modelCalls: 0, stepCount: 0, usesNode: false, title: "", result: "", artifacts: "[]", context: "", error: "",
     ...options.record,
   };
   const steps = new Map<number, AgentTaskStepRecord>();
-  const state = { wallet: options.wallet ?? 100, charged: 0, refunded: 0, calls: [] as Array<Array<{ role: string; content: string }>>, systemPrompts: new Set<string>() };
+  const state = { calls: [] as Array<Array<{ role: string; content: string }>>, systemPrompts: new Set<string>() };
   let replyIndex = 0;
-  // 一次 = 12000 个全价输入 token
-  const microsPerUnit = 12_000 * 30;
   const deps: AgentTaskDeps = {
     config: taskConfig,
-    cost,
     load: async () => ({ ...record }),
     update: async (_id, patch) => { Object.assign(record, patch); },
     lastStepSeq: async () => Math.max(0, ...steps.keys()),
@@ -196,32 +250,11 @@ function harness(options: {
       const reply = options.replies[Math.min(replyIndex, options.replies.length - 1)];
       replyIndex += 1;
       if (reply instanceof Error) throw reply;
-      const content = typeof reply === "string" ? reply : reply.content;
-      const units = typeof reply === "string" ? 0.5 : reply.units;
-      return { content, costMicros: units * microsPerUnit, input: 1_000, cached: 4_000, output: 200 };
+      if (typeof reply === "string") return { content: reply, costMicros: 0, input: 1_000, cached: 4_000, output: 200 };
+      return { content: reply.content, costMicros: 0, input: reply.tokens, cached: 0, output: 0 };
     },
     describeSituation: async () => "【现在】北京时间 2026-12-06 10:00（周日）。",
     buildToolContext: async (_task, signal, addArtifact) => ({ userId: 7, signal, addArtifact, personal: {} as never }),
-    charge: async (_userId, units, charges: TaskCharge[]) => {
-      let done = 0;
-      while (done < units && state.wallet > 0) {
-        state.wallet -= 1;
-        state.charged += 1;
-        done += 1;
-        charges.push({ reservation: { source: "daily", dateKey: "2026-12-06" }, at: "" });
-      }
-      return done === units ? { ok: true, charged: done, pointsSpent: 0 } : { ok: false, charged: done, pointsSpent: 0, message: "今天的拾间 AI 额度和点数都已用完" };
-    },
-    refund: async (_userId, units, charges: TaskCharge[]) => {
-      let done = 0;
-      while (done < units && charges.length) {
-        charges.pop();
-        state.wallet += 1;
-        state.refunded += 1;
-        done += 1;
-      }
-      return { refunded: done, pointsReturned: 0 };
-    },
     nodeOnline: () => false,
     waitForNode: async () => Boolean(options.nodeBack),
     brandName: () => "药大拾间",
@@ -243,7 +276,7 @@ const echoTool: AgentTaskTool<any> = {
 const call = (tool: string, args: Record<string, unknown>, note = "") => JSON.stringify({ note, toolCalls: [{ tool, args }], final: null });
 const final = (answer: string, title = "标题") => JSON.stringify({ note: "", toolCalls: [], final: { title, answer, files: [] } });
 
-test("查两轮再交成果：过程落库，按实际花的结算，多扣的退回", async () => {
+test("查两轮再交成果：过程落库，token 一轮一轮记上", async () => {
   const h = harness({ replies: [call("echo", { text: "a" }, "先查 a"), call("echo", { text: "b" }), final("做完了")], tools: [echoTool] });
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "done");
@@ -251,39 +284,38 @@ test("查两轮再交成果：过程落库，按实际花的结算，多扣的�
   assert.equal(h.record.title, "标题");
   assert.equal(h.record.modelCalls, 3);
   assert.equal(h.record.stepCount, 2);
-  // 花了 1.5 次：结算 2 次，跑的过程中多扣的那一次退了
-  assert.equal(h.record.chargedUnits, 2);
-  assert.equal(h.state.wallet, 98);
+  // 每轮 1000 新输入 + 4000 命中缓存 + 200 输出
+  assert.equal(h.record.inputTokens, 15_000);
+  assert.equal(h.record.cachedTokens, 12_000);
+  assert.equal(h.record.outputTokens, 600);
   assert.deepEqual(h.labels(), ["system:done:开始", "note:done:先查 a", "tool:done:回声 a", "tool:done:回声 b", "system:done:完成"]);
   // 第二轮看得到第一轮的工具结果；系统提示全程是同一份
   assert.match(h.state.calls[1].at(-1)!.content, /【工具结果】/u);
   assert.match(h.state.calls[1].at(-1)!.content, /"text":"a"/u);
   assert.equal(h.state.systemPrompts.size, 1);
   const context = parseAgentTaskContext(h.record.context);
-  assert.equal(context.charges.length, 2);
+  assert.equal(context.lastRoundTokens, 5_200);
   assert.equal(context.messages[0].kind, "goal");
   assert.match(context.messages[0].content, /【任务】查一下\n【现在】/u);
 });
 
-test("快到上限时提示收尾，不再执行工具；最多扣到上限", async () => {
+test("快到 token 上限时提示收尾，不再执行工具", async () => {
   const h = harness({
-    budgetUnits: 6,
-    replies: [{ content: call("echo", { text: "a" }), units: 3.5 }, { content: final("按现有资料收尾"), units: 3 }],
+    tokenLimit: 100_000,
+    replies: [{ content: call("echo", { text: "a" }), tokens: 60_000 }, { content: final("按现有资料收尾"), tokens: 30_000 }],
     tools: [echoTool],
   });
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "done");
   assert.equal(h.record.result, "按现有资料收尾");
   assert.match(h.state.calls[1].at(-1)!.content, /该收尾了/u);
-  // 实际花了 6.5 次，只收 6 次
-  assert.equal(h.record.chargedUnits, 6);
-  assert.ok(h.labels().some((label) => label.includes("开始收尾")));
+  assert.ok(h.labels().some((label) => label.includes("token 上限") && label.includes("开始收尾")));
 });
 
 test("收尾那一轮还想调工具：不执行，再要一次成果", async () => {
   const h = harness({
-    budgetUnits: 6,
-    replies: [{ content: call("echo", { text: "a" }), units: 3.5 }, { content: call("echo", { text: "b" }), units: 0.2 }, { content: final("好"), units: 0.2 }],
+    tokenLimit: 100_000,
+    replies: [{ content: call("echo", { text: "a" }), tokens: 60_000 }, { content: call("echo", { text: "b" }), tokens: 2_000 }, { content: final("好"), tokens: 2_000 }],
     tools: [echoTool],
   });
   await runAgentTask("t1", new AbortController().signal, h.deps);
@@ -291,29 +323,48 @@ test("收尾那一轮还想调工具：不执行，再要一次成果", async ()
   assert.equal(h.record.stepCount, 1);
 });
 
-test("上限花完还没做完：停下等追加，追加后从原来的上下文接着做", async () => {
-  const h = harness({ budgetUnits: 4, replies: [{ content: call("echo", { text: "a" }), units: 4.2 }, final("补完了")], tools: [echoTool] });
+test("上限用完还没做完：停下等用户调高，调高后从原来的上下文接着做", async () => {
+  const h = harness({ tokenLimit: 100_000, replies: [{ content: call("echo", { text: "a" }), tokens: 120_000 }, final("补完了")], tools: [echoTool] });
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "paused");
-  assert.equal(h.record.pauseReason, "budget");
-  assert.equal(h.record.chargedUnits, 4);
+  assert.equal(h.record.pauseReason, "limit");
+  assert.match(h.record.error, /10 万 token 上限用完了/u);
   const before = parseAgentTaskContext(h.record.context).messages.length;
-  h.record.budgetUnits = 10;
+  h.record.tokenLimit = 1_000_000;
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "done");
   assert.equal(h.record.result, "补完了");
   assert.ok(h.state.calls.at(-1)!.length >= before);
-  assert.equal(h.record.chargedUnits, 5);
 });
 
-test("额度和点数都扣不动：暂停，不欠账", async () => {
-  const h = harness({ wallet: 1, replies: [{ content: call("echo", { text: "a" }), units: 1.4 }, final("不该到这")], tools: [echoTool] });
+test("不设上限：再大的用量也不催收尾", async () => {
+  const h = harness({ replies: [{ content: call("echo", { text: "a" }), tokens: 5_000_000 }, { content: call("echo", { text: "b" }), tokens: 5_000_000 }, final("做完了")], tools: [echoTool] });
   await runAgentTask("t1", new AbortController().signal, h.deps);
-  assert.equal(h.record.status, "paused");
-  assert.equal(h.record.pauseReason, "quota");
-  assert.equal(h.state.wallet, 0);
-  assert.equal(h.record.chargedUnits, 1);
-  assert.equal(h.record.modelCalls, 1);
+  assert.equal(h.record.status, "done");
+  assert.equal(h.record.stepCount, 2);
+  assert.ok(!h.labels().some((label) => label.includes("收尾")));
+});
+
+test("任务跑着的时候用户调了上限：下一轮就按新的算", async () => {
+  const h = harness({ tokenLimit: 100_000, replies: [{ content: call("echo", { text: "a" }), tokens: 60_000 }, call("echo", { text: "b" }), final("好")] });
+  // 第一步执行时用户把上限改成不设
+  h.deps.tools = new Map([["echo", { ...echoTool, execute: async (args: { text: string }) => { h.record.tokenLimit = 0; return { ok: true, text: args.text }; } }]]);
+  await runAgentTask("t1", new AbortController().signal, h.deps);
+  assert.equal(h.record.status, "done");
+  assert.equal(h.record.stepCount, 2);
+});
+
+test("密钥失效、余额不够、模型用不了：不重试，停在各自的原因上等用户处理", async () => {
+  for (const [problem, reason] of [["auth", "key"], ["balance", "balance"], ["model", "model"]] as const) {
+    const h = harness({ replies: [call("echo", { text: "a" }), new AgentTaskModelError(problem, "木瓜API那边的余额不够了，充值之后就能接着做。", 403), final("不该到这")], tools: [echoTool] });
+    await runAgentTask("t1", new AbortController().signal, h.deps);
+    assert.equal(h.record.status, "paused");
+    assert.equal(h.record.pauseReason, reason);
+    assert.equal(h.state.calls.length, 2);
+    assert.match(h.record.error, /进度已经保存/u);
+    // 前面做过的都留着
+    assert.equal(parseAgentTaskContext(h.record.context).messages.length, 3);
+  }
 });
 
 test("模型一直不通：重试后暂停，进度留着", async () => {
@@ -323,28 +374,25 @@ test("模型一直不通：重试后暂停，进度留着", async () => {
   assert.equal(h.record.pauseReason, "upstream");
   assert.equal(h.state.calls.length, 4);
   assert.equal(parseAgentTaskContext(h.record.context).messages.length, 3);
-  assert.equal(h.record.chargedUnits, 1);
 });
 
-test("一直不按格式回复：任务失败，扣的全退", async () => {
+test("一直不按格式回复：任务失败，提示换模型", async () => {
   const h = harness({ replies: ['{"note":"半截'], tools: [echoTool] });
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "failed");
-  assert.equal(h.record.chargedUnits, 0);
-  assert.equal(h.state.wallet, 100);
   assert.equal(h.record.modelCalls, 3);
+  assert.match(h.record.error, /换一个/u);
 });
 
 test("收尾时一直写不出成果：把过程里记下的要点交出去，不让前面的白做", async () => {
   const h = harness({
-    budgetUnits: 6,
-    replies: [{ content: call("echo", { text: "a" }, "a 的结论是 42"), units: 3.5 }, { content: '{"note":"半截', units: 0.1 }],
+    tokenLimit: 100_000,
+    replies: [{ content: call("echo", { text: "a" }, "a 的结论是 42"), tokens: 60_000 }, { content: '{"note":"半截', tokens: 1_000 }],
     tools: [echoTool],
   });
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "done");
   assert.match(h.record.result, /a 的结论是 42/u);
-  assert.equal(h.record.chargedUnits, 4);
 });
 
 test("不认识的工具、参数不对、重复的站内查询：告诉模型，不执行", async () => {
@@ -382,12 +430,21 @@ test("电脑从没连上过：告诉模型用不了，任务照常做完", async
   assert.ok(h.labels().includes("tool:blocked:打开网页"));
 });
 
+test("定时任务到点时电脑不在线：不硬做，等电脑连上", async () => {
+  const h = harness({ replies: [call("web_open", { url: "https://example.com" }), final("不该到这")], tools: [offlineTool], record: { scheduleId: "s1" } });
+  await runAgentTask("t1", new AbortController().signal, h.deps);
+  assert.equal(h.record.status, "paused");
+  assert.equal(h.record.pauseReason, "node");
+  assert.match(h.record.error, /电脑连上后会自动开始做/u);
+  assert.equal(h.state.calls.length, 1);
+});
+
 test("用着用着电脑掉线，等不回来：停下，标成等电脑", async () => {
   const h = harness({ replies: [call("web_open", { url: "https://example.com" })], tools: [offlineTool], record: { usesNode: true } });
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "paused");
   assert.equal(h.record.pauseReason, "node");
-  assert.match(parseAgentTaskContext(h.record.context).messages.at(-1)!.content, /重新连上/u);
+  assert.match(parseAgentTaskContext(h.record.context).messages.at(-1)!.content, /已经连上/u);
 });
 
 test("掉线后很快连回来：重试一次，接着做", async () => {
@@ -406,7 +463,7 @@ test("掉线后很快连回来：重试一次，接着做", async () => {
   assert.equal(attempts, 2);
 });
 
-test("用户点停止：按已经花的结算；服务重启：原样放回队列", async () => {
+test("用户点停止：停在那里；服务重启：原样放回队列", async () => {
   const stopOn = (reason: string) => {
     const controller = new AbortController();
     const slow: AgentTaskTool<any> = { ...echoTool, execute: async () => { controller.abort(reason); return { ok: true }; } };
@@ -416,8 +473,8 @@ test("用户点停止：按已经花的结算；服务重启：原样放回队�
   const a = harness({ replies: [call("echo", { text: "a" }), final("不该到这")], tools: [user.slow] });
   await runAgentTask("t1", user.controller.signal, a.deps);
   assert.equal(a.record.status, "stopped");
-  assert.equal(a.record.chargedUnits, 1);
   assert.equal(a.state.calls.length, 1);
+  assert.equal(a.record.inputTokens, 5_000);
 
   const restart = stopOn(AGENT_TASK_STOP_REASON.shutdown);
   const b = harness({ replies: [call("echo", { text: "a" }), final("重启后做完")], tools: [restart.slow] });
@@ -609,4 +666,137 @@ test("读网页给出接着读的位置；存文件只收文本类型并记进�
   const saved = await nodeTool("file_save").execute({ name: "对比表.csv", content: "a,b\n1,2" }, context) as any;
   assert.deepEqual(saved, { ok: true, name: "对比表 (2).csv", bytes: 9 });
   assert.deepEqual(artifacts, [{ name: "对比表 (2).csv", bytes: 9 }]);
+});
+
+// ---------- 操作网页、读文档、下载 ----------
+
+test("点击和填写：先看元素再操作；付款这类按钮留给用户；页面变了提示重新看", async () => {
+  const actions: Array<[string, any]> = [];
+  const context = toolContext(async (action, input) => {
+    actions.push([action, input]);
+    if (action === "browser.snapshot") {
+      return { url: "https://shop.example.com/cart", title: "购物车", elements: [
+        { ref: "e1", role: "button", name: "下一页" },
+        { ref: "e2", role: "button", name: "立即支付" },
+        { ref: "e3", role: "textbox", name: "搜索", type: "search", value: "" },
+      ] };
+    }
+    if (action === "browser.click") return { url: "https://shop.example.com/cart?page=2", title: "购物车", navigated: true, text: "第二页的内容" };
+    if (action === "browser.type") return { url: "https://shop.example.com/search?q=x", title: "搜索", navigated: true, value: "药物化学", text: "搜索结果" };
+    return {};
+  });
+  const elements = await nodeTool("page_elements").execute({}, context) as any;
+  assert.deepEqual(elements.elements.map((item: { ref: string }) => item.ref), ["e1", "e2", "e3"]);
+  // 按钮名字带“支付”：不发给节点
+  const refused = await nodeTool("page_click").execute({ ref: "e2", what: "确认" }, context) as any;
+  assert.equal(refused.errorCode, "LEFT_TO_USER");
+  // 模型自己说是在下单：也不点
+  assert.equal((await nodeTool("page_click").execute({ ref: "e1", what: "提交订单并付款" }, context) as any).errorCode, "LEFT_TO_USER");
+  assert.equal(actions.filter(([action]) => action === "browser.click").length, 0);
+  const clicked = await nodeTool("page_click").execute({ ref: "e1", what: "下一页" }, context) as any;
+  assert.equal(clicked.navigated, true);
+  assert.equal(clicked.text, "第二页的内容");
+  assert.match(clicked.hint, /重新 page_elements/u);
+  const typed = await nodeTool("page_type").execute({ ref: "e3", text: "药物化学", submit: true, what: "搜索框" }, context) as any;
+  assert.equal(typed.value, "药物化学");
+  assert.deepEqual(actions.at(-1), ["browser.type", { ref: "e3", text: "药物化学", clear: true, submit: true }]);
+  assert.equal(nodeTool("page_click").label({ ref: "e1", what: "下一页" }), "点击「下一页」");
+  assert.equal(nodeTool("page_type").label({ ref: "e3", text: "x" }), "填写输入框");
+});
+
+function storedZip(files: Record<string, string>) {
+  // 只存不压的 zip，够测试用
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc32 = (buffer: Buffer) => { let c = 0xffffffff; for (const byte of buffer) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nameBytes = Buffer.from(name, "utf8");
+    const data = Buffer.from(text, "utf8");
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6);
+    local.writeUInt32LE(crc32(data), 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x0800, 8);
+    central.writeUInt32LE(crc32(data), 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBytes, data);
+    centrals.push(central, nameBytes);
+    offset += 30 + nameBytes.length + data.length;
+  }
+  const centralSize = centrals.reduce((sum, part) => sum + part.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(centralSize, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, ...centrals, end]);
+}
+
+test("读文档：按内容认类型；表格读成一行一行；老格式和压缩包说清楚读不了", async () => {
+  const xlsx = storedZip({
+    "xl/workbook.xml": '<workbook><sheets><sheet name="成绩" sheetId="1"/></sheets></workbook>',
+    "xl/sharedStrings.xml": "<sst><si><t>课程</t></si><si><t>学分</t></si><si><r><t>药物</t></r><r><t>化学</t></r></si></sst>",
+    "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="C2"><v>3.5</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>A &amp; B</t></is></c></row></sheetData></worksheet>',
+  });
+  const sheet = await extractDocumentText({ buffer: xlsx, name: "成绩.xlsx" });
+  assert.equal(sheet.kind, "xlsx");
+  assert.equal(sheet.text, "【工作表：成绩】\n课程\t学分\n药物化学\t\t3.5\nA & B");
+
+  assert.deepEqual(await extractDocumentText({ buffer: Buffer.from("第一行\r\n第二行", "utf8"), name: "a.txt" }), { kind: "text", text: "第一行\n第二行" });
+  // GBK 编码的文本
+  const gbk = Buffer.from([0xd2, 0xa9, 0xce, 0xef, 0xbb, 0xaf, 0xd1, 0xa7, 0xd2, 0xa9, 0xce, 0xef, 0xbb, 0xaf, 0xd1, 0xa7]);
+  assert.equal((await extractDocumentText({ buffer: gbk, name: "a.csv" })).text, "药物化学药物化学");
+  await assert.rejects(extractDocumentText({ buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]), name: "old.doc" }), /老格式/u);
+  await assert.rejects(extractDocumentText({ buffer: storedZip({ "readme.txt": "x" }), name: "a.zip" }), /压缩包/u);
+  await assert.rejects(extractDocumentText({ buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0]), name: "a.png" }), /不是能读出文字的类型/u);
+});
+
+test("doc_read：网址走节点取回再读，长文档接着读不重复取；学号和内网地址照样拦", async () => {
+  const fetched: string[] = [];
+  const long = "药".repeat(30_000);
+  const context = toolContext(async (action, input) => {
+    if (action === "browser.fetch") {
+      fetched.push(input.url);
+      return { url: input.url, mime: "text/plain", bytes: 90_000, base64: Buffer.from(long, "utf8").toString("base64") };
+    }
+    if (action === "files.readBinary") return { name: input.name, mime: "text/plain", bytes: 6, base64: Buffer.from("本地", "utf8").toString("base64") };
+    return {};
+  });
+  const first = await nodeTool("doc_read").execute({ url: "https://example.com/a.pdf" }, context) as any;
+  assert.equal(first.text.length, 12_000);
+  assert.equal(first.totalChars, 30_000);
+  assert.equal(first.nextOffset, 12_000);
+  const rest = await nodeTool("doc_read").execute({ url: "https://example.com/a.pdf", offset: 24_000 }, context) as any;
+  assert.equal(rest.text.length, 6_000);
+  assert.equal(rest.nextOffset, undefined);
+  assert.equal(fetched.length, 1);
+  assert.equal((await nodeTool("doc_read").execute({ name: "笔记.txt" }, context) as any).text, "本地");
+  assert.equal((await nodeTool("doc_read").execute({}, context) as any).errorCode, "INVALID_ARGS");
+  assert.equal((await nodeTool("doc_read").execute({ url: "https://example.com/2020240444.pdf" }, context) as any).errorCode, "PRIVACY");
+  assert.equal((await nodeTool("doc_read").execute({ url: "http://10.0.0.8/a.pdf" }, context) as any).errorCode, "URL_NOT_ALLOWED");
+  const broken = toolContext(async () => ({ url: "", mime: "", bytes: 4, base64: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0, 0, 0]).toString("base64") }));
+  assert.equal((await nodeTool("doc_read").execute({ url: "https://example.com/old.doc" }, broken) as any).errorCode, "DOC_UNREADABLE");
+});
+
+test("下载：存进工作文件夹并记进成果；不让去的网址不下", async () => {
+  const artifacts: Array<{ name: string; bytes: number }> = [];
+  const context = toolContext(async (_action, input) => ({ name: input.name || "通知.pdf", bytes: 2_048, mime: "application/pdf" }), artifacts);
+  assert.deepEqual(await nodeTool("file_download").execute({ url: "https://example.com/files/1" }, context), { ok: true, name: "通知.pdf", bytes: 2_048 });
+  assert.deepEqual(artifacts, [{ name: "通知.pdf", bytes: 2_048 }]);
+  assert.equal((await nodeTool("file_download").execute({ url: "http://127.0.0.1/a.pdf" }, context) as any).errorCode, "URL_NOT_ALLOWED");
+});
+
+test("节点关掉“允许操作网页”：点击填写派不出去，读网页照常", async () => {
+  resetPersonalNodesForTests();
+  const res = fakeResponse();
+  attachPersonalNode(7, hello("node-aaaaaaaa", ["browser.read", "files", "files.download", "files.binary"]), res);
+  await assert.rejects(requestPersonalNode(7, "browser.click", { ref: "e1" }), (error: any) => error.code === PersonalNodeErrorCode.unsupported && /允许操作网页/u.test(error.message));
+  const pending = requestPersonalNode(7, "browser.fetch", { url: "https://example.com/a.pdf" });
+  assert.equal(sent(res).filter(([name]) => name === "command").length, 1);
+  resetPersonalNodesForTests();
+  await assert.rejects(pending);
+  // 老版本桌面端：说的是要更新
+  attachPersonalNode(7, hello(), fakeResponse());
+  await assert.rejects(requestPersonalNode(7, "browser.click", { ref: "e1" }), (error: any) => /更新桌面端/u.test(error.message));
+  resetPersonalNodesForTests();
 });

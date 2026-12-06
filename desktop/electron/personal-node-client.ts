@@ -141,7 +141,8 @@ export const createNodeClient = (options: NodeClientOptions): NodeClient => {
       if (!id || !action || running.has(id)) return;
       const controller = new AbortController();
       running.set(id, controller);
-      const limit = Math.min(Math.max(Number(payload.timeoutMs) || 20_000, 1000), 120_000);
+      // 上限要比主站给下载留的时间（150 秒）长，不然大文件还没下完这边先掐了
+      const limit = Math.min(Math.max(Number(payload.timeoutMs) || 20_000, 1000), 180_000);
       // 主站那头到点就不等了，这边也别再占着浏览器
       const timer = setTimeout(() => controller.abort(), limit);
       void (async () => {

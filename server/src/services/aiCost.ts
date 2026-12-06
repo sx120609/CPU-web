@@ -160,12 +160,14 @@ export interface AiMeter {
   images: number;
   /** 上游没报用量、按字数估出来的调用次数。 */
   estimatedCalls?: number;
+  /** 用的是用户自己的密钥：钱由用户和中转站结算，本站只记 token，不记成本。 */
+  external?: boolean;
 }
 
 const meters = new AsyncLocalStorage<AiMeter>();
 
-export function createAiMeter(paid = false): AiMeter {
-  return { paid, logs: [], costMicros: 0, webSearches: 0, images: 0 };
+export function createAiMeter(paid = false, external = false): AiMeter {
+  return { paid, logs: [], costMicros: 0, webSearches: 0, images: 0, ...(external ? { external: true } : {}) };
 }
 
 export function runWithAiMeter<T>(meter: AiMeter, run: () => Promise<T>): Promise<T> {
@@ -245,8 +247,8 @@ export async function flushAiCost() {
 async function recordTokens(input: { scene: string; model: string; provider: string; endpoint?: string; usage: AiTokenUsage; webSearch: boolean }) {
   const config = await getAiCostConfig();
   const meter = meters.getStore();
-  // 自己机器上的 Ollama 不花钱，只记次数
-  const local = input.provider.toLowerCase() === "ollama";
+  // 自己机器上的 Ollama、用户自带密钥的调用都不花本站的钱，只记次数和 token
+  const local = input.provider.toLowerCase() === "ollama" || meter?.external === true;
   const costMicros = local ? 0 : tokenCostMicros(config, input.model, input.usage, input.endpoint) + (input.webSearch ? config.webSearchYuan * 1e6 : 0);
   if (meter) {
     meter.costMicros += costMicros;

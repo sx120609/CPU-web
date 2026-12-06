@@ -108,7 +108,8 @@ import { adminApi, type AiCostConfig, type AiCostOverview } from "@/api/admin";
 
 const SCENES: Record<string, string> = {
   assistant: "拾间AI",
-  "agent-task": "拾间AI 任务",
+  "agent-task": "拾间AI 任务（站内线路）",
+  "agent-task-own": "拾间AI 任务（用户自带密钥，不花本站的钱）",
   "learning-assistant": "学习通答题",
   "smart-post": "智慧发帖",
   "song-review": "歌曲审核",

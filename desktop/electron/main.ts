@@ -2091,6 +2091,7 @@ if (installMode || uninstallMode) {
     personalNode = node;
     ipcMain.handle("personal-node:state", () => node.getState());
     ipcMain.handle("personal-node:set-enabled", (_event, enabled: unknown) => node.setEnabled(enabled === true));
+    ipcMain.handle("personal-node:set-interactive", (_event, enabled: unknown) => node.setInteractive(enabled === true));
     ipcMain.handle("personal-node:choose-workspace", () => node.chooseWorkspace());
     ipcMain.handle("personal-node:reset-workspace", () => node.resetWorkspace());
     ipcMain.handle("personal-node:open-workspace", () => node.openWorkspace());
