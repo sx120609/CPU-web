@@ -7,11 +7,10 @@ import { shanghaiNowParts, type PersonalAgentToolContext } from "../personalAgen
 import { TOOL_NOTIFICATION_CATEGORY } from "../toolReminders";
 import { dispatchRecentWechatNotifications } from "../wechatService";
 import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
-import { getAgentTaskConfig } from "./config";
 import { buildAgentPersonalContext } from "./personalContext";
 
 /**
- * “主动找我”的事件提醒：成绩出了、明天有考试、电费快没了、借的书快到期，
+ * “帮我盯着”的事件提醒：成绩出了、明天有考试、电费快没了、借的书快到期，
  * 不等每天那一次，白天每隔几小时用代码看一眼，有新情况当场发一条。
  * 只比对数据、不调模型，不花用户的中转站额度。
  */
@@ -21,7 +20,7 @@ export const WATCH_INTERVAL_MS = 3 * 60 * 60_000;
 /** 北京时间几点到几点之间才查、才发：夜里不打扰。 */
 const WATCH_HOURS = { from: 8, to: 22 };
 /** 一轮最多查几个人，查完下一轮再接着。 */
-const WATCH_BATCH = 10;
+const WATCH_BATCH = 30;
 const TICK_MS = 10 * 60_000;
 /** 电费低一直低着，隔两天再提醒一次。 */
 const ELECTRIC_REPEAT_MS = 48 * 60 * 60_000;
@@ -194,47 +193,151 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Persona
   }
 }
 
-/** 查一个人：返回要发的提醒和新的状态。 */
-export async function checkUserEvents(userId: number, schoolId: string, state: WatchState, now = new Date()) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60_000);
-  try {
-    const built = await buildAgentPersonalContext(userId, schoolId, controller.signal);
-    if (!built) return null;
-    const ctx = built.personal;
-    ctx.now = now;
-    const today = shanghaiNowParts(now).date;
-    const [grades, exams, electric, library] = await Promise.all([
-      ctx.jwxtToken ? readAllGradeRows(ctx).catch(() => null) : Promise.resolve(null),
-      ctx.jwxtToken ? runTool("academic_exams_and_midterm", { includeMidterm: false }, ctx) : Promise.resolve(null),
-      runTool("life_dorm_electric", {}, ctx),
-      ctx.jwxtToken ? runTool("life_library_status", {}, ctx) : Promise.resolve(null),
-    ]);
+export type WatchSources = {
+  hasJwxt: boolean;
+  grades: { ok: true; data: GradeRow[] } | { ok: false } | null;
+  exams: Record<string, any> | null;
+  electric: Record<string, any> | null;
+  library: Record<string, any> | null;
+  timetable: Record<string, any> | null;
+};
 
-    const findings: WatchFinding[] = [];
-    const next: WatchState = { ...state };
-    if (grades?.ok) {
-      const diff = diffGrades(grades.data, state);
-      findings.push(...diff.findings);
-      next.grades = diff.keys;
-      next.gradesSeeded = true;
+/** 一次读齐：成绩、考试、电费、借阅，和接下来 7 天的课表日程。各项互不影响，读不到的是 null。 */
+async function readWatchSources(ctx: PersonalAgentToolContext): Promise<WatchSources> {
+  const hasJwxt = Boolean(ctx.jwxtToken);
+  const [grades, exams, electric, library, timetable] = await Promise.all([
+    hasJwxt ? readAllGradeRows(ctx).catch(() => null) : Promise.resolve(null),
+    hasJwxt ? runTool("academic_exams_and_midterm", { includeMidterm: false }, ctx) : Promise.resolve(null),
+    runTool("life_dorm_electric", {}, ctx),
+    hasJwxt ? runTool("life_library_status", {}, ctx) : Promise.resolve(null),
+    runTool("schedule_my_timetable_and_agenda", { days: 7 }, ctx),
+  ]);
+  return { hasJwxt, grades, exams, electric, library, timetable };
+}
+
+// ---------- 拾间AI 首页的“今天” ----------
+
+export type TodaySnapshot = {
+  at: number;
+  date: string;
+  days: Array<{
+    date: string;
+    weekday: string;
+    label: string;
+    courses: Array<{ time: string; name: string; location: string }>;
+    agenda: Array<{ title: string; time: string; location: string; done: boolean }>;
+  }>;
+  /** 接下来 7 天：几门课、几次课、几天有早八 */
+  week: { courses: number; sessions: number; earlyDays: number } | null;
+  todos: { total: number; items: Array<{ title: string; date: string; overdue: boolean }> };
+  exams: Array<{ courseName: string; examTime: string; location: string; seat: string; daysUntil: number }>;
+  electric: { balance: number | null; remainKwh: number | null; low: boolean; dorm: string } | null;
+  loans: Array<{ title: string; dueDate: string; days: number; renewLeft: number | null }>;
+  /** 读不到的原因，给用户一句话 */
+  notes: string[];
+};
+
+const text = (value: unknown) => (typeof value === "string" ? value : value == null ? "" : String(value));
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+function startOf(time: string) {
+  const match = time.match(/(\d{1,2}):(\d{2})/u);
+  return match ? `${match[1].padStart(2, "0")}:${match[2]}` : "";
+}
+
+export function buildTodaySnapshot(sources: WatchSources, now: Date): TodaySnapshot {
+  const today = shanghaiNowParts(now).date;
+  const plan = Array.isArray(sources.timetable?.dailyPlan) ? sources.timetable!.dailyPlan as Array<Record<string, any>> : [];
+  const days = plan.slice(0, 2).map((day, index) => ({
+    date: text(day.date),
+    weekday: text(day.weekday),
+    label: index === 0 ? "今天" : "明天",
+    courses: (Array.isArray(day.courses) ? day.courses : []).map((course: Record<string, any>) => ({
+      time: text(course.time),
+      name: text(course.name),
+      location: text(course.location),
+    })).filter((course: { name: string }) => course.name),
+    agenda: (Array.isArray(day.agenda) ? day.agenda : []).map((item: Record<string, any>) => ({
+      title: text(item.title),
+      time: text(item.time),
+      location: text(item.location),
+      done: Boolean(item.done),
+    })).filter((item: { title: string }) => item.title),
+  }));
+  const knowsCourses = plan.some((day) => Array.isArray(day.courses));
+  const allCourses = plan.flatMap((day) => (Array.isArray(day.courses) ? day.courses as Array<Record<string, any>> : []));
+  const week = knowsCourses
+    ? {
+      courses: new Set(allCourses.map((course) => text(course.name)).filter(Boolean)).size,
+      sessions: allCourses.length,
+      earlyDays: plan.filter((day) => (Array.isArray(day.courses) ? day.courses as Array<Record<string, any>> : [])
+        .some((course) => { const start = startOf(text(course.time)); return Boolean(start) && start <= "08:30"; })).length,
     }
-    if (exams?.ok && Array.isArray(exams.upcomingExams)) findings.push(...examFindings(exams.upcomingExams, shanghaiNowParts(now).time.slice(0, 5)));
-    const low = electricFinding(electric as ElectricResult | null);
-    if (low) findings.push(low);
-    const sentBefore = { ...(state.sent ?? {}) };
-    // 电费回到正常了：忘掉提醒过，下次再低就再说
-    if (electric?.ok && !low) delete sentBefore["electric:low"];
-    const loans = Array.isArray(library?.overview?.loans) ? library.overview.loans as Loan[] : [];
-    if (library?.ok) findings.push(...libraryFindings(loans, today));
+    : null;
+  const todoItems = Array.isArray(sources.timetable?.openTodos) ? sources.timetable!.openTodos as Array<Record<string, any>> : [];
+  const exams = (Array.isArray(sources.exams?.upcomingExams) ? sources.exams!.upcomingExams as Array<Record<string, any>> : [])
+    .filter((exam) => typeof exam.daysUntil === "number" && exam.daysUntil >= 0 && exam.daysUntil <= 14 && exam.courseName)
+    .slice(0, 4)
+    .map((exam) => ({
+      courseName: text(exam.courseName),
+      examTime: text(exam.examTime),
+      location: text(exam.location) === "待定" ? "" : text(exam.location),
+      seat: text(exam.seat),
+      daysUntil: exam.daysUntil as number,
+    }));
+  const electric = sources.electric?.ok
+    ? { balance: num(sources.electric.balanceYuan), remainKwh: num(sources.electric.remainKwh), low: Boolean(sources.electric.lowElectricAlert), dorm: text(sources.electric.dorm) }
+    : null;
+  const loans = (Array.isArray(sources.library?.overview?.loans) ? sources.library!.overview.loans as Loan[] : [])
+    .map((loan) => ({ loan, days: loan.title && loan.dueDate ? daysBetween(today, loan.dueDate.slice(0, 10)) : null }))
+    .filter((item): item is { loan: Loan; days: number } => item.days !== null && item.days <= 7)
+    .slice(0, 4)
+    .map(({ loan, days }) => ({ title: text(loan.title), dueDate: text(loan.dueDate).slice(0, 10), days, renewLeft: typeof loan.renewLeft === "number" ? loan.renewLeft : null }));
+  const notes: string[] = [];
+  if (!sources.hasJwxt) notes.push("还没连上教务，课表、考试和成绩读不到。打开一次课表页登录教务就好。");
+  else if (!knowsCourses || sources.timetable?.courseFetchNotice) notes.push("教务登录好像过期了，课表、考试和成绩读不到。去课表页重新登录一下。");
+  return {
+    at: now.getTime(),
+    date: today,
+    days,
+    week,
+    todos: {
+      total: typeof sources.timetable?.openTodosTotal === "number" ? sources.timetable.openTodosTotal : todoItems.length,
+      items: todoItems.slice(0, 3).map((item) => ({ title: text(item.title), date: text(item.date), overdue: Boolean(item.overdue) })),
+    },
+    exams,
+    electric,
+    loans,
+    notes,
+  };
+}
 
-    const { fresh, sent } = pickUnsent(findings, { ...state, sent: sentBefore }, now.getTime());
-    for (const finding of fresh) sent[finding.key] = now.getTime();
-    next.sent = sent;
-    return { fresh, state: next };
-  } finally {
-    clearTimeout(timer);
+/** 比对出要发的提醒，算出新的状态。 */
+export function evaluateWatch(sources: WatchSources, state: WatchState, now: Date) {
+  const today = shanghaiNowParts(now).date;
+  const findings: WatchFinding[] = [];
+  const next: WatchState = { ...state };
+  if (sources.grades?.ok) {
+    const diff = diffGrades(sources.grades.data, state);
+    findings.push(...diff.findings);
+    next.grades = diff.keys;
+    next.gradesSeeded = true;
   }
+  if (sources.exams?.ok && Array.isArray(sources.exams.upcomingExams)) {
+    findings.push(...examFindings(sources.exams.upcomingExams, shanghaiNowParts(now).time.slice(0, 5)));
+  }
+  const low = electricFinding(sources.electric as ElectricResult | null);
+  if (low) findings.push(low);
+  const sentBefore = { ...(state.sent ?? {}) };
+  // 电费回到正常了：忘掉提醒过，下次再低就再说
+  if (sources.electric?.ok && !low) delete sentBefore["electric:low"];
+  const loans = Array.isArray(sources.library?.overview?.loans) ? sources.library!.overview.loans as Loan[] : [];
+  if (sources.library?.ok) findings.push(...libraryFindings(loans, today));
+
+  const { fresh, sent } = pickUnsent(findings, { ...state, sent: sentBefore }, now.getTime());
+  for (const finding of fresh) sent[finding.key] = now.getTime();
+  next.sent = sent;
+  return { fresh, state: next };
 }
 
 async function sendNotice(userId: number, findings: WatchFinding[]) {
@@ -255,17 +358,33 @@ async function sendNotice(userId: number, findings: WatchFinding[]) {
   void dispatchRecentWechatNotifications().catch((error) => console.warn("[agent-watch] wechat dispatch failed", error instanceof Error ? error.message : error));
 }
 
-/** 认领并查一条“主动找我”。被别的进程抢先了就跳过。 */
-async function watchOne(row: { id: string; userId: number; schoolId: string; watchState: string; watchedAt: Date | null }, now: Date) {
-  const claimed = await prisma.agentTaskSchedule.updateMany({
-    where: { id: row.id, watchedAt: row.watchedAt },
+type WatchRow = { userId: number; watchState: string; watchedAt: Date | null };
+
+/** 认领并查一个人：发该发的提醒，存状态和“今天”。被别的进程抢先了就返回 null。 */
+async function watchOne(row: WatchRow, now: Date): Promise<TodaySnapshot | null> {
+  const claimed = await prisma.agentWatch.updateMany({
+    where: { userId: row.userId, enabled: true, watchedAt: row.watchedAt },
     data: { watchedAt: now },
   });
-  if (claimed.count !== 1) return;
-  const result = await checkUserEvents(row.userId, row.schoolId, parseWatchState(row.watchState), now);
-  if (!result) return;
-  if (result.fresh.length) await sendNotice(row.userId, result.fresh);
-  await prisma.agentTaskSchedule.update({ where: { id: row.id }, data: { watchState: JSON.stringify(result.state) } }).catch(() => undefined);
+  if (claimed.count !== 1) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  try {
+    const built = await buildAgentPersonalContext(row.userId, "", controller.signal);
+    if (!built) return null;
+    built.personal.now = now;
+    const sources = await readWatchSources(built.personal);
+    const result = evaluateWatch(sources, parseWatchState(row.watchState), now);
+    const snapshot = buildTodaySnapshot(sources, now);
+    if (result.fresh.length) await sendNotice(row.userId, result.fresh);
+    await prisma.agentWatch.updateMany({
+      where: { userId: row.userId, enabled: true },
+      data: { watchState: JSON.stringify(result.state), snapshot: JSON.stringify(snapshot) },
+    });
+    return snapshot;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 let ticking = false;
@@ -277,17 +396,14 @@ export async function runProactiveWatch(now = new Date(), isStopping: () => bool
   ticking = true;
   let done = 0;
   try {
-    const config = await getAgentTaskConfig();
-    if (config.audience === "off") return 0;
-    const rows = await prisma.agentTaskSchedule.findMany({
+    const rows = await prisma.agentWatch.findMany({
       where: {
-        proactive: true,
         enabled: true,
         OR: [{ watchedAt: null }, { watchedAt: { lt: new Date(now.getTime() - WATCH_INTERVAL_MS) } }],
       },
       orderBy: { watchedAt: { sort: "asc", nulls: "first" } },
       take: WATCH_BATCH,
-      select: { id: true, userId: true, schoolId: true, watchState: true, watchedAt: true },
+      select: { userId: true, watchState: true, watchedAt: true },
     });
     for (const row of rows) {
       if (isStopping()) break;
@@ -309,4 +425,74 @@ export function startProactiveWatch(isStopping: () => boolean) {
     void runProactiveWatch(new Date(), isStopping).catch((error) => console.warn("[agent-watch] tick failed", error instanceof Error ? error.message : error));
   }, TICK_MS);
   timer.unref?.();
+}
+
+// ---------- 开关和首页 ----------
+
+/** 打开或关掉“帮我盯着”。关掉时见过的成绩、发过的提醒和“今天”一并清掉。 */
+export async function setAgentWatch(userId: number, enabled: boolean) {
+  if (enabled) {
+    await prisma.agentWatch.upsert({
+      where: { userId },
+      create: { userId, enabled: true },
+      update: { enabled: true },
+    });
+  } else {
+    await prisma.agentWatch.updateMany({ where: { userId }, data: { enabled: false, watchState: "", snapshot: "", watchedAt: null } });
+  }
+  return { enabled };
+}
+
+/** 打开拾间AI 首页时：超过这么久没查就当场查一遍。 */
+const PAGE_REFRESH_MS = 15 * 60_000;
+/** 当场查最多等这么久，等不到先给上一份，后台接着查。 */
+const PAGE_WAIT_MS = 9_000;
+
+function parseSnapshot(raw: string): TodaySnapshot | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as TodaySnapshot;
+  } catch {
+    return null;
+  }
+}
+
+/** 拾间AI 首页要的：“帮我盯着”开没开、今天的快照、最近替你做的事。 */
+export async function getAssistantToday(userId: number, now = new Date()) {
+  const [row, recent] = await Promise.all([
+    prisma.agentWatch.findUnique({ where: { userId }, select: { userId: true, enabled: true, watchState: true, watchedAt: true, snapshot: true } }),
+    prisma.notification.findMany({
+      where: { userId, source: AGENT_TASK_NOTICE_SOURCE, createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
+      orderBy: { createdAt: "desc" },
+      take: 4,
+      select: { id: true, title: true, content: true, link: true, createdAt: true, readAt: true },
+    }).catch(() => []),
+  ]);
+  let snapshot = row?.enabled ? parseSnapshot(row.snapshot) : null;
+  let refreshing = false;
+  let checkedAt = row?.watchedAt ? row.watchedAt.getTime() : null;
+  if (row?.enabled && (!row.watchedAt || now.getTime() - row.watchedAt.getTime() > PAGE_REFRESH_MS)) {
+    const run = watchOne(row, now).catch((error) => {
+      console.warn("[agent-watch] page refresh failed", userId, error instanceof Error ? error.message : error);
+      return null;
+    });
+    const fresh = await Promise.race([run, new Promise<"slow">((resolve) => setTimeout(() => resolve("slow"), PAGE_WAIT_MS))]);
+    if (fresh === "slow") refreshing = true;
+    else if (fresh) {
+      snapshot = fresh;
+      checkedAt = fresh.at;
+    }
+  }
+  return {
+    watch: { enabled: Boolean(row?.enabled), checkedAt, refreshing },
+    snapshot,
+    recent: recent.map((item) => ({
+      id: item.id,
+      title: item.title,
+      content: item.content.split("\n")[0].slice(0, 80),
+      link: item.link,
+      at: item.createdAt.getTime(),
+      read: Boolean(item.readAt),
+    })),
+  };
 }

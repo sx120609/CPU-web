@@ -299,6 +299,31 @@ export interface PersonalAgentStreamOptions {
   onDone?: (response: PersonalAgentResponse) => void;
 }
 
+/** 拾间AI 首页的“今天”。snapshot 只在打开了“帮我盯着”时有。 */
+export interface AssistantTodaySnapshot {
+  at: number;
+  date: string;
+  days: Array<{
+    date: string;
+    weekday: string;
+    label: string;
+    courses: Array<{ time: string; name: string; location: string }>;
+    agenda: Array<{ title: string; time: string; location: string; done: boolean }>;
+  }>;
+  week: { courses: number; sessions: number; earlyDays: number } | null;
+  todos: { total: number; items: Array<{ title: string; date: string; overdue: boolean }> };
+  exams: Array<{ courseName: string; examTime: string; location: string; seat: string; daysUntil: number }>;
+  electric: { balance: number | null; remainKwh: number | null; low: boolean; dorm: string } | null;
+  loans: Array<{ title: string; dueDate: string; days: number; renewLeft: number | null }>;
+  notes: string[];
+}
+
+export interface AssistantToday {
+  watch: { enabled: boolean; checkedAt: number | null; refreshing: boolean };
+  snapshot: AssistantTodaySnapshot | null;
+  recent: Array<{ id: number; title: string; content: string; link: string | null; at: number; read: boolean }>;
+}
+
 export const searchApi = {
   search: (q: string, params?: { scope?: "services" }, options?: RequestOptions) =>
     request.get<SearchResult>("/search", { q, ...params }, options),
@@ -330,6 +355,10 @@ export const searchApi = {
     history: CampusAssistantMessage[],
     options: CampusAssistantStreamOptions,
   ) => streamAssistant(message, history, options),
+  assistantToday: (options?: RequestOptions) =>
+    request.get<AssistantToday>("/search/assistant/today", undefined, { ...options, cacheTtlMs: 0 }),
+  setAssistantWatch: (enabled: boolean, options?: RequestOptions) =>
+    request.put<{ watch: { enabled: boolean } }>("/search/assistant/watch", { enabled }, options),
   getPersonalAgentState: (options?: RequestOptions) =>
     // 授权和记忆刚改完就要读到新值，不走通用 GET 缓存（它先回旧值再后台刷新）。
     request.get<{ permissions: PersonalAgentPermissions; memories: PersonalAgentMemory[]; consent?: PersonalAgentConsentState }>(

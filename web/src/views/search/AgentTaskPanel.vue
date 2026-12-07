@@ -65,6 +65,7 @@
         <span v-if="current && (isActive(current.status) || !lastAnswerKey)" class="at-usage" :title="usageTitle(current)">
           {{ usageText(current) }}
         </span>
+        <button v-if="!docked && !current && options?.enabled" type="button" class="at-icon-btn" aria-label="设置" title="设置" @click="openSettings"><SjIcon name="gear" /></button>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="回到对话" title="回到对话" @click="emit('close')"><SjIcon name="ask" /></button>
       </header>
 
@@ -77,16 +78,6 @@
         <p v-if="!current && view === 'task'" class="at-stage at-plain">正在读取…</p>
         <div v-else-if="!current" class="at-stage">
           <h3 class="at-hello">交给拾间AI 一件事</h3>
-          <p class="at-sub">它在后台一步步做，做完在这里交成果。中途可以关掉页面，也可以随时再补一句。</p>
-          <div v-if="options.key || options.platform" class="at-proactive" :class="{ 'is-on': proactive?.enabled }">
-            <span class="at-proactive-copy">
-              <b>主动找我</b>
-              <small v-if="proactive?.enabled">新成绩、考试、电费、借阅有情况随时告诉你；每天 {{ proactive.timeOfDay }} 再把第二天看一遍{{ proactive.lastError ? ` · ${proactive.lastError}` : "" }}</small>
-              <small v-else>出了新成绩、明天有考试、电费快没了、书快到期，随时告诉你；每天到点再把第二天看一遍，没事不打扰。随时提醒不花额度，每天那一遍用你的中转站额度。</small>
-            </span>
-            <label class="at-time"><input v-model="proactiveTime" type="time" aria-label="每天几点" :disabled="busy" @change="changeProactiveTime" /></label>
-            <button type="button" class="at-btn" :class="{ 'is-quiet': proactive?.enabled }" :disabled="busy" @click="toggleProactive">{{ proactive?.enabled ? "关闭" : "打开" }}</button>
-          </div>
         </div>
 
         <!-- ------------------------------------------------------------ 对话 -->
@@ -238,95 +229,8 @@
               @keydown="onInputKeydown"
             ></textarea>
             <div class="at-composer-row" @click.stop>
-              <!-- 用谁的额度（管理员才有站内线路） -->
-              <div v-if="!current && options.platform" class="at-chipwrap">
-                <button type="button" class="at-chip" :aria-expanded="menu === 'source'" @click="toggleMenu('source')"><span>{{ keySource === "platform" ? "站内线路" : `我的${options.relay.name}密钥` }}</span><SjIcon name="chevdown" /></button>
-                <div v-if="menu === 'source'" class="at-pop" role="menu">
-                  <button type="button" role="menuitemradio" :aria-checked="keySource === 'own'" @click="pickSource('own')"><span><b>我的{{ options.relay.name }}密钥</b><small>{{ options.key ? options.key.hint : "还没有填" }}</small></span><SjIcon v-if="keySource === 'own'" name="check" /></button>
-                  <button type="button" role="menuitemradio" :aria-checked="keySource === 'platform'" @click="pickSource('platform')"><span><b>站内线路</b><small>仅管理员 · {{ options.platform.model }}</small></span><SjIcon v-if="keySource === 'platform'" name="check" /></button>
-                </div>
-              </div>
-
-              <!-- 模型 -->
-              <div v-if="showModelChip" class="at-chipwrap">
-                <button type="button" class="at-chip" :aria-expanded="menu === 'model'" :disabled="modelLocked" :title="modelLocked ? '任务进行中不能换模型' : '换模型'" @click="toggleMenu('model')"><span>{{ shownModel || "选模型" }}</span><SjIcon v-if="!modelLocked" name="chevdown" /></button>
-                <div v-if="menu === 'model'" class="at-pop is-wide" :class="{ 'is-tight': modelPopTight }" role="menu">
-                  <label v-if="models.length > 8" class="at-pop-search"><SjIcon name="search" /><input v-model="modelQuery" type="search" placeholder="搜索模型" aria-label="搜索模型" /></label>
-                  <p v-if="modelPriceLegend && modelGroups.length" class="at-pop-cap">{{ modelPriceLegend }}</p>
-                  <div ref="modelListRef" class="at-pop-list">
-                    <template v-for="group in modelGroups" :key="group.name">
-                      <p v-if="group.name" class="at-pop-group">{{ group.name }}</p>
-                      <button v-for="id in group.models" :key="id" type="button" class="at-pop-model" role="menuitemradio" :aria-checked="id === shownModel" :title="id" @click="pickModel(id)">
-                        <b>{{ id }}</b>
-                        <small v-if="modelPrice(id)">{{ modelPrice(id) }}</small>
-                        <i><SjIcon v-if="id === shownModel" name="check" /></i>
-                      </button>
-                    </template>
-                    <p v-if="!modelGroups.length" class="at-pop-note">{{ modelsLoading ? "正在读取…" : modelsMessage || "没有找到" }}</p>
-                  </div>
-                  <p v-if="modelsMessage && modelGroups.length" class="at-pop-note is-warn">{{ modelsMessage }}</p>
-                  <p v-else-if="modelPriceNote" class="at-pop-note is-model"><b>{{ modelPriceNote.head }}</b><span :title="modelPopTight ? modelPriceNote.rest : undefined">{{ modelPriceNote.rest }}</span></p>
-                  <button type="button" class="at-pop-foot" :disabled="modelsLoading" @click="loadModels(true)"><SjIcon name="repeat" />{{ modelsLoading ? "正在读取…" : "重新读取模型列表" }}</button>
-                </div>
-              </div>
-
-              <!-- 定时（只在新任务时） -->
-              <div v-if="!current" class="at-chipwrap">
-                <button type="button" class="at-chip" :class="{ 'is-on': repeat }" :aria-expanded="menu === 'repeat'" @click="toggleMenu('repeat')"><SjIcon name="history" /><span :class="{ 'at-chip-long': !repeat }">{{ repeat ? repeatLabel : "定时" }}</span></button>
-                <div v-if="menu === 'repeat'" class="at-pop is-form">
-                  <label class="at-check"><input v-model="repeat" type="checkbox" /><span>定时重复做</span></label>
-                  <template v-if="repeat">
-                    <div class="at-seg" role="radiogroup" aria-label="多久一次">
-                      <button type="button" role="radio" :aria-checked="repeatKind === 'daily'" :class="{ 'is-on': repeatKind === 'daily' }" @click="repeatKind = 'daily'">每天</button>
-                      <button type="button" role="radio" :aria-checked="repeatKind === 'weekly'" :class="{ 'is-on': repeatKind === 'weekly' }" @click="repeatKind = 'weekly'">每周几</button>
-                    </div>
-                    <div v-if="repeatKind === 'weekly'" class="at-days" role="group" aria-label="每周哪几天">
-                      <button v-for="(name, index) in weekdayNames" :key="name" type="button" :aria-pressed="repeatDays.includes(index + 1)" :class="{ 'is-on': repeatDays.includes(index + 1) }" @click="toggleDay(index + 1)">{{ name }}</button>
-                    </div>
-                    <label class="at-time"><span>几点开始（北京时间）</span><input v-model="repeatTime" type="time" required /></label>
-                  </template>
-                  <p class="at-pop-note">到点自动开一个任务，做完发站内通知。那时电脑没开的话，要用电脑的步骤会等电脑上线再做。</p>
-                </div>
-              </div>
-
-              <!-- 这台电脑（只在开新任务时；做着的任务要用电脑会在上面单独提示） -->
-              <div v-if="!current" class="at-chipwrap">
-                <button type="button" class="at-chip" :aria-expanded="menu === 'node'" @click="toggleMenu('node')"><i class="at-led" :class="options.node.online ? 'is-ok' : localNodeConnecting ? 'is-warn' : 'is-off'"></i><span class="at-chip-long">{{ options.node.online ? (nodeFullAccess ? "电脑 · 完全权限" : "电脑已连接") : localNodeConnecting ? "正在连接电脑" : "电脑未连接" }}</span><SjIcon name="device" class="at-chip-ico" /></button>
-                <div v-if="menu === 'node'" class="at-pop is-form">
-                  <template v-if="options.node.online">
-                    <p class="at-pop-text"><b>{{ options.node.deviceName || "这台电脑" }}</b>{{ nodeAbilities }}</p>
-                    <div v-if="localNodeOnline" class="at-pop-actions">
-                      <button type="button" class="at-btn is-quiet" @click="desktopNode.showBrowser">打开 AI 浏览器</button>
-                      <button type="button" class="at-btn is-quiet" @click="desktopNode.openWorkspace">打开工作文件夹</button>
-                    </div>
-                    <div class="at-pop-rule"></div>
-                    <template v-if="nodeFullAccess">
-                      <p class="at-pop-text"><b>完全权限已开启</b>任务可以在这台电脑上运行命令，读写任何你能打开的文件。</p>
-                      <div v-if="localNodeOnline" class="at-pop-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去关闭</button></div>
-                    </template>
-                    <template v-else-if="nodeFullAccessAvailable">
-                      <p class="at-pop-text"><b>完全权限没开</b>现在任务只能用 AI 浏览器和工作文件夹。开启后可以运行命令、装依赖、跑脚本，读写别处的文件。</p>
-                      <div v-if="localNodeOnline && desktopNode.canEnableFullAccess" class="at-pop-actions"><button type="button" class="at-btn" :disabled="nodeEnabling || fullAccessSyncing" @click="enableFullAccess">{{ nodeEnabling ? "等你确认…" : fullAccessSyncing ? "正在开启…" : "开启完全权限" }}</button></div>
-                      <p v-else class="at-pop-note">在那台电脑的桌面端“工具 → 拾间节点”里打开。</p>
-                    </template>
-                    <p v-else class="at-pop-note">桌面端更新到新版后，可以给任务开“完全权限”：运行命令、读写任意位置的文件。</p>
-                  </template>
-                  <template v-else-if="nodeState && !nodeState.enabled">
-                    <p class="at-pop-text">这台电脑还没接上，任务只能用站内数据。开启拾间节点后可以上网查资料、读文档、点页面填表单、把结果存成文件。</p>
-                    <div class="at-pop-actions"><button type="button" class="at-btn" :disabled="nodeEnabling" @click="enableNode">{{ nodeEnabling ? "等你确认…" : "开启拾间节点" }}</button></div>
-                  </template>
-                  <template v-else-if="nodeState && localNodeConnecting && nodeUnseen">
-                    <p class="at-pop-text">这台电脑的节点开着，但这个账号下没看到它。确认桌面端登录的是同一个账号。</p>
-                    <div class="at-pop-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去设置</button></div>
-                  </template>
-                  <p v-else-if="nodeState && localNodeConnecting" class="at-pop-text">正在连接这台电脑…</p>
-                  <template v-else-if="nodeState">
-                    <p class="at-pop-text">{{ nodeState.message || "这台电脑没连上" }}，任务只能用站内数据。</p>
-                    <div class="at-pop-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去设置</button></div>
-                  </template>
-                  <p v-else class="at-pop-text">电脑没有连接，任务只能用站内数据。要上网查资料、读文档、存文件，在电脑上打开桌面客户端，进“工具 → 拾间节点”开启。</p>
-                </div>
-              </div>
+              <!-- 模型：点开是一整块面板 -->
+              <button v-if="showModelChip" type="button" class="at-chip" :aria-expanded="menu === 'model'" :disabled="modelLocked" :title="modelLocked ? '任务进行中不能换模型' : '换模型'" @click="toggleMenu('model')"><span>{{ shownModel || "选模型" }}</span><SjIcon v-if="!modelLocked" name="chevdown" /></button>
 
               <span class="at-gap"></span>
               <button v-if="current && isActive(current.status)" type="button" class="at-send is-stop" aria-label="停止" title="停止" :disabled="stopping" @click="stopCurrent"><SjIcon name="stop" /></button>
@@ -344,11 +248,39 @@
       </template>
     </section>
 
-    <!-- ================================================================ 模型与电脑 -->
-    <div v-if="settingsOpen && options" class="at-sheet-scrim" @click.self="settingsOpen = false">
-      <section class="at-sheet" role="dialog" aria-label="模型与密钥">
+    <!-- ================================================================ 选模型 -->
+    <div v-if="menu === 'model'" class="at-sheet-scrim" @click.self="menu = ''">
+      <section class="at-sheet is-models" role="dialog" aria-label="选模型">
         <header>
-          <h3>{{ options.key ? "模型与密钥" : "先接上模型" }}</h3>
+          <h3>选模型</h3>
+          <button type="button" class="at-icon-btn" aria-label="关闭" @click="menu = ''"><SjIcon name="x" /></button>
+        </header>
+        <label class="at-models-search"><SjIcon name="search" /><input v-model="modelQuery" type="search" placeholder="搜索模型" aria-label="搜索模型" /></label>
+        <p v-if="modelPriceLegend && modelGroups.length" class="at-models-cap"><span>模型</span><span>{{ modelPriceLegend }}</span></p>
+        <div ref="modelListRef" class="at-models" role="menu">
+          <template v-for="group in modelGroups" :key="group.name">
+            <p v-if="group.name" class="at-models-group">{{ group.name }}</p>
+            <button v-for="id in group.models" :key="id" type="button" class="at-models-row" role="menuitemradio" :aria-checked="id === shownModel" :title="id" @click="pickModel(id)">
+              <b>{{ id }}</b>
+              <small v-if="modelPrice(id)">{{ modelPrice(id) }}</small>
+              <i><SjIcon v-if="id === shownModel" name="check" /></i>
+            </button>
+          </template>
+          <p v-if="!modelGroups.length" class="at-models-note">{{ modelsLoading ? "正在读取…" : modelsMessage || "没有找到" }}</p>
+        </div>
+        <footer class="at-models-foot">
+          <p v-if="modelsMessage && modelGroups.length" class="is-warn">{{ modelsMessage }}</p>
+          <p v-else-if="modelPriceNote"><b>{{ modelPriceNote.head }}</b>{{ modelPriceNote.rest }}</p>
+          <button type="button" class="at-link-btn" :disabled="modelsLoading" @click="loadModels(true)"><SjIcon name="repeat" />{{ modelsLoading ? "正在读取…" : "重新读取模型列表" }}</button>
+        </footer>
+      </section>
+    </div>
+
+    <!-- ================================================================ 设置 -->
+    <div v-if="settingsOpen && options" class="at-sheet-scrim" @click.self="settingsOpen = false">
+      <section class="at-sheet" role="dialog" aria-label="设置">
+        <header>
+          <h3>{{ options.key || options.platform ? "设置" : "先接上模型" }}</h3>
           <button type="button" class="at-icon-btn" aria-label="关闭" @click="settingsOpen = false"><SjIcon name="x" /></button>
         </header>
         <div class="at-sheet-body">
@@ -393,6 +325,59 @@
           </form>
           <p class="at-sheet-fine">保存前会用它向{{ options.relay.name }}要一次模型列表，确认能用。密钥加密存在拾间，只在替你跑任务、读取模型和余额时使用，页面上只显示首尾几位，随时可以删掉。</p>
           <button v-if="options.key" type="button" class="at-link-btn is-danger" :disabled="busy" @click="removeKey">删除已保存的密钥</button>
+
+          <section v-if="options.platform" class="at-set">
+            <h4>用谁的额度</h4>
+            <div class="at-seg" role="radiogroup" aria-label="用谁的额度">
+              <button type="button" role="radio" :aria-checked="keySource === 'own'" :class="{ 'is-on': keySource === 'own' }" @click="pickSource('own')">我的{{ options.relay.name }}密钥</button>
+              <button type="button" role="radio" :aria-checked="keySource === 'platform'" :class="{ 'is-on': keySource === 'platform' }" @click="pickSource('platform')">站内线路（仅管理员）</button>
+            </div>
+          </section>
+
+          <section v-if="options.key || options.platform" class="at-set">
+            <h4>主动找我</h4>
+            <div class="at-set-row">
+              <p>{{ proactive?.enabled ? `每天 ${proactive.timeOfDay} 把第二天看一遍，有要紧的才发你一条` : "每天到点把第二天的课、考试、成绩、电费、借阅看一遍，有要紧的才发你一条。用你的额度跑一小会儿。" }}<em v-if="proactive?.lastError"> · {{ proactive.lastError }}</em></p>
+              <label class="at-time"><input v-model="proactiveTime" type="time" aria-label="每天几点" :disabled="busy" @change="changeProactiveTime" /></label>
+              <button type="button" class="at-btn" :class="{ 'is-quiet': proactive?.enabled }" :disabled="busy" @click="toggleProactive">{{ proactive?.enabled ? "关闭" : "打开" }}</button>
+            </div>
+          </section>
+
+          <section class="at-set">
+            <h4>这台电脑</h4>
+            <template v-if="options.node.online">
+              <p class="at-set-text"><b>{{ options.node.deviceName || "这台电脑" }}</b>{{ nodeAbilities }}</p>
+              <div v-if="localNodeOnline" class="at-set-actions">
+                <button type="button" class="at-btn is-quiet" @click="desktopNode.showBrowser">打开 AI 浏览器</button>
+                <button type="button" class="at-btn is-quiet" @click="desktopNode.openWorkspace">打开工作文件夹</button>
+              </div>
+              <div class="at-set-rule"></div>
+              <template v-if="nodeFullAccess">
+                <p class="at-set-text"><b>完全权限已开启</b>任务可以在这台电脑上运行命令，读写任何你能打开的文件。</p>
+                <div v-if="localNodeOnline" class="at-set-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去关闭</button></div>
+              </template>
+              <template v-else-if="nodeFullAccessAvailable">
+                <p class="at-set-text"><b>完全权限没开</b>现在任务只能用 AI 浏览器和工作文件夹。开启后可以运行命令、装依赖、跑脚本，读写别处的文件。</p>
+                <div v-if="localNodeOnline && desktopNode.canEnableFullAccess" class="at-set-actions"><button type="button" class="at-btn" :disabled="nodeEnabling || fullAccessSyncing" @click="enableFullAccess">{{ nodeEnabling ? "等你确认…" : fullAccessSyncing ? "正在开启…" : "开启完全权限" }}</button></div>
+                <p v-else class="at-set-note">在那台电脑的桌面端“工具 → 拾间节点”里打开。</p>
+              </template>
+              <p v-else class="at-set-note">桌面端更新到新版后，可以给任务开“完全权限”：运行命令、读写任意位置的文件。</p>
+            </template>
+            <template v-else-if="nodeState && !nodeState.enabled">
+              <p class="at-set-text">这台电脑还没接上，任务只能用站内数据。开启拾间节点后可以上网查资料、读文档、点页面填表单、把结果存成文件。</p>
+              <div class="at-set-actions"><button type="button" class="at-btn" :disabled="nodeEnabling" @click="enableNode">{{ nodeEnabling ? "等你确认…" : "开启拾间节点" }}</button></div>
+            </template>
+            <template v-else-if="nodeState && localNodeConnecting && nodeUnseen">
+              <p class="at-set-text">这台电脑的节点开着，但这个账号下没看到它。确认桌面端登录的是同一个账号。</p>
+              <div class="at-set-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去设置</button></div>
+            </template>
+            <p v-else-if="nodeState && localNodeConnecting" class="at-set-text">正在连接这台电脑…</p>
+            <template v-else-if="nodeState">
+              <p class="at-set-text">{{ nodeState.message || "这台电脑没连上" }}，任务只能用站内数据。</p>
+              <div class="at-set-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去设置</button></div>
+            </template>
+            <p v-else class="at-set-text">电脑没有连接，任务只能用站内数据。要上网查资料、读文档、存文件，在电脑上打开桌面客户端，进“工具 → 拾间节点”开启。</p>
+          </section>
         </div>
       </section>
     </div>
@@ -444,9 +429,9 @@ type Menu = "" | "source" | "model" | "repeat" | "node";
 const LIVE_ROWS = 8;
 const quiet = { suppressErrorMessage: true } as const;
 const examples = [
-  "查一下近三年口服 PROTAC 递送的综述，整理成带出处的要点，存成文件",
-  "对照我的课表和日程，排一份这两周的期末复习计划",
-  "查三家药企的校招岗位和截止时间，做成表格存下来",
+  "排一份这两周的期末复习计划",
+  "每天晚上把第二天的课发我",
+  "查三家药企的校招截止时间",
 ];
 const weekdayNames = ["一", "二", "三", "四", "五", "六", "日"];
 
@@ -474,7 +459,6 @@ const models = ref<string[]>([]);
 const modelQuery = ref("");
 const modelListRef = ref<HTMLElement | null>(null);
 /** 弹层上方地方不够：底下那段价钱说明收成一行，把高度让给列表。 */
-const modelPopTight = ref(false);
 const modelsMessage = ref("");
 const modelsLoading = ref(false);
 const keyStatus = ref<AgentTaskBalance | null>(null);
@@ -931,17 +915,11 @@ const shownModel = computed(() => {
 });
 /** 选模型的列表：按厂商分组，同一系列里新版本在前，出图模型不列。 */
 const modelGroups = computed(() => groupModels(models.value, modelDetails.value, { selected: shownModel.value, query: modelQuery.value }));
-// 搜索时列表长短在变：重新量一次弹层的高度
-watch(modelQuery, () => { if (menu.value === "model") void nextTick(settleModelList); });
-const repeatLabel = computed(() => {
-  const days = repeatKind.value === "daily" ? "每天" : `每周${repeatDays.value.map((day) => weekdayNames[day - 1]).join("")}`;
-  return `${days} ${repeatTime.value}`;
-});
 const composerDisabled = computed(() => current.value?.status === "failed");
 
 const placeholder = computed(() => {
   const task = current.value;
-  if (!task) return "把要做的事写清楚：要查什么、整理成什么样、要不要存成文件";
+  if (!task) return "想让它做什么？要定时就直接说，比如“每天晚上把第二天课表发我”";
   if (isActive(task.status)) return "再说一句，它做完这一步就会看到";
   if (task.status === "paused") return "可以补一句要求再接着做";
   if (task.status === "failed") return "这个任务没做成";
@@ -982,36 +960,8 @@ function toggleMenu(name: Menu) {
   if (menu.value === "model") {
     modelQuery.value = "";
     if (!models.value.length) void loadModels();
-    void nextTick(settleModelList);
+    void nextTick(revealSelectedModel);
   }
-}
-
-/** 弹层朝上开，上面是站点顶栏：地方不够时把列表压矮；压到露不出八行，就先把价钱说明收成一行。 */
-async function settleModelList() {
-  const list = modelListRef.value;
-  if (!list) return;
-  list.style.maxHeight = "";
-  modelPopTight.value = false;
-  await nextTick();
-  let over = modelPopOverflow();
-  if (over > 0 && list.clientHeight - over < 240) {
-    modelPopTight.value = true;
-    await nextTick();
-    over = modelPopOverflow();
-  }
-  if (over > 0) list.style.maxHeight = `${Math.max(120, list.clientHeight - over)}px`;
-  revealSelectedModel();
-}
-
-/** 弹层顶出任务页多少像素；没顶出去是负数。 */
-function modelPopOverflow() {
-  const list = modelListRef.value;
-  const pop = list?.closest<HTMLElement>(".at-pop");
-  const root = list?.closest<HTMLElement>(".at");
-  if (!pop || !root) return 0;
-  // 开场动画还没走完时弹层比最后的位置低 6px，一并留出来
-  const limit = Math.max(root.getBoundingClientRect().top, 0) + 14;
-  return limit - pop.getBoundingClientRect().top;
 }
 
 /** 打开模型列表时把当前选的那个滚到看得见的地方，连同它那一组的组名。 */
@@ -1023,7 +973,7 @@ function revealSelectedModel() {
   const top = row.offsetTop;
   if (top + row.offsetHeight <= list.clientHeight) return;
   let header: Element | null = row.previousElementSibling;
-  while (header && !header.classList.contains("at-pop-group")) header = header.previousElementSibling;
+  while (header && !header.classList.contains("at-models-group")) header = header.previousElementSibling;
   const headerTop = header instanceof HTMLElement ? header.offsetTop : top;
   list.scrollTop = top - headerTop + row.offsetHeight <= list.clientHeight ? headerTop : top - (list.clientHeight - row.offsetHeight) / 2;
 }
@@ -1031,26 +981,19 @@ function revealSelectedModel() {
 function closeMenuOnOutside(event: PointerEvent) {
   if (!menu.value) return;
   const target = event.target as Element | null;
-  if (target?.closest?.(".at-chipwrap")) return;
+  if (target?.closest?.(".at-chipwrap, .at-sheet")) return;
   menu.value = "";
 }
 
 function pickSource(value: AgentTaskKeySource) {
   keySource.value = value;
   menu.value = "";
-  if (value === "own" && !options.value?.key) openSettings();
 }
 
 function pickModel(id: string) {
   if (current.value) resumeModel.value = id;
   else model.value = id;
   menu.value = "";
-}
-
-function toggleDay(day: number) {
-  repeatDays.value = repeatDays.value.includes(day)
-    ? repeatDays.value.filter((item) => item !== day)
-    : [...repeatDays.value, day].sort((a, b) => a - b);
 }
 
 function focusComposer() {
@@ -1108,8 +1051,8 @@ async function loadModels(fresh = false) {
     modelsMessage.value = "模型列表暂时读不到，稍后再试";
   } finally {
     modelsLoading.value = false;
-    // 列表是开着弹层时才读回来的：内容变了，重新量一次高度
-    if (menu.value === "model") void nextTick(settleModelList);
+    // 列表是开着面板时才读回来的：把选中的那个滚出来
+    if (menu.value === "model") void nextTick(revealSelectedModel);
   }
 }
 

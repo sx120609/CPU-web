@@ -62,6 +62,7 @@ import { readCachedDepartmentContactSearch, searchDepartmentContactsWithAi } fro
 import { isDepartmentContactCampus } from "../services/departmentContacts";
 import { applySchoolToSiteFeatures, requestSchoolId, requireSchoolModule } from "../schools/modules";
 import { agentTaskRouter } from "./agentTasks";
+import { getAssistantToday, setAgentWatch } from "../services/agentTask/watch";
 
 export const searchRouter = Router();
 
@@ -590,6 +591,39 @@ searchRouter.post(
       if (!res.writableEnded) writeAssistantEvent(res, "error", { message: "拾间AI暂时不可用，请稍后再试" });
       streamCompleted = true;
       if (!res.writableEnded) res.end();
+    }
+  },
+);
+
+/** 拾间AI 首页的“今天”：帮我盯着开没开、今天和明天的安排、最近替你做的事。 */
+searchRouter.get(
+  "/assistant/today",
+  securityRateLimit("campus-assistant-history", 30, 60_000),
+  async (req, res, next) => {
+    try {
+      const today = await getAssistantToday(req.user!.userId);
+      res.setHeader("Cache-Control", "private, no-store");
+      ok(res, today);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+const watchToggleSchema = z.object({ enabled: z.boolean() }).strict();
+
+/** 打开或关掉“帮我盯着”：不花额度，代码定时看成绩、考试、电费、借阅，有变化才提醒。 */
+searchRouter.put(
+  "/assistant/watch",
+  securityRateLimit("campus-assistant-history", 20, 60_000),
+  validate(watchToggleSchema),
+  async (req, res, next) => {
+    try {
+      const watch = await setAgentWatch(req.user!.userId, req.body.enabled);
+      res.setHeader("Cache-Control", "private, no-store");
+      ok(res, { watch });
+    } catch (error) {
+      next(error);
     }
   },
 );

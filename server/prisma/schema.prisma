@@ -176,6 +176,7 @@ model User {
   nextSyncRecords              NextSyncRecord[]
   agentTasks                   AgentTask[]
   agentTaskSchedules           AgentTaskSchedule[]
+  agentWatch                   AgentWatch?
   aiKey                        UserAiKey?
   oauthAuthorizationCodes      OAuthAuthorizationCode[]
   oauthAccessTokens            OAuthAccessToken[]
@@ -392,6 +393,25 @@ model UserAiKey {
 }
 
 /// 定时任务：到点自动开一个任务。时间按北京时间。
+/// 拾间AI “帮我盯着”：每人一条。开着就由服务器白天定时（和打开拾间AI 时）比对成绩、考试、电费、借阅，
+/// 有新情况发通知；顺便留一份“今天”的快照给拾间AI 首页。不调模型。
+model AgentWatch {
+  userId     Int       @id
+  enabled    Boolean   @default(true)
+  /// 上次查的时间
+  watchedAt  DateTime?
+  /// 见过的成绩、发过的提醒（JSON）
+  watchState String    @default("")
+  /// 上次查到的“今天”（JSON），拾间AI 首页直接用
+  snapshot   String    @default("")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, watchedAt])
+}
+
 model AgentTaskSchedule {
   id         String    @id
   userId     Int
@@ -414,7 +434,7 @@ model AgentTaskSchedule {
   lastError  String    @default("")
   /// “主动找我”：到点替用户把要紧的事看一遍，有事才发消息。每人最多一条。
   proactive  Boolean   @default(false)
-  /// “主动找我”的事件检查：上次查的时间，和见过的成绩、发过的提醒（JSON）
+  /// 已不用：事件检查搬到了 AgentWatch（列留着，只加不删）
   watchedAt  DateTime?
   watchState String    @default("")
   createdAt  DateTime  @default(now())

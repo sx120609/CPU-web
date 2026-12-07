@@ -86,17 +86,6 @@
         >
           <SjIcon name="task" /><span>任务</span><em v-if="activeTaskCount">{{ activeTaskCount }}</em>
         </button>
-        <button
-          v-if="auth.isLoggedIn && agentStateLoaded"
-          type="button"
-          class="sj-mode"
-          :class="{ 'is-off': !personalModeOn }"
-          :aria-label="personalModeOn ? `个人模式已开，${enabledScopeCount} 项数据已授权，点按管理` : '个人模式已关，点按开启'"
-          :title="personalModeOn ? `个人模式已开 · ${enabledScopeCount} 项数据已授权` : '个人模式已关'"
-          @click="openPersonalMode"
-        >
-          <i></i><span>{{ personalModeOn ? "个人模式" : "个人模式已关" }}</span>
-        </button>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="新建对话" title="新建对话" :disabled="!messages.length" @click="startNewConversation"><SjIcon name="plus" /></button>
         <button v-if="embedded" type="button" class="sj-icon-btn" aria-label="在完整页面打开拾间AI" title="完整页面" @click="openFullPage"><SjIcon name="full" /></button>
         <button v-if="embedded" type="button" class="sj-icon-btn" aria-label="关闭拾间AI" @click="emit('close')"><SjIcon name="x" /></button>
@@ -110,6 +99,7 @@
 
       <div v-else-if="!messages.length" class="sj-stage sj-welcome">
         <h2 class="sj-hello"><SparkMark /><span>{{ welcomeGreeting }}</span></h2>
+        <AssistantToday :data="today" :busy="watchBusy" @ask="sendPrompt" @enable="setWatch(true)" @open="openTodayLink" />
       </div>
 
       <div
@@ -275,6 +265,7 @@
         <button v-for="prompt in welcomePrompts" :key="prompt" type="button" class="sj-prompt" :disabled="assistantQuotaExhausted" @click="sendPrompt(prompt)">{{ prompt }}</button>
       </div>
       <p v-if="auth.isLoggedIn && !messages.length" class="sj-privacy">
+        <template v-if="today?.watch.enabled">帮我盯着已开，不花额度。<button type="button" :disabled="watchBusy" @click="setWatch(false)">关闭</button><br /></template>
         <template v-if="personalModeOn">只在你提问时读取你授权的 {{ enabledScopeCount }} 项数据。<button type="button" @click="permissionsOpen = true">管理授权</button></template>
         <template v-else-if="agentStateLoaded">个人模式已关，不会读取你的课表、成绩等个人数据。<button type="button" @click="openPersonalMode">开启个人模式</button></template>
         <a href="/privacy.html#ai" target="_blank" rel="noopener noreferrer">隐私说明</a>
@@ -320,6 +311,7 @@ import {
   AgentStreamLost,
   JwxtSilentReauthSignal,
   searchApi,
+  type AssistantToday as AssistantTodayData,
   type CampusAssistantAction,
   type CampusAssistantConversation,
   type CampusAssistantGeneratedImage,
@@ -341,6 +333,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useJwxtStore } from "@/stores/jwxt";
 import { useSiteStore } from "@/stores/site";
 import PersonalAgentCards from "@/views/search/PersonalAgentCards.vue";
+import AssistantToday from "@/views/search/AssistantToday.vue";
 import SjIcon from "@/views/search/SjIcon.vue";
 import PersonalAgentDrawers from "@/views/search/PersonalAgentDrawers.vue";
 import { agentTaskApi } from "@/api/agentTask";
@@ -556,6 +549,8 @@ const historyDocked = computed(() => !embedded && wideViewport.value);
 // 示例问题只举本校开着的功能。个人模式开着时换成问本人数据的例子，最后一条固定讲 AI 额度。
 const site = useSiteStore();
 const welcomePrompts = computed(() => {
+  const personal = todayPrompts.value;
+  if (personal.length) return [...personal.slice(0, 3), "AI 额度怎么计算？"];
   const campus = personalModeOn.value
     ? [
         ...(site.moduleEnabled("academic") ? ["这周还有哪些课和日程？"] : []),
@@ -569,6 +564,60 @@ const welcomePrompts = computed(() => {
       ];
   return [...campus.slice(0, 2), "苯的硝化机理", "AI 额度怎么计算？"];
 });
+// 拾间AI 首页的“今天”
+const today = ref<AssistantTodayData | null>(null);
+const watchBusy = ref(false);
+let todayLoadedAt = 0;
+const todayPrompts = computed(() => {
+  const value = today.value?.snapshot;
+  if (!value) return [];
+  const list: string[] = [];
+  const exam = value.exams[0];
+  if (exam) list.push(`帮我排一下${exam.courseName}的复习`);
+  if (value.days.some((day) => day.label === "明天" && day.courses.length)) list.push("明天的课几点出门合适？");
+  if (value.todos.total > 0) list.push("我的待办先做哪件？");
+  if (value.week && value.week.sessions > 0) list.push("这周的课和日程帮我过一遍");
+  list.push("明晚七点提醒我去开组会");
+  return list;
+});
+
+async function loadToday(force = false) {
+  if (!auth.isLoggedIn) return;
+  if (!force && Date.now() - todayLoadedAt < 5 * 60_000) return;
+  todayLoadedAt = Date.now();
+  try {
+    today.value = await searchApi.assistantToday({ suppressErrorMessage: true, suppressAuthMessage: true, suppressAuthRedirect: true });
+    // 后台还在查：过一会儿再拿一次
+    if (today.value.watch.refreshing) window.setTimeout(() => { void loadToday(true); }, 12_000);
+  } catch {
+    todayLoadedAt = 0;
+  }
+}
+
+async function setWatch(enabled: boolean) {
+  if (watchBusy.value) return;
+  watchBusy.value = true;
+  try {
+    await searchApi.setAssistantWatch(enabled);
+    if (enabled) {
+      if (today.value) today.value = { ...today.value, watch: { enabled: true, checkedAt: null, refreshing: true } };
+      await loadToday(true);
+    } else if (today.value) {
+      today.value = { ...today.value, watch: { enabled: false, checkedAt: null, refreshing: false }, snapshot: null };
+      ElMessage.success("已关闭，看过的记录一并清掉了");
+    }
+  } catch {
+    ElMessage.error("没改成，稍后再试");
+  } finally {
+    watchBusy.value = false;
+  }
+}
+
+function openTodayLink(link: string) {
+  if (/^https?:/iu.test(link)) window.open(link, "_blank", "noopener");
+  else void router.push(link);
+}
+
 const welcomeGreeting = computed(() => {
   const name = auth.user?.nickname?.trim();
   const hour = new Date().getHours();
@@ -641,6 +690,7 @@ onMounted(() => {
     void loadAssistantQuota();
     void loadPersonalAgentState();
     void loadTaskEntry();
+    void loadToday(true);
   }
   window.visualViewport?.addEventListener("resize", handleComposerViewportChange);
   dockedHistoryMedia?.addEventListener("change", handleDockedHistoryMediaChange);
@@ -1002,7 +1052,9 @@ async function resumePendingRun() {
 }
 
 function handleVisibility() {
-  if (document.visibilityState === "visible") void resumePendingRun();
+  if (document.visibilityState !== "visible") return;
+  void resumePendingRun();
+  if (!messages.value.length) void loadToday();
 }
 
 function startLiveClock(since: number) {

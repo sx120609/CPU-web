@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { GradeRow } from "../src/services/jwxtParser";
 import {
+  buildTodaySnapshot,
   composeNotice,
   diffGrades,
   electricFinding,
+  evaluateWatch,
   examFindings,
   libraryFindings,
   parseWatchState,
   pickUnsent,
+  type WatchSources,
 } from "../src/services/agentTask/watch";
 
 const grade = (courseName: string, score: string, extra: Partial<GradeRow> = {}): GradeRow => ({
@@ -75,6 +78,59 @@ test("借阅：3 天内到期和已过期的合成一条，发过的不再发", 
 
   const now = Date.now();
   assert.equal(pickUnsent(found, { sent: { [found[0].key]: now - 3_600_000 } }, now).fresh.length, 0);
+});
+
+const sources = (extra: Partial<WatchSources> = {}): WatchSources => ({
+  hasJwxt: true,
+  grades: null,
+  exams: { ok: true, upcomingExams: [
+    { courseName: "药物分析", examTime: "2026-12-08 09:00-11:00", location: "待定", seat: "", daysUntil: 1 },
+    { courseName: "药理学", examTime: "2027-01-10 09:00-11:00", daysUntil: 34 },
+  ] },
+  electric: { ok: true, lowElectricAlert: true, balanceYuan: 9.8, remainKwh: 15, dorm: "3 栋 402" },
+  library: { ok: true, overview: { loans: [{ title: "药理学", dueDate: "2026-12-09" }, { title: "分析化学", dueDate: "2027-01-30" }] } },
+  timetable: {
+    ok: true,
+    dailyPlan: [
+      { date: "2026-12-07", weekday: "周一", courses: [{ time: "08:00-09:40", name: "药物分析", location: "B211" }], agenda: [{ title: "组会", time: "19:00", done: false }] },
+      { date: "2026-12-08", weekday: "周二", courses: [], agenda: [] },
+      { date: "2026-12-09", weekday: "周三", courses: [{ time: "10:00-11:40", name: "药理学" }, { time: "08:00-09:40", name: "药物分析" }], agenda: [] },
+    ],
+    openTodos: [{ title: "交实验报告", date: "2026-12-06", overdue: true }],
+    openTodosTotal: 2,
+  },
+  ...extra,
+});
+
+test("今天：只留今明两天，两周内的考试，七天内到期的书", () => {
+  const snapshot = buildTodaySnapshot(sources(), new Date("2026-12-07T02:00:00Z"));
+  assert.equal(snapshot.date, "2026-12-07");
+  assert.deepEqual(snapshot.days.map((day) => day.label), ["今天", "明天"]);
+  assert.deepEqual(snapshot.days[0].courses, [{ time: "08:00-09:40", name: "药物分析", location: "B211" }]);
+  assert.deepEqual(snapshot.week, { courses: 2, sessions: 3, earlyDays: 2 });
+  assert.deepEqual(snapshot.exams.map((exam) => [exam.courseName, exam.location]), [["药物分析", ""]]);
+  assert.equal(snapshot.electric?.low, true);
+  assert.deepEqual(snapshot.loans.map((loan) => [loan.title, loan.days]), [["药理学", 2]]);
+  assert.equal(snapshot.todos.total, 2);
+  assert.deepEqual(snapshot.notes, []);
+
+  const offline = buildTodaySnapshot(sources({ hasJwxt: false, timetable: { ok: true, dailyPlan: [] } }), new Date("2026-12-07T02:00:00Z"));
+  assert.equal(offline.week, null);
+  assert.match(offline.notes[0], /还没连上教务/u);
+});
+
+test("盯着：同一件事只提醒一次，电费回到正常后再低会再提醒", () => {
+  const now = new Date("2026-12-07T02:00:00Z");
+  const first = evaluateWatch(sources(), {}, now);
+  assert.deepEqual(first.fresh.map((item) => item.kind).sort(), ["electric", "exam", "library"]);
+
+  const again = evaluateWatch(sources(), first.state, new Date(now.getTime() + 3_600_000));
+  assert.equal(again.fresh.length, 0);
+
+  const normal = evaluateWatch(sources({ electric: { ok: true, lowElectricAlert: false, balanceYuan: 60 } }), again.state, new Date(now.getTime() + 7_200_000));
+  assert.equal(normal.state.sent?.["electric:low"], undefined);
+  const lowAgain = evaluateWatch(sources(), normal.state, new Date(now.getTime() + 10_800_000));
+  assert.deepEqual(lowAgain.fresh.map((item) => item.kind), ["electric"]);
 });
 
 test("几件事合成一条消息；坏掉的状态当成空的", () => {

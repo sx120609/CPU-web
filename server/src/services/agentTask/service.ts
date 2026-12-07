@@ -30,7 +30,7 @@ import {
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
 import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
 import { buildAgentPersonalContext } from "./personalContext";
-import { startProactiveWatch } from "./watch";
+import { setAgentWatch, startProactiveWatch } from "./watch";
 import { AgentTaskModelError, classifyUpstreamError, taskTokensUsed } from "./billing";
 import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
@@ -643,15 +643,18 @@ async function describeProactiveRun(userId: number) {
 export async function setAgentTaskProactive(actor: AgentTaskActor, input: { enabled: boolean; timeOfDay?: string; model?: string; keySource?: string }) {
   const existing = await findProactiveSchedule(actor.userId);
   if (existing) {
-    if (input.enabled) await requireAgentTaskEnabled(actor);
-    // 关掉就不再盯着：见过的成绩和发过的提醒一并清掉，下次打开重新只记不发
-    else await prisma.agentTaskSchedule.update({ where: { id: existing.id }, data: { watchState: "", watchedAt: null } });
+    if (input.enabled) {
+      await requireAgentTaskEnabled(actor);
+      // 打开“主动找我”就顺带帮你盯着；关掉它不动“帮我盯着”，那个有自己的开关
+      await setAgentWatch(actor.userId, true);
+    }
     return updateAgentTaskSchedule(actor.userId, existing.id, {
       enabled: input.enabled,
       ...(input.timeOfDay ? { timeOfDay: input.timeOfDay } : {}),
     });
   }
   if (!input.enabled) return null;
+  await setAgentWatch(actor.userId, true);
   return createAgentTaskScheduleFor(actor, {
     goal: PROACTIVE_GOAL,
     kind: "daily",
