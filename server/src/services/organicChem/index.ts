@@ -32,6 +32,7 @@ import {
 } from "./contract";
 import { findOrganicLibraryItem } from "./library";
 
+import { assistantModelOf } from "../aiRouteOverride";
 /**
  * 拾间AI 的有机机理：模型只写带编号的中间体，推箭头、守恒和规则核对、画图都在用户浏览器里做。
  * 核对没过时浏览器带着原因来要一次修改（repair），每个问题最多两次，不另外扣额度。
@@ -155,14 +156,14 @@ async function generate(
     provider: candidate.provider,
     apiUrl: candidate.apiUrl,
     apiKey: candidate.apiKey,
-    model: config.assistantModel,
+    model: assistantModelOf(config),
   }))) return { content: "", unavailable: true };
-  const candidates = resolveModelCandidates(config.assistantModel, "");
+  const candidates = resolveModelCandidates(assistantModelOf(config), "");
   const started = await startAiReviewLog({
     kind: "campus-assistant",
     targetLabel: label,
     provider: primary.provider || "ai-json-api",
-    model: candidates[0] || config.assistantModel,
+    model: candidates[0] || assistantModelOf(config),
     endpoint: normalizeAiJsonApiUrl(primary.apiUrl, DEFAULT_API_URL),
     requestSummary: summary,
     createdById: hooks.usage?.createdById ?? null,

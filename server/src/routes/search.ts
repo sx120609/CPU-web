@@ -16,6 +16,9 @@ import {
 } from "../services/campusAssistant";
 import { isDataRequestOnly, personalContextSchema, streamPersonalAssistant } from "../services/personalAssistant";
 import { streamCampusPersonalAgent } from "../services/personalAgent/engine";
+import { runWithAiRouteOverride } from "../services/aiRouteOverride";
+import { OwnChatRouteError, ownChatFailure, ownChatProblemMessage, ownChatUsage, resolveOwnChatRoute, type OwnChatRoute } from "../services/agentTask/chatRoute";
+import { isPlatformAdmin } from "../schools/store";
 import {
   MEMORY_CATEGORIES,
   hasPersonalAgentConsent,
@@ -769,6 +772,8 @@ const personalAgentStreamBodySchema = assistantSchema.extend({
   /** 不查内置机理，直接让模型写。 */
   skipLibrary: z.boolean().optional().default(false),
   image: z.string().max(12 * 1024 * 1024).regex(/^data:image\/(?:jpeg|jpg|png|webp);base64,/u).optional(),
+  /** own：用自己在中转站的密钥和选的模型（不扣拾间额度）；site：后台配置的线路。 */
+  keySource: z.enum(["site", "own"]).optional().default("site"),
 }).strict().refine((body) => Boolean(body.message || body.image), "先写下要问的");
 
 /**
@@ -789,6 +794,7 @@ searchRouter.post(
     if (tooManyAssistantRuns(userId)) return next(Errors.conflict("已经有 3 个回答在生成，等一个完成再问"));
     let streamStarted = false;
     let quotaReservation: CampusAssistantQuotaReservation | null = null;
+    const ownState: { describe?: () => { message: string; ownKey: { problem: string; model?: string } } | null } = {};
     const run = startAssistantRun(userId, req.body.runId);
 
     try {
@@ -804,11 +810,39 @@ searchRouter.post(
       ]);
       if (!userRow) throw Errors.unauthorized("账号不存在或已失效");
 
+      // 用自己的密钥：不预留、不扣拾间额度；用不了就说清楚原因，不悄悄改走站内额度
+      let ownRoute: OwnChatRoute | null = null;
+      let ownProblem: OwnChatRouteError | null = null;
+      if (req.body.keySource === "own") {
+        try {
+          ownRoute = await resolveOwnChatRoute({ userId, isAdmin: isPlatformAdmin(req.user) });
+        } catch (error) {
+          if (!(error instanceof OwnChatRouteError)) throw error;
+          ownProblem = error;
+        }
+      }
       // 先预留一次，跑完按实际用量补扣
-      quotaReservation = (await consumeCampusAssistantQuota(userId)).reservation;
-      const meter = createAiMeter(quotaReservation?.source === "points");
+      if (req.body.keySource !== "own") quotaReservation = (await consumeCampusAssistantQuota(userId)).reservation;
+      const meter = createAiMeter(quotaReservation?.source === "points", Boolean(ownRoute));
       run.attach(res);
       streamStarted = true;
+      if (ownProblem) {
+        run.emit("error", { message: ownProblem.message, ownKey: { problem: ownProblem.problem } });
+        run.finish();
+        return;
+      }
+      let readingImage = false;
+      /** 用自己的密钥时回答没成：按上游最后的报错说清楚是密钥、余额还是模型的问题。 */
+      const ownFailure = () => {
+        if (!ownRoute) return null;
+        const problem = ownChatFailure(ownRoute.override);
+        if (!problem) return null;
+        const message = problem === "other" && readingImage
+          ? `你选的模型 ${ownRoute.model} 这次没能读这张图（它可能看不了图片）：换一个能看图的模型，或者先改用站内模型。`
+          : ownChatProblemMessage(problem, ownRoute.relayName, ownRoute.model);
+        return { message, ownKey: { problem, model: ownRoute.model } };
+      };
+      ownState.describe = ownFailure;
 
       const assistantContext = {
         features: applySchoolToSiteFeatures(getFeatures(), schoolId),
@@ -828,6 +862,16 @@ searchRouter.post(
       let chargedUnits = 0;
       let firstDeltaAt = 0;
       const finish = async (response: { fallback: boolean; chem?: { source: string; mechanism: unknown } }, refund = response.fallback) => {
+        if (ownRoute) {
+          const failed = response.fallback ? ownFailure() : null;
+          if (failed) {
+            run.emit("error", failed);
+          } else {
+            run.emit("done", { ...response, steps: [...steps.values()], logId, units: 0, own: ownChatUsage(meter, ownRoute), thinkMs: firstDeltaAt ? firstDeltaAt - run.startedAt : undefined, ...(imageText ? { imageText } : {}) });
+          }
+          run.finish();
+          return;
+        }
         if (refund && quotaReservation) {
           await refundCampusAssistantQuota(userId, quotaReservation);
           quotaReservation = null;
@@ -851,12 +895,14 @@ searchRouter.post(
       };
 
       try {
-        await runWithAiMeter(meter, async () => {
+        const answer = () => runWithAiMeter(meter, async () => {
         let imageKind = "";
         if (req.body.image) {
           const step: PersonalAgentStepEvent = { id: "image-read", tool: "image", label: "读图", status: "running" };
           onStep({ ...step });
+          readingImage = true;
           const read = await readAssistantImage({ image: req.body.image, message, signal: run.signal, usage: { createdById: userId } });
+          readingImage = !read.ok;
           step.status = read.ok ? "done" : "error";
           if (read.unsure.length) step.detail = `拿不准：${read.unsure.join("；")}`.slice(0, 160);
           onStep({ ...step });
@@ -950,6 +996,7 @@ searchRouter.post(
         });
         await finish(response);
         });
+        await (ownRoute ? runWithAiRouteOverride(ownRoute.override, answer) : answer());
       } catch (innerErr) {
         if (innerErr instanceof JwxtReauthRequiredError) {
           if (quotaReservation) {
@@ -972,6 +1019,14 @@ searchRouter.post(
       }
       if (run.signal.aborted) {
         run.emit("error", { message: run.stoppedByUser ? "已停止" : "这次用时太久，已经停下" });
+        run.finish();
+        return;
+      }
+      const failed = req.body.keySource === "own"
+        ? ownState.describe?.() ?? { message: "用自己的密钥这次没有回答成功：稍后再试、换个模型，或者先改用站内模型。", ownKey: { problem: "other" } }
+        : null;
+      if (failed) {
+        run.emit("error", failed);
         run.finish();
         return;
       }

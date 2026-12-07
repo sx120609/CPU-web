@@ -162,6 +162,8 @@ export interface AiMeter {
   estimatedCalls?: number;
   /** 用的是用户自己的密钥：钱由用户和中转站结算，本站只记 token，不记成本。 */
   external?: boolean;
+  /** 整个请求累计的 token（日志结束时会从 logs 里取走，这里不会）。 */
+  tokens?: { input: number; cached: number; output: number };
 }
 
 const meters = new AsyncLocalStorage<AiMeter>();
@@ -253,6 +255,10 @@ async function recordTokens(input: { scene: string; model: string; provider: str
   if (meter) {
     meter.costMicros += costMicros;
     if (input.usage.estimated) meter.estimatedCalls = (meter.estimatedCalls ?? 0) + 1;
+    const tokens = meter.tokens ?? (meter.tokens = { input: 0, cached: 0, output: 0 });
+    tokens.input += input.usage.input;
+    tokens.cached += input.usage.cached;
+    tokens.output += input.usage.output;
     const log = meter.logs.at(-1);
     if (log) {
       log.input += input.usage.input;

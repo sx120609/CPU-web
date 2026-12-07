@@ -197,6 +197,19 @@
 .sj-composer textarea::placeholder { color: var(--cpu-text-muted); }
 .is-fresh .sj-composer textarea { min-height: 76px; }
 .sj-composer-row { display: flex; align-items: center; gap: 4px; padding: 4px 10px 10px 12px; }
+/* 模型：和任务模式输入框下面的那个是同一个按钮、同一个面板 */
+.sj-model-chip { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 220px; height: 30px; padding: 0 9px; border-radius: 9px; color: var(--cpu-text-secondary); font-size: 13px; white-space: nowrap; transition: background-color 0.2s, color 0.2s; }
+.sj-model-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sj-model-chip em { flex: none; padding: 0 5px; border-radius: 5px; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 12px; font-style: normal; line-height: 18px; }
+.sj-model-chip svg { flex: none; color: var(--cpu-text-muted); font-size: 13px; }
+.sj-model-chip[aria-expanded="true"] { color: var(--cpu-text); background: var(--sj-fill); }
+.sj-source { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 2px 20px 8px; }
+.sj-source p { margin: 0; color: var(--cpu-text-muted); font-size: 12px; line-height: 1.55; }
+.sj-source p.is-warn { color: var(--cpu-text-secondary); }
+.sj-source p button { color: var(--cpu-primary); font-size: 12px; }
+.sj-seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--sj-fill); }
+.sj-seg button { flex: 1; min-width: 0; height: 30px; overflow: hidden; border-radius: 7px; color: var(--cpu-text-secondary); font-size: 13px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.sj-seg button.is-on { color: var(--cpu-text); background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border-soft); }
 .sj-quota { padding: 0 8px; color: var(--cpu-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sj-quota.is-empty { color: var(--cpu-accent); }
 .sj-send { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 10px; color: var(--cpu-button-on-primary); background: var(--cpu-button-primary); font-size: 16px; transition: background-color 0.2s; }
@@ -207,6 +220,7 @@
 
 @media (hover: hover) {
   .sj-icon-btn:not(:disabled):hover { color: var(--cpu-text); background: var(--sj-fill); }
+  .sj-model-chip:hover { color: var(--cpu-text); background: var(--sj-fill); }
   .sj-side-new:hover, .sj-side-item:not(.is-active):hover { background: var(--sj-hover); }
   .sj-switch button:not(.is-on):hover { color: var(--cpu-text); }
   .sj-mode:hover, .sj-prompt:not(:disabled):hover, .sj-sources a:hover { background: var(--sj-fill-2); }
@@ -264,6 +278,7 @@
   .sj-user-tools { display: none; }
   .sj-composer textarea { padding: 14px 16px 2px; max-height: 132px; }
   .sj-composer-row { padding: 2px 8px 8px; }
+  .sj-model-chip { max-width: 46vw; padding: 0 8px; }
   .sj-dock { padding-bottom: 6px; }
   .sj-footnote { margin-top: 5px; font-size: 11px; }
   /* 手机上输入框留在底部，示例放在它上面 */

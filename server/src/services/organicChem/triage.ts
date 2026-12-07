@@ -3,6 +3,7 @@ import { compactAssistantHistory } from "../assistantPromptBudget";
 import type { CampusAssistantMessage } from "../campusAssistant";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
 
+import { assistantModelOf, currentAiRouteOverride } from "../aiRouteOverride";
 /**
  * 要不要画机理，由模型看上下文判断（用审核场景的便宜模型），不靠词表：“给我介绍一下费歇尔吲哚合成法”
  * “写一下整个机理过程”这类问法列不完。词表只用来跳过显然无关的问题，宁可多问一次模型。
@@ -49,10 +50,10 @@ export function parseOrganicTriage(text: string): OrganicTriage | null {
 export async function triageOrganicQuestion(message: string, history: CampusAssistantMessage[], signal?: AbortSignal): Promise<OrganicTriage | null> {
   const config = getSiteConfig();
   const review = resolveAiServiceCandidatesForScene(config, "text-review");
-  const useReview = Boolean(config.aiReviewModel) && config.aiReviewServiceId !== config.assistantServiceId
+  const useReview = !currentAiRouteOverride() && Boolean(config.aiReviewModel) && config.aiReviewServiceId !== config.assistantServiceId
     && review.some((item) => isAiProviderReady({ ...item, model: config.aiReviewModel }));
   const providers = (useReview ? review : resolveAiServiceCandidatesForScene(config, "assistant")).map((item) => ({ ...item, scene: "assistant" }));
-  const model = useReview ? config.aiReviewModel : config.assistantModel;
+  const model = useReview ? config.aiReviewModel : assistantModelOf(config);
   if (!config.aiReviewEnabled || !providers.some((item) => isAiProviderReady({ ...item, model }))) return null;
   try {
     const result = await sendAiJsonRequestWithProviderFallback({

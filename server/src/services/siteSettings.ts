@@ -10,6 +10,7 @@ import { prisma } from "../prisma";
 import { broadcastSiteSettingsReload } from "./runtimeBroadcast";
 import { normalizeFallbackModelList } from "./modelFallback";
 
+import { currentAiRouteOverride } from "./aiRouteOverride";
 export type FeatureKey = "forum" | "market" | "coursereview" | "electric" | "sponsor" | "forumLoginRequired" | "assistantEntry";
 export type TopNavigationAudience = "all" | "guest" | "logged-in" | "staff";
 export type TopNavigationIcon = "home" | "forum" | "lost-found" | "announcement" | "academic" | "schedule" | "service" | "course" | "market" | "search" | "link";
@@ -496,6 +497,9 @@ export function resolveAiServiceCandidatesForScene(
   >>,
   scene: AiServiceScene,
 ) {
+  // 对话用用户自己的密钥：这次回答里“拾间 AI”场景的请求都走他的线路，后台路由不动
+  const own = scene === "assistant" ? currentAiRouteOverride() : null;
+  if (own) return own.providers.map((provider) => ({ ...provider, name: provider.name || "", serviceId: provider.serviceId || "" }));
   const primary = resolveAiServiceForScene(input, scene);
   const services = normalizeAiServiceEntries(input.aiServices);
   const fallbackRoutes = Array.isArray(input.aiServiceFallbacks?.[scene])

@@ -40,6 +40,7 @@ import {
   type CampusKnowledgeItem,
 } from "./campusKnowledge";
 
+import { assistantModelOf } from "./aiRouteOverride";
 export type CampusAssistantAction = {
   id: string;
   label: string;
@@ -1524,7 +1525,7 @@ export async function askCampusAssistant(input: {
   // image-review is reserved for moderation and must not silently replace the
   // user's configured 拾间AI route.
   const providers = resolveAiServiceCandidatesForScene(config, "assistant");
-  const assistantModel = config.assistantModel;
+  const assistantModel = assistantModelOf(config);
   const provider = providers[0];
   if (!config.aiReviewEnabled || !providers.some((candidate) => isAiProviderReady({
     provider: candidate.provider,
@@ -1867,7 +1868,7 @@ export async function streamCampusAssistant(input: {
     if (response.answer) await onAnswerDelta(response.answer);
     return response;
   }
-  const configuredModel = getSiteConfig().assistantModel;
+  const configuredModel = assistantModelOf(getSiteConfig());
   if (isQwenAssistantModel(configuredModel)) {
     // Keep Qwen non-streaming here because its local OpenAI-compatible stream
     // can stop before closing the JSON object. The 64K model context now lets
@@ -1891,13 +1892,13 @@ export async function streamCampusAssistant(input: {
     provider: candidate.provider,
     apiUrl: candidate.apiUrl,
     apiKey: candidate.apiKey,
-    model: config.assistantModel,
+    model: assistantModelOf(config),
   }))) {
     return fallbackAssistantResponse(deterministicActions, true);
   }
 
   const endpoint = normalizeAiJsonApiUrl(provider.apiUrl, DEFAULT_REVIEW_API_URL);
-  const candidates = resolveModelCandidates(config.assistantModel, "");
+  const candidates = resolveModelCandidates(assistantModelOf(config), "");
   const modelIdentityRequested = isCampusAssistantModelIdentityQuestion(message);
   const lookUp = !modelIdentityRequested && needsCampusKnowledge(message, []);
   if (lookUp) await step("knowledge", "查校园资料", "running");
@@ -1923,7 +1924,7 @@ export async function streamCampusAssistant(input: {
     kind: "campus-assistant",
     targetLabel: "拾间AI 流式对话",
     provider: provider.provider || "ai-json-api",
-    model: candidates[0] || config.assistantModel,
+    model: candidates[0] || assistantModelOf(config),
     endpoint,
     requestSummary: message,
     createdById: input.usage?.createdById ?? null,

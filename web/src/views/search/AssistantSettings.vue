@@ -39,13 +39,13 @@
             <!-- ---------------------------------------------------- 模型与密钥 -->
             <section v-if="options.enabled" ref="keyRefSection" class="at-set">
               <h4>模型与密钥</h4>
-              <p class="at-sheet-lead">任务和拾小间用你自己在{{ options.relay.name }}的额度调用模型：用了多少 token 就由{{ options.relay.name }}扣多少，钱不经过拾间，拾间也不另外收。</p>
+              <p class="at-sheet-lead">任务和拾小间用你自己在{{ options.relay.name }}的额度调用模型；对话默认用拾间的额度，点对话输入框下面的“站内模型”可以换成这把密钥。用了多少 token 就由{{ options.relay.name }}扣多少，钱不经过拾间，拾间也不另外收。</p>
 
               <div v-if="options.key" class="at-keycard">
                 <div>
                   <b>{{ options.relay.name }}密钥 {{ options.key.hint }}</b>
                   <small v-if="keyStatusText || keyExpiryText">{{ keyStatusText }}<template v-if="keyStatusText && keyExpiryText"> · </template><em :class="{ 'is-warn': keyExpiringSoon }">{{ keyExpiryText }}</em></small>
-                  <small v-if="options.key.model">默认模型 {{ options.key.model }}<template v-if="defaultEffortLabel"> · 推理强度{{ defaultEffortLabel }}</template>（在任务输入框旁边换）</small>
+                  <small v-if="options.key.model">默认模型 {{ options.key.model }}<template v-if="defaultEffortLabel"> · 推理强度{{ defaultEffortLabel }}</template>（在输入框下面的模型名那里换）</small>
                 </div>
                 <span class="at-keycard-links">
                   <a :href="options.relay.topupUrl" target="_blank" rel="noopener" @click="openOutside($event, options.relay.topupUrl)">充值<SjIcon name="out" /></a>
@@ -79,7 +79,7 @@
                   <button type="submit" class="at-btn" :disabled="busy || keyInput.trim().length < 16">{{ busy ? "正在检查…" : "保存" }}</button>
                 </div>
               </form>
-              <p class="at-sheet-fine">保存前会用它向{{ options.relay.name }}要一次模型列表，确认能用。密钥加密存在拾间，只在替你跑任务、读取模型和余额时使用，页面上只显示首尾几位，随时可以删掉。</p>
+              <p class="at-sheet-fine">保存前会用它向{{ options.relay.name }}要一次模型列表，确认能用。密钥加密存在拾间，只在替你跑任务、回答你选了用它的对话、读取模型和余额时使用，页面上只显示首尾几位，随时可以删掉。</p>
               <button v-if="options.key" type="button" class="at-link-btn is-danger" :disabled="busy" @click="removeKey">删除已保存的密钥</button>
             </section>
 

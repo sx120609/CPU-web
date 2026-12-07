@@ -307,46 +307,8 @@
       </template>
     </section>
 
-    <!-- ================================================================ 选模型 -->
-    <div v-if="menu === 'model'" class="at-sheet-scrim" @click.self="menu = ''">
-      <section class="at-sheet is-models" role="dialog" aria-label="选模型">
-        <header>
-          <h3>选模型</h3>
-          <button type="button" class="at-icon-btn" aria-label="关闭" @click="menu = ''"><SjIcon name="x" /></button>
-        </header>
-        <label class="at-models-search"><SjIcon name="search" /><input v-model="modelQuery" type="search" placeholder="搜索模型" aria-label="搜索模型" /></label>
-        <p v-if="modelPriceLegend && modelGroups.length" class="at-models-cap"><span>模型</span><span>{{ modelPriceLegend }}</span></p>
-        <div ref="modelListRef" class="at-models" role="menu">
-          <template v-for="group in modelGroups" :key="group.name">
-            <p v-if="group.name" class="at-models-group">{{ group.name }}</p>
-            <button v-for="id in group.models" :key="id" type="button" class="at-models-row" role="menuitemradio" :aria-checked="id === shownModel" :title="id" @click="pickModel(id)">
-              <b>{{ id }}</b>
-              <small v-if="modelPrice(id)">{{ modelPrice(id) }}</small>
-              <i><SjIcon v-if="id === shownModel" name="check" /></i>
-            </button>
-          </template>
-          <p v-if="!modelGroups.length" class="at-models-note">{{ modelsLoading ? "正在读取…" : modelsMessage || "没有找到" }}</p>
-        </div>
-        <div v-if="usingOwnKey && shownModel && models.includes(shownModel)" class="at-effort" aria-live="polite">
-          <p><b>推理强度</b><span>{{ effortNote }}</span></p>
-          <div v-if="shownEffortLevels.length" class="at-seg" role="radiogroup" aria-label="推理强度">
-            <button type="button" role="radio" :aria-checked="!shownEffort" :class="{ 'is-on': !shownEffort }" :disabled="effortSaving" @click="pickEffort('')">自动</button>
-            <button v-for="level in shownEffortLevels" :key="level" type="button" role="radio" :aria-checked="shownEffort === level" :class="{ 'is-on': shownEffort === level }" :disabled="effortSaving" @click="pickEffort(level)">{{ EFFORT_LABELS[level] }}</button>
-          </div>
-          <p v-else class="at-effort-empty">{{ effortDetecting.includes(shownModel) ? "正在检测这个模型认哪几档…" : "这个模型不能调推理强度，用它自己的默认。" }}</p>
-          <p v-if="effortProblems[shownModel]" class="at-effort-problem">{{ effortProblems[shownModel] }}</p>
-        </div>
-        <footer class="at-models-foot">
-          <p v-if="modelsMessage && modelGroups.length" class="is-warn">{{ modelsMessage }}</p>
-          <p v-else-if="modelPriceNote"><b>{{ modelPriceNote.head }}</b>{{ modelPriceNote.rest }}</p>
-          <div class="at-models-actions">
-            <button type="button" class="at-link-btn" :disabled="modelsLoading" title="重新读取模型列表，并重新检测当前模型的推理强度" @click="refreshModels"><SjIcon name="repeat" />{{ modelsLoading ? "正在读取…" : "重新读取模型列表" }}</button>
-            <span class="at-gap"></span>
-            <button type="button" class="at-btn" @click="menu = ''">完成</button>
-          </div>
-        </footer>
-      </section>
-    </div>
+    <!-- ================================================================ 选模型：和对话、拾小间共用一个面板 -->
+    <RelayModelSheet v-if="menu === 'model'" :ctl="relay" :selected="shownModel" :show-effort="usingOwnKey" @pick="pickModel" @close="menu = ''" />
 
   </div>
 </template>
@@ -355,24 +317,22 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
-  AGENT_TASK_EFFORT_LABELS,
   agentTaskApi,
   readAgentTaskKeySource,
   followAgentTask,
   formatTokens,
   type AgentTask,
   type AgentTaskBalance,
-  type AgentTaskEffort,
   type AgentTaskKeySource,
-  type AgentTaskModelDetail,
   type AgentTaskOptions,
   type AgentTaskSchedule,
   type AgentTaskStep,
 } from "@/api/agentTask";
 import { getDesktopBridge } from "@/utils/clientInfo";
 import { useDesktopNode } from "@/utils/desktopNode";
-import { groupModels } from "@/utils/agentTaskModels";
 import SjIcon from "./SjIcon.vue";
+import RelayModelSheet from "./RelayModelSheet.vue";
+import { useRelayModels } from "./useRelayModels";
 
 const props = defineProps<{
   /** 从通知点进来：直接打开这个任务。 */
@@ -426,14 +386,8 @@ const stopping = ref(false);
 const draft = ref("");
 const keySource = ref<AgentTaskKeySource>("own");
 const model = ref("");
-const models = ref<string[]>([]);
-const modelQuery = ref("");
-const modelListRef = ref<HTMLElement | null>(null);
 /** 弹层上方地方不够：底下那段价钱说明收成一行，把高度让给列表。 */
-const modelsMessage = ref("");
-const modelsLoading = ref(false);
 const keyStatus = ref<AgentTaskBalance | null>(null);
-const modelDetails = ref<Record<string, AgentTaskModelDetail>>({});
 const repeat = ref(false);
 const repeatKind = ref<"daily" | "weekly">("daily");
 const repeatDays = ref<number[]>([1, 2, 3, 4, 5]);
@@ -686,10 +640,6 @@ function formatUsd(value: number) {
   return value > 0 ? `$${value.toFixed(4)}` : "$0";
 }
 
-function formatPrice(value: number) {
-  return `$${Number(value.toFixed(value < 1 ? 3 : 2))}`;
-}
-
 /** 这次任务花了多少：中转站实际扣的优先，其次按标价估。 */
 function costText(task: AgentTask) {
   if (task.keySource !== "own") return "";
@@ -713,62 +663,6 @@ function usageTitle(task: AgentTask) {
   if (task.listCostUsd && task.listCostUsd > 0) return `${tokens}。花费按${relayName}的标价估，实际以它按你密钥所在分组扣的为准`;
   return tokens;
 }
-
-/** 列表里每个模型后面的价钱（输入 / 输出）：认得出密钥所在分组时按那个分组的倍率折好。 */
-function modelPrice(id: string) {
-  const detail = modelDetails.value[id];
-  const price = detail?.price;
-  if (!price) return "";
-  const ratio = detail.applied?.ratio ?? 1;
-  if (price.input !== null && price.output !== null) return `${formatPrice(price.input * ratio)} / ${formatPrice(price.output * ratio)}`;
-  if (price.perRequest !== null) return price.perRequest > 0 ? `${formatPrice(price.perRequest * ratio)} / 次` : "免费";
-  return "";
-}
-
-/** 价钱那一列是什么：列表上方说一次，每行就不用重复“输入、输出”。 */
-const modelPriceLegend = computed(() => {
-  const shown = modelGroups.value.flatMap((group) => group.models).map((id) => modelDetails.value[id]).filter((detail) => detail?.price);
-  if (!shown.length) return "";
-  return shown.some((detail) => detail?.applied) ? "输入 / 输出，美元每百万 token，按你的密钥折算" : "输入 / 输出，美元每百万 token，标价";
-});
-
-function appliedGroupText(detail: AgentTaskModelDetail) {
-  const applied = detail.applied;
-  if (!applied) return "";
-  const times = applied.ratio === 1 ? "按标价" : `标价的 ${applied.ratio} 倍`;
-  if (applied.source === "key") return `密钥在“${applied.group}”分组，${times}`;
-  if (applied.source === "recent") return `这把密钥上次用它走的是“${applied.group}”分组，${times}`;
-  const highest = Math.max(...detail.groups.map((group) => group.ratio));
-  const other = highest > applied.ratio ? `；不通时换到别的分组，最高 ${highest} 倍` : "";
-  return `自动分组，先走“${applied.group}”，${times}${other}`;
-}
-
-/** 当前模型的价钱细节：第一句是价钱，后面是怎么算的。 */
-const modelPriceNote = computed(() => {
-  const detail = modelDetails.value[shownModel.value];
-  const price = detail?.price;
-  if (!price || !options.value) return null;
-  const ratio = detail.applied?.ratio ?? 1;
-  const parts: string[] = [];
-  if (price.input !== null) parts.push(`输入 ${formatPrice(price.input * ratio)}`);
-  if (price.output !== null) parts.push(`输出 ${formatPrice(price.output * ratio)}`);
-  if (price.cacheRead !== null) parts.push(`命中缓存 ${formatPrice(price.cacheRead * ratio)}`);
-  if (!parts.length && price.perRequest === null) return null;
-  const base = parts.length ? parts.join(" · ") : price.perRequest ? `每次请求 ${formatPrice(price.perRequest * ratio)}` : "免费";
-  const extra = parts.length && price.perRequest !== null ? ` · 另加每次请求 ${formatPrice(price.perRequest * ratio)}` : "";
-  const head = `${shownModel.value}：${base}${extra}`;
-  const varies = price.varies ? "长上下文或分时段价格不同" : "";
-  const sentence = (list: string[]) => {
-    const text = list.filter(Boolean).join("，");
-    return text ? `${text}。` : "";
-  };
-  if (detail.applied) return { head, rest: sentence([varies]) + sentence([appliedGroupText(detail)]) };
-  const ratios = [...new Set(detail.groups.map((group) => group.ratio))];
-  const ratioText = ratios.length && ratios.some((value) => value !== 1)
-    ? `再乘密钥所在分组的倍率（${ratios.length > 1 ? `${ratios[0]}–${ratios[ratios.length - 1]}` : ratios[0]}）`
-    : "";
-  return { head, rest: sentence([`${options.value.relay.name}标价`, varies, ratioText]) };
-});
 
 const keyStatusText = computed(() => {
   const status = keyStatus.value;
@@ -836,40 +730,25 @@ const shownModel = computed(() => {
   if (!task) return model.value;
   return modelLocked.value ? task.model : resumeModel.value || task.model;
 });
-/** 选模型的列表：按厂商分组，同一系列里新版本在前，出图模型不列。 */
-const EFFORT_LABELS = AGENT_TASK_EFFORT_LABELS;
-const effortSaving = ref(false);
 /** 这次用自己的密钥（站内线路不调推理强度）。 */
 const usingOwnKey = computed(() => Boolean(options.value?.key) && (current.value ? current.value.keySource !== "platform" : keySource.value !== "platform"));
-const shownEffortLevels = computed<AgentTaskEffort[]>(() => modelDetails.value[shownModel.value]?.effortLevels ?? []);
-const shownEffort = computed<AgentTaskEffort | "">(() => {
-  const value = options.value?.key?.efforts?.[shownModel.value];
-  return value && shownEffortLevels.value.includes(value) ? value : "";
+/** 模型列表、价钱和推理强度：和对话、拾小间同一套。 */
+const relay = useRelayModels({
+  options,
+  shownModel,
+  usingOwnKey,
+  open: computed(() => menu.value === "model"),
+  onLoaded(result) {
+    // 服务端给的默认和页面上记着的不一样（默认模型换过）：没另选过的就跟着换
+    const saved = options.value?.key;
+    if (saved && result.model && saved.model !== result.model) {
+      if (model.value === saved.model) model.value = result.model;
+      saved.model = result.model;
+    }
+    if (!model.value || (result.models.length && !result.models.includes(model.value))) model.value = result.model;
+  },
 });
-const shownEffortLabel = computed(() => (usingOwnKey.value && shownEffort.value ? EFFORT_LABELS[shownEffort.value] : ""));
-
-async function pickEffort(level: AgentTaskEffort | "") {
-  const id = shownModel.value;
-  const key = options.value?.key;
-  if (!id || !key || effortSaving.value || shownEffort.value === level) return;
-  effortSaving.value = true;
-  const before = { ...(key.efforts ?? {}) };
-  // 先改页面上的，失败再改回来
-  const next = { ...before };
-  if (level) next[id] = level;
-  else delete next[id];
-  key.efforts = next;
-  try {
-    const result = await agentTaskApi.setEffort(id, level, quiet);
-    key.efforts = result.efforts;
-  } catch {
-    key.efforts = before;
-  } finally {
-    effortSaving.value = false;
-  }
-}
-
-const modelGroups = computed(() => groupModels(models.value, modelDetails.value, { selected: shownModel.value, query: modelQuery.value }));
+const shownEffortLabel = relay.effortLabel;
 const composerDisabled = computed(() => current.value?.status === "failed");
 
 const placeholder = computed(() => {
@@ -912,25 +791,6 @@ const canSend = computed(() => {
 
 function toggleMenu(name: Menu) {
   menu.value = menu.value === name ? "" : name;
-  if (menu.value === "model") {
-    modelQuery.value = "";
-    if (!models.value.length) void loadModels();
-    void nextTick(revealSelectedModel);
-  }
-}
-
-/** 打开模型列表时把当前选的那个滚到看得见的地方，连同它那一组的组名。 */
-function revealSelectedModel() {
-  const list = modelListRef.value;
-  const row = list?.querySelector<HTMLElement>('[aria-checked="true"]');
-  if (!list || !row) return;
-  // 列表是定位容器，offsetTop 就是在列表里的位置
-  const top = row.offsetTop;
-  if (top + row.offsetHeight <= list.clientHeight) return;
-  let header: Element | null = row.previousElementSibling;
-  while (header && !header.classList.contains("at-models-group")) header = header.previousElementSibling;
-  const headerTop = header instanceof HTMLElement ? header.offsetTop : top;
-  list.scrollTop = top - headerTop + row.offsetHeight <= list.clientHeight ? headerTop : top - (list.clientHeight - row.offsetHeight) / 2;
 }
 
 function closeMenuOnOutside(event: PointerEvent) {
@@ -946,71 +806,6 @@ function pickModel(id: string) {
   else model.value = id;
 }
 
-function closeMenuOnEscape(event: KeyboardEvent) {
-  if (event.key !== "Escape" || !menu.value) return;
-  menu.value = "";
-  event.stopPropagation();
-}
-
-// ------------------------------------------------------------------ 推理强度：档位从服务端来，没测过的模型现测
-const EFFORT_FRESH_MS = 30 * 86_400_000;
-const effortDetecting = ref<string[]>([]);
-const effortProblems = ref<Record<string, string>>({});
-const effortAsked = new Set<string>();
-
-function effortDue(id: string) {
-  const detail = modelDetails.value[id];
-  if (!detail || detail.effortSource === "admin") return false;
-  if (!detail.effortCheckedAt) return true;
-  return Date.now() - Date.parse(detail.effortCheckedAt) > EFFORT_FRESH_MS;
-}
-
-async function detectEffort(id: string, force = false) {
-  if (!id || !options.value?.key || !usingOwnKey.value || effortDetecting.value.includes(id)) return;
-  if (!force && (effortAsked.has(id) || !effortDue(id))) return;
-  effortAsked.add(id);
-  effortDetecting.value = [...effortDetecting.value, id];
-  try {
-    const result = await agentTaskApi.detectEffort(id, force, quiet);
-    const detail = modelDetails.value[id];
-    if (detail) {
-      modelDetails.value = {
-        ...modelDetails.value,
-        [id]: { ...detail, effortLevels: result.effortLevels, effortSource: result.effortSource, effortCheckedAt: result.effortCheckedAt },
-      };
-    }
-    effortProblems.value = { ...effortProblems.value, [id]: result.problem ? `这次没测成：${result.problem}` : "" };
-  } catch (error) {
-    effortProblems.value = { ...effortProblems.value, [id]: error instanceof Error && error.message ? error.message : "这次没测成，稍后再试" };
-  } finally {
-    effortDetecting.value = effortDetecting.value.filter((item) => item !== id);
-  }
-}
-
-const effortNote = computed(() => {
-  const id = shownModel.value;
-  const detail = modelDetails.value[id];
-  const head = `${id} 想得越久越准，也越慢、越费 token。每个模型分开记。`;
-  if (effortDetecting.value.includes(id) && detail?.effortLevels?.length) return `${head}正在重新检测档位…`;
-  if (detail?.effortSource === "admin") return `${head}档位由管理员设定。`;
-  if (detail?.effortSource === "probe" && detail.effortCheckedAt) {
-    const at = new Date(detail.effortCheckedAt);
-    return `${head}档位是 ${at.getMonth() + 1} 月 ${at.getDate()} 日实测的。`;
-  }
-  if (detail?.effortSource === "builtin") return `${head}档位按官方文档。`;
-  return head;
-});
-
-// 面板开着、换到一个没测过的模型时自动测一次（测过且没过期的不测）
-watch([() => menu.value, shownModel, () => models.value.length], ([open, id]) => {
-  if (open === "model" && id && models.value.includes(id)) void detectEffort(id);
-});
-
-/** “重新读取模型列表”：列表和当前模型的档位一起重新拿。 */
-async function refreshModels() {
-  await loadModels(true);
-  if (shownModel.value && models.value.includes(shownModel.value)) void detectEffort(shownModel.value, true);
-}
 
 function focusComposer() {
   inputRef.value?.focus();
@@ -1048,30 +843,6 @@ function mergeTask(task: AgentTask) {
   reportActive();
 }
 
-async function loadModels(fresh = false) {
-  if (!options.value?.key || modelsLoading.value) return;
-  modelsLoading.value = true;
-  try {
-    const result = await agentTaskApi.models(fresh, quiet);
-    models.value = result.models;
-    modelDetails.value = result.details ?? {};
-    modelsMessage.value = result.message;
-    // 服务端给的默认和页面上记着的不一样（默认模型换过）：没另选过的就跟着换
-    const saved = options.value?.key;
-    if (saved && result.model && saved.model !== result.model) {
-      if (model.value === saved.model) model.value = result.model;
-      saved.model = result.model;
-    }
-    if (!model.value || (result.models.length && !result.models.includes(model.value))) model.value = result.model;
-  } catch {
-    modelsMessage.value = "模型列表暂时读不到，稍后再试";
-  } finally {
-    modelsLoading.value = false;
-    // 列表是开着面板时才读回来的：把选中的那个滚出来
-    if (menu.value === "model") void nextTick(revealSelectedModel);
-  }
-}
-
 async function loadBalance() {
   if (!options.value?.key) {
     keyStatus.value = null;
@@ -1088,10 +859,10 @@ async function loadOptions() {
   else keySource.value = readAgentTaskKeySource();
   if (value.key) {
     if (!model.value) model.value = value.key.model;
-    void loadModels();
+    void relay.load();
     void loadBalance();
   } else {
-    models.value = [];
+    relay.reset();
     model.value = "";
     keyStatus.value = null;
   }
@@ -1595,7 +1366,6 @@ watch(() => current.value?.status, (status, previous) => {
 
 onMounted(async () => {
   document.addEventListener("pointerdown", closeMenuOnOutside, true);
-  document.addEventListener("keydown", closeMenuOnEscape);
   clockTimer = window.setInterval(() => {
     if (current.value && isActive(current.value.status)) now.value = Date.now();
   }, 1000);
@@ -1617,7 +1387,6 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", closeMenuOnOutside, true);
-  document.removeEventListener("keydown", closeMenuOnEscape);
   stopFollow();
   window.clearInterval(listTimer);
   window.clearInterval(clockTimer);

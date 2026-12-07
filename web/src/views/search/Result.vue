@@ -220,6 +220,7 @@
               <div v-if="!message.streaming && message.content" class="sj-msg-tools">
                 <span v-if="message.chem?.mechanism && message.chem.source === 'ai'" class="sj-msg-note">AI 生成，未经审核<template v-if="(message.units ?? 0) > 1">，用了 {{ message.units }} 次</template></span>
                 <span v-else-if="(message.units ?? 0) > 1" class="sj-msg-note">用了 {{ message.units }} 次</span>
+                <span v-if="message.own" class="sj-msg-note" :title="ownUsageTitle(message.own)">{{ ownUsageText(message.own) }}</span>
                 <button type="button" :aria-label="copiedMessageId === message.id ? '已复制' : '复制回答'" title="复制" @click="copyMessage(message)"><SjIcon :name="copiedMessageId === message.id ? 'check' : 'copy'" /></button>
                 <template v-if="message.logId">
                   <button type="button" :aria-pressed="message.feedback === 'up'" aria-label="有帮助" title="有帮助" @click="rateMessage(message, 'up')"><SjIcon name="good" /></button>
@@ -240,6 +241,7 @@
         <button v-if="messages.length && awayFromEnd" type="button" class="sj-to-end" aria-label="回到最新" title="回到最新" @click="scrollConversation(true, true)"><SjIcon name="chevdown" /></button>
         <div v-if="assistantError && !assistantLoading" class="sj-error" role="alert">
           <span>{{ assistantError }}</span>
+          <button v-if="ownKeyFailed" type="button" @click="useSiteModelAndRetry">改用站内模型</button>
           <button type="button" @click="retryAssistant">重试</button>
         </div>
         <div
@@ -273,10 +275,18 @@
           <div class="sj-composer-row">
             <button type="button" class="sj-icon-btn" aria-label="添加图片" title="拍照或添加图片" :disabled="assistantQuotaExhausted || imageBusy" @click.stop="fileRef?.click()"><SjIcon name="camera" /></button>
             <input ref="fileRef" type="file" accept="image/*" hidden @change="chooseImage" />
+            <button
+              v-if="chatKeyAvailable"
+              type="button"
+              class="sj-model-chip"
+              :aria-expanded="modelSheetOpen"
+              :title="ownKeyActive ? `用你的${chatOptions?.relay.name ?? '中转站'}密钥：${chatModel}` : '用拾间的额度；点开可以换成自己的密钥和模型'"
+              @click.stop="modelSheetOpen = true"
+            ><span>{{ ownKeyActive ? chatModel : "站内模型" }}</span><em v-if="ownKeyActive && chatEffortLabel">{{ chatEffortLabel }}</em><SjIcon name="chevdown" /></button>
             <span class="sj-gap"></span>
             <span v-if="keywordInput.length >= MAX_QUESTION_CHARS - 200" class="sj-quota">{{ keywordInput.length }}/{{ MAX_QUESTION_CHARS }}</span>
             <span
-              v-else-if="assistantQuota"
+              v-else-if="assistantQuota && !ownKeyActive"
               class="sj-quota"
               :class="{ 'is-empty': assistantQuotaExhausted }"
               :title="`Lv.${assistantQuota.level} ${assistantQuota.levelName} · 今日已用 ${assistantQuota.used} 次 · 点数 ${assistantQuota.points}`"
@@ -298,6 +308,29 @@
         <a href="/privacy.html#ai" target="_blank" rel="noopener noreferrer">隐私说明</a>
       </p>
     </section>
+
+    <RelayModelSheet
+      v-if="modelSheetOpen && chatOptions"
+      floating
+      :ctl="chatRelay"
+      :selected="ownKeyActive ? chatModel : ''"
+      :show-effort="ownKeyActive"
+      :hide-list="!ownKeyActive"
+      @pick="pickChatModel"
+      @close="modelSheetOpen = false"
+    >
+      <template #top>
+        <div class="sj-source">
+          <div class="sj-seg" role="radiogroup" aria-label="对话用谁的额度">
+            <button type="button" role="radio" :aria-checked="!ownKeyActive" :class="{ 'is-on': !ownKeyActive }" @click="setChatKeySource('site')">站内模型</button>
+            <button type="button" role="radio" :aria-checked="ownKeyActive" :class="{ 'is-on': ownKeyActive }" @click="setChatKeySource('own')">我的{{ chatOptions.relay.name }}密钥</button>
+          </div>
+          <p v-if="!ownKeyActive">用拾间的额度，每问一次算一次，模型由拾间安排。</p>
+          <p v-else>用你自己在{{ chatOptions.relay.name }}的额度和下面选的模型，不扣拾间额度；对话、任务、拾小间用同一个模型。</p>
+          <p v-if="chatKeySource === 'own' && !chatOptions.key" class="is-warn">还没有填{{ chatOptions.relay.name }}密钥。<button type="button" @click="openKeySettings">去填密钥</button></p>
+        </div>
+      </template>
+    </RelayModelSheet>
 
     <AssistantSettings
       v-if="auth.isLoggedIn && settingsOpen"
@@ -347,6 +380,8 @@ import {
   AgentRunGone,
   AgentStreamLost,
   JwxtSilentReauthSignal,
+  OwnKeyChatError,
+  type OwnChatUsage,
   searchApi,
   type AssistantToday as AssistantTodayData,
   type CampusAssistantAction,
@@ -373,7 +408,9 @@ import PersonalAgentCards from "@/views/search/PersonalAgentCards.vue";
 import AssistantToday from "@/views/search/AssistantToday.vue";
 import SjIcon from "@/views/search/SjIcon.vue";
 import PersonalAgentDrawers from "@/views/search/PersonalAgentDrawers.vue";
-import { agentTaskApi } from "@/api/agentTask";
+import { agentTaskApi, formatTokens, type AgentTaskOptions } from "@/api/agentTask";
+import RelayModelSheet from "@/views/search/RelayModelSheet.vue";
+import { formatUsd, useRelayModels } from "@/views/search/useRelayModels";
 import PersonalAgentConsentDialog from "@/views/search/PersonalAgentConsentDialog.vue";
 import JwxtReauthDialog from "@/components/jwxt/JwxtReauthDialog.vue";
 import { getFormFactor } from "@/utils/formFactor";
@@ -422,6 +459,8 @@ type ConversationMessage = CampusAssistantMessage & {
   thinkMs?: number;
   /** 这次扣了几次。 */
   units?: number;
+  /** 用自己的密钥回答的：模型、token 和按标价估的花费。 */
+  own?: OwnChatUsage;
   logId?: number | null;
   feedback?: "up" | "down";
   /** 用户消息：随问题发的图片转成的文字、点了播放器里的哪一处、用的模式。 */
@@ -622,6 +661,93 @@ function openSettings(section: "" | "proactive" | "key" = "") {
 function onSettingsChanged() {
   settingsVersion.value += 1;
   void loadToday(true);
+  void loadChatKey();
+}
+
+// ------------------------------------------------------------------ 对话用自己的密钥
+// 和任务、拾小间共用一把密钥、一个模型和同一个选模型面板；选了就记在这台设备上
+const CHAT_KEY_SOURCE_STORAGE = "cpu-assistant-chat-key-source";
+const chatOptions = ref<AgentTaskOptions | null>(null);
+const chatKeySource = ref<"site" | "own">(readChatKeySource());
+const modelSheetOpen = ref(false);
+const ownKeyFailed = ref(false);
+const chatKeyAvailable = computed(() => auth.isLoggedIn && Boolean(chatOptions.value?.enabled));
+const ownKeyActive = computed(() => chatKeyAvailable.value && chatKeySource.value === "own" && Boolean(chatOptions.value?.key));
+const chatModel = computed(() => chatOptions.value?.key?.model ?? "");
+const chatRelay = useRelayModels({
+  options: chatOptions,
+  shownModel: chatModel,
+  usingOwnKey: ownKeyActive,
+  open: modelSheetOpen,
+  onLoaded(result) {
+    const key = chatOptions.value?.key;
+    if (key && result.model) key.model = result.model;
+  },
+});
+const chatEffortLabel = chatRelay.effortLabel;
+
+function readChatKeySource(): "site" | "own" {
+  try {
+    return window.localStorage.getItem(CHAT_KEY_SOURCE_STORAGE) === "own" ? "own" : "site";
+  } catch {
+    return "site";
+  }
+}
+
+function setChatKeySource(value: "site" | "own") {
+  chatKeySource.value = value;
+  ownKeyFailed.value = false;
+  try {
+    window.localStorage.setItem(CHAT_KEY_SOURCE_STORAGE, value);
+  } catch {
+    // 存不下就只在这次打开时有效
+  }
+  if (value === "own" && chatOptions.value?.key && !chatRelay.models.value.length) void chatRelay.load();
+}
+
+async function loadChatKey() {
+  if (!auth.isLoggedIn) return;
+  try {
+    chatOptions.value = await agentTaskApi.options({ suppressErrorMessage: true, suppressAuthRedirect: true, suppressAuthMessage: true });
+    if (!chatOptions.value.key) chatRelay.reset();
+  } catch {
+    chatOptions.value = null;
+  }
+}
+
+/** 在面板里换模型：任务、拾小间也跟着用这个。 */
+function pickChatModel(id: string) {
+  const key = chatOptions.value?.key;
+  if (!key || key.model === id) return;
+  const before = key.model;
+  key.model = id;
+  ownKeyFailed.value = false;
+  void agentTaskApi.setModel(id, { suppressErrorMessage: true }).catch(() => {
+    key.model = before;
+    ElMessage.warning("模型没换成，稍后再试");
+  });
+}
+
+function openKeySettings() {
+  modelSheetOpen.value = false;
+  openSettings("key");
+}
+
+/** 自己的密钥这次用不了：改回站内模型，把刚才那个问题再问一遍。 */
+async function useSiteModelAndRetry() {
+  setChatKeySource("site");
+  await retryAssistant();
+}
+
+function ownUsageText(own: OwnChatUsage) {
+  const tokens = own.input + own.cached + own.output;
+  const cost = own.listCostUsd > 0 ? ` · 约 ${formatUsd(own.listCostUsd)}` : "";
+  return `${own.model} · ${formatTokens(tokens)} token${cost}`;
+}
+
+function ownUsageTitle(own: OwnChatUsage) {
+  const relayName = chatOptions.value?.relay.name ?? "中转站";
+  return `用你的${relayName}密钥，不扣拾间额度。输入 ${formatTokens(own.input + own.cached)}（其中命中缓存 ${formatTokens(own.cached)}），输出 ${formatTokens(own.output)}。花费按${relayName}的标价估，实际以它按你密钥所在分组扣的为准`;
 }
 
 function onSettingsPersonal(action: "permissions" | "memories" | "enable") {
@@ -692,7 +818,7 @@ const lastAssistantMessageId = computed(() => (
   [...messages.value].reverse().find((item) => item.role === "assistant")?.id ?? null
 ));
 const assistantQuotaExhausted = computed(() => (
-  assistantQuota.value !== null && assistantQuota.value.totalRemaining <= 0
+  !ownKeyActive.value && assistantQuota.value !== null && assistantQuota.value.totalRemaining <= 0
 ));
 const lastUserMessageId = computed(() => (
   [...messages.value].reverse().find((item) => item.role === "user")?.id ?? null
@@ -753,6 +879,7 @@ onMounted(() => {
     void loadAssistantQuota();
     void loadPersonalAgentState();
     void loadTaskEntry();
+    void loadChatKey();
     void loadToday(true);
   }
   window.visualViewport?.addEventListener("resize", handleComposerViewportChange);
@@ -782,9 +909,12 @@ watch(() => auth.isLoggedIn, (loggedIn) => {
     consentOpen.value = false;
     consentRequired.value = false;
     consentPrompted = false;
+    chatOptions.value = null;
+    modelSheetOpen.value = false;
     cancelActiveAssistant();
     return;
   }
+  void loadChatKey();
   agendaStore.attach();
   void agendaStore.sync();
   void hydrateCloudSessions();
@@ -973,6 +1103,7 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
   scrollConversation(true);
   assistantLoading.value = true;
   assistantError.value = "";
+  ownKeyFailed.value = false;
   const putStep = (step: PersonalAgentStep) => {
     const list = [...(assistantMessage.steps ?? [])];
     const index = list.findIndex((item) => item.id === step.id);
@@ -990,6 +1121,7 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
       chemContext: options.chemContext?.context,
       skipLibrary: options.skipLibrary,
       image: options.image?.data,
+      ...(ownKeyActive.value ? { keySource: "own" as const } : {}),
       onStep: (step) => {
         if (seq !== assistantSeq) return;
         putStep(step);
@@ -1059,7 +1191,8 @@ async function askAssistant(keyword: string, history: CampusAssistantMessage[], 
     }
     messages.value = messages.value.filter((item) => item.id !== assistantMessage.id);
     persistActiveConversation();
-    assistantError.value = error instanceof AgentRunGone ? "上次的回答没有完成" : normalizeRequestError(error, "拾间AI暂时不可用");
+    ownKeyFailed.value = error instanceof OwnKeyChatError;
+    assistantError.value = error instanceof AgentRunGone ? "上次的回答没有完成" : error instanceof OwnKeyChatError ? error.message : normalizeRequestError(error, "拾间AI暂时不可用");
   } finally {
     if (seq === assistantSeq) {
       assistantLoading.value = false;
@@ -1145,6 +1278,7 @@ function applyResponse(message: ConversationMessage, next: PersonalAgentResponse
   message.memoryChanges = next.memoryChanges?.length ? next.memoryChanges : undefined;
   message.logId = next.logId ?? undefined;
   message.units = next.units;
+  message.own = next.own;
   message.chem = next.chem ? { source: next.chem.source, mechanism: next.chem.mechanism } : undefined;
 }
 
@@ -1915,6 +2049,7 @@ function cloneMessages(items: unknown[]): ConversationMessage[] {
         : undefined,
       chemProblems: Array.isArray(item.chemProblems) ? item.chemProblems.slice(0, 4).map(String) : undefined,
       units: typeof item.units === "number" ? item.units : undefined,
+      own: item.own && typeof item.own === "object" && typeof item.own.model === "string" ? { ...item.own } : undefined,
       thinkMs: typeof item.thinkMs === "number" ? item.thinkMs : undefined,
       thought: typeof item.thought === "string" ? item.thought.slice(0, 6000) : undefined,
       logId: typeof item.logId === "number" ? item.logId : undefined,
@@ -2018,6 +2153,7 @@ function restoreLocalOnlyMessageFields(merged: ConversationSession, local: Conve
         memoryChanges: match.memoryChanges,
         chemProblems: match.chemProblems,
         units: match.units,
+        own: match.own,
         thinkMs: match.thinkMs,
         thought: match.thought,
         logId: match.logId,
@@ -2141,6 +2277,7 @@ function toCloudConversation(session: ConversationSession): CampusAssistantConve
         memoryChanges: _memoryChanges,
         chemProblems: _chemProblems,
         units: _units,
+        own: _own,
         thinkMs: _thinkMs,
         thought: _thought,
         logId: _logId,

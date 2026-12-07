@@ -5,6 +5,7 @@ import { normalizeAiImageDataUrl } from "./aiImageValidation";
 import { resolveModelCandidates } from "./modelFallback";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "./siteSettings";
 
+import { assistantModelOf } from "./aiRouteOverride";
 /** 拾间AI 的拍照提问：先把图片转成文字，再按文字走普通问答、个人模式或有机机理。图片不保存。 */
 
 const DEFAULT_API_URL = "https://api.openai.com/v1/chat/completions";
@@ -63,7 +64,7 @@ export async function readAssistantImage(input: {
     provider: candidate.provider,
     apiUrl: candidate.apiUrl,
     apiKey: candidate.apiKey,
-    model: config.assistantModel,
+    model: assistantModelOf(config),
   }))) return failed("拾间AI暂未启用");
   const messages: AiJsonMessage[] = [
     { role: "system", content: ASSISTANT_IMAGE_PROMPT },
@@ -75,12 +76,12 @@ export async function readAssistantImage(input: {
       ],
     },
   ];
-  const candidates = resolveModelCandidates(config.assistantModel, "");
+  const candidates = resolveModelCandidates(assistantModelOf(config), "");
   const started = await startAiReviewLog({
     kind: "campus-assistant",
     targetLabel: "拾间AI 读图",
     provider: primary.provider || "ai-json-api",
-    model: candidates[0] || config.assistantModel,
+    model: candidates[0] || assistantModelOf(config),
     endpoint: normalizeAiJsonApiUrl(primary.apiUrl, DEFAULT_API_URL),
     requestSummary: `[图片] ${input.message.slice(0, 200)}`,
     createdById: input.usage?.createdById ?? null,

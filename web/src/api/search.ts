@@ -227,6 +227,18 @@ export interface PersonalAgentResponse extends CampusAssistantResponse {
   imageText?: string;
   /** 这次一共扣了几次。 */
   units?: number;
+  /** 用自己的密钥回答的：哪个模型、用了多少 token、按标价约多少美元（不扣拾间额度）。 */
+  own?: OwnChatUsage;
+}
+
+export interface OwnChatUsage { model: string; input: number; cached: number; output: number; listCostUsd: number }
+
+/** 用自己的密钥对话没成：密钥失效、余额不够、模型用不了等，页面上给“改用站内模型”。 */
+export class OwnKeyChatError extends Error {
+  constructor(message: string, readonly problem: string) {
+    super(message);
+    this.name = "OwnKeyChatError";
+  }
 }
 
 export class JwxtSilentReauthSignal extends Error {
@@ -291,6 +303,8 @@ export interface PersonalAgentStreamOptions {
   skipLibrary?: boolean;
   /** data:image/… */
   image?: string;
+  /** own：用自己在中转站的密钥和选的模型回答。 */
+  keySource?: "own";
   onStep?: (step: PersonalAgentStep) => void;
   onDelta: (delta: string) => void;
   /** 思考摘要。 */
@@ -525,6 +539,7 @@ async function streamPersonalAgent(
     ...(options.chemContext ? { chemContext: options.chemContext } : {}),
     ...(options.skipLibrary ? { skipLibrary: true } : {}),
     ...(options.image ? { image: options.image } : {}),
+    ...(options.keySource === "own" ? { keySource: "own" } : {}),
   }, options);
 }
 
@@ -579,7 +594,10 @@ async function postAgentStream(url: string, body: unknown, options: PersonalAgen
         options.onDone?.(completed.value);
         return;
       }
-      if (event === "error") fail(new Error(payload?.message || "拾间AI暂时不可用"));
+      if (event === "error") {
+        const message = payload?.message || "拾间AI暂时不可用";
+        fail(payload?.ownKey ? new OwnKeyChatError(message, String(payload.ownKey.problem || "other")) : new Error(message));
+      }
     });
   } catch (error) {
     if (failure) throw failure;

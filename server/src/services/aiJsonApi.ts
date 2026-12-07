@@ -9,6 +9,7 @@ import {
 } from "./aiUpstreamScheduler";
 import { buildAiUpstreamAuthHeaders, isAnthropicMessagesUrl, isOfficialAnthropicUrl } from "./aiUpstreamAuth";
 
+import { currentAiRouteOverride, OWN_ROUTE_SERVICE_ID } from "./aiRouteOverride";
 export { isAiProviderBusyError } from "./aiUpstreamScheduler";
 
 export type AiJsonApiMode = "chat_completions" | "responses" | "anthropic_messages";
@@ -319,9 +320,12 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
   const providers = input.webSearch
     ? [...configuredProviders].sort((left, right) => Number(isOllamaEndpoint(left.provider, left.apiUrl)) - Number(isOllamaEndpoint(right.provider, right.apiUrl)))
     : configuredProviders;
+  // 对话用用户自己的密钥：带上他选的推理强度，按原生写法发，记下上游报错
+  const own = currentAiRouteOverride();
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
     const model = String(provider.model || input.model || "").trim();
+    const isOwn = Boolean(own) && provider.serviceId === OWN_ROUTE_SERVICE_ID;
     if (index > 0) {
       const eligible = await filterAiProviderCandidatesByModel([providers[0], provider], input.model);
       if (eligible.length < 2) {
@@ -340,10 +344,10 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
       ? createAiUpstreamDeadline(input.signal, primaryOllamaTimeoutMs)
       : null;
     try {
-      const result = await sendAiJsonRequest({
-        endpoint,
-        apiKey: provider.apiKey,
-        provider: provider.provider,
+      const call = (target: AiProviderCandidate, targetEndpoint: string) => sendAiJsonRequest({
+        endpoint: targetEndpoint,
+        apiKey: target.apiKey,
+        provider: target.provider,
         model,
         temperature: input.temperature,
         maxTokens: input.maxTokens,
@@ -357,13 +361,31 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         webSearch: input.webSearch,
         signal: providerDeadline?.signal ?? input.signal,
         timeoutMs: input.timeoutMs,
-        scene: provider.scene,
+        scene: target.scene,
         claude: input.claude,
         cacheConversation: input.cacheConversation,
         includeUsage: input.includeUsage,
-        responsesNative: input.responsesNative,
-        reasoningEffort: input.reasoningEffort,
+        responsesNative: isOwn ? true : input.responsesNative,
+        reasoningEffort: input.reasoningEffort ?? (isOwn ? own?.effort : undefined),
       });
+      let result = await call(provider, endpoint);
+      if (isOwn && own && !result.response.ok) {
+        const text = result.errorText || await result.response.clone().text().catch(() => "");
+        own.failures.push({ status: result.response.status, text });
+        // 主接口不认这个模型：换 Chat Completions 再试一次，成了这次回答后面的请求都走它
+        const alternative = own.retryWith?.(result.response.status, text);
+        if (alternative && !input.signal?.aborted) {
+          if (result.response.body) await result.response.body.cancel().catch(() => undefined);
+          const retried = await call(alternative, normalizeAiJsonApiUrl(alternative.apiUrl, input.fallbackEndpoint));
+          if (retried.response.ok) {
+            own.providers = [alternative];
+            own.retryWith = undefined;
+          } else {
+            own.failures.push({ status: retried.response.status, text: retried.errorText || await retried.response.clone().text().catch(() => "") });
+          }
+          result = retried;
+        }
+      }
       if (result.response.ok || index >= providers.length - 1) {
         return { ...result, provider, endpoint };
       }
@@ -378,6 +400,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
       lastError = new Error(`AI 服务 ${provider.name || provider.provider} 返回 HTTP ${result.response.status}`);
     } catch (error) {
       if (input.signal?.aborted) throw error;
+      if (isOwn && own) own.failures.push({ status: 0, text: error instanceof Error ? error.message : String(error) });
       const effectiveError = providerDeadline?.didTimeout()
         ? createAiUpstreamTimeoutError(primaryOllamaTimeoutMs ?? undefined)
         : error;

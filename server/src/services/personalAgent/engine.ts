@@ -72,6 +72,7 @@ import {
   type PersonalAgentToolDefinition,
 } from "./types";
 
+import { assistantModelOf } from "../aiRouteOverride";
 export type PersonalAgentStoreLike = ReturnType<typeof import("./store").createPersonalAgentStore>;
 
 const MAX_TOOL_ROUNDS = 4;
@@ -790,7 +791,7 @@ export async function streamCampusPersonalAgent(
       provider: candidate.provider,
       apiUrl: candidate.apiUrl,
       apiKey: candidate.apiKey,
-      model: config.assistantModel,
+      model: assistantModelOf(config),
     }))) {
       return {
         answer: "拾间AI问答暂未启用。",
@@ -802,12 +803,12 @@ export async function streamCampusPersonalAgent(
         fallback: true,
       };
     }
-    candidates = resolveModelCandidates(config.assistantModel, "");
+    candidates = resolveModelCandidates(assistantModelOf(config), "");
     const started = await startAiReviewLog({
       kind: "campus-assistant",
       targetLabel: "拾间AI 深度个人Agent",
       provider: primary.provider || "ai-json-api",
-      model: candidates[0] || config.assistantModel,
+      model: candidates[0] || assistantModelOf(config),
       endpoint: normalizeAiJsonApiUrl(primary.apiUrl, DEFAULT_API_URL),
       requestSummary: message,
       createdById: input.usage?.createdById ?? null,
