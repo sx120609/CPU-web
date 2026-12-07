@@ -575,8 +575,19 @@
                   >
                     <span>{{ d.label.replace("周", "") }}</span>
                     <b>{{ d.date || "--" }}</b>
-                    <i v-if="agendaDotFor(page, d.day)" class="agenda-head-dot" aria-label="有全天日程或待办" />
                   </div>
+                </div>
+                <!-- 没写钟点的日程：表头下面单独一行，这一周没有就不占地方。 -->
+                <div v-if="allDayRowFor(page)" class="week-allday-row">
+                  <div class="week-allday-axis">全天</div>
+                  <AgendaAllDayCell
+                    v-for="d in visibleTabsFor(page)"
+                    :key="`allday-${page.key}-${d.day}`"
+                    :entries="agendaAllDayFor(page, d.day)"
+                    centered
+                    @open="openAgendaItem"
+                    @more="openAgendaDay(page, d.day)"
+                  />
                 </div>
                 <div class="week-grid-body">
                   <template v-for="slot in smallSlots" :key="`axis-${page.key}-${slot.no}`">
@@ -681,6 +692,7 @@
                 :compact="display.compact"
                 :agenda="agendaItemsShown"
                 @agenda="openAgendaItem"
+                @agenda-day="(day) => openAgendaDay(page, day)"
                 @course="(block, owner, source) => onStyledPageCourseClick(source, block, owner, page)"
                 @off-week="(block, source) => onOffWeekCourseClick(source, block, page)"
                 @slot="(day, slot) => onWeekPageSlotClick(null, page, day, slot)"
@@ -1276,11 +1288,12 @@ import {
   type ScheduleEditState,
 } from "@/utils/scheduleEdits";
 import CourseQuickLook from "@/views/schedule/CourseQuickLook.vue";
+import AgendaAllDayCell from "@/views/agenda/AgendaAllDayCell.vue";
 import AgendaDayStrip from "@/views/agenda/AgendaDayStrip.vue";
 import AgendaEditor, { type AgendaEditorDraft } from "@/views/agenda/AgendaEditor.vue";
 import AgendaGridLayer from "@/views/agenda/AgendaGridLayer.vue";
 import AgendaPanel from "@/views/agenda/AgendaPanel.vue";
-import { agendaChips, agendaHeaderDot } from "@/views/agenda/agendaChips";
+import { agendaAllDay, agendaChips, weekHasAllDay } from "@/views/agenda/agendaChips";
 import { useAgendaStore } from "@/stores/agenda";
 import { agendaOn, type AgendaItem } from "@/utils/agenda";
 import ScheduleMonthView from "@/views/schedule/ScheduleMonthView.vue";
@@ -4481,8 +4494,19 @@ function agendaChipsFor(page: SchedulePageModel, day: number) {
   return agendaChips(agendaItemsShown.value, pageDate(page as WeekPage, day), smallSlots, courses);
 }
 
-function agendaDotFor(page: SchedulePageModel, day: number) {
-  return agendaItemsShown.value.length > 0 && agendaHeaderDot(agendaItemsShown.value, pageDate(page as WeekPage, day));
+function agendaAllDayFor(page: SchedulePageModel, day: number) {
+  return agendaItemsShown.value.length ? agendaAllDay(agendaItemsShown.value, pageDate(page as WeekPage, day)) : [];
+}
+
+function allDayRowFor(page: SchedulePageModel) {
+  return weekHasAllDay(agendaItemsShown.value, columnsFor(page).map((day) => pageDate(page as WeekPage, day)));
+}
+
+/** “全天”一行摆不下时点“+N”：切到那一天的日视图，顶上列着这一天全部的日程。 */
+function openAgendaDay(page: SchedulePageModel, day: number) {
+  if (page.delta !== 0) return;
+  onDayClick(day);
+  setViewMode("day");
 }
 
 function agendaDayEntries(page: SchedulePageModel) {

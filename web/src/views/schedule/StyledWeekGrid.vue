@@ -55,6 +55,22 @@
       </button>
     </template>
 
+    <!-- 没写钟点的日程：日期栏下面单独一行，这一周没有就不占地方。 -->
+    <template v-if="hasAllDay">
+      <div class="ss-axis-head ss-allday-axis" :style="{ gridColumn: 1, gridRow: allDayRow }">全天</div>
+      <AgendaAllDayCell
+        v-for="(item, column) in days"
+        :key="`allday-${item.day}`"
+        class="ss-allday-cell"
+        :entries="allDayEntries[column] ?? []"
+        :centered="layout.centered"
+        :bare="layout.course === 'departure'"
+        :style="{ gridColumn: column + 2, gridRow: allDayRow }"
+        @open="(entry, date) => emit('agenda', entry, date)"
+        @more="emit('agendaDay', item.day)"
+      />
+    </template>
+
     <div
       v-for="(slot, row) in rows"
       :key="`axis-${slot.no}`"
@@ -200,8 +216,9 @@ import {
   type ScheduleStyleKey,
 } from "./scheduleStyle";
 import { displayBlockOf, type StyledDay, type TileOwner, type TileToneResolver } from "./styledTypes";
+import AgendaAllDayCell from "@/views/agenda/AgendaAllDayCell.vue";
 import AgendaGridLayer from "@/views/agenda/AgendaGridLayer.vue";
-import { agendaChips } from "@/views/agenda/agendaChips";
+import { agendaAllDay, agendaChips } from "@/views/agenda/agendaChips";
 import type { AgendaItem } from "@/utils/agenda";
 import type { PlacedCourseBlock } from "./displayPriority";
 import type { WeekCourseBlock } from "./types";
@@ -246,7 +263,15 @@ const emit = defineEmits<{
   (event: "slot", day: number, slot: number): void;
   (event: "day", day: number): void;
   (event: "agenda", item: AgendaItem, date: string): void;
+  /** “全天”一行摆不下时点了“+N”。 */
+  (event: "agendaDay", day: number): void;
 }>();
+
+const allDayEntries = computed(() => (
+  props.agenda.length && !props.dayPresentation ? props.days.map((item) => agendaAllDay(props.agenda, item.rawDate)) : []
+));
+const hasAllDay = computed(() => allDayEntries.value.some((entries) => entries.length > 0));
+const allDayRow = computed(() => (props.showsDateHeader ? 2 : 1));
 
 function agendaChipsOf(item: StyledDay) {
   if (!props.agenda.length || props.dayPresentation) return [];
@@ -256,7 +281,7 @@ function agendaChipsOf(item: StyledDay) {
 const layout = computed(() => scheduleStyleLayout(props.visualStyle));
 const framesPanel = computed(() => scheduleStyleFramesPanel(props.visualStyle));
 const rows = computed(() => props.clocks);
-const rowBase = computed(() => (props.showsDateHeader ? 2 : 1));
+const rowBase = computed(() => (props.showsDateHeader ? 2 : 1) + (hasAllDay.value ? 1 : 0));
 const rowIndex = computed(() => new Map(rows.value.map((slot, index) => [slot.no, index])));
 const sessionStarts = computed(() => rows.value.map((_, index) => startsSession(rows.value, index)));
 const coupled = computed(() => props.days.some((item) => item.partnerPieces !== undefined));
@@ -266,7 +291,7 @@ const columnBackgroundRows = computed(() => (
 
 const gridStyle = computed(() => ({
   gridTemplateColumns: `var(--ss-axis-width) repeat(${Math.max(1, props.days.length)}, minmax(0, 1fr))`,
-  gridTemplateRows: `${props.showsDateHeader ? "var(--ss-header-height) " : ""}repeat(${Math.max(1, rows.value.length)}, minmax(var(--ss-row-min), 1fr))`,
+  gridTemplateRows: `${props.showsDateHeader ? "var(--ss-header-height) " : ""}${hasAllDay.value ? "auto " : ""}repeat(${Math.max(1, rows.value.length)}, minmax(var(--ss-row-min), 1fr))`,
 }));
 
 const axisTitle = computed(() => {
@@ -573,6 +598,14 @@ const nowPlacement = computed(() => {
   color: var(--ss-meta);
   font-size: 11px;
   font-weight: 700;
+}
+.ss-allday-axis {
+  font-weight: 600;
+}
+.ss-allday-cell {
+  position: relative;
+  z-index: 2;
+  font-family: var(--ss-font, inherit);
 }
 .ss-date-head {
   position: relative;

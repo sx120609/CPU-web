@@ -142,6 +142,7 @@
   }
 
   .week-grid-head,
+  .week-allday-row,
   .week-grid-body {
     grid-template-columns: 38px repeat(var(--sd-columns, 7), minmax(0, 1fr));
     gap: 3px;
@@ -384,6 +385,7 @@
     height: 36px;
   }
   .week-grid-head,
+  .week-allday-row,
   .week-grid-body {
     grid-template-columns: 34px repeat(var(--sd-columns, 7), minmax(0, 1fr));
     gap: 2px;

@@ -51,7 +51,18 @@ export function agendaChips(
   });
 }
 
-/** 这一天有没做完的全天日程或待办：周视图的表头上点一个点。 */
-export function agendaHeaderDot(items: AgendaItem[], date: string) {
-  return Boolean(date) && agendaOn(items, date).some((entry) => !entry.item.start && !entry.done);
+/** 周视图“全天”一行最多摆几条，多出来的写成“+N”。 */
+export const ALL_DAY_VISIBLE = 2;
+
+/** `date` 这一天没写钟点的日程：没做完的在前。周视图表头下面单独一行。 */
+export function agendaAllDay(items: AgendaItem[], date: string) {
+  if (!date) return [];
+  return agendaOn(items, date)
+    .filter((entry) => !entry.item.start)
+    .sort((a, b) => Number(a.done) - Number(b.done));
+}
+
+/** 这一周有没有全天日程：没有就不占那一行。 */
+export function weekHasAllDay(items: AgendaItem[], dates: string[]) {
+  return items.length > 0 && dates.some((date) => agendaAllDay(items, date).length > 0);
 }

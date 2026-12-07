@@ -233,7 +233,7 @@ const repeatField = z.enum(["none", "daily", "weekdays", "weekly", "monthly"]);
 const agendaFields = {
   title: z.string().trim().min(1).max(60).describe("写什么事"),
   date: dateField.describe("哪天，YYYY-MM-DD 格式"),
-  start: timeField.optional().describe("几点开始；全天的事不填"),
+  start: timeField.optional().describe("几点开始；只有截止日、一整天的安排这类不占具体时段的事才不填"),
   end: timeField.optional().describe("几点结束，可以不填"),
   location: z.string().trim().max(40).optional().describe("地点"),
   note: z.string().trim().max(1_000).optional().describe("备注"),
@@ -297,7 +297,9 @@ function agendaView(item: AgendaItem) {
 
 const agendaAddTool: AgentTaskTool<typeof agendaAddSchema> = {
   name: "agenda_add",
-  description: "往用户的日程里加一件事（会出现在网页和各端课表的日程里），可以带提醒和重复。用户说“记一下”“提醒我”“帮我安排”某个时间的事就用它。",
+  description: "往用户的日程里加一件事（会出现在网页和各端课表的日程里），可以带提醒和重复。用户说“记一下”“提醒我”“帮我安排”某个时间的事就用它。"
+    + "复习、自习、写作业这类要花时间做的事，先用 schedule_my_timetable_and_agenda 看那几天的课，排进没课的时段并写上开始和结束时间，这样会画在课表格子里；"
+    + "只有截止日、考试日、一整天的活动这类不占具体时段的事才不写时间（全天）。",
   schema: agendaAddSchema,
   usesNode: false,
   label: (args) => `加日程「${args?.title || ""}」`,

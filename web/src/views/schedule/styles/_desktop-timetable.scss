@@ -51,7 +51,7 @@
     font-variant-numeric: tabular-nums;
   }
   .week-grid-head { background: transparent; }
-  .week-grid-head, .week-grid-body {
+  .week-grid-head, .week-allday-row, .week-grid-body {
     grid-template-columns: 54px repeat(var(--sd-columns, 7), minmax(0, 1fr));
     column-gap: 5px;
   }
