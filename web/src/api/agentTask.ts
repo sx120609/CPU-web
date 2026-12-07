@@ -34,6 +34,8 @@ export interface AgentTask {
   createdAt: string;
   /** 由哪个定时任务开的；手动开的为空。 */
   scheduleId?: string;
+  /** 空是拾间AI 的任务；xiaojian 是在拾小间里说的话。 */
+  channel?: string;
   updatedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -145,7 +147,21 @@ export interface AgentTaskSchedule {
 
 export interface AgentTaskDetail { task: AgentTask; steps: AgentTaskStep[] }
 
-export interface AgentTaskCreateInput { goal: string; tokenLimit: number; model?: string; keySource?: AgentTaskKeySource }
+export interface AgentTaskCreateInput { goal: string; tokenLimit: number; model?: string; keySource?: AgentTaskKeySource; channel?: "" | "xiaojian" }
+
+/** 拾小间的时间线：它主动发的消息、你说的话、它的回复。 */
+export type XiaojianItem =
+  | { type: "notice"; key: string; at: string; title: string; content: string; link: string | null; read: boolean }
+  | { type: "user"; key: string; at: string; text: string; taskId: string; queued: boolean }
+  | { type: "reply"; key: string; at: string; text: string; taskId: string };
+
+export interface XiaojianThread {
+  watch: AssistantWatchSettings;
+  items: XiaojianItem[];
+  /** 最近一句还没回完，或者停下等你处理。 */
+  pending: AgentTask | null;
+  key: { enabled: boolean; hasKey: boolean; platform: boolean; relayName: string } | null;
+}
 export interface AgentTaskScheduleInput extends AgentTaskCreateInput { kind: "daily" | "weekly"; timeOfDay: string; weekdays: number[] }
 
 const KEY_SOURCE_STORAGE = "cpu-agent-task-key-source";
@@ -174,6 +190,8 @@ const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
 export const agentTaskApi = {
   options: (options?: RequestOptions) => request.get<AgentTaskOptions>(`${base}/options`, undefined, { ...quiet, ...options }),
   list: (options?: RequestOptions) => request.get<{ tasks: AgentTask[] }>(base, undefined, { ...quiet, ...options }),
+  /** 拾小间：刚发生的要马上看到，不走通用 GET 缓存。 */
+  xiaojian: (options?: RequestOptions) => request.get<XiaojianThread>(`${base}/xiaojian`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
   get: (id: string, options?: RequestOptions) => request.get<AgentTaskDetail>(one(id), undefined, { ...quiet, ...options }),
   create: (input: AgentTaskCreateInput, options?: RequestOptions) => request.post<{ task: AgentTask }>(base, input, options),
   stop: (id: string, options?: RequestOptions) => request.post<{ ok: boolean }>(`${one(id)}/stop`, {}, options),

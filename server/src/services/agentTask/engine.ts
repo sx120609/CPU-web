@@ -49,6 +49,8 @@ export interface AgentTaskRecord {
   userId: number;
   schoolId: string;
   goal: string;
+  /** 空是拾间AI 的任务；xiaojian 是在拾小间里跟它说的话。 */
+  channel?: string;
   status: AgentTaskStatus;
   pauseReason: AgentTaskPauseReason;
   model: string;

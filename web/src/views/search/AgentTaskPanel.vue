@@ -16,13 +16,13 @@
         <section v-if="options?.enabled">
           <h3>定时</h3>
           <div class="at-side-item is-sched" :class="{ 'is-off': !options.watch?.enabled }">
-            <button type="button" class="at-side-open" title="主动找我的设置" @click="openSettings('proactive')">
+            <RouterLink class="at-side-open" to="/xiaojian" title="打开拾小间">
               <SjIcon name="bell" />
               <span class="at-sched-copy">
-                <b>主动找我</b>
+                <b>拾小间</b>
                 <small>{{ proactiveText }}</small>
               </span>
-            </button>
+            </RouterLink>
           </div>
           <div v-for="item in schedules" :key="item.id" class="at-side-item is-sched" :class="{ 'is-off': !item.enabled, 'is-active': openedSchedule?.id === item.id }">
             <button type="button" class="at-side-open" :title="item.goal" @click="openSchedule(item.id)">
@@ -1374,7 +1374,7 @@ watch(() => props.settingsVersion, () => {
 
 const proactiveText = computed(() => {
   const value = options.value?.watch;
-  if (!value?.enabled) return "没开 · 点这里打开";
+  if (!value?.enabled) return "还没开始留意 · 点开看看";
   const level = { low: "少", normal: "适中", high: "多" }[value.level];
   return `${level} · ${value.useModel && options.value?.key ? "什么时候找你由 AI 判断" : "有变化就提醒"}`;
 });

@@ -343,6 +343,8 @@ model AgentTask {
   tokenLimit   Int       @default(0)
   /// 由哪个定时任务触发的；手动开的为空。
   scheduleId   String    @default("")
+  /// 从哪儿开的：空是拾间AI 的“任务”；xiaojian 是在“拾小间”里跟它说的话（不进任务列表，按聊天显示）。
+  channel      String    @default("")
   /// 第一版按“次”计费留下的三列，已经不读不写。线上有旧记录，删列要等确认没有旧版本在跑之后单独做。
   budgetUnits  Int       @default(0)
   chargedUnits Int       @default(0)
@@ -376,6 +378,7 @@ model AgentTask {
 
   @@index([userId, createdAt])
   @@index([status, updatedAt])
+  @@index([userId, channel, createdAt])
 }
 
 /// 用户自己在中转站的密钥：任务用它调用模型，费用由中转站直接向用户结算。密钥加密保存，接口只回尾号。

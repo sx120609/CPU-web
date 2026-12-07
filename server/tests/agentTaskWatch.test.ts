@@ -163,7 +163,7 @@ test("主动找我：读模型回的决定，链接只收站内路径，读不�
   const decision = parseWakeDecision('```json\n{"messages":[{"title":"20 分钟后药剂学","content":"在 E104","link":"/schedule"},{"title":"x","content":"y","link":"https://evil.example"}],"nextCheck":"2026-12-07 13:10","note":"下午课前再提醒"}\n```');
   assert.ok(decision);
   assert.equal(decision!.messages.length, 2);
-  assert.equal(decision!.messages[1].link, "/search/ai");
+  assert.equal(decision!.messages[1].link, "/xiaojian");
   assert.equal(decision!.nextCheckAt?.toISOString(), "2026-12-07T05:10:00.000Z");
   assert.equal(decision!.note, "下午课前再提醒");
   assert.deepEqual(parseWakeDecision('{"messages":[],"nextCheck":"随便"}'), { messages: [], nextCheckAt: null, note: "" });
@@ -193,8 +193,11 @@ test("主动找我：给模型的提示带上主动程度、新情况和考试�
     nickname: "小王",
     memories: [],
     recent: [],
+    chats: ["- 12-07 09:10 用户说：周三药化考试前一晚提醒我带计算器"],
     voice: "",
   });
+  assert.match(prompt.system, /你是拾小间/u);
+  assert.match(prompt.user, /带计算器/u);
   assert.match(prompt.system, /只在真正要紧/u);
   assert.match(prompt.system, /今天已经发了 1 条，最多 3 条/u);
   assert.match(prompt.user, /成绩出了：药理学/u);

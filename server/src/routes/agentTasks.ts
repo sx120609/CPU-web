@@ -13,6 +13,7 @@ import {
 import {
   continueAgentTask,
   createAgentTask,
+  getXiaojianThread,
   createAgentTaskScheduleFor,
   setAgentTaskProactive,
   deleteAgentTask,
@@ -218,12 +219,14 @@ agentTaskRouter.get("/", async (req, res, next) => {
 
 agentTaskRouter.post(
   "/",
-  securityRateLimit("agent-task-create", 10, 60_000),
+  securityRateLimit("agent-task-create", 20, 60_000),
   validate(z.object({
-    goal: z.string().trim().min(4, "把要做的事写具体一点").max(2_000),
+    // 在拾小间里聊天，“好的”“几点了”也算一句；任务的长度下限在服务里按来源查
+    goal: z.string().trim().min(1, "说点什么吧").max(2_000),
     tokenLimit: tokenLimitSchema,
     model: modelSchema.optional(),
     keySource: keySourceSchema.optional(),
+    channel: z.enum(["", "xiaojian"]).optional(),
   }).strict()),
   async (req, res, next) => {
     try {
@@ -233,6 +236,15 @@ agentTaskRouter.post(
     }
   },
 );
+
+// 拾小间：它主动发的消息和跟它的对话。要写在 /:id 前面。
+agentTaskRouter.get("/xiaojian", async (req, res, next) => {
+  try {
+    ok(res, await getXiaojianThread(actorOf(req)));
+  } catch (error) {
+    next(error);
+  }
+});
 
 agentTaskRouter.get("/:id", async (req, res, next) => {
   try {

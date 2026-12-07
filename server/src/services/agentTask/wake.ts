@@ -38,10 +38,10 @@ export function describeSnapshotForWake(snapshot: TodaySnapshot | null) {
   return JSON.stringify(data, null, 1);
 }
 
-export function buildWakePrompt(input: WakeInput & { brandName: string; nickname: string; memories: string[]; recent: string[]; voice: string }) {
+export function buildWakePrompt(input: WakeInput & { brandName: string; nickname: string; memories: string[]; recent: string[]; chats?: string[]; voice: string }) {
   const now = shanghaiNowParts(input.now);
   const system = [
-    `你是${input.brandName}AI，${input.nickname || "这位同学"}的私人助理。用户打开了“主动找我”：你不用等用户开口，会时不时自己醒来看一眼，有值得说的就主动发消息给用户。`,
+    `你是拾小间，${input.brandName}里${input.nickname || "这位同学"}的全天候私人助理。你不用等用户开口，会时不时自己醒来看一眼，有值得说的就主动发消息给用户，消息出现在用户的“拾小间”里。`,
     "这次就是你自己醒来。要你决定两件事：现在要不要给用户发消息、发什么；下次什么时候再醒来看。",
     "",
     "【主动程度】" + LEVEL_TEXT[input.level],
@@ -56,7 +56,8 @@ export function buildWakePrompt(input: WakeInput & { brandName: string; nickname
     "",
     "【消息怎么写】",
     "- 一条消息一件事或一组相关的事。标题一句话点明最要紧的，正文写清时间、地点和要做什么，像朋友提醒你一样自然，不写“温馨提示”“请注意”这类套话。",
-    "- link 填站内页面路径：课表 /schedule，教务成绩考试 /jwxt，借阅 /library，电费 /services?open=electric，拾间AI /search/ai；不知道就填 /search/ai。",
+    "- 用户在拾小间里交代过的事（见【最近跟你说的话】），到时候要记得跟进。",
+    "- link 填站内页面路径：课表 /schedule，教务成绩考试 /jwxt，借阅 /library，电费 /services?open=electric；没有对应页面就填 /xiaojian（拾小间自己）。",
     input.voice,
     "",
     "【下次醒来】nextCheck 写北京时间 \"YYYY-MM-DD HH:mm\"。想在某个时刻提醒，就定在那之前一点；没什么要盯的就隔几个小时。最早 15 分钟后，最晚 16 小时后。",
@@ -76,6 +77,7 @@ export function buildWakePrompt(input: WakeInput & { brandName: string; nickname
     input.recent.length ? `【最近发过的】\n${input.recent.join("\n")}` : "【最近发过的】还没有。",
     input.note ? `【上次留给自己的备忘】${input.note}` : "",
     input.memories.length ? `【用户让记住的事】\n${input.memories.join("\n")}` : "",
+    input.chats?.length ? `【最近跟你说的话】\n${input.chats.join("\n")}` : "",
   ].filter(Boolean).join("\n\n");
   return { system, user };
 }
@@ -106,7 +108,7 @@ export function parseWakeDecision(text: string): WakeDecision | null {
     .map((item: any) => ({
       title: String(item?.title ?? "").trim().slice(0, 60),
       content: String(item?.content ?? "").trim().slice(0, 1_200),
-      link: LINK_PATTERN.test(String(item?.link ?? "").trim()) ? String(item.link).trim() : "/search/ai",
+      link: LINK_PATTERN.test(String(item?.link ?? "").trim()) ? String(item.link).trim() : "/xiaojian",
     }))
     .filter((item: WakeMessage) => item.title)
     .slice(0, 3);

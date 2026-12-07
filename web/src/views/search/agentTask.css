@@ -231,7 +231,8 @@ button.at-side-open { text-align: left; }
 .at-set-rule { height: 1px; background: var(--cpu-border-soft); }
 .at-set-note { color: var(--cpu-text-muted); font-size: 12px; line-height: 1.55; }
 .at-set { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--cpu-border-soft); }
-.at-set h4 { margin: 0; font-size: 14px; font-weight: 500; }
+.at-set h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 500; }
+.at-set-link { margin-left: auto; color: var(--cpu-primary); font-size: 13px; font-weight: 400; }
 .at-set p { margin: 0; }
 .at-set-row { display: flex; align-items: center; gap: 10px; }
 .at-set-row > p { flex: 1; min-width: 0; color: var(--cpu-text-secondary); font-size: 13px; line-height: 1.6; }
@@ -345,6 +346,7 @@ button.at-side-open { text-align: left; }
   .at.is-fresh .at-stage { justify-content: center; padding-bottom: 8px; }
   .at.is-fresh .at-examples { order: 1; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding-top: 0; padding-bottom: 12px; scrollbar-width: none; }
   .at.is-fresh .at-examples button { flex: none; max-width: 78%; }
+  .at.is-fresh .at-examples::-webkit-scrollbar { display: none; }
   .at.is-fresh .at-dock { order: 2; }
   .at.is-fresh .at-fill { display: none; }
   .at-sheet-scrim { align-items: end; padding: 0; }

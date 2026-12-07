@@ -677,6 +677,7 @@ const drawerItems = computed(() => {
     items.push({ id: `configured-${item.id}`, to: item.to, label: item.fullLabel || item.label, icon: navigationIconMap[item.icon], openInNewTab: item.openInNewTab });
   }
   if (assistantEntryVisible.value && !items.some((item) => item.to === "/search")) items.push({ id: "system-search", to: "/search", label: "拾间AI", icon: Search });
+  if (assistantEntryVisible.value && auth.isLoggedIn) items.push({ id: "system-xiaojian", to: "/xiaojian", label: "拾小间", icon: Bell });
   return items.filter((item) => site.pathEnabled(item.to));
 });
 

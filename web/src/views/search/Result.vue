@@ -275,7 +275,7 @@
         <button v-for="prompt in welcomePrompts" :key="prompt" type="button" class="sj-prompt" :disabled="assistantQuotaExhausted" @click="sendPrompt(prompt)">{{ prompt }}</button>
       </div>
       <p v-if="auth.isLoggedIn && !messages.length" class="sj-privacy">
-        <template v-if="today?.watch.enabled">主动找我已开（{{ watchLevelName }}）。<button type="button" @click="openSettings('proactive')">设置</button><br /></template>
+        <template v-if="today?.watch.enabled">拾小间在替你留意（{{ watchLevelName }}）。<RouterLink to="/xiaojian">打开拾小间</RouterLink><br /></template>
         <template v-if="personalModeOn">只在你提问时读取你授权的 {{ enabledScopeCount }} 项数据。<button type="button" @click="permissionsOpen = true">管理授权</button></template>
         <template v-else-if="agentStateLoaded">个人模式已关，不会读取你的课表、成绩等个人数据。<button type="button" @click="openPersonalMode">开启个人模式</button></template>
         <a href="/privacy.html#ai" target="_blank" rel="noopener noreferrer">隐私说明</a>
@@ -646,7 +646,7 @@ async function setWatch(enabled: boolean) {
       await loadToday(true);
     } else if (today.value) {
       today.value = { ...today.value, watch: { enabled: false, checkedAt: null, refreshing: false }, snapshot: null };
-      ElMessage.success("主动找我已关闭，看过的记录一并清掉了");
+      ElMessage.success("拾小间不再替你留意，看过的记录一并清掉了");
     }
   } catch {
     ElMessage.error("没改成，稍后再试");

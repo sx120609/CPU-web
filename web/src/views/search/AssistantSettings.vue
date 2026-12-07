@@ -12,7 +12,7 @@
           <template v-else>
             <!-- ---------------------------------------------------- 主动找我 -->
             <section ref="proactiveRef" class="at-set is-first">
-              <h4>主动找我</h4>
+              <h4>拾小间<RouterLink v-if="showXiaojianLink" class="at-set-link" to="/xiaojian" @click="emit('close')">打开拾小间</RouterLink></h4>
               <div class="at-seg" role="radiogroup" aria-label="主动程度">
                 <button
                   v-for="choice in WATCH_CHOICES"
@@ -39,7 +39,7 @@
             <!-- ---------------------------------------------------- 模型与密钥 -->
             <section v-if="options.enabled" ref="keyRefSection" class="at-set">
               <h4>模型与密钥</h4>
-              <p class="at-sheet-lead">任务和“主动找我”用你自己在{{ options.relay.name }}的额度调用模型：用了多少 token 就由{{ options.relay.name }}扣多少，钱不经过拾间，拾间也不另外收。</p>
+              <p class="at-sheet-lead">任务和拾小间用你自己在{{ options.relay.name }}的额度调用模型：用了多少 token 就由{{ options.relay.name }}扣多少，钱不经过拾间，拾间也不另外收。</p>
 
               <div v-if="options.key" class="at-keycard">
                 <div>
@@ -92,7 +92,7 @@
             </section>
 
             <!-- ---------------------------------------------------- 个人模式 -->
-            <section class="at-set">
+            <section v-if="personal" class="at-set">
               <h4>个人模式</h4>
               <p class="at-set-text">{{ personal.on ? `开着：只在你提问时读取你授权的 ${personal.scopes} 项数据。拾间AI 记着你交代的 ${personal.memories} 件事。` : "关着：不会读取你的课表、成绩等个人数据。" }}</p>
               <div class="at-set-actions">
@@ -166,8 +166,12 @@ import SjIcon from "./SjIcon.vue";
 const props = defineProps<{
   /** 打开时先滚到哪一节。 */
   section?: "proactive" | "key" | "";
-  personal: { on: boolean; scopes: number; memories: number };
+  /** 没给就不显示“个人模式”一节（比如在拾小间里打开时）。 */
+  personal?: { on: boolean; scopes: number; memories: number };
+  /** 在拾小间页面里就不用再给“打开拾小间”的链接。 */
+  inXiaojian?: boolean;
 }>();
+const showXiaojianLink = computed(() => !props.inXiaojian);
 
 const emit = defineEmits<{
   (event: "close"): void;
@@ -200,13 +204,13 @@ const keyRefSection = ref<HTMLElement | null>(null);
 // ------------------------------------------------------------------ 主动找我
 const watchChoice = computed<AssistantWatchLevel | "off">(() => (watch.value.enabled ? watch.value.level : "off"));
 const watchText = computed(() => {
-  if (!watch.value.enabled) return "关着。打开后拾间AI 会全天候留意你的课、日程、考试、成绩、电费和借阅，有事主动发消息给你，没事不打扰。";
+  if (!watch.value.enabled) return "关着。拾小间是你的全天候小助理：打开后它替你留意课、日程、考试、成绩、电费和借阅，觉得该说的时候主动找你，没事不打扰。";
   const how = {
     low: "只在要紧的时候找你：出成绩、马上要考试、电费快断、书今天到期。",
     normal: "要紧的事都会说，再加上有用的提前提醒，比如明天一早就有课、今天日程和课撞了。",
     high: "勤一些：早上说说今天的安排、课前提醒地点、到期前提醒，但不说空话。",
   }[watch.value.level];
-  return `${how}消息发到站内通知，绑了微信的也会推到微信。`;
+  return `${how}消息出现在拾小间和站内通知里，绑了微信的也会推到微信。`;
 });
 
 async function applyWatch(input: { enabled: boolean; level?: AssistantWatchLevel; useModel?: boolean }) {
@@ -339,7 +343,7 @@ async function saveKey() {
 async function removeKey() {
   if (busy.value) return;
   try {
-    await ElMessageBox.confirm("删掉之后，用这个密钥的任务、定时任务和“主动找我”的 AI 判断都用不了，直到你再填一个。", "删除已保存的密钥", {
+    await ElMessageBox.confirm("删掉之后，用这个密钥的任务、定时任务和拾小间的 AI 判断都用不了，直到你再填一个。", "删除已保存的密钥", {
       confirmButtonText: "删除",
       cancelButtonText: "取消",
       type: "warning",

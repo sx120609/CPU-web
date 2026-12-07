@@ -18,7 +18,7 @@
     </template>
 
     <p v-else class="td-offer">
-      <span>要我主动找你吗？出成绩、快考试、电费不够、书快到期，或者你的安排里有要提醒的，我先告诉你。</span>
+      <span>让<RouterLink to="/xiaojian">拾小间</RouterLink>替你留意吗？出成绩、快考试、电费不够、书快到期，或者安排里有要提醒的，它会主动找你。</span>
       <button type="button" :disabled="busy" @click="emit('enable')">{{ busy ? "正在打开…" : "好的" }}</button>
     </p>
   </div>

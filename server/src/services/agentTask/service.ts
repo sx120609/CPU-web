@@ -127,6 +127,10 @@ export interface AgentTaskView {
   usesNode: boolean;
   /** 由定时任务开的。 */
   scheduled: boolean;
+  /** 由哪个定时任务开的；手动开的为空。 */
+  scheduleId: string;
+  /** 空是拾间AI 的任务；xiaojian 是在拾小间里说的话。 */
+  channel: string;
   result: string;
   artifacts: Array<{ name: string; bytes: number }>;
   createdAt: string;
@@ -207,6 +211,8 @@ function toView(row: AgentTask): AgentTaskView {
     stepCount: row.stepCount,
     usesNode: row.usesNode,
     scheduled: Boolean(row.scheduleId),
+    scheduleId: row.scheduleId,
+    channel: row.channel,
     result: row.result,
     artifacts: parseArtifacts(row.artifacts),
     createdAt: row.createdAt.toISOString(),
@@ -232,6 +238,7 @@ function toRecord(row: AgentTask): AgentTaskRecord {
     keySource: row.keySource,
     tokenLimit: row.tokenLimit,
     scheduleId: row.scheduleId,
+    channel: row.channel,
     costMicros: row.costMicros,
     relayListCostUsd: row.relayListCostUsd,
     inputTokens: row.inputTokens,
@@ -259,6 +266,23 @@ async function notifyTaskStopped(row: AgentTask) {
   const waiting = row.status === "paused" && NOTIFY_PAUSE_REASONS.includes(row.pauseReason);
   if (!done && !failed && !waiting) return;
   if (listeners.has(row.id)) return;
+  if (row.channel === XIAOJIAN_CHANNEL) {
+    // 在拾小间里说的话：回复就是一条消息，点开回到拾小间
+    const reply = row.result.replace(/[#*`>|]/gu, "").replace(/\s+/gu, " ").trim();
+    await prisma.notification.create({
+      data: {
+        userId: row.userId,
+        category: "system",
+        level: "normal",
+        title: done ? `拾小间：${reply.slice(0, 40) || "回你了"}` : failed ? "拾小间没能办完你说的事" : "拾小间停下了，等你处理",
+        content: done ? reply.slice(0, 200) : row.error.slice(0, 200),
+        source: "拾间AI",
+        link: "/xiaojian",
+        payload: JSON.stringify({ type: "xiaojian-reply", taskId: row.id, status: row.status, pauseReason: row.pauseReason }),
+      },
+    }).catch(() => undefined);
+    return;
+  }
   // “主动找我”做完了：要说的已经用 notify_me 说了，没说就是没事，不再发“任务做完了”
   if (done && await isProactiveSchedule(row.userId, row.scheduleId)) return;
   // 做完了而且任务自己已经用 notify_me 把结果发给用户了：不再多发一条“任务做完了”
@@ -595,7 +619,9 @@ async function describeSituation(task: AgentTaskRecord) {
   const now = shanghaiNowParts(new Date());
   const scopes = PERSONAL_AGENT_SCOPE_KEYS.map((key) => PERSONAL_AGENT_SCOPE_LABELS[key].title).join("、");
   const watch = await getAgentWatchSettings(task.userId);
+  const xiaojian = task.channel === XIAOJIAN_CHANNEL ? await describeXiaojianTalk(task, user?.nickname || "同学", watch) : "";
   return [
+    xiaojian,
     `【用户】昵称：${user?.nickname || "同学"}；${user?.studentSso ? "已绑定学号" : "站内账号，未绑定学号"}。任务是用户本人发起的，${scopes}这些站内数据都可以直接读。`,
     `【现在】北京时间 ${now.date} ${now.time}（${now.weekday}）。`,
     describeNode(task.userId),
@@ -607,6 +633,118 @@ async function describeSituation(task: AgentTaskRecord) {
       ? `【用户让记住的事】\n${memories.slice(0, 30).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}（id ${item.id}）`).join("\n")}`
       : "",
   ].filter(Boolean).join("\n");
+}
+
+export const XIAOJIAN_CHANNEL = "xiaojian";
+
+/** 在拾小间里跟它说话时：它就是拾小间，像发消息一样回，并且记得前面聊过什么、主动说过什么。 */
+async function describeXiaojianTalk(task: AgentTaskRecord, nickname: string, watch: AgentWatchSettings) {
+  const thread = await recentXiaojianThread(task.userId, task.id);
+  return [
+    `【拾小间】用户是在“拾小间”里跟你说话。你就是拾小间：${nickname}的全天候私人助理，${watch.enabled ? `一直替他留意着（主动程度：${WATCH_LEVEL_NAMES[watch.level]}）` : "现在还没开始主动留意（用户可以让你用 proactive_set 打开）"}。`,
+    "- 像发消息聊天一样回：final.answer 写一两句到一小段大白话，不写标题、不分章节、不写成报告；要办的事先用工具办完，再告诉用户办好了什么。",
+    "- 用户问的是你前面主动说过的事，就接着那件事说；用户交代以后要提醒的，加日程、设定时或记住，不要只口头答应。",
+    "- title 随便写几个字；next 一般留空，除非真有用户多半想接着让你做的事。",
+    thread.length ? `【最近在拾小间里的对话】（从早到晚）\n${thread.join("\n")}` : "",
+  ].filter(Boolean).join("\n");
+}
+
+/** 拾小间里最近几天的来往：它主动发的消息、用户说的话和它的回复，按时间排好，给模型当上下文。 */
+async function recentXiaojianThread(userId: number, excludeTaskId = "") {
+  const since = new Date(Date.now() - 3 * 86_400_000);
+  const [notices, tasks] = await Promise.all([
+    prisma.notification.findMany({
+      where: { userId, source: AGENT_TASK_NOTICE_SOURCE, createdAt: { gte: since }, payload: { contains: '"proactive":true' } },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: { title: true, content: true, createdAt: true },
+    }).catch(() => []),
+    prisma.agentTask.findMany({
+      where: { userId, channel: XIAOJIAN_CHANNEL, createdAt: { gte: since }, id: { not: excludeTaskId } },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: { goal: true, result: true, createdAt: true },
+    }).catch(() => []),
+  ]);
+  const clip = (text: string, max: number) => text.replace(/\s+/gu, " ").trim().slice(0, max);
+  const lines: Array<{ at: number; text: string }> = [];
+  for (const row of notices) lines.push({ at: row.createdAt.getTime(), text: `你主动发的「${clip(row.title, 40)}」${clip(row.content, 140)}` });
+  for (const row of tasks) {
+    lines.push({ at: row.createdAt.getTime(), text: `用户说：${clip(row.goal, 160)}` });
+    if (row.result) lines.push({ at: row.createdAt.getTime() + 1, text: `你回：${clip(row.result, 160)}` });
+  }
+  return lines.sort((a, b) => a.at - b.at).slice(-12).map((line) => {
+    const at = shanghaiNowParts(new Date(line.at));
+    return `- ${at.date.slice(5)} ${at.time.slice(0, 5)} ${line.text}`;
+  });
+}
+
+export type XiaojianItem =
+  | { type: "notice"; key: string; at: string; title: string; content: string; link: string | null; read: boolean }
+  | { type: "user"; key: string; at: string; text: string; taskId: string; queued: boolean }
+  | { type: "reply"; key: string; at: string; text: string; taskId: string };
+
+/** 拾小间页面：它主动发的消息和跟它的对话排成一条时间线；还没做完的那句单独给出状态。 */
+export async function getXiaojianThread(actor: AgentTaskActor) {
+  const since = new Date(Date.now() - 30 * 86_400_000);
+  const [notices, tasks, watch, options] = await Promise.all([
+    prisma.notification.findMany({
+      where: { userId: actor.userId, source: AGENT_TASK_NOTICE_SOURCE, createdAt: { gte: since }, payload: { contains: '"proactive":true' } },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+      select: { id: true, title: true, content: true, link: true, createdAt: true, readAt: true },
+    }),
+    prisma.agentTask.findMany({
+      where: { userId: actor.userId, channel: XIAOJIAN_CHANNEL, createdAt: { gte: since } },
+      orderBy: { createdAt: "desc" },
+      take: 40,
+    }),
+    getAgentWatchSettings(actor.userId),
+    getAgentTaskOptions(actor).catch(() => null),
+  ]);
+  const steps = tasks.length
+    ? await prisma.agentTaskStep.findMany({
+      where: { taskId: { in: tasks.map((task) => task.id) }, kind: { in: ["user", "answer"] } },
+      orderBy: [{ taskId: "asc" }, { seq: "asc" }],
+      select: { taskId: true, seq: true, kind: true, label: true, detail: true, status: true, updatedAt: true },
+    })
+    : [];
+  const items: XiaojianItem[] = notices.map((row) => ({
+    type: "notice",
+    key: `n${row.id}`,
+    at: row.createdAt.toISOString(),
+    title: row.title,
+    content: row.content,
+    link: row.link,
+    read: Boolean(row.readAt),
+  }));
+  for (const task of tasks) {
+    const own = steps.filter((step) => step.taskId === task.id);
+    if (!own.some((step) => step.kind === "user" && step.label.trim() === task.goal.trim())) {
+      items.push({ type: "user", key: `g${task.id}`, at: task.createdAt.toISOString(), text: task.goal, taskId: task.id, queued: false });
+    }
+    let answered = false;
+    for (const step of own) {
+      if (step.kind === "user") {
+        items.push({ type: "user", key: `u${task.id}-${step.seq}`, at: step.updatedAt.toISOString(), text: step.label, taskId: task.id, queued: step.status === "running" });
+      } else {
+        answered = true;
+        items.push({ type: "reply", key: `a${task.id}-${step.seq}`, at: step.updatedAt.toISOString(), text: step.detail, taskId: task.id });
+      }
+    }
+    if (!answered && task.result) {
+      items.push({ type: "reply", key: `r${task.id}`, at: (task.finishedAt ?? task.updatedAt).toISOString(), text: task.result, taskId: task.id });
+    }
+  }
+  items.sort((a, b) => a.at.localeCompare(b.at));
+  const latest = tasks[0];
+  return {
+    watch,
+    items: items.slice(-120),
+    /** 最近一句还没回完、或者停下等用户处理的：页面据此显示“正在…”或者处理卡片。 */
+    pending: latest && latest.status !== "done" ? toView(latest) : null,
+    key: options ? { enabled: options.enabled, hasKey: Boolean(options.key), platform: Boolean(options.platform), relayName: options.relay.name } : null,
+  };
 }
 
 async function isProactiveSchedule(userId: number, scheduleId: string) {
@@ -636,6 +774,21 @@ async function recentProactiveNotices(userId: number) {
 
 const WATCH_LEVEL_NAMES: Record<WatchLevel, string> = { low: "少", normal: "适中", high: "多" };
 
+/** 最近两天用户在拾小间里跟它说过的话：醒来时好接着用户交代的事。 */
+async function recentXiaojianChats(userId: number) {
+  const rows = await prisma.agentTask.findMany({
+    where: { userId, channel: XIAOJIAN_CHANNEL, createdAt: { gte: new Date(Date.now() - 2 * 86_400_000) } },
+    orderBy: { createdAt: "desc" },
+    take: 5,
+    select: { goal: true, result: true, createdAt: true },
+  }).catch(() => []);
+  return rows.reverse().map((row) => {
+    const at = shanghaiNowParts(row.createdAt);
+    const reply = row.result.replace(/\s+/gu, " ").trim().slice(0, 120);
+    return `- ${at.date.slice(5)} ${at.time.slice(0, 5)} 用户说：${row.goal.replace(/\s+/gu, " ").slice(0, 120)}${reply ? `；你回：${reply}` : ""}`;
+  });
+}
+
 
 /**
  * 打开、关掉“主动找我”，或者改主动程度、要不要交给模型判断。
@@ -659,9 +812,10 @@ async function runAssistantWake(userId: number, input: WakeInput): Promise<WakeD
   const resolved = await resolveTaskRoute({ userId, keySource: "own", model: saved.model });
   // 自己醒来看一眼是小事：用户没给这个模型选过档位时用它最低的一档，省时间也省钱
   const effort = resolved.effort ?? modelEffortLevels(saved.model)?.[0];
-  const [memories, recent] = await Promise.all([
+  const [memories, recent, chats] = await Promise.all([
     personalAgentStore.listMemories(userId).catch(() => []),
     recentProactiveNotices(userId),
+    recentXiaojianChats(userId),
   ]);
   const prompt = buildWakePrompt({
     ...input,
@@ -669,6 +823,7 @@ async function runAssistantWake(userId: number, input: WakeInput): Promise<WakeD
     nickname: user.nickname,
     memories: memories.slice(0, 20).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}`),
     recent,
+    chats,
     voice: agentTaskVoiceHints(saved.model),
   });
   return runWithAiMeter(createAiMeter(false, true), async () => {
@@ -977,10 +1132,11 @@ async function resolveTaskSource(actor: AgentTaskActor, config: AgentTaskConfig,
 
 export async function createAgentTask(
   actor: AgentTaskActor,
-  input: { goal: string; tokenLimit: number; model?: string; keySource?: string; scheduleId?: string },
+  input: { goal: string; tokenLimit: number; model?: string; keySource?: string; scheduleId?: string; channel?: string },
 ) {
   const config = await requireAgentTaskEnabled(actor);
   const goal = input.goal.trim();
+  if (input.channel !== XIAOJIAN_CHANNEL && goal.length < 4) throw Errors.badRequest("把要做的事写具体一点");
   if (isCampusAssistantPublicTopicRestricted(goal, [])) throw Errors.badRequest("这个话题拾间AI 不能处理，换一个任务吧");
   const tokenLimit = normalizeTokenLimit(input.tokenLimit);
   const source = await resolveTaskSource(actor, config, input);
@@ -1003,6 +1159,7 @@ export async function createAgentTask(
       keySource: source.keySource,
       tokenLimit,
       scheduleId: input.scheduleId ?? "",
+      channel: input.channel === XIAOJIAN_CHANNEL ? XIAOJIAN_CHANNEL : "",
     },
   });
   void pump();
@@ -1036,7 +1193,8 @@ export async function createAgentTaskScheduleFor(
 }
 
 export async function listAgentTasks(userId: number) {
-  const rows = await prisma.agentTask.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 40 });
+  // 在拾小间里说的话按聊天显示在拾小间，不进任务列表
+  const rows = await prisma.agentTask.findMany({ where: { userId, channel: "" }, orderBy: { createdAt: "desc" }, take: 40 });
   // 列表里不带成果正文
   return rows.map((row) => ({ ...toView(row), result: "" }));
 }
