@@ -293,18 +293,30 @@ export interface TimetableRow {
 
 export const WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"];
 
-/** “1-8”“3,5,7-9”这样的周次里有没有第 week 周；单周／双周再按奇偶筛一次。 */
-export function weeksInclude(weeks: string | undefined, weekType: string | undefined, week: number) {
-  if (!weeks) return true;
-  if (/单/.test(weekType ?? "") && week % 2 === 0) return false;
-  if (/双/.test(weekType ?? "") && week % 2 === 1) return false;
-  return weeks.split(/[,，]/).some((part) => {
+/** “1-8”“3,5,7-9”里写到的周次区间；读不出来的段落跳过。 */
+function weekRanges(weeks: string) {
+  return weeks.split(/[,，、]/).flatMap((part) => {
     const range = /^\s*(\d+)\s*(?:-\s*(\d+))?/.exec(part);
-    if (!range) return false;
+    if (!range) return [];
     const from = Number.parseInt(range[1], 10);
     const to = range[2] ? Number.parseInt(range[2], 10) : from;
-    return week >= from && week <= to;
+    return [{ from: Math.min(from, to), to: Math.max(from, to) }];
   });
+}
+
+/**
+ * “1-8”“3,5,7-9”这样的周次里有没有第 week 周；单周／双周再按奇偶筛一次。
+ * 教务偶尔写出“6周(单周)”这种奇偶和周次对不上的排课，这时按写明的周次算，
+ * 不能筛成一周都不上（调用方会把空的周次当成每周都上）。
+ */
+export function weeksInclude(weeks: string | undefined, weekType: string | undefined, week: number) {
+  if (!weeks) return true;
+  const ranges = weekRanges(weeks);
+  if (!ranges.some((range) => week >= range.from && week <= range.to)) return false;
+  const parity = /单/.test(weekType ?? "") ? 1 : /双/.test(weekType ?? "") ? 0 : null;
+  if (parity === null || week % 2 === parity) return true;
+  // 奇偶和写明的周次一周都对不上，就不按奇偶筛。
+  return !ranges.some((range) => range.to > range.from || range.from % 2 === parity);
 }
 
 export function filterTimetable(list: TimetableRow[], options: { week?: number | null; weekday?: string }) {

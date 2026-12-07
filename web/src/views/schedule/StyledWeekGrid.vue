@@ -340,9 +340,12 @@ function clashesWith(item: StyledDay, piece: PlacedCourseBlock, owner: TileOwner
 
 function cellClass(item: StyledDay, slot: number, row: number) {
   const covering = allPieces(item).filter((piece) => piece.startSlot <= slot && slot <= piece.endSlot);
+  // 非本周的课是褪色画的，格子留在下面会一格一格透出来，同样要藏起来。
+  const offWeek = (item.offWeekPieces ?? []).filter((piece) => piece.startSlot <= slot && slot <= piece.endSlot);
   // 并排的课没占满这一行时，剩下的格子照常露出来。
-  const covered = covering.length > 0 && !coupled.value
-    && new Set(covering.map((piece) => piece.lane)).size >= (covering[0]?.lanes ?? 1);
+  const fills = (list: PlacedCourseBlock[]) => list.length > 0
+    && new Set(list.map((piece) => piece.lane)).size >= (list[0]?.lanes ?? 1);
+  const covered = !coupled.value && (fills(covering) || (!covering.length && fills(offWeek)));
   return {
     today: marksToday(item),
     holiday: item.adjustmentKind === "off",
