@@ -615,6 +615,48 @@ final class HybridWebViewStore: NSObject, ObservableObject, WKScriptMessageHandl
     }
 
 #if DEBUG
+    /// `CPU_DEBUG_WEB_PROBE=1`: the page's and the web view's geometry, logged
+    /// once a second, to see what the keyboard does to both.
+    func debugProbe(_ label: String) async {
+        guard let webView else { return }
+        let script = #"""
+        const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
+        const root = document.querySelector('.layout-root');
+        const main = document.querySelector('.layout-root > .main');
+        const page = main?.firstElementChild;
+        const a = document.activeElement;
+        const scrollers = [...document.querySelectorAll('*')].filter(e => e.scrollTop > 0).slice(0, 6).map(e => e.tagName + '.' + String(e.className).slice(0, 40) + '=' + Math.round(e.scrollTop));
+        return JSON.stringify({
+          path: location.pathname,
+          dbg: window.__dbg || null,
+          inner: [innerWidth, innerHeight],
+          vv: [Math.round(visualViewport.width), Math.round(visualViewport.height), Math.round(visualViewport.offsetTop), Math.round(visualViewport.pageTop)],
+          win: [Math.round(scrollX), Math.round(scrollY)],
+          doc: [document.scrollingElement.scrollTop, document.scrollingElement.scrollHeight, document.documentElement.clientHeight],
+          scrollers,
+          rootClass: root ? root.className : null,
+          rootStyle: root ? root.getAttribute('style') : null,
+          rootBox: box(root), mainBox: box(main),
+          pageClass: page ? String(page.className).slice(0, 80) : null, pageBox: box(page),
+          active: a ? a.tagName + '.' + String(a.className).slice(0, 40) : null, activeBox: box(a),
+          htmlPos: getComputedStyle(document.documentElement).position + '/' + getComputedStyle(document.documentElement).overflow + '/' + getComputedStyle(document.body).position + '/' + getComputedStyle(document.body).overflow
+        });
+        """#
+        let value = try? await webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
+        let scroll = webView.scrollView
+        let frame = webView.window.map { webView.convert(webView.bounds, to: $0) } ?? .zero
+        NSLog("CPUPROBE[%@] web %@", label, (value as? String) ?? "nil")
+        NSLog("CPUPROBE[%@] native frame=%@ offset=%@ inset=%@ adjusted=%@ contentSize=%@", label,
+              NSCoder.string(for: frame), NSCoder.string(for: scroll.contentOffset),
+              NSCoder.string(for: scroll.contentInset), NSCoder.string(for: scroll.adjustedContentInset),
+              NSCoder.string(for: scroll.contentSize))
+    }
+
+    func debugEvaluate(_ script: String) async {
+        let value = try? await webView?.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
+        NSLog("CPUPROBE[eval] %@", String(describing: value))
+    }
+
     func debugDump(_ label: String) async {
         guard let webView else { return }
         let script = #"""
@@ -2148,6 +2190,28 @@ private final class ImmersiveWebView: WKWebView {
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         super.init(frame: frame, configuration: configuration)
         let center = NotificationCenter.default
+        // WebKit avoids the keyboard itself: it reserves the keyboard's height at
+        // the bottom of the scroll view and scrolls the focused field into what
+        // is left. SwiftUI has already lifted this view above the keyboard, so
+        // that second reservation leaves no viewport at all and the whole page
+        // scrolls out of sight. Without these notifications WebKit never hears of
+        // the keyboard and the page simply fills the lifted view.
+        var webKitAvoidsKeyboard = false
+        #if DEBUG
+        // `CPU_DEBUG_KEEP_WEBKIT_KEYBOARD=1` leaves WebKit's handling in place,
+        // as in builds up to 4.21, to test the Web page's own recovery.
+        webKitAvoidsKeyboard = ProcessInfo.processInfo.environment["CPU_DEBUG_KEEP_WEBKIT_KEYBOARD"] == "1"
+        #endif
+        if !webKitAvoidsKeyboard {
+            for name in [
+                UIResponder.keyboardWillShowNotification,
+                UIResponder.keyboardWillHideNotification,
+                UIResponder.keyboardWillChangeFrameNotification,
+                UIResponder.keyboardDidChangeFrameNotification,
+            ] {
+                center.removeObserver(self, name: name, object: nil)
+            }
+        }
         keyboardObservers = [
             center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.keyboardShown = true

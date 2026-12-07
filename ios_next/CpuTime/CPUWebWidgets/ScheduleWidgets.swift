@@ -12,6 +12,12 @@ struct CPUWebWidgetBundle: WidgetBundle {
         OverviewScheduleWidget()
         AgendaWidget()
         liveActivity
+        #if canImport(AlarmKit)
+        // The countdown of a snoozed 上课闹钟.
+        if #available(iOS 26.0, *) {
+            RoutineAlarmLiveActivityWidget()
+        }
+        #endif
         // Control Center buttons.
         if #available(iOS 18.0, *) {
             ScheduleOpenControl()
@@ -52,9 +58,9 @@ private struct ScheduleLiveActivityWidget: Widget {
                     ScheduleLiveActivityAdaptiveContent(state: state)
                 } else {
                     ScheduleLiveActivityLockScreen(state: state)
+                        .modifier(ScheduleLiveActivitySurface())
                 }
             }
-            .modifier(ScheduleLiveActivitySurface())
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let state = context.state.resolvedForBroadcast(attributes: context.attributes)
@@ -62,60 +68,56 @@ private struct ScheduleLiveActivityWidget: Widget {
                 // The camera owns the centre of the expanded island. Put the
                 // title in the full-width bottom region rather than squeezing
                 // it between the logo, camera and a growing timer.
+                // The logo with the status on the left and the countdown on the
+                // right are two regions the system aligns by their top edge:
+                // both take the height of the two-line countdown and centre in
+                // it. Neither uses `belowIfTooWide`, which judges a full-width
+                // row too wide every time and pushes it under the camera.
                 DynamicIslandExpandedRegion(.leading, priority: 1) {
-                    HStack(spacing: 5) {
-                        ScheduleLiveActivityLogo(size: 24)
-                        Text(state.islandTitle)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(ScheduleLiveActivityPalette.accent)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                    // With a row each for two people the top row is left out:
+                    // the rows say whose class is which and carry a timer
+                    // each, and the island's height goes to them at full size.
+                    if state.pairedCompanion == nil {
+                        HStack(spacing: 6) {
+                            ScheduleLiveActivityLogo(size: 22)
+                            Text(state.islandTitle)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .padding(.leading, ScheduleLiveActivityIslandHeader.leadingInset)
+                        .frame(maxWidth: .infinity, minHeight: ScheduleLiveActivityIslandHeader.height, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .topLeading)
-                    .padding(.top, -8)
-                    .dynamicIsland(verticalPlacement: .belowIfTooWide)
                 }
                 DynamicIslandExpandedRegion(.trailing, priority: 1) {
-                    // The two rows carry a timer each; a third one up here
-                    // would only repeat the user's.
                     if state.pairedCompanion == nil {
-                        ScheduleLiveActivityCountdown(state: state, compact: true, centered: true)
-                            .frame(maxWidth: .infinity, minHeight: 24, alignment: .topTrailing)
-                            .padding(.top, -8)
-                            .dynamicIsland(verticalPlacement: .belowIfTooWide)
+                        ScheduleLiveActivityCountdown(state: state, compact: true)
+                            .padding(.trailing, ScheduleLiveActivityIslandHeader.trailingInset)
+                            .frame(maxWidth: .infinity, minHeight: ScheduleLiveActivityIslandHeader.height, alignment: .trailing)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if state.pairedCompanion != nil {
-                        ScheduleLiveActivityPairRows(state: state, compact: true)
+                        ScheduleLiveActivityPairRows(state: state)
                             .padding(.horizontal, 6)
                             .padding(.bottom, 8)
-                            .padding(.top, 1)
+                            .padding(.top, 6)
+                    } else if state.phase == .idle {
+                        ScheduleLiveActivityFinishedRow(title: state.finishedTitle)
+                            .padding(.top, 6)
                     } else {
                         ScheduleLiveActivityExpandedDetails(state: state)
-                            .padding(.top, 1)
+                            .padding(.top, 6)
                     }
                 }
             } compactLeading: {
-                ScheduleLiveActivityLogo(size: 24)
-                    .overlay(alignment: .bottomTrailing) {
-                        // The partner has a class around this one.
-                        if let companion = state.companion {
-                            Image(systemName: "heart.fill")
-                                .font(.system(size: 8))
-                                .foregroundStyle(ScheduleLiveActivityPalette.partner(companion.hue))
-                                .offset(x: 4, y: 3)
-                        }
-                    }
-                    .accessibilityLabel(state.companion == nil ? "药大拾间课表" : "药大拾间课表，\(state.islandTitle)")
+                ScheduleLiveActivityCompactLeading(state: state)
             } compactTrailing: {
                 ScheduleLiveActivityCompactTimer(state: state)
             } minimal: {
-                ScheduleLiveActivityLogo(size: 24)
-                    .accessibilityLabel("药大拾间课表")
+                ScheduleLiveActivityMinimalAdaptive(state: state)
             }
-            // Keep the system's side and bottom insets clear of the capsule corners.
-            .contentMargins(.top, 0, for: .expanded)
             .widgetURL(context.attributes.deepLinkURL)
             .keylineTint(ScheduleLiveActivityPalette.brand)
         }
@@ -132,9 +134,9 @@ private struct ScheduleLiveActivityAdaptiveContent: View {
         case .small:
             ScheduleLiveActivityWatchCard(state: state)
         case .medium:
-            ScheduleLiveActivityLockScreen(state: state)
+            ScheduleLiveActivityLockScreen(state: state).modifier(ScheduleLiveActivitySurface())
         @unknown default:
-            ScheduleLiveActivityLockScreen(state: state)
+            ScheduleLiveActivityLockScreen(state: state).modifier(ScheduleLiveActivitySurface())
         }
     }
 }
@@ -143,15 +145,42 @@ private struct ScheduleLiveActivityAdaptiveContent: View {
 private struct ScheduleLiveActivityLockScreen: View {
     let state: ScheduleLiveActivityAttributes.ContentState
 
+    /// On the dark glass the wallpaper shows through the card: no brand wash
+    /// is laid over it, and the faintest text takes the lighter grey.
+    private var onGlass: Bool { ScheduleLiveActivitySurface.usesGlass }
+    private var paired: Bool { state.pairedCompanion != nil }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if state.pairedCompanion != nil {
+        Group {
+            if state.phase == .idle {
+                // Over, or its details cannot be read for now: the logo and
+                // one line, without the empty rows of a class.
+                ScheduleLiveActivityFinishedCard(title: state.finishedTitle)
+            } else {
+                course
+            }
+        }
+        .background {
+            if !onGlass {
+                LinearGradient(
+                    colors: [ScheduleLiveActivityPalette.brand.opacity(0.2), .clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        }
+        .environment(\.scheduleLiveActivityOnGlass, onGlass)
+    }
+
+    private var course: some View {
+        VStack(alignment: .leading, spacing: paired ? 9 : 7) {
+            if paired {
                 // The partner has a class around this one: a row each.
                 HStack(spacing: 8) {
                     ScheduleLiveActivityLogo(size: 24)
                     Text(state.islandTitle)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(ScheduleLiveActivityPalette.primaryText)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                 }
@@ -197,14 +226,48 @@ private struct ScheduleLiveActivityLockScreen: View {
         // ActivityKit supplies the rounded background, not content insets.
         // Keep every baseline clear of its corners, including the next row.
         .padding(.horizontal, 21)
-        .padding(.vertical, 14)
-        .background {
-            LinearGradient(
-                colors: [ScheduleLiveActivityPalette.brand.opacity(0.2), .clear],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        .padding(.vertical, paired ? 12 : 14)
+    }
+}
+
+/// What is left of an activity once its class is over, or while its details
+/// cannot be read: the logo and one line.
+@available(iOS 16.1, *)
+private struct ScheduleLiveActivityFinishedCard: View {
+    let title: String
+    /// The Apple Watch Smart Stack card's, a size smaller.
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: compact ? 8 : 12) {
+            ScheduleLiveActivityLogo(size: compact ? 20 : 32)
+            Text(title)
+                .font(.system(size: compact ? 13 : 17, weight: .bold))
+                .foregroundStyle(ScheduleLiveActivityPalette.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, compact ? 12 : 21)
+        .padding(.vertical, compact ? 10 : 16)
+    }
+}
+
+/// The same line in the bottom of the expanded island.
+@available(iOS 16.1, *)
+private struct ScheduleLiveActivityFinishedRow: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(ScheduleLiveActivityPalette.primaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 8)
     }
 }
 
@@ -307,6 +370,7 @@ private struct ScheduleLiveActivityPairRow: View {
     let entry: ScheduleLiveActivityPairEntry
     var showsProgress = false
     var compact = false
+    @Environment(\.scheduleLiveActivityOnGlass) private var onGlass
 
     /// Each row takes the colour its person picked for the couple
     /// timetable, so the two can be told apart before either tag is read.
@@ -352,7 +416,7 @@ private struct ScheduleLiveActivityPairRow: View {
                     if !compact, entry.timer != nil {
                         Text(entry.inProgress ? "距下课" : "距上课")
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(ScheduleLiveActivityPalette.tertiaryText)
+                            .foregroundStyle(ScheduleLiveActivityPalette.tertiaryText(onGlass: onGlass))
                             .fixedSize()
                     }
                 }
@@ -361,6 +425,7 @@ private struct ScheduleLiveActivityPairRow: View {
                         .progressViewStyle(.linear)
                         .tint(tint)
                         .frame(height: 4)
+                        .background(ScheduleLiveActivityPalette.divider, in: Capsule())
                         .padding(.top, 1)
                 }
             }
@@ -417,13 +482,16 @@ private struct ScheduleLiveActivityAdjustmentChip: View {
 @available(iOS 16.1, *)
 private struct ScheduleLiveActivityCourseDetails: View {
     let state: ScheduleLiveActivityAttributes.ContentState
+    @Environment(\.scheduleLiveActivityOnGlass) private var onGlass
 
+    // The title and the countdown carry the weight; this line stays light,
+    // and on glass the room steps back to the grey of the teacher beside it.
     var body: some View {
         HStack(spacing: 10) {
             if !state.location.isEmpty {
                 Text(state.location)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ScheduleLiveActivityPalette.primaryText)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(onGlass ? ScheduleLiveActivityPalette.secondaryText : ScheduleLiveActivityPalette.primaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .minimumScaleFactor(0.78)
@@ -441,7 +509,7 @@ private struct ScheduleLiveActivityCourseDetails: View {
                         .fixedSize()
                 }
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: 12, weight: .regular))
             .foregroundStyle(ScheduleLiveActivityPalette.secondaryText)
             .frame(maxWidth: .infinity, alignment: state.location.isEmpty ? .leading : .trailing)
         }
@@ -451,26 +519,30 @@ private struct ScheduleLiveActivityCourseDetails: View {
 @available(iOS 16.1, *)
 private struct ScheduleLiveActivityCountdown: View {
     let state: ScheduleLiveActivityAttributes.ContentState
+    /// The expanded island's, a size smaller than the lock screen's.
     var compact = false
-    var centered = false
 
     var body: some View {
-        VStack(alignment: centered ? .center : .trailing, spacing: compact ? 1 : 3) {
-            Text(state.countdownTitle)
-                .font(.system(size: compact ? 10 : 11, weight: .medium))
-                .foregroundStyle(ScheduleLiveActivityPalette.accent)
-            ScheduleLiveActivityTimer(state: state, alignment: centered ? .center : .trailing)
-                .font(.system(size: compact ? 22 : 25, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(ScheduleLiveActivityPalette.accent)
+        // Nothing is left to count once the class is over: no label, no dash.
+        if state.phase != .idle {
+            VStack(alignment: .trailing, spacing: compact ? 0 : 3) {
+                Text(state.countdownTitle)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(ScheduleLiveActivityPalette.secondaryText)
+                ScheduleLiveActivityTimer(state: state)
+                    .font(.system(size: compact ? 21 : 25, weight: .medium, design: .rounded).monospacedDigit())
+                    .foregroundStyle(ScheduleLiveActivityPalette.accent)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
         }
-        .fixedSize()
-        .accessibilityElement(children: .combine)
     }
 }
 
 @available(iOS 16.1, *)
 private struct ScheduleLiveActivityNextCourse: View {
     let state: ScheduleLiveActivityAttributes.ContentState
+    @Environment(\.scheduleLiveActivityOnGlass) private var onGlass
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -479,7 +551,7 @@ private struct ScheduleLiveActivityNextCourse: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("下一节")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(ScheduleLiveActivityPalette.tertiaryText)
+                    .foregroundStyle(ScheduleLiveActivityPalette.tertiaryText(onGlass: onGlass))
                     .fixedSize()
                 Text([state.nextCourseName, state.nextCourseContext].compactMap { $0 }.joined(separator: "  "))
                     .font(.system(size: 11, weight: .medium))
@@ -490,7 +562,7 @@ private struct ScheduleLiveActivityNextCourse: View {
                 if let start = state.nextCourseStart {
                     Text(ScheduleLiveActivityFormatting.timeRange(start: start, end: state.nextCourseEnd))
                         .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
-                        .foregroundStyle(ScheduleLiveActivityPalette.tertiaryText)
+                        .foregroundStyle(ScheduleLiveActivityPalette.tertiaryText(onGlass: onGlass))
                         .lineLimit(1)
                         .frame(width: 80, alignment: .trailing)
                 }
@@ -509,13 +581,69 @@ private struct ScheduleLiveActivityWatchCard: View {
         // Smart Stack's mirrored small activity has a much shorter proposal
         // than the phone lock screen. Fit within it instead of overflowing a
         // six-row stack and losing the logo/top baseline to the system clip.
-        ViewThatFits(in: .vertical) {
-            content(showsTimeRange: true)
-            content(showsTimeRange: false)
+        Group {
+            if state.phase == .idle {
+                ScheduleLiveActivityFinishedCard(title: state.finishedTitle, compact: true)
+                    .frame(maxHeight: .infinity, alignment: .center)
+            } else {
+                Group {
+                    if state.pairedCompanion != nil {
+                        ViewThatFits(in: .vertical) {
+                            merged(titleSize: 13, spacing: 4)
+                            merged(titleSize: 11, spacing: 1)
+                        }
+                    } else {
+                        ViewThatFits(in: .vertical) {
+                            content(showsTimeRange: true)
+                            content(showsTimeRange: false)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        // The Smart Stack card keeps a surface of its own, whatever the
+        // phone's card is set to.
+        .activityBackgroundTint(ScheduleLiveActivityPalette.compactSurface)
+        .activitySystemActionForegroundColor(.white)
+    }
+
+    /// 情侣课表：一人一行，自己的在上。The phone's two-line rows do not fit
+    /// the card, so a row here is the tag, the course and its countdown.
+    private func merged(titleSize: CGFloat, spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            courseRow(.own(state), titleSize: titleSize)
+            if let companion = state.pairedCompanion {
+                courseRow(.partner(companion), titleSize: titleSize)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func courseRow(_ entry: ScheduleLiveActivityPairEntry, titleSize: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(entry.tag)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(entry.tint)
+                .lineLimit(1)
+                .frame(width: 22, alignment: .leading)
+            Text(entry.courseName)
+                .font(.system(size: titleSize, weight: .bold))
+                .foregroundStyle(ScheduleLiveActivityPalette.primaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScheduleLiveActivityTimer(interval: entry.timer, allowsHours: false)
+                .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(entry.tint)
+                .lineLimit(1)
+                .frame(width: 48, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(entry.tag)：\(entry.courseName)，\(entry.inProgress ? "正在上课" : "即将上课")")
     }
 
     private func content(showsTimeRange: Bool) -> some View {
@@ -535,18 +663,22 @@ private struct ScheduleLiveActivityWatchCard: View {
                     .foregroundStyle(ScheduleLiveActivityPalette.accent)
                     .lineLimit(1)
                 Spacer(minLength: 2)
-                ScheduleLiveActivityTimer(state: state)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(ScheduleLiveActivityPalette.primaryText)
+                if state.phase != .idle {
+                    // A fixed width keeps the phase title still as the digits change.
+                    ScheduleLiveActivityTimer(state: state)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(ScheduleLiveActivityPalette.primaryText)
+                        .frame(width: 46, alignment: .trailing)
+                }
             }
             Text([state.location.isEmpty ? state.teacher : state.location, state.periodLabel ?? ""]
                 .filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(ScheduleLiveActivityPalette.secondaryText)
                 .lineLimit(1)
-            if showsTimeRange {
+            if showsTimeRange, state.phase != .idle {
                 Text(ScheduleLiveActivityFormatting.timeRange(start: state.startDate, end: state.endDate))
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
                     .foregroundStyle(ScheduleLiveActivityPalette.secondaryText)
                     .lineLimit(1)
             }
@@ -593,15 +725,20 @@ private struct ScheduleLiveActivityProgress: View {
             .progressViewStyle(.linear)
             .tint(ScheduleLiveActivityPalette.accent)
             .frame(height: 4)
+            // The system's timer progress leaves the rest of its track clear
+            // on the lock screen's materials; this keeps the whole length
+            // readable.
+            .background(ScheduleLiveActivityPalette.divider, in: Capsule())
             .accessibilityLabel("本节课程进度")
         }
     }
 }
 
-/// The countdown of the compact island. Where the island is limited in width
-/// (iOS 27: the iPhone Duo's closed display stands it upright in the status
-/// column, about 27 points across) "214:37" cannot fit on one line at any
-/// readable size, so the minutes go above and the seconds below.
+/// The countdown on the right of the compact island, or 已下课 once the class
+/// is over. Where the island is limited in width (iOS 27: the iPhone Duo's
+/// closed display stands it upright in the status column, about 27 points
+/// across) "214:37" cannot fit on one line at any readable size, so a single
+/// field is shown there: "5分", then "40秒".
 @available(iOS 16.1, *)
 private struct ScheduleLiveActivityCompactTimer: View {
     let state: ScheduleLiveActivityAttributes.ContentState
@@ -614,91 +751,414 @@ private struct ScheduleLiveActivityCompactTimer: View {
         }
     }
 
+    @ViewBuilder
     fileprivate var wide: some View {
-        ScheduleLiveActivityTimer(state: state)
-            .font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
-            .foregroundStyle(ScheduleLiveActivityPalette.accent)
+        if state.hasEnded {
+            Text(state.endedTitle)
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .fixedSize()
+        } else {
+            ScheduleLiveActivityTimer(state: state, allowsHours: false)
+                .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(ScheduleLiveActivityPalette.accent)
+        }
     }
 }
 
+/// The height both halves of the expanded island's top row take, and how far
+/// each stays from its edge: the left lines up with the course below, the
+/// right keeps the countdown's label off the island's corner.
+private enum ScheduleLiveActivityIslandHeader {
+    static let height: CGFloat = 38
+    static let leadingInset: CGFloat = 6
+    static let trailingInset: CGFloat = 9
+}
+
+/// What the left of the compact island and the minimal island show: the
+/// partner's name on a class of theirs alone, the room to walk to before a
+/// class, a ring running down while a class or a break is on, and the logo
+/// when there is nothing to count.
+@available(iOS 16.1, *)
+private enum ScheduleLiveActivityCompactContent {
+    case name(String)
+    case room(String)
+    case ring(ClosedRange<Date>)
+    case logo
+
+    init(_ state: ScheduleLiveActivityAttributes.ContentState) {
+        // A ring or a room alone would pass for the user's own class at a
+        // glance, so the partner's class carries their name all the way.
+        if state.phase != .idle, let person = state.personLabel {
+            self = .name(person)
+            return
+        }
+        let room = state.location.trimmingCharacters(in: .whitespacesAndNewlines)
+        if state.phase == .upcoming, !state.isAgenda, !room.isEmpty {
+            self = .room(room)
+            return
+        }
+        // In class the ring covers the whole class; before one, from when this
+        // countdown began: the reminder, or the end of the period before. Both
+        // are stored instants, so a later render does not start the ring full
+        // again. The render time stands in only when neither is known.
+        let end = state.phase == .inProgress ? state.endDate : state.startDate
+        let start = state.phase == .inProgress ? state.startDate : state.countdownOrigin ?? state.updatedAt
+        self = state.phase != .idle && start < end ? .ring(start...end) : .logo
+    }
+
+    /// Text that takes the whole slot, leaving no corner for the heart.
+    var fillsSlot: Bool {
+        switch self {
+        case .name, .room: true
+        case .ring, .logo: false
+        }
+    }
+}
+
+@available(iOS 16.1, *)
+private struct ScheduleLiveActivityCompactLeading: View {
+    let state: ScheduleLiveActivityAttributes.ContentState
+
+    var body: some View {
+        if #available(iOS 27.0, *) {
+            ScheduleLiveActivityNarrowAwareLeading(state: state)
+        } else {
+            regular
+        }
+    }
+
+    fileprivate var regular: some View {
+        HStack(spacing: 3) {
+            switch ScheduleLiveActivityCompactContent(state) {
+            case .name(let name):
+                Text(name)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 62, alignment: .leading)
+                    .accessibilityLabel("\(name)的课")
+            case .room(let room):
+                // The text takes the width the system offers: a fixed size can
+                // overrun the compact region the first time it is shown.
+                Text(room)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 62, alignment: .leading)
+                    .accessibilityLabel("教室，\(room)")
+                heart
+            case .ring(let interval):
+                ScheduleLiveActivityRing(interval: interval, inClass: state.phase == .inProgress)
+                    .overlay(alignment: .bottomTrailing) { heart.offset(x: 4, y: 3) }
+            case .logo:
+                ScheduleLiveActivityLogo(size: 21)
+                    .overlay(alignment: .bottomTrailing) { heart.offset(x: 4, y: 3) }
+                    .accessibilityLabel(state.companion == nil ? "药大拾间课表" : "药大拾间课表，\(state.islandTitle)")
+            }
+        }
+    }
+
+    /// The partner has a class around this one.
+    @ViewBuilder
+    fileprivate var heart: some View {
+        if let companion = state.companion {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 8))
+                .foregroundStyle(ScheduleLiveActivityPalette.partner(companion.hue))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Limited in width, the left of the island is as narrow as the minimal
+/// island and shows what that one shows, 28 points across.
+@available(iOS 27.0, *)
+private struct ScheduleLiveActivityNarrowAwareLeading: View {
+    let state: ScheduleLiveActivityAttributes.ContentState
+    @Environment(\.isDynamicIslandLimitedInWidth) private var limited
+
+    var body: some View {
+        let leading = ScheduleLiveActivityCompactLeading(state: state)
+        if !limited {
+            leading.regular
+        } else if state.hasEnded {
+            // Nothing is left to count on the right, so the word goes here.
+            Text(state.endedTitle)
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: 28)
+        } else if ScheduleLiveActivityCompactContent(state).fillsSlot {
+            // The room or the name takes the whole slot; no corner is left for the heart.
+            ScheduleLiveActivityMinimal(state: state, diameter: 28)
+        } else {
+            ScheduleLiveActivityMinimal(state: state, diameter: 28)
+                .overlay(alignment: .bottomTrailing) { leading.heart.offset(x: 4, y: 3) }
+        }
+    }
+}
+
+/// The minimal island, 28 points across where the island is limited in width.
+@available(iOS 16.1, *)
+private struct ScheduleLiveActivityMinimalAdaptive: View {
+    let state: ScheduleLiveActivityAttributes.ContentState
+
+    var body: some View {
+        if #available(iOS 27.0, *) {
+            ScheduleLiveActivityNarrowAwareMinimal(state: state)
+        } else {
+            ScheduleLiveActivityMinimal(state: state)
+        }
+    }
+}
+
+@available(iOS 27.0, *)
+private struct ScheduleLiveActivityNarrowAwareMinimal: View {
+    let state: ScheduleLiveActivityAttributes.ContentState
+    @Environment(\.isDynamicIslandLimitedInWidth) private var limited
+
+    var body: some View {
+        ScheduleLiveActivityMinimal(state: state, diameter: limited ? 28 : 34)
+    }
+}
+
+@available(iOS 16.1, *)
+private struct ScheduleLiveActivityMinimal: View {
+    let state: ScheduleLiveActivityAttributes.ContentState
+    var diameter: CGFloat = 34
+
+    var body: some View {
+        switch ScheduleLiveActivityCompactContent(state) {
+        case .name(let name):
+            Text(name)
+                .font(.system(size: diameter <= 28 ? 10 : 12, weight: .semibold))
+                .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: diameter - 4, height: diameter)
+                .accessibilityLabel("\(name)的课")
+        case .room(let room):
+            Text(room)
+                .font(.system(size: diameter <= 28 ? 9 : 10, weight: .semibold))
+                .foregroundStyle(ScheduleLiveActivityPalette.accent)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+                .frame(width: diameter - 4, height: diameter)
+                .accessibilityLabel("教室，\(room)")
+        case .ring(let interval):
+            ScheduleLiveActivityRing(interval: interval, inClass: state.phase == .inProgress)
+        case .logo:
+            ScheduleLiveActivityLogo(size: min(21, diameter - 7))
+                .accessibilityLabel("药大拾间课表")
+        }
+    }
+}
+
+/// A ring that runs down with the countdown beside it, drawn like the timer
+/// of the system's Clock: a dim track and a bright arc from twelve o'clock
+/// round to what is left. Only a system timer moves by itself in a Live
+/// Activity, with no update from the app, so the arc takes its shape from
+/// one. The Clock's turning hand is left out: public API has nothing that
+/// rotates a view by the time, and the private type that does is not used.
+@available(iOS 16.1, *)
+private struct ScheduleLiveActivityRing: View {
+    let interval: ClosedRange<Date>
+    let inClass: Bool
+
+    private static let ring = ClockTimerRing(diameter: 21)
+    private var ring: ClockTimerRing { Self.ring }
+    private var accent: Color { ScheduleLiveActivityPalette.accent }
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(accent.opacity(ClockTimerRing.trackOpacity), lineWidth: ring.lineWidth)
+            accent.mask { arcMask.mask { lastSecond(finished: false) } }
+            hand.accessibilityHidden(true)
+        }
+        .accessibilityRepresentation { timer.tint(accent) }
+        .frame(width: ring.diameter, height: ring.diameter)
+        .accessibilityLabel(inClass ? "本节课程进度" : "课前倒计时进度")
+    }
+
+    private var timer: some View {
+        ProgressView(timerInterval: interval, countsDown: true) {
+            EmptyView()
+        } currentValueLabel: {
+            EmptyView()
+        }
+        .progressViewStyle(.circular)
+        .frame(width: ring.diameter, height: ring.diameter)
+    }
+
+    private var arcMask: some View {
+        // The system's ring is thinner than the Clock's: one is laid at the
+        // outer edge and one at the inner, adding up to the Clock's width.
+        // Its dim track is translucent and a lighten blend would land on each
+        // layer inside it, so it is flattened over black before blending.
+        let opaqueTimer = timer.background(.black).compositingGroup()
+        return ZStack {
+            opaqueTimer.scaleEffect(ring.outerArcScale)
+            opaqueTimer.scaleEffect(ring.innerArcScale).blendMode(.lighten)
+        }
+        .tint(.white)
+        .background(.black)
+        .compositingGroup()
+        // The dim track is a grey of about 0.35, pressed to black here; 0.7
+        // and above goes to full white, which closes the seam at the arc's
+        // round end.
+        .brightness(-0.075)
+        .contrast(4)
+        .luminanceToAlpha()
+        .mask { Circle().strokeBorder(lineWidth: ring.lineWidth) }
+    }
+
+    /// A short hand standing at twelve, shown only in the countdown's last
+    /// second: while the countdown runs only the arc is drawn.
+    private var hand: some View {
+        ring.handAtTwelve.fill(accent)
+            .frame(width: ring.diameter, height: ring.diameter)
+            .mask { lastSecond(finished: true) }
+    }
+
+    /// At zero the system's ring leaves a round dot at twelve. For the last
+    /// second the arc goes, and the drawn hand stands in.
+    private func lastSecond(finished: Bool) -> some View {
+        let deadline = interval.upperBound
+        return progressMask(max(interval.lowerBound, deadline.addingTimeInterval(-1))...deadline, filling: finished)
+    }
+
+    /// A linear system progress bar stretched over the whole ring: over
+    /// `window` it goes from black to white when `filling`, else from white
+    /// to black.
+    private func progressMask(_ window: ClosedRange<Date>, filling: Bool) -> some View {
+        ProgressView(timerInterval: window, countsDown: !filling) {
+            EmptyView()
+        } currentValueLabel: {
+            EmptyView()
+        }
+        .progressViewStyle(.linear)
+        .tint(.white)
+        .scaleEffect(x: 1, y: ring.diameter)
+        .frame(width: ring.diameter, height: ring.diameter)
+        .background(.black)
+        .compositingGroup()
+        .contrast(3)
+        .luminanceToAlpha()
+    }
+}
+
+/// The geometry of the island's ring, measured from screenshots of the
+/// system's Clock timer: the line is a ninth of the diameter, and the hand,
+/// as wide as the line, runs from 0.065 D off the centre out to 0.33 D.
+private struct ClockTimerRing {
+    /// The island blends in linear light: 0.13 comes out at about four tenths
+    /// of the bright arc, like the Clock's dim track.
+    static let trackOpacity = 0.13
+    /// The line of the system's circular timer, as a share of its diameter.
+    private static let systemLineRatio: CGFloat = 1 / 10.5
+
+    let diameter: CGFloat
+
+    var lineWidth: CGFloat { diameter / 9 }
+    private var systemLineWidth: CGFloat { diameter * Self.systemLineRatio }
+    /// The outer system ring reaches just past the line's outer edge and the
+    /// inner one just inside its inner edge; the line's mask cuts both edges.
+    var outerArcScale: CGFloat { (diameter / 2 + 0.1) / (diameter / 2) }
+    var innerArcScale: CGFloat { (diameter / 2 - lineWidth - 0.1) / ((diameter - systemLineWidth) / 2 - systemLineWidth / 2) }
+
+    var handAtTwelve: Path {
+        let inner = diameter * 0.065, outer = diameter * 0.33
+        return Path(roundedRect: CGRect(x: (diameter - lineWidth) / 2, y: diameter / 2 - outer,
+                                        width: lineWidth, height: outer - inner),
+                    cornerRadius: lineWidth / 2)
+    }
+}
+
+/// Picks the single-field countdown where the island is limited in width.
+/// An ended class has nothing on this side there: the left says so.
 @available(iOS 27.0, *)
 private struct ScheduleLiveActivityNarrowAwareTimer: View {
     let state: ScheduleLiveActivityAttributes.ContentState
     @Environment(\.isDynamicIslandLimitedInWidth) private var limited
 
     var body: some View {
-        let end = state.phase == .inProgress ? state.endDate : state.startDate
-        if limited, state.phase != .idle {
-            let interval = min(state.updatedAt, end)...end
-            let template = ScheduleLiveActivityAttributes.countdownTemplate(interval)
-            // A timer only formats as a whole "m:ss", so each line shows the
-            // same live timer, cut down to its minutes or to ":ss". No
-            // update from the app is needed while it counts.
-            let minutes = String(template.prefix { $0 != ":" })
-            // The slot is about as wide as the 24-point logo above it.
-            let large = minutes.count < 3
-            VStack(spacing: -2) {
-                part(interval, template: template, shown: minutes, alignment: .leading)
-                    .font(.system(size: large ? 14 : 12, weight: .bold, design: .rounded).monospacedDigit())
-                part(interval, template: template, shown: ":00", alignment: .trailing)
-                    .font(.system(size: large ? 11 : 10, weight: .semibold, design: .rounded).monospacedDigit())
-            }
-            .foregroundStyle(ScheduleLiveActivityPalette.accent)
-            .accessibilityRepresentation {
-                Text(timerInterval: interval, countsDown: true, showsHours: false)
-            }
-        } else {
+        if !limited {
             ScheduleLiveActivityCompactTimer(state: state).wide
+        } else if state.phase != .idle {
+            ScheduleLiveActivityShortCountdown(deadline: state.phase == .inProgress ? state.endDate : state.startDate)
+                .foregroundStyle(ScheduleLiveActivityPalette.accent)
         }
     }
+}
 
-    /// The part of the live countdown that `shown` covers: the whole timer is
-    /// laid over `template` ("000:00"), which is pinned to the leading edge
-    /// for the minutes or to the trailing edge for ":ss", and cut to `shown`.
-    private func part(_ interval: ClosedRange<Date>, template: String, shown: String, alignment: Alignment) -> some View {
-        Text(shown)
-            .hidden()
-            .overlay(alignment: alignment) {
-                Text(template)
-                    .hidden()
-                    .overlay(alignment: .trailing) {
-                        Text(timerInterval: interval, countsDown: true, showsHours: false)
-                    }
-                    .fixedSize()
-            }
-            .clipped()
-            .lineLimit(1)
+/// One field of a live countdown: "15分" down to "1分", then "59秒". The
+/// system keeps it running with no update from the app.
+@available(iOS 18.0, *)
+private struct ScheduleLiveActivityShortCountdown: View {
+    let deadline: Date
+    // The Japanese duration format has the short units 分 and 秒 that Chinese uses too.
+    private static let unitLocale = Locale(identifier: "ja")
+
+    var body: some View {
+        // Counting down looks at the deadline only; the start a day back
+        // keeps the timer running whenever the system renders it.
+        Text(.currentDate, format: SystemFormatStyle.Timer(
+            countingDownIn: deadline.addingTimeInterval(-86_400)..<deadline,
+            showsHours: false,
+            maxFieldCount: 1
+        ))
+        .environment(\.locale, Self.unitLocale)
+        // The right of the island is 28 points across here; a reading such
+        // as "15分" that does not fit is scaled down by the system.
+        .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.55)
+        .multilineTextAlignment(.center)
+        .frame(width: 28)
     }
 }
 
 /// A countdown as wide as the longest value it will show. A timer Text takes
 /// all the width it is offered, so it is laid over a hidden text of that
 /// length (`countdownTemplate`) instead of being given a fixed width, which
-/// cut "100:00" and longer short.
+/// cut "100:00" and longer short. With an hour or more to go it has an hours
+/// field ("2:15:00"), except where `allowsHours` is off: the compact island
+/// and the watch card's rows of two stay in minutes ("135:00").
 @available(iOS 16.1, *)
 private struct ScheduleLiveActivityTimer: View {
     /// Nil while there is nothing to count down to.
     let interval: ClosedRange<Date>?
     var alignment: Alignment = .trailing
+    var allowsHours = true
 
-    init(interval: ClosedRange<Date>?, alignment: Alignment = .trailing) {
+    init(interval: ClosedRange<Date>?, alignment: Alignment = .trailing, allowsHours: Bool = true) {
         self.interval = interval
         self.alignment = alignment
+        self.allowsHours = allowsHours
     }
 
-    init(state: ScheduleLiveActivityAttributes.ContentState, alignment: Alignment = .trailing) {
+    init(state: ScheduleLiveActivityAttributes.ContentState, alignment: Alignment = .trailing, allowsHours: Bool = true) {
         let end = state.phase == .inProgress ? state.endDate : state.startDate
         // Use the content's stable origin, not Date.now. A stale render must
         // never create a reversed ClosedRange after the deadline has passed.
-        self.init(interval: state.phase == .idle ? nil : min(state.updatedAt, end)...end, alignment: alignment)
+        self.init(interval: state.phase == .idle ? nil : min(state.updatedAt, end)...end, alignment: alignment, allowsHours: allowsHours)
     }
 
     var body: some View {
         if let interval {
-            Text(ScheduleLiveActivityAttributes.countdownTemplate(interval))
+            let showsHours = allowsHours && ScheduleLiveActivityAttributes.countdownShowsHours(interval)
+            Text(ScheduleLiveActivityAttributes.countdownTemplate(interval, showsHours: showsHours))
                 .hidden()
                 .overlay(alignment: alignment) {
-                    Text(timerInterval: interval, countsDown: true, showsHours: false)
+                    Text(timerInterval: interval, countsDown: true, showsHours: showsHours)
                         .multilineTextAlignment(alignment == .center ? .center : .trailing)
                 }
                 .lineLimit(1)
@@ -737,10 +1197,29 @@ private enum ScheduleLiveActivityPalette {
         return Color(red: r + m, green: g + m, blue: b + m)
     }
     static let surface = Color(red: 18 / 255, green: 23 / 255, blue: 24 / 255)
+    /// The Apple Watch Smart Stack card's.
+    static let compactSurface = Color.black.opacity(0.8)
     static let primaryText = Color.white
-    static let secondaryText = Color(red: 171 / 255, green: 183 / 255, blue: 184 / 255)
+    /// Light enough to read on glass over a bright wallpaper as well.
+    static let secondaryText = Color(white: 0.83)
     static let tertiaryText = Color(red: 128 / 255, green: 143 / 255, blue: 144 / 255)
+    /// Over a bright wallpaper the darker grey is lost in the glass, so the
+    /// faintest text there is as light as the secondary.
+    static func tertiaryText(onGlass: Bool) -> Color { onGlass ? secondaryText : tertiaryText }
     static let divider = Color.white.opacity(0.16)
+}
+
+private struct ScheduleLiveActivityGlassKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    /// Whether the content sits on the lock screen's dark glass. False on the
+    /// island, the watch card and the solid lock screen surface.
+    var scheduleLiveActivityOnGlass: Bool {
+        get { self[ScheduleLiveActivityGlassKey.self] }
+        set { self[ScheduleLiveActivityGlassKey.self] = newValue }
+    }
 }
 
 private enum ScheduleLiveActivityFormatting {
@@ -782,10 +1261,26 @@ private extension ScheduleLiveActivityAttributes.ContentState {
         return phase == .idle ? "已结束或暂不可用" : phase == .inProgress ? "正在上课" : phase == .intermission ? "课间休息" : "即将上课"
     }
 
-    /// What the countdown counts to.
+    /// What the countdown counts to. There is no countdown once the class
+    /// is over.
     var countdownTitle: String {
-        if isAgenda { return phase == .idle ? "日程" : phase == .inProgress ? "距结束" : "距开始" }
-        return phase == .idle ? "课间" : phase == .inProgress ? "距下课" : "距上课"
+        if isAgenda { return phase == .inProgress ? "距结束" : "距开始" }
+        return phase == .inProgress ? "距下课" : "距上课"
+    }
+
+    /// The class or 日程 is over, as opposed to its details not being
+    /// readable for now: only an ended state has no time left between its
+    /// two dates.
+    var hasEnded: Bool { phase == .idle && endDate <= startDate }
+
+    /// What the compact island says in place of a countdown once it is over.
+    var endedTitle: String { isAgenda ? "已结束" : "已下课" }
+
+    /// The one line of the closing card: what the state was resolved to
+    /// (课程已结束, 日程已结束, 课程信息暂不可用).
+    var finishedTitle: String {
+        let title = courseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? (isAgenda ? "日程已结束" : "课程已结束") : title
     }
 
     /// The partner's course on a row of its own. A class taken together is
@@ -827,7 +1322,7 @@ private extension ScheduleLiveActivityAttributes.ContentState {
 // compiles too.
 
 private struct UpcomingScheduleWidget: Widget {
-    let kind = "cn.cputime.mobile.widget.upcoming"
+    let kind = AppWidgetConfiguration.upcomingKind
 
     var body: some WidgetConfiguration {
         // 沿用原来的 kind：换成可编辑的配置后，已经放在桌面上的小组件照样在，取默认值。
@@ -852,7 +1347,7 @@ private struct UpcomingScheduleWidget: Widget {
 }
 
 private struct TodayScheduleWidget: Widget {
-    let kind = "cn.cputime.mobile.widget.today"
+    let kind = AppWidgetConfiguration.todayKind
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(
@@ -876,7 +1371,7 @@ private struct TodayScheduleWidget: Widget {
 }
 
 private struct TwoDayScheduleWidget: Widget {
-    let kind = "cn.cputime.mobile.widget.twoday"
+    let kind = AppWidgetConfiguration.twoDayKind
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(
@@ -901,7 +1396,7 @@ private struct TwoDayScheduleWidget: Widget {
 }
 
 private struct WeekScheduleWidget: Widget {
-    let kind = "cn.cputime.mobile.widget.week"
+    let kind = AppWidgetConfiguration.weekKind
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(
@@ -1004,16 +1499,26 @@ private extension ScheduleLiveActivityAttributes.ContentState {
 /// later, when 锁屏玻璃背景 is on in the app, dark-tinted glass that keeps the
 /// white text readable over any wallpaper.
 private struct ScheduleLiveActivitySurface: ViewModifier {
+    /// On from iOS 26 unless switched off in the app (锁屏玻璃背景). The card
+    /// reads it as well, for the colours that differ on glass.
+    static var usesGlass: Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        return UserDefaults(suiteName: AppWidgetConfiguration.appGroup)?.object(forKey: "cpu.liveActivity.glass") as? Bool ?? true
+    }
+
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *),
-           UserDefaults(suiteName: AppWidgetConfiguration.appGroup)?.bool(forKey: "cpu.liveActivity.glass") == true {
+        // The glass is drawn as dark glass over a black tint whatever the
+        // system appearance, so the white text reads on any wallpaper.
+        if #available(iOS 26.0, *), Self.usesGlass {
             content
                 .background {
                     ContainerRelativeShape().fill(.clear)
-                        .glassEffect(.regular.tint(.black.opacity(0.38)), in: ContainerRelativeShape())
+                        .glassEffect(.regular, in: ContainerRelativeShape())
+                        .environment(\.colorScheme, .dark)
                 }
-                .activityBackgroundTint(.clear)
+                .activityBackgroundTint(.black.opacity(0.6))
+                .activitySystemActionForegroundColor(.white)
         } else {
             content.activityBackgroundTint(ScheduleLiveActivityPalette.surface)
         }

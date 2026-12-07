@@ -72,6 +72,16 @@ struct NativeSharedScheduleChecks {
         expect(share.calendar.periods.map(\.number) == [1, 2] && share.calendar.periods[0].startTime == "08:00", "按 Web 的节次字段读取")
         expect(share.calendar.adjustments.map(\.kind) == ["swap"], "只认放假和调休两种调整")
         expect(share.name == "阿青", "没有备注时用发布者的昵称")
+        expect(share.localFetchedAt != nil && share.updatedText != nil, "收到的时间显示为「更新于」")
+        var unknown = share
+        unknown.fetchedAt = .distantPast
+        expect(unknown.localFetchedAt == nil && unknown.updatedText == nil, "不知道收到时间时不显示，不写成 1970 年")
+        if let term = NativeSharedSchedule.termDates(share.calendar.weeks) {
+            expect(share.overlaps(term: term) && share.overlaps(term: nil), "同一学期可以叠加")
+            expect(!share.overlaps(term: "2030-02-01"..."2030-06-30"), "学期日期没有重合时不能叠加")
+        } else {
+            expect(false, "分享的学期有起止日期")
+        }
 
         let dropped = try? NativeSharedSchedule.read(document(courses: """
         [{"day":9,"bigSlot":1,"courses":[{"name":"越界","weeks":"","weekList":[]}]},

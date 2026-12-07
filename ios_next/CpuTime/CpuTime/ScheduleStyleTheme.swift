@@ -100,9 +100,11 @@ nonisolated struct ThemePalette: Equatable, Sendable {
         static func panelWhiteOpacity(dark: Bool) -> Double { dark ? 0.09 : 0.96 }
         /// The wash over today's whole column.
         static func todayStrength(dark: Bool) -> Double { dark ? 0.15 : 0.08 }
-        /// The page gradient drawn by `NativeScheduleBackground`, end stops.
+        /// The page under the styled timetable: the system grouped background
+        /// (`NativeScheduleBackground`), #F2F2F7 or white in light mode and black
+        /// in dark, so the tiers are measured against what is really there.
         static func canvases(dark: Bool) -> [RGB] {
-            dark ? [RGB(hex: 0x15181C), RGB(hex: 0x0E1012)] : [RGB(hex: 0xEDF4FF), RGB(hex: 0xF8FAFC), .white]
+            dark ? [.black] : [RGB(hex: 0xF2F2F7), .white]
         }
     }
 
@@ -216,7 +218,9 @@ nonisolated struct ThemePalette: Equatable, Sendable {
 // MARK: - Environment
 
 private struct ScheduleStyleKey: EnvironmentKey {
-    static let defaultValue = ScheduleStyle.classic
+    /// The stored default, so a view that is not handed a style draws the one
+    /// a new user sees.
+    static let defaultValue = ScheduleStyle.minimal
 }
 
 private struct ScheduleThemeBrandKey: EnvironmentKey {
@@ -267,6 +271,49 @@ extension EnvironmentValues {
     var scheduleBackgroundVisibility: Double {
         get { self[ScheduleBackgroundVisibilityKey.self] }
         set { self[ScheduleBackgroundVisibilityKey.self] = newValue }
+    }
+}
+
+/// Moves `scheduleThemeBrand` to a new theme colour over a short ease, so
+/// the today wash, the now line and every theme-coloured control change
+/// together instead of jumping. Each frame resolves the tiers from the
+/// interpolated colour; with Reduce Motion the colour is swapped.
+@available(iOS 17.0, *)
+private struct ScheduleThemeColorTransition: ViewModifier {
+    let brand: ThemePalette.RGB
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .themeColorChange) { content in
+            content.modifier(ScheduleAnimatedThemeBrand(brand: brand))
+        }
+    }
+}
+
+@available(iOS 17.0, *)
+private struct ScheduleAnimatedThemeBrand: ViewModifier, Animatable {
+    var brand: ThemePalette.RGB
+
+    var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { .init(brand.red, .init(brand.green, brand.blue)) }
+        set { brand = .init(red: newValue.first, green: newValue.second.first, blue: newValue.second.second) }
+    }
+
+    func body(content: Content) -> some View {
+        content.environment(\.scheduleThemeBrand, brand)
+    }
+}
+
+extension Animation {
+    /// A change of theme colour.
+    static var themeColorChange: Animation { .easeInOut(duration: 0.28) }
+}
+
+@available(iOS 17.0, *)
+extension View {
+    /// Sets the theme colour of the styled timetable, easing into a new one.
+    func scheduleThemeColors(palette: String) -> some View {
+        modifier(ScheduleThemeColorTransition(brand: ScheduleStyle.themeBrand(palette: palette)))
     }
 }
 
@@ -350,7 +397,7 @@ struct ScheduleStyleCourseColor: Equatable {
             backgroundLightness = 91
         } else {
             let hash = NativeSchedulePalette.hash(name)
-            hue = Double(hash % 360)
+            hue = Self.hueAvoidingTheme(Double(hash % 360))
             saturation = Double(58 + ((hash >> 8) % 18))
             backgroundLightness = Double(89 + ((hash >> 16) % 5))
         }
@@ -365,10 +412,16 @@ struct ScheduleStyleCourseColor: Equatable {
     }
 
     /// The flat fill behind a course: an opaque pale tint in light mode, a
-    /// translucent course colour over the dark canvas in dark mode.
+    /// translucent course colour over the dark canvas in dark mode. Over a
+    /// photo the dark fill is a deep, nearly opaque one instead: the
+    /// translucent one let the picture wash out the colour and the name.
     func fill(dark: Bool, hasBackground: Bool = false) -> Color {
         let saturation = min(45, saturation)
-        if dark { return NativeSchedulePalette.hsl(hue, saturation, 50, 0.22).color }
+        if dark {
+            return hasBackground
+                ? NativeSchedulePalette.hsl(hue, saturation, 15, 0.8).color
+                : NativeSchedulePalette.hsl(hue, saturation, 50, 0.22).color
+        }
         return NativeSchedulePalette.hsl(hue, saturation, max(93, backgroundLightness), hasBackground ? 0.92 : 1).color
     }
 
@@ -381,7 +434,9 @@ struct ScheduleStyleCourseColor: Equatable {
     /// pale as that wash, and with a course of the theme's hue (every course, in a
     /// single-colour palette) the card disappeared into it. A step deeper and
     /// opaque, so the wash never shows through, it reads as a card again.
-    func todayFill(dark: Bool) -> Color {
+    func todayFill(dark: Bool, hasBackground: Bool = false) -> Color {
+        // Over a photo the dark fill is already deep and nearly opaque; the edge sets it apart.
+        if dark && hasBackground { return fill(dark: true, hasBackground: true) }
         let saturation = min(52, saturation)
         if dark { return NativeSchedulePalette.hsl(hue, saturation, 50, 0.38).color }
         return NativeSchedulePalette.hsl(hue, saturation, max(87, backgroundLightness - 5)).color
@@ -390,6 +445,21 @@ struct ScheduleStyleCourseColor: Equatable {
     /// The edge that goes with `todayFill`: the course colour, clear of the wash in any hue.
     func todayBorder(dark: Bool) -> Color {
         NativeSchedulePalette.hsl(hue, min(60, saturation), dark ? 72 : 48, dark ? 0.6 : 0.42).color
+    }
+
+    /// Course colours keep clear of the theme colour, so no course card
+    /// matches today's wash or the now line. The whole circle of hues is
+    /// pressed into the arc that leaves `themeHueGap` on each side of the
+    /// theme hue; different names still land on different hues. The
+    /// per-course palette always pairs with the app teal. The widgets
+    /// (`WidgetPalette`) apply the same shift.
+    static let themeHueGap = 0.07
+
+    static func hueAvoidingTheme(_ hue: Double) -> Double {
+        let (themeHue, themeSaturation) = hueSaturation(red: 0x0F / 255, green: 0x8F / 255, blue: 0x7F / 255)
+        guard themeSaturation > 20 else { return hue }
+        let gap = themeHueGap * 360
+        return (themeHue + gap + hue * (1 - 2 * themeHueGap)).truncatingRemainder(dividingBy: 360)
     }
 
     private static func hueSaturation(red: Double, green: Double, blue: Double) -> (Double, Double) {
@@ -413,13 +483,22 @@ struct ScheduleStyleCourseColor: Equatable {
 // MARK: - Shape styles
 
 /// Secondary metadata grey for period times and the like: at least 4.5:1 on
-/// the canvas and the panel in both appearances.
+/// the canvas and the panel in both appearances. Over a photo, where the
+/// text may sit on the picture itself, it is a step darker in light mode
+/// and a step brighter in dark.
 @available(iOS 17.0, *)
 struct ScheduleMetaTextStyle: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> Color {
-        environment.colorScheme == .dark
-            ? Color(.sRGB, red: 0x98 / 255, green: 0x98 / 255, blue: 0x9D / 255, opacity: 1)
-            : Color(.sRGB, red: 0x6E / 255, green: 0x6E / 255, blue: 0x73 / 255, opacity: 1)
+        Self.color(dark: environment.colorScheme == .dark, hasBackground: environment.scheduleHasBackground)
+    }
+
+    static func color(dark: Bool, hasBackground: Bool = false) -> Color {
+        switch (dark, hasBackground) {
+        case (true, true): Color(.sRGB, red: 0xD1 / 255, green: 0xD1 / 255, blue: 0xD6 / 255, opacity: 1)
+        case (true, false): Color(.sRGB, red: 0x98 / 255, green: 0x98 / 255, blue: 0x9D / 255, opacity: 1)
+        case (false, true): Color(.sRGB, red: 0x48 / 255, green: 0x48 / 255, blue: 0x4A / 255, opacity: 1)
+        case (false, false): Color(.sRGB, red: 0x6E / 255, green: 0x6E / 255, blue: 0x73 / 255, opacity: 1)
+        }
     }
 }
 
@@ -498,6 +577,16 @@ extension ShapeStyle where Self == Color {
         return dark ? Color.black.opacity(veil) : Color.white.opacity(veil)
     }
 
+    /// Cards, list rows and other surfaces of running text over a photo: much
+    /// firmer than the week panel, which mostly carries coloured course
+    /// blocks. A stronger photo gets more of it; dark is a grouped-card grey
+    /// rather than black.
+    static func scheduleContentSurface(dark: Bool, imageVisibility: Double) -> Color {
+        let t = min(1, max(0, imageVisibility))
+        if dark { return Color(white: 0.11).opacity(0.70 + 0.18 * t) }
+        return Color.white.opacity(0.74 + 0.16 * t)
+    }
+
     /// The hairline around cells and cards.
     static func scheduleCellBorder(dark: Bool) -> Color {
         dark ? Color.white.opacity(0.12)
@@ -505,13 +594,45 @@ extension ShapeStyle where Self == Color {
     }
 }
 
-/// A single card such as the rest-day card: white, or a material over a photo.
+/// The digits of the week title and its dates roll when the week changes,
+/// up or down with `value`. The page turn writes the week back without an
+/// animation, so this one supplies its own; with Reduce Motion the text is
+/// swapped. A change that should not roll (another term) clears the
+/// animation inside this modifier with `.transaction(value:)`.
+@available(iOS 17.0, *)
+struct ScheduleRollingNumber: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: Double
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(.numericText(value: value))
+            .transaction(value: value) { transaction in
+                transaction.disablesAnimations = reduceMotion
+                transaction.animation = reduceMotion ? nil : .smooth
+            }
+    }
+}
+
+@available(iOS 17.0, *)
+extension View {
+    func scheduleRollingNumber(_ value: Double) -> some View {
+        modifier(ScheduleRollingNumber(value: value))
+    }
+}
+
+/// A single card such as the rest-day card: white, or over a photo a flat
+/// fill that holds the text and lets the picture show faintly through. No
+/// live blur: the number of cards changes with the month and the summary.
 @available(iOS 17.0, *)
 struct ScheduleCardSurface: ShapeStyle {
     var hasBackground: Bool
 
     func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
-        if hasBackground { return AnyShapeStyle(.regularMaterial) }
+        if hasBackground {
+            return AnyShapeStyle(Color.scheduleContentSurface(dark: environment.colorScheme == .dark,
+                                                              imageVisibility: environment.scheduleBackgroundVisibility))
+        }
         return AnyShapeStyle(environment.colorScheme == .dark ? Color.white.opacity(0.07) : Color.white)
     }
 }

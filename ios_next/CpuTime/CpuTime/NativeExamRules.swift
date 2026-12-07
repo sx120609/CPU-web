@@ -151,7 +151,8 @@ enum NativeExamRules {
     /// The exams still ahead (or today) as 日程, so the timetable, the month, the widgets and the
     /// reminders that already draw 日程 show them too. They are made here from 教务's list each
     /// time and never saved as 日程: `NativeExamRules.isExam` tells them apart, and they can be
-    /// neither edited nor ticked. The reminder is a day ahead.
+    /// neither edited nor ticked. The reminders are a day ahead and, added by
+    /// `NativeAgendaRules.reminders`, 30 minutes before the start.
     static func agendaItems(_ exams: [NativeExam], today: String) -> [NativeAgendaItem] {
         var seen = Set<String>()
         return exams.compactMap { exam in

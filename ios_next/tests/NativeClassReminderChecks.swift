@@ -89,14 +89,31 @@ struct NativeClassReminderChecks {
         precondition(ticked.items.map(\.done) == [true, false, false, false, false])
         precondition(agenda.unsettled(["a@2026-11-16": true, "zz@": true]) == ["a@2026-11-16": true], "a tick for an item no longer listed is dropped")
         precondition(ticked.unsettled(["a@2026-11-16": true]).isEmpty, "once the phone's list shows it, the tick is settled")
-        precondition(agenda.sections(today: "2026-11-16", tomorrow: "2026-11-17").map(\.title) == ["已过日期", "今天", "明天", "之后", "待办"])
-        precondition(agenda.sections(today: "2026-11-17", tomorrow: "2026-11-18").map(\.title) == ["已过日期", "今天", "之后", "待办"], "the watch's own day, not the list's")
+        precondition(agenda.sections(today: "2026-11-16", tomorrow: "2026-11-17").map(\.title) == ["已逾期", "今天", "明天", "之后", "待办"])
+        precondition(agenda.sections(today: "2026-11-17", tomorrow: "2026-11-18").map(\.title) == ["已逾期", "今天", "之后", "待办"], "the watch's own day, not the list's")
         precondition(!agenda.items[3].tickable && agenda.items[0].tickable, "an exam is shown but not ticked")
         precondition(agenda.items[1].timeText == "14:00–15:30" && agenda.items[0].timeText.isEmpty)
         let coded = WatchAgenda.decode(agenda.encoded()!)
         precondition(coded == agenda && WatchAgenda.decode(Data("nope".utf8)) == nil)
         let long = WatchAgenda(today: "2026-11-16", items: (0..<60).map { .init(itemID: "i\($0)", date: "", title: "t", todo: true, start: "", end: "", location: "", done: false) })
         precondition(WatchAgenda.decode(long.encoded()!)!.items.count == WatchAgenda.limit)
+
+        // A course's detail on the watch: what was written for the class, and its exam.
+        let course = WatchAgenda(today: "2026-11-16", items: [
+            .init(itemID: "h1", date: "2026-11-19", title: "药理学：第三章习题", todo: true, start: "08:00", end: "", location: "", done: false),
+            .init(itemID: "h2", date: "", title: "药理学:", todo: true, start: "", end: "", location: "", done: false),
+            .init(itemID: "h3", date: "2026-11-17", title: "药理学：交报告", todo: true, start: "", end: "", location: "", done: true),
+            .init(itemID: "h4", date: "2026-11-13", title: "药理学：补交", todo: true, start: "", end: "", location: "", done: false),
+            .init(itemID: "h5", date: "2026-11-13", title: "药理学：早交了", todo: true, start: "", end: "", location: "", done: true),
+            .init(itemID: "exam:1f", date: "2026-11-20", title: "考试 · 药理学", todo: false, start: "09:30", end: "11:30", location: "A102", done: false),
+            .init(itemID: "x1", date: "2026-11-18", title: "药理学实验：预习", todo: true, start: "", end: "", location: "", done: false),
+            .init(itemID: "x2", date: "2026-11-18", title: "考试 · 药理学", todo: true, start: "", end: "", location: "", done: false),
+        ])
+        let mine = course.items(forCourse: " 药理学 ", today: "2026-11-16")
+        precondition(mine.map(\.itemID) == ["h4", "h3", "h1", "exam:1f", "h2"], "due soonest first, undated last; another course and a look-alike are left out")
+        precondition(course.items(forCourse: "", today: "2026-11-16").isEmpty && course.items(forCourse: "药理", today: "2026-11-16").isEmpty)
+        precondition(mine.map { $0.title(inCourse: "药理学") } == ["补交", "交报告", "第三章习题", "考试", "药理学:"], "the name in front is dropped unless nothing follows it")
+        precondition(course.items[0].dayText == "11月19日" && course.items[1].dayText.isEmpty)
 
         print("NativeClassReminderChecks passed")
     }

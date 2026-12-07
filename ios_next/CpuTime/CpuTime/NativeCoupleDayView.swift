@@ -160,7 +160,7 @@ struct ScheduleCoupleDayView: View {
         let lane = width / CGFloat(lanes)
         return CGRect(
             x: CGFloat(block.lane) * lane,
-            y: CGFloat(block.startSlot - 1) * stride,
+            y: (CGFloat(block.startSlot - 1) + block.clockShift) * stride,
             width: max(12, lane - (lanes > 1 ? 2 : 0)),
             height: CGFloat(block.endSlot - block.startSlot + 1) * Self.rowHeight
                 + CGFloat(block.endSlot - block.startSlot) * Self.rowGap
@@ -257,5 +257,27 @@ struct ScheduleCoupleDayView: View {
                              showLocation ? ScheduleStyleTime.location(block.course.location) : nil,
                              start.flatMap { start in end.map { "\(start) 至 \($0)" } }]
             .compactMap { $0 }.joined(separator: "，"))
+    }
+}
+
+/// The two-column day, drawn again only when what it shows changes; see
+/// `ScheduleStyledDayContent`.
+@available(iOS 17.0, *)
+struct ScheduleCoupleDayContent: View, Equatable {
+    let source: ScheduleDayPageSource
+    let view: ScheduleCoupleDayView
+
+    var body: some View { view }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        let a = lhs.view
+        let b = rhs.view
+        return lhs.source == rhs.source
+            && a.layer == b.layer
+            && a.mine == b.mine
+            && a.theirs == b.theirs
+            && a.clocks == b.clocks
+            && a.nowMinutes == b.nowMinutes
+            && a.showLocation == b.showLocation
     }
 }

@@ -24,11 +24,17 @@ struct ScheduleDayStrip: View {
 
     @Environment(\.scheduleStyle) private var style
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let days: [Day]
+    /// The teaching week the seven days belong to; the dates roll when it changes.
+    var week: Int? = nil
     let selectedDay: Int
     let onSelect: (Int) -> Void
 
     private var rule: Color { .scheduleCellBorder(dark: scheme == .dark) }
+
+    /// The minimal strip is NapTable's day picker, a little taller than a week header row.
+    static func cellHeight(_ style: ScheduleStyle) -> CGFloat { style == .minimal ? 54 : 50 }
 
     var body: some View {
         // Same gaps as the week view: only minimal and grid keep space between days.
@@ -37,7 +43,7 @@ struct ScheduleDayStrip: View {
                 let isSelected = selectedDay == day.day
                 Button { onSelect(day.day) } label: {
                     cell(day, isSelected: isSelected)
-                        .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
+                        .frame(maxWidth: .infinity, minHeight: Self.cellHeight(style), maxHeight: Self.cellHeight(style))
                         .overlay(alignment: .trailing) {
                             // The table rules between its days, like the columns of its week view.
                             if style == .table && day.id != days.last?.id {
@@ -47,14 +53,23 @@ struct ScheduleDayStrip: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(ScheduleStyleTime.weekday(day.day)) \(day.date ?? "")")
-                .accessibilityValue(
-                    [day.adjustmentDetail, day.courseCount > 0 ? "\(day.courseCount) 门课" : "没有课"]
+                .accessibilityLabel(
+                    [day.isToday ? "今天" : nil, ScheduleStyleTime.weekday(day.day), day.date, day.adjustmentDetail]
                         .compactMap { $0 }.joined(separator: "，")
                 )
+                .accessibilityValue(day.courseCount > 0 ? "\(day.courseCount) 门课" : "没有课")
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
             }
         }
+        // The picked tile springs into place, as NapTable's day picker does, and
+        // the dates roll over to a new week. A swipe between days writes the
+        // selection back with animations off so the pages do not move twice; the
+        // strip turns them on again for itself, unless Reduce Motion is on.
+        .animation(reduceMotion ? nil
+                   : style == .minimal ? .spring(response: 0.39, dampingFraction: 0.5) : .snappy(duration: 0.2),
+                   value: selectedDay)
+        .animation(reduceMotion ? nil : .smooth, value: week)
+        .transaction { $0.disablesAnimations = reduceMotion }
         .background {
             if style == .table { ScheduleSurface(cornerRadius: 0, isPanel: true, showsBorder: false) }
         }
@@ -88,6 +103,8 @@ struct ScheduleDayStrip: View {
             Text(day.number ?? "–")
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .monospacedDigit()
+                // Rolls up into a later date and down into an earlier one.
+                .contentTransition(.numericText(value: Double(day.number ?? "") ?? 0))
                 .foregroundStyle(highlighted ? AnyShapeStyle(.themeText) : AnyShapeStyle(.primary))
                 .overlay(alignment: .topTrailing) {
                     if let kind = day.adjustmentKind {
@@ -96,16 +113,21 @@ struct ScheduleDayStrip: View {
                             .offset(x: 2, y: -1)
                     }
                 }
-            Text(day.isToday ? "今天" : ScheduleStyleTime.weekday(day.day))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(highlighted ? AnyShapeStyle(.themeText) : AnyShapeStyle(.secondary))
+            // Always the weekday: today is told apart by its colour, as in the week header.
+            Text(ScheduleStyleTime.weekday(day.day))
+                .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(highlighted ? AnyShapeStyle(.themeText) : AnyShapeStyle(.primary))
+                .opacity(highlighted ? 1 : 0.7)
+                .contentTransition(.opacity)
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(.themeTint(scheme == .dark ? 0.2 : 0.1))
+                    .transition(.opacity.combined(with: .scale(scale: 0.7)))
             }
         }
     }

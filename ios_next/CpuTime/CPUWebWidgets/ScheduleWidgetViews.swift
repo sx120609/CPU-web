@@ -98,7 +98,9 @@ private struct OverviewScheduleView: View {
         let remaining = payload.remainingCourses(in: today, now: now)
         let agenda = pinnedAgenda ?? ScheduleOverviewAgenda.load(now: now)
         VStack(alignment: .leading, spacing: 0) {
-            WidgetDateHeader(day: today, hidesCountdown: true)
+            // 没有课可说时日期栏带上最近的假期，别的时候地方留给课和日程。
+            let resting = remaining.isEmpty && payload.nextCourseDay(after: now) == nil
+            WidgetDateHeader(day: today, hidesCountdown: !resting, resting: resting)
             Spacer(minLength: 6)
             if family == .systemMedium {
                 HStack(alignment: .top, spacing: 14) {
@@ -133,7 +135,7 @@ private struct OverviewScheduleView: View {
                 CompactNextCourse(course: course)
             }
         } else {
-            RestStateView(hadCourses: !today.courseList.isEmpty)
+            RestStateView(hadCourses: !today.courseList.isEmpty, payload: payload)
         }
     }
 
@@ -362,7 +364,7 @@ private struct ScheduleWidgetRoot<Content: View>: View {
         .environment(\.scheduleWidgetCelebrating, entry.celebrating)
         .environment(\.scheduleWidgetFamily, family)
         .environment(\.scheduleWidgetNow, entry.date)
-        .environment(\.scheduleWidgetStaticClock, overrides.staticClock)
+        .environment(\.scheduleWidgetStaticClock, overrides.staticClock || entry.staticClock)
         .widgetURL(entry.appURL)
         .containerBackground(for: .widget) {
             if family.isAccessory {
@@ -452,7 +454,8 @@ private struct UpcomingScheduleView: View {
         // 课程照常上色，压暗是「已经上完」的意思，拿来表示明天的课会被看成上过了。
         let otherDay = OtherDay.offset(of: selection.0, now: now) == nil ? nil : selection.0
         if family.isAccessory {
-            LockScreenScheduleView(day: selection.0, courses: selection.1)
+            LockScreenScheduleView(day: selection.0, courses: selection.1,
+                                   hadCoursesToday: !payload.currentDay(now: now).courseList.isEmpty)
         } else {
             if style == .board && family == .systemSmall && !selection.1.isEmpty
                 && (configuration.upcomingCourseCount == 1 || selection.1.count == 1) {
@@ -466,39 +469,26 @@ private struct UpcomingScheduleView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: otherDay == nil ? .center : .top)
             } else if (family == .systemMedium || (family == .systemSmall && style != .board)) && !selection.1.isEmpty {
-                // 小号、中号把日期栏和课程放在一起挑排法，每种排法只有一种尺寸，量得准。放不下时依次退让：
-                // 先收课程的间距和字号，再去掉课表名，最后才把课名压成一行；小号保留开启的假期倒计时。
-                // ViewThatFits 里只放一层 ForEach：嵌套或空的 ForEach 会让它挑最后一个时触发断言。
+                // 小号、中号一起测量日期栏和课程，依次选择能放下的排法；假期倒计时一直留着。
+                // 不用 ViewThatFits：阶梯长了它每一档都要重新量一遍，这个布局按理想高度量一次并记住。
                 let two = family == .systemSmall && configuration.upcomingCourseCount > 1 && selection.1.count > 1
-                ViewThatFits(in: .vertical) {
-                    ForEach(Self.smallVariants(two: two, otherDay: otherDay != nil, medium: family == .systemMedium), id: \.self) { variant in
-                        scheduleContent(selection: selection, otherDay: otherDay, hidesCountdown: variant.step.hidesCountdown,
-                                        hidesTableName: variant.step.hidesTableName, smallLayout: variant.layout)
-                    }
+                let variants = ForEach(Self.smallVariants(two: two, medium: family == .systemMedium), id: \.self) { variant in
+                    scheduleContent(selection: selection, otherDay: otherDay, hidesCountdown: false,
+                                    hidesTableName: variant.hidesTableName, smallLayout: variant.layout)
                 }
+                FirstThatFitsVertically { variants }
+                    .frame(maxHeight: family == .systemSmall ? .infinity : nil, alignment: .top)
             } else {
                 scheduleContent(selection: selection, otherDay: otherDay, hidesCountdown: false)
             }
         }
     }
 
-    private struct SmallHeaderStep: Hashable {
-        let hidesCountdown: Bool
-        let hidesTableName: Bool
-    }
-
-    private static let smallHeaderSteps = [
-        SmallHeaderStep(hidesCountdown: false, hidesTableName: false),
-        SmallHeaderStep(hidesCountdown: true, hidesTableName: false),
-        SmallHeaderStep(hidesCountdown: true, hidesTableName: true),
-    ]
-
     /// 小号课程区的一种排法。
     private enum SmallLayout: Hashable {
-        /// 一节：带「当前」「下一节」或「明天」标题，底下垫这么多。
-        case column(bottom: CGFloat, size: CourseSummary.Size, titleLines: Int)
-        /// 一节：不带标题。
-        case summary(size: CourseSummary.Size, titleLines: Int)
+        /// 一节：带「当前」「下一节」或「明天」标题。`labelGap` 是标题到课程，`lineSpacing` 是课名、教室、时间之间。
+        /// `twoLineTitle`：课名长了折成两行、时间教室并成一行；否则课名只占一行。
+        case column(size: CourseSummary.Size, twoLineTitle: Bool, labelGap: CGFloat, lineSpacing: CGFloat)
         /// 两节：彼此隔开 `gap`，第一节三行之间隔 `lineSpacing`。
         case two(gap: CGFloat, lineSpacing: CGFloat)
         /// 中号两栏。
@@ -506,52 +496,58 @@ private struct UpcomingScheduleView: View {
     }
 
     private struct SmallVariant: Hashable {
-        let step: SmallHeaderStep
+        let hidesTableName: Bool
         let layout: SmallLayout
     }
 
-    /// 先保住日期栏，在课程区里退让：先收间距、缩小字号，再把课名压成一行（课名前半段最要紧，
-    /// 截掉后半段也认得出），然后才去掉「当前」「下一节」标题；还放不下才收课表名。
-    private static func smallVariants(two: Bool, otherDay: Bool, medium: Bool) -> [SmallVariant] {
-        let layouts = smallLayouts(two: two, otherDay: otherDay, medium: medium)
-        let steps = medium ? smallHeaderSteps : [
-            SmallHeaderStep(hidesCountdown: false, hidesTableName: false),
-            SmallHeaderStep(hidesCountdown: false, hidesTableName: true),
+    /// 小号不写课表名，只调整课程区；中号放不下时先收课表名。
+    private static func smallVariants(two: Bool, medium: Bool) -> [SmallVariant] {
+        let layouts = smallLayouts(two: two, medium: medium)
+        let nameOptions = medium ? [false, true] : [true]
+        let variants = nameOptions.flatMap { hidesName in
+            layouts.map { SmallVariant(hidesTableName: hidesName, layout: $0) }
+        }
+        guard medium else { return variants }
+        return variants + [
+            SmallVariant(hidesTableName: true,
+                         layout: .medium(MediumFallback(size: .regular, labels: false, titleLines: 1)))
         ]
-        return steps.flatMap { step in layouts.map { SmallVariant(step: step, layout: $0) } }
     }
 
-    private static func smallLayouts(two: Bool, otherDay: Bool, medium: Bool) -> [SmallLayout] {
+    private static func smallLayouts(two: Bool, medium: Bool) -> [SmallLayout] {
         if medium {
             // 两栏一起换字号、一起压成一行，两边不会一大一小。
             return [
                 .medium(MediumFallback(size: .large, labels: true, titleLines: 2)),
                 .medium(MediumFallback(size: .regular, labels: true, titleLines: 2)),
                 .medium(MediumFallback(size: .regular, labels: true, titleLines: 1)),
-                .medium(MediumFallback(size: .regular, labels: false, titleLines: 1)),
             ]
         }
         if two {
             // 两节的课名本来就只有一行，只收间距。
             return [.two(gap: 6, lineSpacing: 3), .two(gap: 3, lineSpacing: 3), .two(gap: 2, lineSpacing: 1), .two(gap: 1, lineSpacing: 0)]
         }
-        // 大屏上多出来的高度别全压在日期和课程之间：放得下时底下也垫一点。
-        // 别的日子的标注不能去，只退字号和行数。
-        let columns: [SmallLayout] = [14, 8, 0].map { .column(bottom: $0, size: .large, titleLines: 2) }
-            + [.column(bottom: 0, size: .regular, titleLines: 2), .column(bottom: 0, size: .regular, titleLines: 1)]
-        return otherDay ? columns : columns + [.summary(size: .regular, titleLines: 1)]
+        // 「当前」「下一节」和别的日子的标注始终保留。长课名要能折成两行，放不下时先退字号、再收间距，
+        // 最后才只留一行课名。同一档里按机型从疏到密，大屏把余量匀给行距。
+        let sizes: [CourseSummary.Size] = [.extraLarge, .large, .regular, .reduced]
+        let spacings: [(CGFloat, CGFloat)] = [(5, 4), (4, 3), (3, 2), (3, 1), (2, 0), (1, 0)]
+        let twoLine = sizes.flatMap { size in
+            spacings.map { SmallLayout.column(size: size, twoLineTitle: true, labelGap: $0.0, lineSpacing: $0.1) }
+        }
+        let oneLine = spacings.map { SmallLayout.column(size: .regular, twoLineTitle: false, labelGap: $0.0, lineSpacing: $0.1) }
+        return twoLine + oneLine
     }
 
     @ViewBuilder
     private func smallCourses(_ layout: SmallLayout, selection: (ScheduleDay, [ScheduleCourse]), otherDay: ScheduleDay?) -> some View {
         let course = selection.1[0]
         switch layout {
-        case let .column(bottom, size, titleLines):
-            let label = Self.columnLabels(first: course, otherDay: otherDay != nil, now: now).first
-            UpcomingColumn(label: label, course: course, size: size, otherDay: otherDay, titleLines: titleLines, live: otherDay == nil)
-                .padding(.bottom, bottom)
-        case let .summary(size, titleLines):
-            CourseSummary(course: course, size: size, titleLines: titleLines)
+        case let .column(size, twoLineTitle, labelGap, lineSpacing):
+            let label = Self.columnLabels(first: course, now: now).first
+            Self.sizedByLongTitle(course) {
+                UpcomingColumn(label: label, course: $0, size: size, otherDay: otherDay, titleLines: twoLineTitle ? 2 : 1,
+                               live: otherDay == nil, labelGap: labelGap, lineSpacing: lineSpacing, adaptsLongTitle: twoLineTitle)
+            }
         case let .two(gap, lineSpacing):
             twoCourses(first: course, second: selection.1[1], otherDay: otherDay, gap: gap, lineSpacing: lineSpacing)
         case let .medium(fallback):
@@ -559,15 +555,33 @@ private struct UpcomingScheduleView: View {
         }
     }
 
+    /// 小号一节课按占满行数的长课名量高度挑排法：同一尺寸下每节课的字号、标题都一样，
+    /// 课名短时省下的高度留在日期栏和课程之间，底边距不变。
+    private static func sizedByLongTitle<Content: View>(
+        _ course: ScheduleCourse,
+        @ViewBuilder content: (ScheduleCourse) -> Content
+    ) -> some View {
+        let longTitle = String(repeating: "课", count: 40)
+        let reference = ScheduleCourse(
+            name: longTitle, teacher: course.teacher, location: longTitle, note: course.note,
+            slotNote: course.slotNote, startTime: course.startTime, endTime: course.endTime,
+            startSlot: course.startSlot, endSlot: course.endSlot, together: course.together
+        )
+        return ZStack(alignment: .bottomLeading) {
+            content(reference).hidden()
+            content(course)
+        }
+    }
+
     /// 中号两栏。两节都是别的日子的：标注横跨两栏占一行，两栏不再各自写标题。只挂在左栏的话，
     /// 和右栏的「接下来」并排，像是左边明天、右边接下来。
     private func mediumColumns(_ fallback: MediumFallback, selection: (ScheduleDay, [ScheduleCourse]), otherDay: ScheduleDay?) -> some View {
-        let labels = Self.columnLabels(first: selection.1[0], otherDay: otherDay != nil, now: now)
+        let labels = Self.columnLabels(first: selection.1[0], now: now)
         return VStack(alignment: .leading, spacing: 7) {
             if let otherDay {
                 OtherDayBanner(day: otherDay)
             }
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 28) {
                 UpcomingColumn(
                     label: otherDay == nil && fallback.labels ? labels.first : nil,
                     course: selection.1.first,
@@ -575,13 +589,15 @@ private struct UpcomingScheduleView: View {
                     titleLines: fallback.titleLines,
                     live: otherDay == nil
                 )
-                Divider()
                 UpcomingColumn(
                     label: otherDay == nil && fallback.labels ? labels.second : nil,
                     course: selection.1.count > 1 ? selection.1[1] : nil,
                     size: fallback.size,
                     titleLines: fallback.titleLines
                 )
+            }
+            .overlay {
+                Rectangle().fill(.separator).frame(width: 0.5)
             }
         }
     }
@@ -597,23 +613,34 @@ private struct UpcomingScheduleView: View {
             // 换到别的日子时日期栏照旧是今天，靠课程上方的标注说明下面是哪天的课。
             WidgetDateHeader(
                 day: otherDay == nil ? selection.0 : payload.currentDay(now: now),
-                // 休息状态自己会大字写这段假期。
-                hidesCountdown: (family != .systemSmall && hidesCountdown) || (selection.1.isEmpty && notice == nil),
-                tableName: hidesTableName ? nil : payload.title
+                hidesCountdown: family != .systemSmall && hidesCountdown,
+                resting: selection.1.isEmpty,
+                tableName: family == .systemSmall || hidesTableName ? nil : payload.title,
+                tableNameFontSize: 10
             )
             // 小号放两节时最挤，日期栏和课程之间只留最少的 3；放得下时照样由 Spacer 撑开。
             let twoInSmall = family == .systemSmall && configuration.upcomingCourseCount > 1 && selection.1.count > 1
-            if otherDay != nil {
+            if otherDay != nil && family != .systemSmall {
+                Spacer(minLength: 0).frame(height: OtherDay.headerSpacing)
+            } else if let smallLayout, !selection.1.isEmpty, !twoInSmall {
+                // 小号课程组贴底，这只是最小间距；大屏实际留出的更多。SE 靠省下的 2pt 才放得下两行课名。
+                Spacer(minLength: 0).frame(height: Self.anchorsBottom(smallLayout) ? 4 : 6)
+            } else if family == .systemSmall, selection.1.isEmpty, otherDay == nil {
+                // The small rest state gets the same fixed 4 as a course does. It is
+                // pinned to the bottom and takes all the height left over; a flexible
+                // gap here took half of that height away from it.
+                Spacer(minLength: 0).frame(height: 4)
+            } else if otherDay != nil {
                 Spacer(minLength: 0).frame(height: OtherDay.headerSpacing)
             } else {
                 Spacer(minLength: twoInSmall ? 3 : 8)
             }
 
             if selection.1.isEmpty {
-                RestStateView(hadCourses: !payload.currentDay(now: now).courseList.isEmpty)
+                RestStateView(hadCourses: !payload.currentDay(now: now).courseList.isEmpty, payload: payload)
             } else if let smallLayout {
                 smallCourses(smallLayout, selection: selection, otherDay: otherDay)
-                    .frame(maxHeight: .infinity, alignment: otherDay == nil ? .bottom : .top)
+                    .frame(maxHeight: .infinity, alignment: Self.alignment(smallLayout, otherDay: otherDay != nil))
                     .layoutPriority(1)
             } else if let course = selection.1.first {
                 // 默认只放一节：当前这节，没在上课就是接下来那节。「编辑小组件」里可以改成两节。
@@ -643,7 +670,7 @@ private struct UpcomingScheduleView: View {
                         // 别的日子的标注不能去，只退字号。
                         // 大屏上多出来的高度全压在日期和课程之间会显得空：放得下时底下也垫一点，
                         // 空白分到上下两边；小屏照旧贴底。
-                        let label = Self.columnLabels(first: course, otherDay: otherDay != nil, now: now).first
+                        let label = Self.columnLabels(first: course, now: now).first
                         ViewThatFits(in: .vertical) {
                             ForEach([14, 8, 0] as [CGFloat], id: \.self) { bottom in
                                 UpcomingColumn(label: label, course: course, size: .large, otherDay: otherDay, live: otherDay == nil)
@@ -664,6 +691,21 @@ private struct UpcomingScheduleView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// 小号一节课贴底，课名长短、是不是别的日子的课都不改变底边距。
+    private static func anchorsBottom(_ layout: SmallLayout) -> Bool {
+        if case .column = layout { return true }
+        return false
+    }
+
+    /// 中号从日期栏往下排；小号两节在今天时贴底，换到别的日子时跟着标注从上往下。
+    private static func alignment(_ layout: SmallLayout, otherDay: Bool) -> Alignment {
+        switch layout {
+        case .column: .bottom
+        case .medium: .top
+        case .two: otherDay ? .top : .bottom
         }
     }
 
@@ -692,11 +734,10 @@ private struct UpcomingScheduleView: View {
         }
     }
 
-    /// 中号两栏（小号一节）的标题。第一节还没开始时叫「当前」就错了：那是下一节。
+    /// 当天课程的状态。第一节还没开始时叫「当前」就错了：那是下一节。
     /// 别的日子的课换成「明天 周二」标注，用不到这里的字。
-    private static func columnLabels(first: ScheduleCourse, otherDay: Bool, now: Date) -> (first: String, second: String) {
-        if otherDay { return ("第一节", "接下来") }
-        if first.isInProgress(at: SchedulePayload.minutesSinceMidnight(now)) { return ("当前", "接下来") }
+    private static func columnLabels(first: ScheduleCourse, now: Date) -> (first: String, second: String) {
+        if first.isInProgress(at: SchedulePayload.minutesSinceMidnight(now)) { return ("当前", "下一节") }
         return ("下一节", "之后")
     }
 }
@@ -706,6 +747,8 @@ private struct LockScreenScheduleView: View {
     @Environment(\.scheduleWidgetStyle) private var style
     let day: ScheduleDay
     let courses: [ScheduleCourse]
+    /// 今天排过课：没课可列时说「今日课程已结束」，否则「今日无课」。
+    let hadCoursesToday: Bool
     @Environment(\.scheduleWidgetFamily) private var family
     @Environment(\.scheduleWidgetDisplayOptions) private var options
     @Environment(\.scheduleWidgetNotice) private var notice
@@ -714,6 +757,17 @@ private struct LockScreenScheduleView: View {
 
     /// 没课时的图标：放假、过期各有各的。
     private var emptySymbol: String { notice?.symbol ?? "calendar.badge.checkmark" }
+    /// 课是别的日子的：「明天」「后天」「3 天后」。今天的课没有。
+    private var relativeDay: String? { OtherDay.label(for: day, now: now) }
+    private var todayStatus: String { hadCoursesToday ? "今日课程已结束" : "今日无课" }
+    /// The single line only names another day's course once today's own have
+    /// finished. On a day with nothing scheduled it says so instead: "明天 8:00
+    /// 高数" in one glance reads as today's course.
+    private var inlineCourse: ScheduleCourse? { hadCoursesToday ? courses.first : nil }
+
+    private func isInProgress(_ course: ScheduleCourse) -> Bool {
+        relativeDay == nil && course.isInProgress(at: SchedulePayload.minutesSinceMidnight(now))
+    }
 
     @ViewBuilder
     var body: some View {
@@ -729,7 +783,7 @@ private struct LockScreenScheduleView: View {
 
     private var inlineView: some View {
         Label {
-            if let course = courses.first {
+            if let course = inlineCourse {
                 // 一行写不下就先去掉教室老师，别留下「教1-10…」半个门牌号。
                 ViewThatFits(in: .horizontal) {
                     Text(inlineText(course, metadata: options.metadata(for: course))).fixedSize()
@@ -740,14 +794,16 @@ private struct LockScreenScheduleView: View {
                 Text(inlineEmptyText)
             }
         } icon: {
-            Image(systemName: courses.isEmpty ? emptySymbol : "book.closed.fill")
+            Image(systemName: inlineCourse == nil ? emptySymbol : "book.closed.fill")
         }
+        .fontDesign(.rounded)
+        .monospacedDigit()
         .lineLimit(1)
     }
 
-    /// 单行锁屏只有一句话的位置：祝福 → 假期倒计时 → 「今日无课」。
+    /// 单行锁屏只有一句话的位置：寒暑假和过期提示，放假当天的祝福，其余说今天的状态。
     private var inlineEmptyText: String {
-        notice?.inlineText ?? RestState.inlineText(options: options, now: now)
+        notice?.inlineText ?? ChineseCalendarInfo.restGreeting(for: now) ?? todayStatus
     }
 
     /// 第一节是今天的课、现在正在上，而且开着「上课倒计时与进度」：圆形画成这节课的进度环。
@@ -842,84 +898,103 @@ private struct LockScreenScheduleView: View {
     }
 
     private var rectangularView: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Image(systemName: courses.isEmpty ? emptySymbol : "book.closed.fill")
-                    .font(style.widgetFont(size: 10, weight: .semibold))
-                    .widgetAccentable()
-                // 换到了别的日子时带上「明天」，锁屏上只有这一行说明是哪天。
-                Text([OtherDay.label(for: day, now: now) ?? "", day.compactDate, day.displayLabel].filter { !$0.isEmpty }.joined(separator: " "))
-                    .font(style.widgetFont(size: 10, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 2)
-                if courses.count > 1 {
-                    // 第一节还没开始时它自己就是「下一节」，第二节只能叫「之后」。
-                    let inProgress = OtherDay.offset(of: day, now: now) == nil
-                        && courses[0].isInProgress(at: SchedulePayload.minutesSinceMidnight(now))
-                    Text("\(inProgress ? "下一节" : "之后") \(courses[1].startLabel)")
-                        .font(style.widgetFont(size: 9, weight: .medium))
-                        .lineLimit(1)
-                }
-            }
+        Group {
             if let course = courses.first {
-                if let primary = options.primaryValue(for: course) {
-                    Text(primary)
-                        .font(style.widgetFont(size: 14, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                }
-                CourseMetadataLine(course: course, font: style.widgetFont(size: 10, weight: .medium))
-                let today = OtherDay.offset(of: day, now: now) == nil
-                if options.showTime || today {
-                    // 今天的课：时间右边是「距下课」「距上课」的倒计时，正在上时下面一条进度。
-                    HStack(spacing: 4) {
-                        if options.showTime {
-                            Text(course.timeRange)
-                                .font(style.widgetFont(size: 10, weight: .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                        }
-                        Spacer(minLength: 0)
-                        if today {
-                            CourseCountdownLabel(course: course)
-                        }
-                    }
-                }
-                if today {
-                    CourseProgressBar(course: course)
-                }
+                rectangularCourse(course)
             } else {
                 let lines = emptyLines
-                Text(lines.primary)
-                    .font(style.widgetFont(size: 14, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-                if let secondary = lines.secondary {
-                    Text(secondary)
-                        .font(style.widgetFont(size: 10, weight: .medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
+                HStack(spacing: 8) {
+                    Image(systemName: emptySymbol)
+                        .font(style.widgetFont(size: 18, weight: .medium))
+                        .widgetAccentable()
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        rectangularTitle(lines.primary)
+                        if let secondary = lines.secondary {
+                            // A sentence, not a figure: only its digits take the rounded face.
+                            Text(secondary, digitFont: style.digitFont(size: 11))
+                                .font(style.widgetFont(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    /// 休息状态：有假期就大字写假期、小字写「4 天后 · 10.1 - 10.7 · 休 7 天」，没有才说「今日无课」。
-    private var emptyLines: (primary: String, secondary: String?) {
-        if let notice { return (notice.title, notice.detail(now: now)) }
-        guard let holiday = RestState.holiday(options: options, now: now) else {
-            return ("今日无课", "打开课表查看本周安排")
+    /// 一道细色条，右边三行：状态（「上课中」「下一节」或「明天」），课名，时间和教室并成一行。
+    /// 今天的课在状态行右边带「距下课」「距上课」的倒计时，没有倒计时可数时写下一节几点；正在上时底下一条进度。
+    private func rectangularCourse(_ course: ScheduleCourse) -> some View {
+        let inProgress = isInProgress(course)
+        let title = options.primaryValue(for: course)
+        let counts = relativeDay == nil && options.showProgress && CourseCountdownLabel.target(for: course, now: now) != nil
+        let progress = inProgress && options.showProgress
+        return HStack(spacing: 7) {
+            Capsule()
+                .fill(.primary)
+                .frame(width: 2, height: progress ? 40 : 34)
+                .widgetAccentable()
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: progress ? 2 : 3) {
+                HStack(spacing: 4) {
+                    Text(relativeDay ?? (inProgress ? "上课中" : "下一节"))
+                        .font(style.widgetFont(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if counts {
+                        CourseCountdownLabel(course: course)
+                    } else if options.showTime, let following = courses.dropFirst().first, following.hasUsableStartTime {
+                        Text("\(inProgress ? "下一节" : "之后") \(following.startLabel)")
+                            .font(style.digitFont(size: 10, weight: .medium))
+                            .lineLimit(1)
+                    }
+                }
+                .foregroundStyle(.secondary)
+                if let title { rectangularTitle(title) }
+                HStack(spacing: 5) {
+                    if options.showTime && title != course.timeRange {
+                        Text(course.timeRange.replacingOccurrences(of: " - ", with: "–"))
+                            .font(style.digitFont(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    CourseMetadataLine(course: course, font: style.widgetFont(size: 11), digits: style.digitFont(size: 11), color: .secondary)
+                }
+                if progress {
+                    CourseProgressBar(course: course)
+                }
+            }
         }
-        return (holiday.title, "\(holiday.caption) · \(holiday.detail)")
     }
 
+    private func rectangularTitle(_ title: String) -> some View {
+        Text(title, digitFont: style.digitFont(size: 16, weight: .bold))
+            .font(style.widgetFont(size: 16, weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    /// 没课可列：大字是今天的状态（寒暑假、过期写各自的标题），小字是祝福、节日或最近的假期还有几天。
+    private var emptyLines: (primary: String, secondary: String?) {
+        if let notice { return (notice.title, notice.line(now: now, poem: false)) }
+        guard options.showHoliday else { return (todayStatus, nil) }
+        if let greeting = ChineseCalendarInfo.restGreeting(for: now) ?? ChineseCalendarInfo.info(for: now).badge {
+            return (todayStatus, greeting)
+        }
+        return (todayStatus, RestState.countdown(options: options, now: now)?.phrase)
+    }
+
+    /// 今天的课不写星期，别的日子的写「明天」；课名换成了时间段时不再另写上课时间。
     private func inlineText(_ course: ScheduleCourse, metadata: String?) -> String {
-        [
-            OtherDay.label(for: day, now: now) ?? day.shortLabel,
-            options.showTime ? course.startLabel : nil,
-            options.primaryValue(for: course),
+        let primary = options.primaryValue(for: course)
+        let starts = options.showTime && course.hasUsableStartTime && primary != course.timeRange
+        return [
+            relativeDay,
+            starts ? course.startLabel : nil,
+            primary,
             metadata
         ]
         .compactMap { $0 }
@@ -941,17 +1016,22 @@ private struct UpcomingColumn: View {
     var titleLines = 2
     /// 这一节是今天的当前或下一节：标题右边带倒计时，正在上时课程下面带进度。别的日子的课不能给。
     var live = false
+    /// 标题到课程。
+    var labelGap: CGFloat = 4
+    /// 不给就按字号：大字 3，常规 1。
+    var lineSpacing: CGFloat? = nil
+    /// 小号一节：课名长了折成两行，时间和教室并成一行。
+    var adaptsLongTitle = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            // 标注带胶囊底色，比纯文字的标题高：两种都占一样高，换不换日子课的位置都不跳。
+        VStack(alignment: .leading, spacing: labelGap) {
             if let otherDay {
                 OtherDayBanner(day: otherDay)
             } else if let label, style != .board {
                 HStack(spacing: 4) {
                     Text(label)
                         .font(style.widgetFont(size: 11, weight: .semibold))
-                        .foregroundStyle(widgetColors.secondary)
+                        .foregroundStyle(widgetColors.primary.opacity(0.68))
                         .lineLimit(1)
                         .fixedSize()
                     Spacer(minLength: 0)
@@ -959,10 +1039,20 @@ private struct UpcomingColumn: View {
                         CourseCountdownLabel(course: course)
                     }
                 }
-                .frame(height: OtherDayBanner.height, alignment: .leading)
             }
             if let course {
-                CourseSummary(course: course, size: size, titleLines: titleLines, showsProgress: live && otherDay == nil)
+                let spacing = lineSpacing ?? (size == .regular ? 1 : 3)
+                let progress = live && otherDay == nil
+                if adaptsLongTitle && style != .board {
+                    // 课名一行放得下就课名、教室、时间各占一行；放不下就折成两行，时间和教室并成一行，总高度差不多。
+                    // 不用 ViewThatFits：外层按理想高度挑排法时它报的高度不准。
+                    FirstThatFitsHorizontally {
+                        CourseSummary(course: course, size: size, titleLines: 1, lineSpacing: spacing, showsProgress: progress, titleSetsWidth: true)
+                        CourseSummary(course: course, size: size, titleLines: 2, lineSpacing: spacing, showsProgress: progress, inlineInfo: true)
+                    }
+                } else {
+                    CourseSummary(course: course, size: size, titleLines: titleLines, lineSpacing: spacing, showsProgress: progress)
+                }
             } else {
                 Text("暂无课程")
                     .font(style.widgetFont(size: 11))
@@ -1137,6 +1227,8 @@ struct StationPerforation: Shape {
 private struct CourseMetadataLine: View {
     let course: ScheduleCourse
     let font: Font
+    /// 教室号里的数字用这个字体；不给就和其余文字一样。
+    var digits: Font? = nil
     var color: Color? = nil
     @Environment(\.scheduleWidgetDisplayOptions) private var options
 
@@ -1152,7 +1244,7 @@ private struct CourseMetadataLine: View {
     }
 
     private func line(_ value: String) -> some View {
-        Text(value)
+        (digits.map { Text(value, digitFont: $0) } ?? Text(value))
             .font(font)
             .foregroundStyle(color.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
             .lineLimit(1)
@@ -1167,19 +1259,46 @@ private struct CourseSummary: View {
         case regular
         /// 小号只放一节。
         case large
+        /// 小号只放一节，Pro Max 这样的大屏还有余量：比 Pro 大一档，课名 18。
+        case extraLarge
+        /// 小号只放一节、SE 这样的小屏要把长课名折成两行时。
+        case reduced
 
-        var title: CGFloat { self == .large ? 17 : 15 }
-        var metadata: CGFloat { self == .large ? 11 : 10 }
-        var time: CGFloat { self == .large ? 12 : 11 }
+        var title: CGFloat {
+            switch self {
+            case .regular: 15
+            case .large: 17
+            case .extraLarge: 18
+            case .reduced: 14
+            }
+        }
+        var metadata: CGFloat {
+            switch self {
+            case .regular, .reduced: 10
+            case .large: 11
+            case .extraLarge: 12
+            }
+        }
+        var time: CGFloat {
+            switch self {
+            case .regular, .reduced: 11
+            case .large: 12
+            case .extraLarge: 13
+            }
+        }
     }
 
     let course: ScheduleCourse
     var size: Size = .regular
     var titleLines = 2
-    /// 课名、教室老师、时间三行之间的间距。小号放两节挤不下时收紧。
+    /// 课名、教室老师、时间三行之间的间距。小号挤不下时收紧。
     var lineSpacing: CGFloat = 3
     /// 这节课是今天的：正在上时在时间下面画一条实时进度。
     var showsProgress = false
+    /// 时间和教室老师并成一行。
+    var inlineInfo = false
+    /// 理想宽度只算课名：外层据此判断课名一行放不放得下。
+    var titleSetsWidth = false
     @Environment(\.scheduleWidgetTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scheduleWidgetDisplayOptions) private var options
@@ -1194,27 +1313,34 @@ private struct CourseSummary: View {
             HStack(alignment: .top, spacing: 9) {
                 RoundedRectangle(cornerRadius: style == .minimal ? 3 : appearance.courseRadius, style: .continuous)
                     .fill(widgetColors.accent(for: course, theme: theme, colorScheme: colorScheme))
+                    .opacity(widgetColors.decorationOpacity)
                     .frame(width: 5)
                     .frame(maxHeight: .infinity)
                 VStack(alignment: .leading, spacing: lineSpacing) {
+                    // 课名不逐个缩字：同一尺寸的小组件里每节课的字号都一样，放不下由外层换排法。
                     if let primary = options.primaryValue(for: course) {
-                        Text(primary)
+                        Text(primary, digitFont: style.digitFont(size: size.title, weight: .bold))
                             .font(style.widgetFont(size: size.title, weight: .bold))
                             .foregroundStyle(widgetColors.primary)
                             .lineLimit(titleLines)
-                            .minimumScaleFactor(0.76)
+                            .fixedSize(horizontal: titleSetsWidth, vertical: false)
                     }
-                    CourseMetadataLine(course: course, font: style.widgetFont(size: size.metadata), color: widgetColors.secondary)
-                    if options.showTime {
-                        Text(course.timeRange)
-                            .font(style.widgetFont(size: size.time, weight: .semibold))
-                            .foregroundStyle(widgetColors.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                    if inlineInfo {
+                        inlineInfoRow
+                    } else {
+                        Group {
+                            CourseMetadataLine(course: course, font: style.widgetFont(size: size.metadata),
+                                               digits: style.digitFont(size: size.metadata), color: widgetColors.secondary)
+                            if options.showTime {
+                                timeLabel(course.timeRange)
+                            }
+                        }
+                        .frame(minWidth: 0, idealWidth: titleSetsWidth ? 0 : nil, maxWidth: titleSetsWidth ? .infinity : nil, alignment: .leading)
                     }
                     if showsProgress {
                         CourseProgressBar(course: course)
                             .padding(.top, 1)
+                            .frame(minWidth: 0, idealWidth: titleSetsWidth ? 0 : nil, maxWidth: titleSetsWidth ? .infinity : nil)
                     }
                 }
             }
@@ -1225,6 +1351,46 @@ private struct CourseSummary: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// 课名占两行时，时间和教室挤一行。先去老师；教室比下课时间要紧，再放不下就只写上课时间；
+    /// 教室名本身太长才截断。
+    @ViewBuilder
+    private var inlineInfoRow: some View {
+        let range = course.timeRange.replacingOccurrences(of: " - ", with: "–")
+        let full = options.metadata(for: course)
+        let short = options.shortMetadata(for: course) ?? full
+        let time: String? = options.showTime ? range : nil
+        let start: String? = options.showTime && course.hasUsableStartTime ? course.startLabel : time
+        FirstThatFitsHorizontally {
+            infoRow(time: time, metadata: full)
+            infoRow(time: time, metadata: short)
+            infoRow(time: start, metadata: short)
+            infoRow(time: start, metadata: short, truncates: true)
+        }
+    }
+
+    private func infoRow(time: String?, metadata: String?, truncates: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            if let time {
+                timeLabel(time, size: size.metadata + 1).fixedSize()
+            }
+            if let metadata {
+                Text(metadata, digitFont: style.digitFont(size: size.metadata))
+                    .font(style.widgetFont(size: size.metadata))
+                    .foregroundStyle(widgetColors.secondary)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize(horizontal: !truncates, vertical: false)
+    }
+
+    private func timeLabel(_ text: String, size fontSize: CGFloat? = nil) -> some View {
+        Text(text)
+            .font(style.digitFont(size: fontSize ?? size.time, weight: .semibold))
+            .foregroundStyle(widgetColors.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
     }
 }
 
@@ -1279,7 +1445,10 @@ private struct CourseCountdownLabel: View {
         }
     }
 
-    private var target: (title: String, date: Date)? {
+    private var target: (title: String, date: Date)? { Self.target(for: course, now: now) }
+
+    /// 数到哪：正在上的课数到下课，一小时之内开始的课数到上课，其余没有。
+    static func target(for course: ScheduleCourse, now: Date) -> (title: String, date: Date)? {
         guard let interval = course.interval(onDayOf: now) else { return nil }
         if course.isInProgress(at: SchedulePayload.minutesSinceMidnight(now)) {
             return interval.upperBound > now ? ("距下课", interval.upperBound) : nil
@@ -1359,18 +1528,19 @@ private struct CompactNextCourse: View {
             HStack(spacing: 8) {
                 RoundedRectangle(cornerRadius: style == .minimal ? 3 : appearance.courseRadius, style: .continuous)
                     .fill(widgetColors.accent(for: course, theme: theme, colorScheme: colorScheme))
+                    .opacity(widgetColors.decorationOpacity)
                     .frame(width: 5, height: 27)
                     .widgetAccentable()
                 VStack(alignment: .leading, spacing: 1) {
                     if let primary = options.primaryValue(for: course) {
-                        Text(primary)
+                        Text(primary, digitFont: style.digitFont(size: 12, weight: .bold))
                             .font(style.widgetFont(size: 12, weight: .bold))
                             .foregroundStyle(widgetColors.primary)
                             .lineLimit(1)
                     }
                     if options.showTime {
                         Text(course.timeRange)
-                            .font(style.timeFont(size: 9, weight: inProgress ? .semibold : .regular))
+                            .font(style.digitFont(size: 9, weight: inProgress ? .semibold : .regular))
                             .foregroundStyle(inProgress ? widgetColors.accent(for: course, theme: theme, colorScheme: colorScheme) : widgetColors.secondary)
                             .lineLimit(1)
                     }
@@ -1417,18 +1587,18 @@ private struct TodayScheduleView: View {
             } else if rests {
                 // 休息状态不参与下面按行数挑排法；假期和临近课程一样贴着底边放。
                 VStack(alignment: .leading, spacing: 0) {
-                    // 休息状态自己会大字写这段假期；寒暑假、课表过期时日期栏照旧带着倒计时。
-                    WidgetDateHeader(day: today, hidesCountdown: notice == nil, tableName: payload.title)
+                    // 休息状态只说今天；最近的假期由日期栏的倒计时说。
+                    WidgetDateHeader(day: today, resting: true, tableName: payload.title, tableNameFontSize: 10)
                     // 寒暑假、课表过期：大号把「寒假ing」「打开 App 更新课表」摆在中间；中号交给 RestStateView。
                     if family == .systemLarge, let notice {
                         ScheduleNoticeGreetingView(notice: notice)
                     // 大号放假当天和两日课表一样：图标、祝福和假期进度占住中间，不再只有底下一小段。
-                    } else if family == .systemLarge, today.courseList.isEmpty,
-                       let greeting = ChineseCalendarInfo.restGreeting(for: now) {
+                    // 当天排过课、已经上完的也一样。
+                    } else if family == .systemLarge, let greeting = ChineseCalendarInfo.restGreeting(for: now) {
                         HolidayGreetingView(greeting: greeting)
                     } else {
                         Spacer(minLength: 8)
-                        RestStateView(hadCourses: !today.courseList.isEmpty)
+                        RestStateView(hadCourses: !today.courseList.isEmpty, payload: payload)
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -1614,17 +1784,18 @@ private struct TodayCourseRow: View {
                 let barHeight: CGFloat = compact ? 36 : (large ? 40 : (timeOnSeparateLine ? 39 : 29))
                 RoundedRectangle(cornerRadius: style == .minimal ? 3 : appearance.courseRadius, style: .continuous)
                     .fill(widgetColors.accent(for: course, theme: theme, colorScheme: colorScheme))
+                    .opacity(widgetColors.decorationOpacity)
                     .frame(width: compact ? 4 : 5)
                     // 课名可以折行时色条跟着文字长高（外面按理想高度钉住），否则固定高度。
                     .frame(minHeight: barHeight, maxHeight: titleLines > 1 || showsProgress ? .infinity : barHeight)
                 VStack(alignment: .leading, spacing: lineSpacing) {
                     if let primary = options.primaryValue(for: course) {
-                        Text(primary)
+                        Text(primary, digitFont: style.digitFont(size: titleSize, weight: .bold))
                             .font(style.widgetFont(size: titleSize, weight: .bold))
                             .foregroundStyle(widgetColors.primary)
                             .lineLimit(titleLines)
                     }
-                    CourseMetadataLine(course: course, font: style.widgetFont(size: metadataSize, weight: .medium), color: widgetColors.secondary)
+                    CourseMetadataLine(course: course, font: style.widgetFont(size: metadataSize, weight: .medium), digits: style.digitFont(size: metadataSize, weight: .medium), color: widgetColors.secondary)
                     if timeOnSeparateLine && options.showTime {
                         timeLabel
                     }
@@ -1667,7 +1838,7 @@ private struct TodayCourseRow: View {
 
     private var timeLabel: some View {
         Text(course.timeRange)
-            .font(style.widgetFont(size: metadataSize, weight: .semibold))
+            .font(style.digitFont(size: metadataSize, weight: .semibold))
             .foregroundStyle(widgetColors.primary)
             .lineLimit(1)
             .minimumScaleFactor(0.72)
@@ -1835,16 +2006,15 @@ private struct TimelineCourseRow: View {
                 // 开始时间对着卡片顶，结束时间对着卡片底：卡片被拉高时，一眼看得出这门课有多长。
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(course.startLabel)
-                        .font(style.timeFont(size: metrics.startFont, weight: .bold))
+                        .font(style.digitFont(size: metrics.startFont, weight: .bold))
                         .foregroundStyle(inProgress ? accent : widgetColors.primary)
                     Spacer(minLength: 2)
                     if let end = endLabel {
                         Text(end)
-                            .font(style.timeFont(size: metrics.endFont, weight: .medium))
+                            .font(style.digitFont(size: metrics.endFont, weight: .medium))
                             .foregroundStyle(widgetColors.secondary)
                     }
                 }
-                .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.vertical, 2)
@@ -1862,6 +2032,7 @@ private struct TimelineCourseRow: View {
                 } else {
                     RoundedRectangle(cornerRadius: style == .minimal ? 2.5 : appearance.courseRadius, style: .continuous)
                         .fill(accent)
+                        .opacity(widgetColors.decorationOpacity)
                         .frame(width: 5)
                         .frame(maxHeight: .infinity)
                 }
@@ -1883,7 +2054,7 @@ private struct TimelineCourseRow: View {
                         ForEach(titleLineOptions, id: \.self) { lines in
                             VStack(alignment: .leading, spacing: 2) {
                                 titleText(lines: lines)
-                                CourseMetadataLine(course: course, font: style.widgetFont(size: metrics.metaFont, weight: .medium), color: widgetColors.secondary)
+                                CourseMetadataLine(course: course, font: style.widgetFont(size: metrics.metaFont, weight: .medium), digits: style.digitFont(size: metrics.metaFont, weight: .medium), color: widgetColors.secondary)
                             }
                         }
                     }
@@ -1939,16 +2110,16 @@ private struct TimelineCourseRow: View {
     @ViewBuilder
     private func titleText(lines: Int) -> some View {
         if let primary = options.primaryValue(for: course) {
-            Text(primary)
-                .font(style.widgetFont(size: metrics.titleFont,
-                                       weight: style == .board ? .medium : .bold))
+            let weight: Font.Weight = style == .board ? .medium : .bold
+            Text(primary, digitFont: style.digitFont(size: metrics.titleFont, weight: weight))
+                .font(style.widgetFont(size: metrics.titleFont, weight: weight))
                 .foregroundStyle(widgetColors.primary)
                 .lineLimit(lines)
         }
     }
 
     private func metaText(_ value: String) -> some View {
-        Text(value)
+        Text(value, digitFont: style.digitFont(size: metrics.metaFont, weight: .medium))
             .font(style.widgetFont(size: metrics.metaFont, weight: .medium))
             .foregroundStyle(widgetColors.secondary)
     }
@@ -1995,7 +2166,7 @@ private struct TimelineGap: View {
                         .frame(width: 2)
                         .padding(.leading, metrics.barCenter - 1)
                     Text(isNow ? "休息中 · \(Self.duration(minutes))" : "休息 \(Self.duration(minutes))")
-                        .font(style.widgetFont(size: metrics.gapFont, weight: .semibold))
+                        .font(style.digitFont(size: metrics.gapFont, weight: .semibold))
                         .foregroundStyle(isNow ? widgetColors.accent(for: theme) : widgetColors.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -2132,16 +2303,20 @@ private struct DayColumn: View {
                 companionHeader.hidden()
                 header
             }
-                // 日期栏和下面的课拉开到 20（加上外面 VStack 的 9），比课与课之间松。
-                .padding(.bottom, 11)
+                // 日期栏和下面的课拉开到 16（加上外面 VStack 的 9），比课与课之间松。
+                .padding(.bottom, 7)
             if empty {
                 // 这天没有课：今天那列说「今日无课」，今天是法定假日就换成带图标和假期进度的祝福，
                 // 整列不再只有一行灰字。有课但都上完、又选了隐藏，就说「今日课程已结束」。
                 if isToday, day.courseList.isEmpty, let greeting = ChineseCalendarInfo.restGreeting(for: now) {
                     HolidayGreetingView(greeting: greeting)
                 } else {
+                    // 这一支今天那列本来就没排课（祝福在上面），固定说「今日无课」，下面一句诗。
+                    let idle = isToday && day.courseList.isEmpty
                     EmptyCoursesView(
-                        message: !day.courseList.isEmpty ? "今日课程已结束" : (isToday ? RestState.message(now: now) : "没有课程")
+                        message: !day.courseList.isEmpty ? "今日课程已结束" : (isToday ? "今日无课" : "没有课程"),
+                        compact: true,
+                        subtitle: idle ? ScheduleWidgetPoem.dayOff.line(at: now) : nil
                     )
                 }
             } else {
@@ -2187,7 +2362,7 @@ private struct RemainingCoursesText: View {
 
     var body: some View {
         Text("后面还有 \(count) 门课")
-            .font(style.widgetFont(size: 9, weight: .medium))
+            .font(style.digitFont(size: 9, weight: .medium))
             .foregroundStyle(widgetColors.muted)
             .lineLimit(1)
     }
@@ -2200,11 +2375,15 @@ private struct WidgetDateHeader: View {
     let day: ScheduleDay
     /// 两日课表的列只有半个组件宽，日期与假期倒计时使用紧凑排版。
     var compact = false
-    /// 下面的休息状态已经在大字显示同一段假期时，日期栏就别重复倒计时了。
+    /// 地方要留给课程时，日期栏不带假期倒计时。
     var hidesCountdown = false
+    /// 下面是休息状态：没开「始终显示最近节假日」也带上倒计时，休息时最近的假期只写在这里。
+    var resting = false
     var countdownDay: ScheduleDay? = nil
     /// 当前课表名，放在第二行最左边。两日课表只在今天那一列写一次。
     var tableName: String? = nil
+    /// 课表名的字号：整宽的日期栏（中号、大号）用 10，两日课表的半宽列用 9。
+    var tableNameFontSize: CGFloat = 9
     /// 课表名只占位不显示（两日课表明天那一列）。
     var hidesTableName = false
     /// 显示的不是今天的课时，第二行右边的标注：「明天的课」「10/2 的课」。
@@ -2253,13 +2432,22 @@ private struct WidgetDateHeader: View {
                 // 中号（2×1）的小组件里课表名紧跟在日期下方，额外留一点间隔更易读。
                 // 两日课表（compact）的日期数字收小过，竖线探出来的部分也少了，-2 会让课表名
                 // 顶到日期数字上；和别处一样往下让开。
-                .padding(.top, dayHint == nil
-                    ? (family == .systemLarge && !compact ? 4 : (family == .systemMedium ? 1 : (family == .systemSmall ? 3 : (compact ? 4 : -2))))
-                    : 2)
+                .padding(.top, secondaryLineTopPadding)
         }
         // 第二行的 ViewThatFits 报的最小高度是最矮那种排法（倒计时不换行），外面的 VStack
         // 照这个预留，下面的课就会多分到一截、以为放得下，整块撑出组件。按实际高度占位。
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 两日课表的半宽列（compact）和带跨日标注的一行固定留 2pt，其余按尺寸。
+    private var secondaryLineTopPadding: CGFloat {
+        if compact || dayHint != nil { return 2 }
+        switch family {
+        case .systemSmall: return 3
+        case .systemMedium: return 1
+        case .systemLarge: return 4
+        default: return -2
+        }
     }
 
     private var stationHeader: some View {
@@ -2320,7 +2508,7 @@ private struct WidgetDateHeader: View {
                         secondaryRow(name: name, countdown: countdown, truncatesName: true)
                     }
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: compact ? 1 : 2) {
                     secondaryRow(name: name, truncatesName: true)
                     if let countdown {
                         HolidayCountdownChip(countdown: countdown)
@@ -2334,8 +2522,8 @@ private struct WidgetDateHeader: View {
     private func secondaryRow(name: String?, countdown: ChineseHolidayCountdown? = nil, truncatesName: Bool = false) -> some View {
         HStack(spacing: 6) {
             if let name {
-                Text(name)
-                    .font(style.widgetFont(size: 9, weight: .semibold))
+                Text(name, digitFont: style.digitFont(size: tableNameFontSize, weight: .semibold))
+                    .font(style.widgetFont(size: tableNameFontSize, weight: .semibold))
                     .foregroundStyle(widgetColors.muted)
                     .lineLimit(1)
                     .fixedSize(horizontal: !truncatesName, vertical: false)
@@ -2358,11 +2546,15 @@ private struct WidgetDateHeader: View {
 
     private func header(isCompact: Bool, countdown: ChineseHolidayCountdown?) -> some View {
         let weekday = day.displayLabel.isEmpty ? nil : day.displayLabel
+        let holidayBadge = badgeText.map {
+            HolidayBadge(title: $0, highlighted: calendarDay?.isStatutoryHoliday ?? false,
+                         verticalPadding: compact ? 1 : 2)
+        }
         // 小号一行要塞下日期、星期、农历和「第 N 周」，各列之间收紧一点。
         return HStack(spacing: isCompact ? 4 : (isLarge ? 8 : 6)) {
             // 小号里一行很挤，日期绝不能被压得折行，宁可让右边的周数让位。
             Text(day.dayOfMonthLabel)
-                .font(style.widgetFont(size: dateFontSize, weight: .bold, design: .rounded))
+                .font(style.digitFont(size: dateFontSize, weight: .bold))
                 .foregroundStyle(widgetColors.primary)
                 .lineLimit(1)
                 .fixedSize()
@@ -2389,8 +2581,11 @@ private struct WidgetDateHeader: View {
 
             Spacer(minLength: 4)
 
-            if !isCompact, let badge = badgeText {
-                HolidayBadge(title: badge, highlighted: calendarDay?.isStatutoryHoliday ?? false)
+            // The small widget and the two-day half columns stack the holiday under
+            // the week: side by side in that width the week shrinks or drops out.
+            // Only the full-width headers give the holiday its own cell.
+            if !isCompact, let holidayBadge {
+                holidayBadge
             }
 
             if let countdown {
@@ -2405,7 +2600,7 @@ private struct WidgetDateHeader: View {
             } else if showsWeek, let week = day.week, week > 0 {
                 // 放不下「第 N 周」先去掉空格、再缩字，都放不下才不显示；「第」不省，
                 // 单写「5周」像是说五个星期。也别去挤左边的日期。
-                VStack(alignment: isCompact ? .center : .trailing, spacing: 2) {
+                VStack(alignment: compact ? .center : .trailing, spacing: 2) {
                     ViewThatFits(in: .horizontal) {
                         weekLabel("第 \(week) 周")
                         weekLabel("第\(week)周")
@@ -2418,20 +2613,19 @@ private struct WidgetDateHeader: View {
                         weekLabel("第\(week)周", size: 8)
                         Color.clear.frame(width: 0, height: 0)
                     }
-                    if isCompact, let badge = badgeText {
-                        HolidayBadge(title: badge, highlighted: calendarDay?.isStatutoryHoliday ?? false)
+                    if isCompact, let holidayBadge {
+                        holidayBadge
                     }
                 }
-                // 小号与两日课表每列的右侧共用两行栏，周数和节日居中对齐。
+                // 两日课表每列的右侧共用两行栏，周数和节日居中对齐；小号的周数靠右，
+                // 在日期这一行里上下居中。
                 .frame(
-                    minWidth: isCompact ? 48 : nil,
-                    alignment: isCompact ? .center : .trailing
+                    minWidth: compact ? 48 : nil,
+                    alignment: compact ? .center : .trailing
                 )
-                .offset(y: family == .systemSmall ? 4 : 0)
-            } else if isCompact, let badge = badgeText {
-                HolidayBadge(title: badge, highlighted: calendarDay?.isStatutoryHoliday ?? false)
-                    .frame(minWidth: 48, alignment: .center)
-                    .offset(y: family == .systemSmall ? 4 : 0)
+            } else if isCompact, let holidayBadge {
+                holidayBadge
+                    .frame(minWidth: compact ? 48 : nil, alignment: compact ? .center : .trailing)
             }
         }
     }
@@ -2439,7 +2633,7 @@ private struct WidgetDateHeader: View {
     /// 不给字号就是这个尺寸的默认字号（大号放大过）。
     private func weekLabel(_ text: String, size: CGFloat? = nil) -> some View {
         Text(text)
-            .font(style.widgetFont(size: size ?? 10 + min(sizeBoost, 2), weight: .semibold))
+            .font(style.digitFont(size: size ?? 10 + min(sizeBoost, 2), weight: .semibold))
             .foregroundStyle(widgetColors.secondary)
             .lineLimit(1)
             .fixedSize()
@@ -2495,7 +2689,7 @@ private struct WidgetDateHeader: View {
 
     /// 开了「始终显示最近节假日」时，今天不在假期里就提示最近的一段法定假期（看未来 120 天）。
     private var holidayCountdown: ChineseHolidayCountdown? {
-        guard options.showsResidentHoliday, !hidesCountdown else { return nil }
+        guard options.showHoliday, options.holidayAlwaysVisible || resting, !hidesCountdown else { return nil }
         guard let date = (countdownDay ?? day).date, let reference = ChineseCalendarInfo.date(fromDate: date),
               let next = ChineseCalendarInfo.countdown(from: reference, withinDays: 120),
               next.daysAway > 0 else { return nil }
@@ -2524,17 +2718,18 @@ private struct HolidayCountdownChip: View {
 
     private func countdownText(tint: Color) -> Text {
         let leading = Text(countdown.leading)
-            .font(style.widgetFont(size: 10 + sizeBoost, weight: .semibold))
-            .foregroundColor(widgetColors.secondary)
-        guard let amount = countdown.amount else { return leading }
-        return leading
-            + Text(" ")
-            + Text(amount)
-                .font(style.widgetFont(size: 12 + sizeBoost, weight: .bold, design: .rounded))
-                .foregroundColor(tint)
-            + Text(" " + countdown.trailing)
+        guard let amount = countdown.amount else {
+            return leading
                 .font(style.widgetFont(size: 10 + sizeBoost, weight: .semibold))
                 .foregroundColor(widgetColors.secondary)
+        }
+        // 数字两边的空格写在外层的句子里，跟着旁边的小字走，不随大一号的数字变宽。
+        let value = Text(amount)
+            .font(style.digitFont(size: 12 + sizeBoost, weight: .bold))
+            .foregroundColor(tint)
+        return Text("\(leading) \(value) \(Text(countdown.trailing))")
+            .font(style.widgetFont(size: 10 + sizeBoost, weight: .semibold))
+            .foregroundColor(widgetColors.secondary)
     }
 }
 
@@ -2550,7 +2745,7 @@ private struct OtherDayChip: View {
     var body: some View {
         let tint = widgetColors.accent(for: theme)
         Text(title)
-            .font(style.widgetFont(size: 9, weight: .bold))
+            .font(style.digitFont(size: 9, weight: .bold))
             .lineLimit(1)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
@@ -2621,7 +2816,7 @@ private struct OtherDayBanner: View {
             .joined(separator: " ")
         HStack(spacing: 5) {
             Text(OtherDay.label(for: day, now: now) ?? "")
-                .font(style.widgetFont(size: 10, weight: .heavy))
+                .font(style.digitFont(size: 10, weight: .heavy))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background {
@@ -2630,7 +2825,7 @@ private struct OtherDayBanner: View {
                 .foregroundStyle(fullColor ? solid.text : widgetColors.primary)
                 .widgetAccentable()
             Text(detail)
-                .font(style.widgetFont(size: 11, weight: .semibold))
+                .font(style.digitFont(size: 11, weight: .semibold))
                 .foregroundStyle(widgetColors.secondary)
         }
         .lineLimit(1)
@@ -2646,6 +2841,8 @@ private struct HolidayBadge: View {
     @WidgetStyleColors private var widgetColors
     let title: String
     let highlighted: Bool
+    /// 两日课表的半宽列里和「第 N 周」叠成两行，上下各收 1pt。
+    var verticalPadding: CGFloat = 2
     @Environment(\.scheduleWidgetTheme) private var theme
     @Environment(\.widgetRenderingMode) private var renderingMode
 
@@ -2655,7 +2852,7 @@ private struct HolidayBadge: View {
             .font(style.widgetFont(size: 9, weight: .bold))
             .lineLimit(1)
             .padding(.horizontal, 5)
-            .padding(.vertical, 2)
+            .padding(.vertical, verticalPadding)
             .background {
                 Capsule().fill(renderingMode == .fullColor ? tint.opacity(0.16) : Color.white.opacity(0.14))
             }
@@ -2705,42 +2902,104 @@ private enum RestState {
     }
 }
 
+/// 没有课可列时的状态：图标、大字标题，下面一行可以放诗句或学期进度，整组贴着左下角。
 @available(iOS 17.0, *)
 private struct EmptyCoursesView: View {
     @Environment(\.scheduleWidgetStyle) private var style
     @WidgetStyleColors private var widgetColors
+    @Environment(\.scheduleWidgetTheme) private var theme
+    @Environment(\.scheduleWidgetFamily) private var family
     let message: String
+    /// 不给就按样式：月亮，纸张是叶子，站牌是电车。
+    var symbol: String? = nil
+    /// 两日课表的半宽列。
+    var compact = false
+    /// 标题下面一行可放诗句或学期进度。
+    var subtitle: String? = nil
+    /// 整组居中（周课表整块没有课时）。
+    var centered = false
+
+    private var isLarge: Bool { family == .systemLarge && !compact }
+    private var hasLargeSubtitle: Bool { family == .systemLarge && subtitle != nil }
+
+    private var iconSize: CGFloat {
+        if hasLargeSubtitle { return compact ? 23 : 30 }
+        return isLarge ? 28 : 17
+    }
+
+    private var titleSize: CGFloat {
+        if hasLargeSubtitle { return compact ? 20 : 26 }
+        return isLarge ? 22 : 17
+    }
+
+    private var defaultSymbol: String {
+        switch style {
+        case .board: "tram.fill"
+        case .paper: "leaf.fill"
+        case .table, .minimal: "moon.zzz.fill"
+        }
+    }
 
     var body: some View {
-        VStack(spacing: 9) {
-            if style != .minimal {
-                Image(systemName: symbol)
-                    .font(style.widgetFont(size: 20, weight: .regular))
-                    .foregroundStyle(widgetColors.muted.opacity(0.75))
-                    .accessibilityHidden(true)
-            }
-            Text(message)
-                .font(style.widgetFont(size: 12, weight: .semibold))
-                .foregroundStyle(widgetColors.muted)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-            if style == .board {
-                StationPerforation().stroke(widgetColors.muted.opacity(0.35), style: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
-                    .frame(width: 64, height: 1)
-                    .accessibilityHidden(true)
+        let alignment: HorizontalAlignment = centered ? .center : .leading
+        VStack(alignment: alignment, spacing: hasLargeSubtitle ? 9 : (isLarge ? 8 : 4)) {
+            Image(systemName: symbol ?? defaultSymbol)
+                .font(style.widgetFont(size: iconSize, weight: .bold))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(widgetColors.accent(for: theme))
+                .widgetAccentable()
+                .accessibilityHidden(true)
+            VStack(alignment: alignment, spacing: hasLargeSubtitle ? 5 : 3) {
+                Text(message)
+                    .font(style.widgetFont(size: titleSize, weight: .bold))
+                    .foregroundStyle(widgetColors.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+                if let subtitle {
+                    let size: CGFloat = hasLargeSubtitle ? (compact ? 12 : 14) : 10
+                    Text(subtitle, digitFont: style.digitFont(size: size, weight: .medium))
+                        .font(style.widgetFont(size: size, weight: .medium))
+                        .foregroundStyle(widgetColors.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .padding(.bottom, hasLargeSubtitle && !centered ? 4 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centered ? .center : .bottomLeading)
+    }
+}
+
+/// 休息状态标题下面的一句诗，全在本机：按日子轮换，同一天刷新多少次都是同一句。
+enum ScheduleWidgetPoem {
+    case dayOff
+    case winterBreak
+
+    func line(at date: Date) -> String {
+        let lines = self == .dayOff ? Self.dayOffLines : Self.winterBreakLines
+        let day = ChineseCalendarInfo.gregorian.ordinality(of: .day, in: .era, for: date) ?? 0
+        return lines[day % lines.count]
     }
 
-    private var symbol: String {
-        switch style {
-        case .board: "tram"
-        case .paper: "leaf"
-        case .table: "checkmark"
-        case .minimal: "moon"
-        }
-    }
+    private static let dayOffLines = [
+        "行到水穷处，坐看云起时",
+        "采菊东篱下，悠然见南山",
+        "明月松间照，清泉石上流",
+        "开轩面场圃，把酒话桑麻",
+        "山光悦鸟性，潭影空人心",
+        "绿树村边合，青山郭外斜",
+        "随意春芳歇，王孙自可留",
+    ]
+
+    private static let winterBreakLines = [
+        "夜深知雪重，时闻折竹声",
+        "日暮苍山远，天寒白屋贫",
+        "晚来天欲雪，能饮一杯无",
+        "孤舟蓑笠翁，独钓寒江雪",
+        "墙角数枝梅，凌寒独自开",
+        "柴门闻犬吠，风雪夜归人",
+        "遥知不是雪，为有暗香来",
+    ]
 }
 
 /// 两日课表放假当天今天那一列：图标、祝福，下面是这段假期的日期和进度（一天一个点，过去的和今天实心）。
@@ -2752,6 +3011,7 @@ private struct HolidayGreetingView: View {
     let greeting: String
     @Environment(\.scheduleWidgetDisplayOptions) private var options
     @Environment(\.scheduleWidgetCelebrating) private var celebrating
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scheduleWidgetFireworksPreviewTime) private var previewTime
     @Environment(\.scheduleWidgetNow) private var now
 
@@ -2767,7 +3027,7 @@ private struct HolidayGreetingView: View {
                         .foregroundStyle(widgetColors.primary)
                     if let countdown {
                         Text(Self.dateText(for: countdown, now: now))
-                            .font(style.widgetFont(size: 10, weight: .medium))
+                            .font(style.digitFont(size: 10, weight: .medium))
                             .foregroundStyle(widgetColors.secondary)
                     }
                 }
@@ -2784,7 +3044,7 @@ private struct HolidayGreetingView: View {
                             }
                         }
                         Text(progress.day == progress.total ? "假期最后一天" : "第 \(progress.day) 天 · 还剩 \(progress.total - progress.day) 天")
-                            .font(style.widgetFont(size: 9, weight: .semibold))
+                            .font(style.digitFont(size: 9, weight: .semibold))
                             .foregroundStyle(widgetColors.muted)
                             .lineLimit(1)
                     }
@@ -2808,8 +3068,10 @@ private struct HolidayGreetingView: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(Color.pink)
             .widgetAccentable()
-        if isSolemn {
+        // 开了「减弱动态效果」就不放烟花，彩炮只是个图标。
+        if isSolemn || reduceMotion {
             image
+                .accessibilityHidden(true)
         } else {
             // 彩炮是个按钮：按一下整个小组件放烟花，几秒后收起。按的时候彩炮往上一扬。
             Button(intent: CelebrateHolidayIntent()) {
@@ -2854,49 +3116,51 @@ private struct FireworksOriginKey: PreferenceKey {
     }
 }
 
-/// 今天没有要列的课时的主视图。上面一行小字交代今天：「今日课程已结束」或「今日无课」；
-/// 最近的一段假期和「临近课程」里的一节课一个排法（小标签、标题、一行说明），贴着底边。
-/// 放假当天不写上面那行，「放假中 / 国庆快乐」已经说明了。没有假期可说时只居中说今天。
+/// 今天没有要列的课时的主视图：左下角大字写「今日课程已结束」或「今日无课」，下面一句诗；
+/// 大号课上完后换成学期进度。最近的假期由日期栏的倒计时去说，只有放假当天才在这里写
+/// 「放假中 / 国庆快乐」。寒暑假、课表过期另有提示。
 @available(iOS 17.0, *)
 private struct RestStateView: View {
     @Environment(\.scheduleWidgetStyle) private var style
     @WidgetStyleColors private var widgetColors
     /// 今天排过课（已经上完）还是本来就没课。
     let hadCourses: Bool
+    /// 给了才算得出学期进度。
+    var payload: SchedulePayload? = nil
     @Environment(\.scheduleWidgetDisplayOptions) private var options
     @Environment(\.scheduleWidgetNotice) private var notice
     @Environment(\.scheduleWidgetNow) private var now
+    @Environment(\.scheduleWidgetFamily) private var family
 
-    private var todayStatus: String { hadCourses ? "今日课程已结束" : "今日无课" }
+    /// 课上完了的图标，按日子轮换：同一天刷新多少次都是同一个。
+    private static let endedSymbols = ["checkmark.seal.fill", "cup.and.heat.waves.fill", "sunset.fill", "flag.checkered"]
 
     var body: some View {
         if let notice {
             ScheduleNoticeBlock(notice: notice)
-        } else if let holiday = RestState.holiday(options: options, now: now) {
-            VStack(alignment: .leading, spacing: 0) {
-                if RestState.countdown(options: options, now: now)?.daysAway != 0 {
-                    statusLine
-                }
-                Spacer(minLength: 6)
-                holidayBlock(holiday)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        } else if RestState.countdown(options: options, now: now)?.daysAway == 0,
+                  let holiday = RestState.holiday(options: options, now: now) {
+            holidayBlock(holiday)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         } else {
-            EmptyCoursesView(message: todayStatus)
+            let line = ScheduleWidgetPoem.dayOff.line(at: now)
+            if hadCourses {
+                let dayNumber = ChineseCalendarInfo.gregorian.ordinality(of: .day, in: .era, for: now) ?? 0
+                let progress = family == .systemLarge
+                    ? payload?.termProgress(on: ChineseCalendarInfo.dateString(now)).map(Self.progressText)
+                    : nil
+                EmptyCoursesView(message: "今日课程已结束", symbol: Self.endedSymbols[dayNumber % Self.endedSymbols.count],
+                                 subtitle: progress ?? line)
+            } else {
+                EmptyCoursesView(message: "今日无课", subtitle: line)
+            }
         }
     }
 
-    private var statusLine: some View {
-        Label {
-            Text(todayStatus)
-        } icon: {
-            Image(systemName: hadCourses ? "checkmark.circle.fill" : "moon.zzz.fill")
-        }
-        .labelStyle(StatusLabelStyle())
-        .font(style.widgetFont(size: 11, weight: .semibold))
-        .foregroundStyle(widgetColors.muted)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
+    /// 「学期已过 39% · 还剩 11 周」，最后一周说「最后一周」。
+    private static func progressText(_ progress: (percent: Int, weeksLeft: Int)) -> String {
+        let left = progress.weeksLeft > 0 ? "还剩 \(progress.weeksLeft) 周" : "最后一周"
+        return "学期已过 \(progress.percent)% · \(left)"
     }
 
     private func holidayBlock(_ holiday: (caption: String, title: String, detail: String)) -> some View {
@@ -2909,16 +3173,16 @@ private struct RestStateView: View {
                     .accessibilityHidden(true)
             }
             Text(holiday.caption)
-                .font(style.widgetFont(size: 11, weight: .semibold))
+                .font(style.digitFont(size: 11, weight: .semibold))
                 .foregroundStyle(widgetColors.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(holiday.title)
+                Text(holiday.title, digitFont: style.digitFont(size: 15, weight: .bold))
                     .font(style.widgetFont(size: 15, weight: .bold))
                     .foregroundStyle(widgetColors.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.76)
                 Text(holiday.detail)
-                    .font(style.widgetFont(size: 10, weight: .medium))
+                    .font(style.digitFont(size: 10, weight: .medium))
                     .foregroundStyle(widgetColors.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -2963,15 +3227,34 @@ private extension ScheduleWidgetNotice {
         }
     }
 
-    /// 标题下面那行小字：放假写节日祝福和「距开学还有 N 天」，都没有就不写；过期提示打开 App。
+    /// The small line under the title. On vacation it is one thing only, the
+    /// days until term before the day's greeting: joined with a dot the two ran
+    /// past the width of a 10pt line. Nil when there is neither. A stale
+    /// timetable asks to open the app.
     func detail(now: Date) -> String? {
         switch self {
         case .vacation(let vacation):
-            let parts = [ChineseCalendarInfo.restGreeting(for: now), vacation.countdown].compactMap { $0 }
-            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+            return vacation.countdown ?? ChineseCalendarInfo.restGreeting(for: now)
         case .stale:
             return "打开 App 更新课表"
         }
+    }
+
+    /// The same line where it must always say something: after the countdown
+    /// and the greeting comes a line of verse in winter, then the reminder to
+    /// sync once the new timetable is out. The lock screen passes `poem: false`:
+    /// a verse there reads as a status.
+    func line(now: Date, poem: Bool = true) -> String {
+        if let detail = detail(now: now) { return detail }
+        if poem, case .vacation(let vacation) = self, vacation.kind == .winter {
+            return ScheduleWidgetPoem.winterBreak.line(at: now)
+        }
+        return "新课表公布后，打开 App 同步"
+    }
+
+    var isWinterBreak: Bool {
+        guard case .vacation(let vacation) = self else { return false }
+        return vacation.kind == .winter
     }
 
     /// 锁屏单行。
@@ -3018,19 +3301,18 @@ private struct ScheduleNoticeBlock: View {
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(notice.tint)
                     .widgetAccentable()
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(notice.title)
+                    Text(notice.title, digitFont: style.digitFont(size: 17, weight: .bold))
                         .font(style.widgetFont(size: 17, weight: .bold))
                         .foregroundStyle(widgetColors.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    if let detail = notice.detail(now: now) {
-                        Text(detail)
-                            .font(style.widgetFont(size: 10, weight: .medium))
-                            .foregroundStyle(widgetColors.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
+                    Text(notice.line(now: now))
+                        .font(style.digitFont(size: 10, weight: .medium))
+                        .foregroundStyle(widgetColors.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
         }
@@ -3038,7 +3320,8 @@ private struct ScheduleNoticeBlock: View {
     }
 }
 
-/// 大号（今日课表、两日课表）的放假 / 过期状态：和放假祝福一样把图标、标题摆在中间。
+/// 大号（今日课表、两日课表、周课表）的放假 / 过期提示。寒假带一句诗，和「今日无课」一样贴着左下角；
+/// 其余摆在中间。
 @available(iOS 17.0, *)
 private struct ScheduleNoticeGreetingView: View {
     @Environment(\.scheduleWidgetStyle) private var style
@@ -3047,32 +3330,29 @@ private struct ScheduleNoticeGreetingView: View {
     @Environment(\.scheduleWidgetNow) private var now
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            VStack(spacing: 10) {
-                Image(systemName: notice.symbol)
-                    .font(style.widgetFont(size: 34, weight: .semibold))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(notice.tint)
-                    .widgetAccentable()
-                VStack(spacing: 4) {
-                    Text(notice.title)
-                        .font(style.widgetFont(size: 20, weight: .bold))
-                        .foregroundStyle(widgetColors.primary)
-                    if let detail = notice.detail(now: now) {
-                        Text(detail)
-                            .font(style.widgetFont(size: 11, weight: .medium))
-                            .foregroundStyle(widgetColors.secondary)
-                    }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+        let winter = notice.isWinterBreak
+        let alignment: HorizontalAlignment = winter ? .leading : .center
+        VStack(alignment: alignment, spacing: 12) {
+            Image(systemName: notice.symbol)
+                .font(style.widgetFont(size: 36, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(notice.tint)
+                .widgetAccentable()
+                .accessibilityHidden(true)
+            VStack(alignment: alignment, spacing: 5) {
+                Text(notice.title, digitFont: style.digitFont(size: 26, weight: .bold))
+                    .font(style.widgetFont(size: 26, weight: .bold))
+                    .foregroundStyle(widgetColors.primary)
+                Text(notice.line(now: now))
+                    .font(style.digitFont(size: 14, weight: .medium))
+                    .foregroundStyle(widgetColors.primary.opacity(0.8))
             }
-            Spacer(minLength: 0)
-            // 和放假祝福一样整组稍微偏上。
-            Spacer(minLength: 0).frame(maxHeight: 24)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // 居中时下面多留一点：整组稍微偏上，看起来才是居中的。
+        .padding(.bottom, winter ? 4 : 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: winter ? .bottomLeading : .center)
     }
 }
 
@@ -3416,10 +3696,10 @@ private struct TodaySmallScheduleView: View {
     var body: some View {
         let selection = TodaySelection(payload: payload, now: now, afterClass: configuration.afterClass)
         VStack(alignment: .leading, spacing: 0) {
-            WidgetDateHeader(day: selection.header, hidesCountdown: true)
+            WidgetDateHeader(day: selection.header, hidesCountdown: !selection.courses.isEmpty, resting: selection.courses.isEmpty)
             if selection.courses.isEmpty {
                 Spacer(minLength: 8)
-                RestStateView(hadCourses: !selection.header.courseList.isEmpty)
+                RestStateView(hadCourses: !selection.header.courseList.isEmpty, payload: payload)
             } else {
                 Spacer(minLength: 6)
                 ViewThatFits(in: .vertical) {
@@ -3880,7 +4160,7 @@ private struct WeekScheduleView: View {
             VStack(alignment: .leading, spacing: wide ? 8 : 6) {
                 titleRow(selection)
                 if selection.rows.reduce(0, +) == 0 {
-                    EmptyCoursesView(message: "这一周没有课")
+                    EmptyCoursesView(message: "这一周没有课", centered: true)
                 } else {
                     HStack(alignment: .top, spacing: wide ? 6 : 4) {
                         ForEach(Array(selection.days.enumerated()), id: \.offset) { _, day in

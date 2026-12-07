@@ -52,9 +52,53 @@ struct NativeLiveActivityChecks {
             let inClass = marker.resolvedForBroadcast(attributes: morningAttributes, now: start, cachedCourses: [morningCourse])
             precondition(inClass.phase == .inProgress && inClass.startDate == start)
             precondition(inClass.endDate == (mode == .whole ? morningEnd : segments[0].endAt))
+            precondition(inClass.countdownOrigin == nil, "in class the ring runs from the class's own start")
         }
+        // The island's ring drains from a stored instant, the same one at
+        // every render: the reminder before class, the period's end in a break.
+        var remindedAttributes = ScheduleLiveActivityAttributes(semester: "s", dateKey: "2026-09-16",
+            reservationEnd: morningEnd, reminderDate: start.addingTimeInterval(-900))
+        remindedAttributes.occurrenceId = morningAttributes.occurrenceId
+        remindedAttributes.accountScope = morningAttributes.accountScope
+        morningCourse.mode = .segmented
+        for offset in [-600.0, -60] {
+            let state = marker.resolvedForBroadcast(attributes: remindedAttributes, now: start.addingTimeInterval(offset), cachedCourses: [morningCourse])
+            precondition(state.countdownOrigin == start.addingTimeInterval(-900))
+        }
+        for offset in [2700.0, 3200] {
+            let state = marker.resolvedForBroadcast(attributes: remindedAttributes, now: start.addingTimeInterval(offset), cachedCourses: [morningCourse])
+            precondition(state.phase == .intermission && state.countdownOrigin == start.addingTimeInterval(2700))
+        }
+        precondition(marker.resolvedForBroadcast(attributes: morningAttributes, now: start.addingTimeInterval(-600), cachedCourses: [morningCourse]).countdownOrigin == nil,
+                     "without a reminder instant the ring falls back to the render time")
+        // A boundary push drawn a moment before this device's clock reaches the boundary
+        // shows the new phase, not the period that just ended with its timer at zero.
+        let periodEnd = segments[0].endAt
+        let boundary = ScheduleLiveActivityAttributes.ContentState(phase: .upcoming, courseName: "", startDate: periodEnd, endDate: periodEnd,
+            broadcastDateKey: "2026-09-16", broadcastTimestamp: periodEnd)
+        let early = boundary.resolvedForBroadcast(attributes: morningAttributes, now: periodEnd.addingTimeInterval(-1), cachedCourses: [morningCourse])
+        precondition(early.phase == .intermission && early.startDate == segments[1].startAt, "the boundary the push names counts as reached")
+        precondition(marker.resolvedForBroadcast(attributes: morningAttributes, now: periodEnd.addingTimeInterval(-1), cachedCourses: [morningCourse]).phase == .inProgress,
+                     "without a push the clock decides")
+        let otherDay = ScheduleLiveActivityAttributes.ContentState(phase: .upcoming, courseName: "", startDate: periodEnd, endDate: periodEnd,
+            broadcastDateKey: "2026-09-15", broadcastTimestamp: periodEnd)
+        precondition(otherDay.resolvedForBroadcast(attributes: morningAttributes, now: periodEnd.addingTimeInterval(-1), cachedCourses: [morningCourse]).phase == .inProgress,
+                     "another day's boundary is not this activity's")
+        precondition(boundary.resolvedForBroadcast(attributes: morningAttributes, now: segments[1].startAt.addingTimeInterval(60), cachedCourses: [morningCourse]).phase == .inProgress,
+                     "a push that is late leaves the clock ahead")
+        // The stale date of an activity: when what it shows next changes.
+        let change = ScheduleLiveActivityAttributes.nextChange
+        precondition(change(segments, nil, .whole, start.addingTimeInterval(-900)) == start)
+        precondition(change(segments, nil, .whole, start) == segments[1].endAt, "timed as one class, the break changes nothing")
+        precondition(change(segments, nil, .segmented, start) == segments[0].endAt && change(segments, nil, .segmented, segments[0].endAt) == segments[1].startAt)
+        precondition(change(segments, nil, .segmented, segments[1].endAt) == nil)
+        let theirClass = ScheduleLiveActivityAttributes.Companion(label: "小鹿", name: "体育", teacher: "", location: "", periodLabel: nil,
+            segments: [.init(period: 1, startAt: start.addingTimeInterval(600), endAt: start.addingTimeInterval(1800))], together: false)
+        precondition(change(segments, [theirClass], .whole, start) == start.addingTimeInterval(600), "the partner's row changes too")
         for (raw, expected) in [(0, 15), (16, 30), (31, 60), (61, 15), (-1, 15)] { precondition(NativeLiveActivityController.normalizedLead(raw) == expected) }
         let controller = NativeLiveActivityController(now: { clock })
+        var wakeUps: [Date] = []
+        controller.scheduleBackgroundWakeup = { wakeUps.append($0) }
         controller.accept(fixture())
         let config = NativeLiveActivityController.TimingConfig(protocolVersion: 2, scheduleId: "main-campus", scheduleVersion: "test-version", timezone: "Asia/Shanghai",
             periods: [.init(id: 1, name: "1", start: "08:00", end: "08:45"), .init(id: 2, name: "2", start: "08:55", end: "09:40"), .init(id: 3, name: "3", start: "09:55", end: "10:40")],
@@ -73,6 +117,9 @@ struct NativeLiveActivityChecks {
         precondition(first.attributes.broadcastWindow == "2")
         precondition(first.content.state.phase == .upcoming && first.content.state.startDate == start)
         precondition(first.content.state.endDate == start.addingTimeInterval(6000), "reservation preserves the course end before wake-up")
+        precondition(first.content.staleDate == start, "stale when class starts, so the system redraws it then")
+        precondition(first.content.relevanceScore == 60 && second.content.relevanceScore == 60)
+        precondition(wakeUps.last == start.addingTimeInterval(6000), "a wake-up is asked for at the next activity's end")
         controller.setLeadMinutes(60)
         await settle()
         let revisedSecond = live.first { $0.attributes.occurrenceId == second.attributes.occurrenceId }!
@@ -89,13 +136,42 @@ struct NativeLiveActivityChecks {
         await settle()
         precondition(active.content.state.phase == .intermission)
         precondition(active.content.state.startDate == start.addingTimeInterval(3300))
+        precondition(active.content.staleDate == start.addingTimeInterval(3300) && active.content.relevanceScore == 60, "stale when the break ends")
+        clock = start.addingTimeInterval(3400)
+        controller.accept(fixture(name: "课程改名"))
+        await settle()
+        precondition(active.content.state.phase == .inProgress && active.content.relevanceScore == 100, "a class in progress has the island")
+        precondition(active.content.staleDate == start.addingTimeInterval(6000))
+        // Swiped away: it stays away until the user says what to do.
+        let swipedID = firstPlan[0].occurrenceId
+        func shows(_ id: String) -> Bool { live.contains { $0.attributes.occurrenceId == id } }
         active.testSetState(.dismissed)
         controller.accept(fixture(name: "课程改名"))
         await settle()
-        precondition(!live.contains { $0.attributes.occurrenceId == firstPlan[0].occurrenceId }, "same-session dismissal is not immediately restored")
+        precondition(!shows(swipedID), "a swiped activity is not brought back unasked")
+        precondition(controller.dismissalPrompt == .init(id: swipedID, name: "课程改名"))
         controller.foreground()
         await settle()
-        precondition(live.contains { $0.attributes.occurrenceId == firstPlan[0].occurrenceId }, "next foreground restores dismissed occurrence")
+        precondition(!shows(swipedID) && controller.dismissalPrompt?.id == swipedID, "nor by the next foreground")
+        controller.answerDismissal("another-id", .resume)
+        precondition(controller.dismissalPrompt != nil, "an answer to another prompt is ignored")
+        controller.answerDismissal(swipedID, .resume)
+        await settle()
+        let resumed = live.first { $0.attributes.occurrenceId == swipedID }
+        precondition(resumed?.activityState == .active && resumed?.scheduledStart == nil, "继续提醒 starts it at once, not as a reservation")
+        precondition(controller.dismissalPrompt == nil)
+        // Swiped away and no longer listed by the system: the activity's own last state says so.
+        resumed!.testSwipeAway()
+        controller.foreground()
+        await settle()
+        precondition(!shows(swipedID) && controller.dismissalPrompt?.id == swipedID, "known without the system's list")
+        controller.answerDismissal(swipedID, .skip)
+        await settle()
+        controller.foreground()
+        await settle()
+        precondition(!shows(swipedID) && controller.dismissalPrompt == nil, "本次课程不再提醒 holds across foregrounds")
+        precondition(shows(firstPlan[1].occurrenceId), "the next class is untouched")
+        precondition(controller.coverageStatus.contains("本次课程不再提醒"))
         controller.setEnabled(false)
         await settle()
         precondition(live.isEmpty)
@@ -142,6 +218,8 @@ struct NativeLiveActivityChecks {
         precondition(live.contains { $0.attributes.dateKey == "2026-09-15" }, "closer pending course gets capacity first")
         precondition(farthest.activityState == .ended)
         precondition(capacity.coverageStatus.contains("共 3 次，已安排 2 次"))
+        // The status row says the quota is full, and that notifications are not affected.
+        precondition(capacity.status == .limited("系统的实时活动数量已达上限，通知提醒仍按原设置安排。"), "a full quota is a status of its own")
         capacity.reset()
         await settle()
         TestActivityKit.maximumActivities = Int.max
@@ -320,8 +398,9 @@ struct NativeLiveActivityChecks {
         ranked.reset()
         await settle()
         print("Display priority, cared-timetable and partner merging passed")
-        // 上课时收起: on screen from the reminder until class starts, ended by the
-        // channel of the first period's start; ignored until the server offers it.
+        // 上课时收起: on screen from the reminder until class starts and again in each
+        // break until the next period starts, ended by the channel of that period's
+        // start; ignored until the server offers it.
         clock = start.addingTimeInterval(-900)
         let collapse = NativeLiveActivityController(now: { clock })
         collapse.accept(fixture(account: "collapse-account"))
@@ -340,7 +419,7 @@ struct NativeLiveActivityChecks {
         collapse.installTiming(collapsing)
         await settle()
         precondition(collapse.collapsesInClass)
-        precondition(live.count == 2, "both classes still get a reminder")
+        precondition(live.count == 3, "both classes still get a reminder, and the break inside the first its own")
         let beforeA = live.first { $0.attributes.reservationStart == start }!
         precondition(beforeA.attributes.reservationEnd == start, "the activity leaves when class starts")
         precondition(beforeA.attributes.broadcastChannel == "start-1", "ended by the first period's start, not the last period's end")
@@ -349,14 +428,25 @@ struct NativeLiveActivityChecks {
         let beforeC = live.first { $0.attributes.reservationStart == start.addingTimeInterval(6900) }!
         precondition(beforeC.attributes.broadcastChannel == "start-3" && beforeC.attributes.reservationEnd == start.addingTimeInterval(6900))
         precondition(beforeC.attributes.reminderDate == start.addingTimeInterval(6000), "the next reminder waits for the class before it to end")
-        precondition(collapse.remoteStartWindows().count == 2)
+        // The break between the two periods of the first class: from the bell that ends
+        // the first to the bell that starts the second, counting down to it.
+        let inBreak = live.first { $0.attributes.reservationStart == start.addingTimeInterval(3300) }!
+        precondition(inBreak.attributes.occurrenceId == beforeA.attributes.occurrenceId! + "-p2", "named after its class and period")
+        precondition(inBreak.attributes.reminderDate == start.addingTimeInterval(2700) && inBreak.attributes.reservationEnd == start.addingTimeInterval(3300))
+        precondition(inBreak.attributes.broadcastChannel == "start-2", "ended by the start of the period it counts down to")
+        precondition(inBreak.content.state.phase == .upcoming && inBreak.content.state.startDate == start.addingTimeInterval(3300)
+                     && inBreak.content.state.endDate == start.addingTimeInterval(6000) && inBreak.content.state.periodLabel == "第 2 节")
+        // The server is sent one period per piece, so that they do not overlap there.
+        let collapsedPlan = collapse.remoteStartWindows()
+        precondition(collapsedPlan.map(\.startPeriod) == [1, 2, 3] && collapsedPlan.map(\.endPeriod) == [1, 2, 3])
+        precondition(collapsedPlan[0].occurrenceId == beforeA.attributes.occurrenceId, "the first piece keeps the class's identity")
         // Class has started: the first activity is gone and is not planned again.
         clock = start.addingTimeInterval(60)
         collapse.foreground()
         await settle()
         precondition(beforeA.activityState == .ended, "collapsed at the start of class")
-        precondition(live.count == 1 && live[0].id == beforeC.id)
-        precondition(collapse.remoteStartWindows().count == 1)
+        precondition(live.count == 2 && live.contains { $0.id == inBreak.id } && live.contains { $0.id == beforeC.id }, "the break's and the next class's wait")
+        precondition(collapse.remoteStartWindows().count == 2)
         // Turned off again, the class still to come goes back to ending with its last period.
         collapse.setBeforeClassOnly(false)
         await settle()
@@ -379,8 +469,9 @@ struct NativeLiveActivityChecks {
         tight.localHandoffComplete = true
         tight.accept(fixture(account: "tight-account"))
         await settle()
-        precondition(live.count == 1 && live[0].attributes.reservationStart == start, "the class that follows with no gap is left out")
-        precondition(tight.coverageStatus.contains("共 1 次，已安排 1 次"), "and is not reported as failed")
+        precondition(live.count == 2 && live.allSatisfy { $0.attributes.reservationStart! <= start.addingTimeInterval(3300) },
+                     "the class that follows with no gap is left out")
+        precondition(tight.coverageStatus.contains("共 2 次，已安排 2 次"), "and is not reported as failed")
         tight.setBeforeClassOnly(false)
         tight.reset()
         await settle()
@@ -450,12 +541,118 @@ struct NativeLiveActivityChecks {
         notes.reset()
         await settle()
         print("日程 in Live Activities passed")
+        // A reservation the system left pending is started at once when the app is on
+        // screen; a wake-up in the background takes down what is over and updates the rest.
+        let late = NativeLiveActivityController(now: { clock })
+        late.setTimingMode(.whole)
+        let reminder = start.addingTimeInterval(-late.leadTime)
+        clock = reminder
+        var lateWakeUps: [Date] = []
+        late.scheduleBackgroundWakeup = { lateWakeUps.append($0) }
+        late.accept(fixture(account: "late-account"))
+        late.installTiming(config)
+        late.localHandoffComplete = true
+        late.accept(fixture(account: "late-account"))
+        await settle()
+        let reserved = live.first { $0.attributes.reservationStart == start }!
+        precondition(live.count == 2 && reserved.activityState == .pending)
+        late.foreground()
+        await settle()
+        precondition(reserved.activityState == .pending, "on time: the reservation stands")
+        clock = reminder.addingTimeInterval(31)
+        late.leaveForeground()
+        late.accept(fixture(account: "late-account"))
+        await settle()
+        precondition(reserved.activityState == .pending, "off screen nothing can be started in its place")
+        late.foreground()
+        await settle()
+        let started = live.first { $0.attributes.reservationStart == start }!
+        precondition(reserved.activityState == .ended && started.activityState == .active && started.scheduledStart == nil,
+                     "thirty seconds late and still pending: started now")
+        precondition(live.count == 2)
+        clock = start.addingTimeInterval(60)
+        late.leaveForeground()
+        await late.reconcileInBackground()
+        precondition(started.content.state.phase == .inProgress && started.content.relevanceScore == 100, "the background pass brings it up to date")
+        precondition(started.content.staleDate == start.addingTimeInterval(6000))
+        precondition(lateWakeUps.last == start.addingTimeInterval(6000), "and asks to be woken at its end")
+        clock = start.addingTimeInterval(6001)
+        await late.reconcileInBackground()
+        precondition(started.activityState == .ended && live.count == 1)
+        precondition(lateWakeUps.last == start.addingTimeInterval(9600), "then at the end of the next")
+        // 关闭实时活动 from the prompt; switched on again, what is still due comes back.
+        clock = start.addingTimeInterval(7000)
+        late.foreground()
+        await settle()
+        let third = live.first { $0.attributes.reservationStart == start.addingTimeInterval(6900) }!
+        precondition(third.activityState == .active, "due and still pending: started")
+        third.testSetState(.dismissed)
+        late.foreground()
+        await settle()
+        precondition(late.dismissalPrompt?.name == "课程 C")
+        late.answerDismissal(late.dismissalPrompt!.id, .disable)
+        await settle()
+        precondition(!late.isEnabled && live.isEmpty && late.dismissalPrompt == nil)
+        late.setEnabled(true)
+        await settle()
+        precondition(live.count == 1 && late.dismissalPrompt == nil, "switched on again, the class comes back unasked")
+        late.reset()
+        await settle()
+        // The test activity: fifteen minutes, and the reservations return when it is swiped away.
+        clock = reminder
+        let demo = NativeLiveActivityController(now: { clock })
+        demo.accept(fixture(account: "demo-account"))
+        demo.installTiming(config)
+        demo.localHandoffComplete = true
+        demo.accept(fixture(account: "demo-account"))
+        await settle()
+        precondition(live.count == 2)
+        demo.startPreview()
+        await settle()
+        precondition(demo.isPreviewActive && live.count == 1 && live[0].attributes.semester == "__preview__")
+        precondition(live[0].content.state.endDate == clock.addingTimeInterval(15 * 60) && live[0].content.relevanceScore == 100)
+        live[0].testSetState(.dismissed)
+        await settle()
+        precondition(!demo.isPreviewActive, "swiping the test away ends it")
+        precondition(live.count == 2 && live.allSatisfy { $0.attributes.semester == "s" }, "and the reservations are back at once")
+        demo.startPreview()
+        await settle()
+        demo.endPreview()
+        await settle()
+        precondition(!demo.isPreviewActive && live.count == 2 && live.allSatisfy { $0.attributes.semester == "s" }, "as they are when the test is ended by its button")
+        demo.reset()
+        await settle()
+        print("Overdue reservations, background wake-ups, the dismissal choices and the test activity passed")
+        // A whole-day practical is cut between two periods into activities that follow each
+        // other, each short enough for the system with the longest reminder before it.
+        let dayPeriods = (1...10).map { NativeSchedulePeriod(number: $0, startTime: String(format: "%02d:00", 7 + $0), endTime: String(format: "%02d:50", 7 + $0)) }
+        let practical = NativeLiveActivityController(now: { clock })
+        practical.accept(NativeScheduleSnapshot(completeSemester: true, source: .cache, periods: dayPeriods,
+            data: NativeScheduleResult(currentSemester: "s", currentWeek: "3", cells: [NativeScheduleCell(day: 3, bigSlot: 1, courses: [
+                NativeScheduleCourse(nativeId: "lab", name: "药剂学实习", weeks: "3周", weekList: [3], startSlot: 1, endSlot: 10, sourceKey: "lab")])]),
+            calendar: fixture().calendar, auth: NativeScheduleAuth(authenticated: true, account: "practical-account")))
+        let pieces = practical.remoteStartWindows()
+        precondition(pieces.map(\.startPeriod) == [1, 8] && pieces.map(\.endPeriod) == [7, 10], "08:00–14:50, then 15:00–17:50")
+        precondition(pieces[0].occurrenceId != pieces[1].occurrenceId)
+        practical.accept(NativeScheduleSnapshot(completeSemester: true, source: .cache, periods: dayPeriods,
+            data: NativeScheduleResult(currentSemester: "s", currentWeek: "3", cells: [NativeScheduleCell(day: 3, bigSlot: 1, courses: [
+                NativeScheduleCourse(nativeId: "lab", name: "药剂学实习（改名）", weeks: "3周", weekList: [3], startSlot: 1, endSlot: 10, sourceKey: "lab")])]),
+            calendar: fixture().calendar, auth: NativeScheduleAuth(authenticated: true, account: "practical-account")))
+        precondition(practical.remoteStartWindows().map(\.occurrenceId) == pieces.map(\.occurrenceId), "the pieces keep their identities")
+        practical.reset()
+        await settle()
         // The countdown's column is as wide as its longest value.
         let at = Date(timeIntervalSince1970: 1_800_000_000)
         func template(_ seconds: TimeInterval) -> String { ScheduleLiveActivityAttributes.countdownTemplate(at...at.addingTimeInterval(seconds)) }
         precondition(template(0) == "00:00" && template(15 * 60) == "00:00" && template(5_999) == "00:00")
         precondition(template(100 * 60) == "000:00", "a two-period class starts at 100:00")
         precondition(template(215 * 60) == "000:00" && template(1_000 * 60) == "0000:00")
+        // With an hours field from an hour up; below that it is the same text.
+        func hours(_ seconds: TimeInterval) -> String { ScheduleLiveActivityAttributes.countdownTemplate(at...at.addingTimeInterval(seconds), showsHours: true) }
+        precondition(hours(15 * 60) == "00:00" && hours(3_599) == "00:00")
+        precondition(hours(3_600) == "0:00:00" && hours(135 * 60) == "0:00:00" && hours(10 * 3_600) == "00:00:00")
+        precondition(!ScheduleLiveActivityAttributes.countdownShowsHours(at...at.addingTimeInterval(3_599)))
+        precondition(ScheduleLiveActivityAttributes.countdownShowsHours(at...at.addingTimeInterval(3_600)))
         print("Upgrade cache recovery: invalid timezone, duplicate/invalid periods and missing App Group passed")
         print("Live Activity v2 timeline, identity, conflict, reservation, dismissal and privacy checks passed")
     }

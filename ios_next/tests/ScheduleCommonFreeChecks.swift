@@ -36,6 +36,13 @@ struct ScheduleCommonFreeChecks {
         // 11:10–13:30 and 15:10–18:00; 08:00–09:40 is taken, nothing under an hour.
         precondition(monday.windows.map { [$0.start, $0.end] } == [[670, 810], [910, 1080]], "\(monday.windows)")
         precondition(result[1].windows.map { [$0.start, $0.end] } == [[480, 1080]])
+        // 上午 + 下午 touch at 12:00 and are one span; 晚上 apart from them is its own.
+        let parts = ScheduleCommonFree.days([me, them], from: "2026-09-08", to: "2026-09-08",
+                                            spans: [480...720, 720...1080, 1080...1350], minimum: 60, now: past)
+        precondition(parts[0].windows.map { [$0.start, $0.end] } == [[480, 1350]], "\(parts[0].windows)")
+        let split = ScheduleCommonFree.days([me, them], from: "2026-09-08", to: "2026-09-08",
+                                            spans: [480...720, 1080...1350], minimum: 60, now: past)
+        precondition(split[0].windows.map { [$0.start, $0.end] } == [[480, 720], [1080, 1350]], "\(split[0].windows)")
 
         // Today starts at the next quarter hour; earlier days are left out.
         let now = ISO8601DateFormatter().date(from: "2026-09-08T03:05:00Z")!   // 11:05 in Shanghai, Tuesday
@@ -44,7 +51,7 @@ struct ScheduleCommonFreeChecks {
         precondition(today[0].windows.first?.start == 11 * 60 + 15)
 
         precondition(ScheduleCommonFree.merge([5...9, 1...3, 3...4, 12...13]) == [1...4, 5...9, 12...13])
-        precondition(ScheduleCommonFree.durationText(105) == "1 小时 45 分" && ScheduleCommonFree.durationText(120) == "2 小时")
+        precondition(ScheduleCommonFree.durationText(105) == "1 小时 45 分钟" && ScheduleCommonFree.durationText(120) == "2 小时")
         precondition(NativeOccurrenceDates.range("2026-02-27", "2026-03-02") == ["2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02"])
         print("common free checks passed")
     }

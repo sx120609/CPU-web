@@ -3,8 +3,9 @@ import Foundation
 /// 找共同空闲: the times on each day when nobody of the chosen timetables has a
 /// class. Each timetable keeps its own bells and calendar (days off, make-up
 /// days, single meetings moved or cancelled), so people at different schools
-/// compare by clock time.
-enum ScheduleCommonFree {
+/// compare by clock time. Nonisolated: a semester per person is expanded
+/// off the main thread.
+nonisolated enum ScheduleCommonFree {
     struct Window: Identifiable, Equatable, Sendable {
         /// "yyyy-MM-dd".
         let date: String
@@ -49,7 +50,20 @@ enum ScheduleCommonFree {
         earliest: Int, latest: Int, minimum: Int,
         now: Date = .now
     ) -> [Day] {
-        guard !snapshots.isEmpty, from <= to, earliest < latest, minimum > 0,
+        days(snapshots, from: from, to: to, spans: [earliest...latest], minimum: minimum, now: now)
+    }
+
+    /// The same over several parts of the day (上午 and 晚上, say). Parts that
+    /// touch are one span, so a free window is not cut at 12:00 or 18:00.
+    /// Returns nothing once the task it runs in is cancelled.
+    static func days(
+        _ snapshots: [NativeScheduleSnapshot],
+        from: String, to: String,
+        spans: [ClosedRange<Int>], minimum: Int,
+        now: Date = .now
+    ) -> [Day] {
+        let spans = merge(spans.filter { $0.lowerBound < $0.upperBound })
+        guard !snapshots.isEmpty, from <= to, !spans.isEmpty, minimum > 0,
               let covered = covered(snapshots) else { return [] }
         let first = max(from, covered.lowerBound)
         let last = min(to, covered.upperBound)
@@ -57,6 +71,8 @@ enum ScheduleCommonFree {
 
         var busyByDate: [String: [ClosedRange<Int>]] = [:]
         for snapshot in snapshots {
+            // Each timetable is a whole semester to expand; a newer question stops this one.
+            guard !Task.isCancelled else { return [] }
             for meeting in NativeScheduleOccurrences.make(snapshot) where meeting.date >= first && meeting.date <= last {
                 guard let start = minutes(meeting.start), let end = minutes(meeting.end), end > start else { continue }
                 busyByDate[meeting.date, default: []].append(start...end)
@@ -69,16 +85,19 @@ enum ScheduleCommonFree {
         for date in NativeOccurrenceDates.range(first, last) {
             if date < today { continue }
             let busy = merge(busyByDate[date] ?? [])
-            var cursor = earliest
-            if date == today { cursor = max(cursor, Int((Double(nowMinute) / 15).rounded(.up)) * 15) }
             var windows: [Window] = []
-            for range in busy where range.upperBound > cursor && range.lowerBound < latest {
-                if range.lowerBound - cursor >= minimum {
-                    windows.append(Window(date: date, start: cursor, end: range.lowerBound))
+            for span in spans {
+                var cursor = span.lowerBound
+                let latest = span.upperBound
+                if date == today { cursor = max(cursor, Int((Double(nowMinute) / 15).rounded(.up)) * 15) }
+                for range in busy where range.upperBound > cursor && range.lowerBound < latest {
+                    if range.lowerBound - cursor >= minimum {
+                        windows.append(Window(date: date, start: cursor, end: range.lowerBound))
+                    }
+                    cursor = max(cursor, range.upperBound)
                 }
-                cursor = max(cursor, range.upperBound)
+                if latest - cursor >= minimum { windows.append(Window(date: date, start: cursor, end: latest)) }
             }
-            if latest - cursor >= minimum { windows.append(Window(date: date, start: cursor, end: latest)) }
             result.append(Day(date: date, windows: windows, busy: busy))
         }
         return result
@@ -105,13 +124,13 @@ enum ScheduleCommonFree {
         return hour * 60 + minute
     }
 
-    /// "1 小时 45 分".
+    /// "1 小时 45 分钟".
     static func durationText(_ minutes: Int) -> String {
         let hours = minutes / 60, rest = minutes % 60
         switch (hours, rest) {
         case (0, _): return "\(rest) 分钟"
         case (_, 0): return "\(hours) 小时"
-        default: return "\(hours) 小时 \(rest) 分"
+        default: return "\(hours) 小时 \(rest) 分钟"
         }
     }
 
@@ -121,7 +140,7 @@ enum ScheduleCommonFree {
 }
 
 /// Plain yyyy-MM-dd arithmetic in the timetable's time zone.
-enum NativeOccurrenceDates {
+nonisolated enum NativeOccurrenceDates {
     private static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = NativeScheduleOccurrences.timeZone

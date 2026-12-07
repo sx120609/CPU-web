@@ -4,8 +4,9 @@ import Foundation
 ///
 /// The Apple Calendar import and the calendar file export both read this, so
 /// a day off, a make-up day (调休), a course's own clock times and the weeks
-/// it runs are settled in one place instead of in each exporter.
-struct NativeScheduleOccurrence: Equatable, Sendable {
+/// it runs are settled in one place instead of in each exporter. Nonisolated,
+/// so the calendar file and 找共同空闲 can expand a semester off the main thread.
+nonisolated struct NativeScheduleOccurrence: Equatable, Sendable {
     let semester: String
     /// Teaching week the meeting is held in.
     let week: Int
@@ -20,6 +21,10 @@ struct NativeScheduleOccurrence: Equatable, Sendable {
     let course: NativeScheduleCourse
     /// Set when a make-up day runs the courses of another date.
     let sourceDate: String?
+    /// When each of its periods ends, in order: a class over two periods is
+    /// half taught at the first bell. A course on its own clock times has no
+    /// bell inside it, so its periods all end with it.
+    let periodEnds: [Date]
 
     /// Stable across imports of the same timetable; a changed room or teacher
     /// keeps the identity, a moved meeting does not.
@@ -29,7 +34,7 @@ struct NativeScheduleOccurrence: Equatable, Sendable {
     }
 }
 
-enum NativeScheduleOccurrences {
+nonisolated enum NativeScheduleOccurrences {
     static let timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
 
     /// The meetings of every week the snapshot covers: the whole semester for a
@@ -81,10 +86,16 @@ enum NativeScheduleOccurrences {
                         guard let startText, let endText,
                               let start = date(targetDate, time: startText),
                               let end = date(targetDate, time: endText), end > start else { continue }
+                        let ownTimes = clock(course.customStartTime) != nil || clock(course.customEndTime) != nil
+                        let periodEnds = (range.start...range.end).map { number -> Date in
+                            guard !ownTimes, let text = periods.first(where: { $0.number == number })?.endTime,
+                                  let bell = date(targetDate, time: text), bell > start, bell < end else { return end }
+                            return bell
+                        }
                         result.append(NativeScheduleOccurrence(
                             semester: semester, week: week.week, day: targetDay, date: targetDate,
                             start: start, end: end, startSlot: range.start, endSlot: range.end,
-                            course: course, sourceDate: sourceDate
+                            course: course, sourceDate: sourceDate, periodEnds: periodEnds
                         ))
                     }
                 }
@@ -108,5 +119,41 @@ enum NativeScheduleOccurrences {
         return calendar.date(from: DateComponents(
             year: date[0], month: date[1], day: date[2], hour: clock[0], minute: clock[1]
         ))
+    }
+}
+
+/// The bells that end a period of one course, over the whole term and in
+/// order: what 本学期课时 counts. A meeting the user cancelled is not among
+/// them, since its week is taken out of the course, and one moved counts
+/// where it is held.
+struct ScheduleCoursePeriodTimeline: Equatable, Sendable {
+    let ends: [Date]
+
+    /// The periods of the course called `name` among a term's meetings. A
+    /// meeting the academic system lists under two neighbouring rows is one.
+    init(course name: String, in occurrences: [NativeScheduleOccurrence]) {
+        let key = name.filter { !$0.isWhitespace }
+        var seen = Set<String>()
+        ends = occurrences
+            .filter { $0.course.name.filter { !$0.isWhitespace } == key }
+            .filter { seen.insert("\($0.date)|\($0.startSlot)|\($0.endSlot)").inserted }
+            .flatMap(\.periodEnds)
+            .sorted()
+    }
+
+    /// How many of the periods are over at `now`.
+    func finished(at now: Date) -> Int {
+        var lower = 0, upper = ends.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if ends[middle] <= now { lower = middle + 1 } else { upper = middle }
+        }
+        return lower
+    }
+
+    /// The next bell that changes the count; nil once the last period is over.
+    func nextEnd(after now: Date) -> Date? {
+        let index = finished(at: now)
+        return index < ends.count ? ends[index] : nil
     }
 }

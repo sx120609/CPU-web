@@ -87,9 +87,53 @@ nonisolated struct ScheduleCourseOccurrence: Equatable {
     let date: Date
 }
 
+/// One date as the phone resolved it, sent when the weekly pattern cannot say
+/// it all: the school calendar has a note for the day (放假, 调休补课), or one
+/// of its classes keeps clock times of its own.
+nonisolated struct ScheduleDatedDay: Codable, Equatable {
+    /// "yyyy-MM-dd" in the envelope's time zone.
+    let date: String
+    let note: String?
+    /// Every class held that day. `weekday` and `weeks` name the date itself.
+    let courses: [WatchCourse]
+}
+
+/// How the phone shows the classes, for the Watch and its complications to
+/// follow. Every part is optional: a part a Watch app does not know is
+/// dropped, and one a phone app does not send falls back to the Watch's own.
+nonisolated struct ScheduleWatchAppearance: Codable, Equatable {
+    /// The colour of each course name in the phone's timetable, as 0xRRGGBB,
+    /// already resolved for a dark surface. The phone alone knows its palette.
+    var tints: [String: Int]? = nil
+    /// The fields the complications show, as set for the widgets on the phone.
+    var display: WatchWidgetDisplayOptions? = nil
+
+    /// Red, green and blue, each 0 to 1, of the colour sent for a course.
+    func tint(named name: String) -> (red: Double, green: Double, blue: Double)? {
+        guard let value = tints?[name] else { return nil }
+        return (Double((value >> 16) & 255) / 255, Double((value >> 8) & 255) / 255, Double(value & 255) / 255)
+    }
+
+    /// A snapshot of some weeks only brings the colours of those weeks'
+    /// courses: the courses kept from the other weeks keep theirs.
+    func keepingTints(from existing: ScheduleWatchAppearance?, for names: Set<String>) -> ScheduleWatchAppearance {
+        var value = self
+        let merged = (existing?.tints ?? [:]).merging(tints ?? [:]) { $1 }.filter { names.contains($0.key) }
+        value.tints = merged.isEmpty ? nil : merged
+        return value
+    }
+}
+
 nonisolated struct ScheduleEnvelope: Codable, Equatable {
     static let currentVersion = ScheduleWireProtocol.schemaVersion
-    static let maximumBytes = 60 * 1024 // Leave room for WCApplicationContext property-list overhead.
+    /// The most a snapshot may weigh, in a file transfer or in the cache.
+    static let maximumBytes = 1024 * 1024
+    /// A larger snapshot does not ride in the WatchConnectivity application
+    /// context; it is sent as a file.
+    static let contextBytes = 48_000
+    /// What a Watch app from before dated days agrees to decode. Leaves room
+    /// for WCApplicationContext property-list overhead.
+    static let legacyMaximumBytes = 60 * 1024
     static let staleInterval: TimeInterval = 24 * 60 * 60
 
     let schemaVersion: Int
@@ -104,6 +148,13 @@ nonisolated struct ScheduleEnvelope: Codable, Equatable {
     /// Optional so a pre-upgrade cache can still be read until the next sync.
     let periods: [SchedulePeriod]?
     let courses: [WatchCourse]
+    /// The dates the weekly pattern alone gets wrong or has more to say
+    /// about, resolved on the phone. Nil from a phone app that predates them;
+    /// the pattern then answers for every date.
+    var days: [ScheduleDatedDay]? = nil
+    /// Nil from a phone app that predates it; the Watch then shows every
+    /// field in colours of its own.
+    var appearance: ScheduleWatchAppearance? = nil
 
     static func decode(_ data: Data) throws -> Self {
         guard data.count <= maximumBytes else { throw ScheduleFailure.invalidData }
@@ -187,6 +238,62 @@ nonisolated struct ScheduleEnvelope: Codable, Equatable {
                 }
             }
         }
+        try validateDays(semesterStart: start)
+        if let tints = appearance?.tints {
+            guard tints.count <= 500, tints.allSatisfy({
+                Self.validText($0.key, maximum: 200) && (0...0xFFFFFF).contains($0.value)
+            }) else { throw ScheduleFailure.invalidData }
+        }
+    }
+
+    private func validateDays(semesterStart: Date) throws {
+        guard let days else { return }
+        guard days.count <= semester.weekCount * 7,
+              days.map(\.date) == Array(Set(days.map(\.date))).sorted() else {
+            throw ScheduleFailure.invalidData
+        }
+        let calendar = calendar
+        let formatter = Self.dayFormatter(calendar)
+        let numbers = periods.map { Set($0.map(\.number)) }
+        for day in days {
+            guard let date = formatter.date(from: day.date), formatter.string(from: date) == day.date,
+                  let offset = calendar.dateComponents([.day], from: semesterStart, to: date).day,
+                  (0..<semester.weekCount * 7).contains(offset),
+                  coveredWeeks.contains(offset / 7 + 1),
+                  day.note == nil || Self.validText(day.note!, maximum: 200),
+                  day.courses.count <= 64, Set(day.courses.map(\.id)).count == day.courses.count else {
+                throw ScheduleFailure.invalidData
+            }
+            for course in day.courses {
+                // Unlike the pattern, a dated class may keep clock times of
+                // its own; they only have to be a real span of the day.
+                guard Self.validText(course.id, maximum: 128), Self.validText(course.name, maximum: 200),
+                      [course.teacher, course.room, course.campus].allSatisfy({ $0 == nil || Self.validText($0!, maximum: 200, allowEmpty: true) }),
+                      course.weekday == offset % 7 + 1, course.weeks == [offset / 7 + 1],
+                      (1...32).contains(course.startPeriod), (course.startPeriod...32).contains(course.endPeriod),
+                      numbers.map({ (course.startPeriod...course.endPeriod).allSatisfy($0.contains) }) ?? true,
+                      let start = Self.minutes(course.startTime), let end = Self.minutes(course.endTime), end > start else {
+                    throw ScheduleFailure.invalidData
+                }
+            }
+        }
+    }
+
+    /// The snapshot as a Watch app from before dated days keeps it: that
+    /// decoder drops the fields it does not know.
+    func legacy() -> ScheduleEnvelope {
+        var value = self
+        value.days = nil
+        value.appearance = nil
+        return value
+    }
+
+    /// The same classes on the same dates, shown the same way, whenever the
+    /// two were fetched.
+    func sameTimetable(as other: ScheduleEnvelope) -> Bool {
+        semester == other.semester && timezone == other.timezone && coveredWeeks == other.coveredWeeks
+            && periods == other.periods && courses == other.courses && days == other.days
+            && appearance == other.appearance
     }
 
     /// New snapshots carry every authoritative slot. For a pre-upgrade cache,
@@ -217,14 +324,19 @@ nonisolated struct ScheduleEnvelope: Codable, Equatable {
 
     func date(_ text: String) -> Date? {
         guard text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return nil }
+        let formatter = Self.dayFormatter(calendar)
+        guard let result = formatter.date(from: text), formatter.string(from: result) == text else { return nil }
+        return result
+    }
+
+    private static func dayFormatter(_ calendar: Calendar) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.isLenient = false
-        guard let result = formatter.date(from: text), formatter.string(from: result) == text else { return nil }
-        return result
+        return formatter
     }
 
     func week(on date: Date) -> Int {
@@ -260,7 +372,20 @@ nonisolated struct ScheduleEnvelope: Codable, Equatable {
         return (calendar.dateComponents([.day], from: start, to: day).day ?? 0) / 7 + 1
     }
 
+    /// The phone's own answer for a date, when it sent one.
+    func day(on date: Date) -> ScheduleDatedDay? {
+        guard let days, !days.isEmpty else { return nil }
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let text = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        return days.first { $0.date == text }
+    }
+
+    /// A dated day is the whole truth for its date. Every other date, and
+    /// every date of a snapshot without them, follows the weekly pattern.
     func courses(on date: Date) -> [WatchCourse] {
+        if let day = day(on: date) {
+            return day.courses.sorted { ($0.startTime, $0.id) < ($1.startTime, $1.id) }
+        }
         let week = week(on: date)
         let weekday = (calendar.component(.weekday, from: date) + 5) % 7 + 1
         return courses.filter { $0.weekday == weekday && $0.weeks.contains(week) }
@@ -299,8 +424,10 @@ nonisolated struct ScheduleEnvelope: Codable, Equatable {
         return nil
     }
 
+    /// Too old to trust without a look at the phone. A day outside the term
+    /// is a holiday, not a reason of its own: a fresh snapshot stays fresh.
     func isStale(at now: Date) -> Bool {
-        now.timeIntervalSince(generatedAt) > Self.staleInterval || week(on: now) == 0
+        now.timeIntervalSince(generatedAt) > Self.staleInterval
     }
 
     static func minutes(_ value: String) -> Int? {

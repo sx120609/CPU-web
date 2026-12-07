@@ -8,7 +8,9 @@ final class NativeLiveActivityController: ObservableObject {
     typealias Attributes = ScheduleLiveActivityAttributes
     typealias State = Attributes.ContentState
     enum Status: Equatable {
-        case disabled, waiting, active, unavailable(String), failed(String)
+        /// `limited`: the system has no place left for another activity. The nearest classes
+        /// have theirs and later ones are arranged as places come free.
+        case disabled, waiting, active, unavailable(String), failed(String), limited(String)
         var title: String {
             switch self {
             case .disabled: return "已关闭"
@@ -16,10 +18,11 @@ final class NativeLiveActivityController: ObservableObject {
             case .active: return "实时活动已显示"
             case .unavailable: return "暂时没有可显示的课程"
             case .failed: return "安排未完成"
+            case .limited: return "预约名额已满"
             }
         }
         var detail: String? {
-            switch self { case .unavailable(let s), .failed(let s): return s; default: return nil }
+            switch self { case .unavailable(let s), .failed(let s), .limited(let s): return s; default: return nil }
         }
     }
     static let shared = NativeLiveActivityController()
@@ -43,11 +46,13 @@ final class NativeLiveActivityController: ObservableObject {
     }
     var sharedLeadTime: TimeInterval { TimeInterval(sharedLeadMinutes * 60) }
     func setSharedLeadMinutes(_ value: Int) { defaults.set(Self.normalizedLead(value), forKey: "cpu.liveActivity.sharedLead"); reconfigure() }
-    /// iOS 26 and later: the lock screen activity on glass. Read by the widget when it draws.
+    /// iOS 26 and later: the lock screen activity on glass, unless switched
+    /// off. Read by the widget when it draws.
     static let glassKey = "cpu.liveActivity.glass"
-    var glassBackground: Bool { defaults.bool(forKey: Self.glassKey) }
+    var glassBackground: Bool { defaults.object(forKey: Self.glassKey) as? Bool ?? true }
     func setGlassBackground(_ value: Bool) { defaults.set(value, forKey: Self.glassKey); reconfigure() }
-    /// 上课时收起: an activity is on screen from its reminder until class starts, not until class ends.
+    /// 上课时收起: an activity is on screen from its reminder until class starts, not until class ends,
+    /// and for a class of the user's own again in each break until the next period starts.
     static let beforeClassOnlyKey = "cpu.liveActivity.beforeClassOnly"
     var beforeClassOnly: Bool { defaults.bool(forKey: Self.beforeClassOnlyKey) }
     func setBeforeClassOnly(_ value: Bool) { defaults.set(value, forKey: Self.beforeClassOnlyKey); reconfigure() }
@@ -99,8 +104,62 @@ final class NativeLiveActivityController: ObservableObject {
     var planDidChange: (() -> Void)?
     var resetPushService: (() -> Void)?
     var scheduleBackgroundWakeup: ((Date) -> Void)?
+    /// The app left the screen. The push service hands a retry it was timing to the system.
+    var didLeaveForeground: (() -> Void)?
     private var refreshTask: Task<Void, Never>?
     private var previewEndTask: Task<Void, Never>?
+    /// The system's activities as last read (`refreshActivities`). Reading them is a synchronous
+    /// call into the system that can take seconds, so it is made off the main actor and kept here.
+    private var systemActivities: [Activity<Attributes>] = []
+    private var registryLoaded = false
+    /// Every activity being ended (switched off, signed out). A pass waits for it, so it never
+    /// takes an activity that is about to go for one that stays.
+    private var retirement: Task<Void, Never>?
+    /// The test activity, and which run of the test it belongs to.
+    private var previewActivity: Activity<Attributes>?
+    private var previewRun = 0
+    private var previewObserver: Task<Void, Never>?
+    /// One watcher per activity (`observe`), and the activities that were seen on screen.
+    private var stateObservers: [String: Task<Void, Never>] = [:]
+    private var shown = Set<String>()
+    /// The app is on screen: only then can an activity be started without a reservation.
+    private(set) var isForeground = false
+    /// Occurrences to start at once instead of reserving: a reservation the system left
+    /// pending, or one the user asked back.
+    private var startNow = Set<String>()
+    /// A reservation still pending this long after its reminder time was not started by the system.
+    static let overdueReservationGrace: TimeInterval = 30
+    /// With less than this left of a class, nobody is asked whether its activity should come back.
+    static let dismissalPromptMargin: TimeInterval = 60
+    /// An activity lasts eight hours at most, its reminder included, and a reminder is an hour
+    /// at most: a run of periods longer than this is cut into activities that follow each other.
+    static let longestRun: TimeInterval = 7 * 3600
+    /// A class whose activity the user swiped away while it was still due on screen. The app
+    /// asks what to do (`LiveActivityDismissalPrompt`); until answered the activity stays away.
+    struct DismissalPrompt: Equatable { let id: String; let name: String }
+    @Published private(set) var dismissalPrompt: DismissalPrompt?
+    enum DismissalDecision { case resume, skip, disable }
+    func answerDismissal(_ id: String, _ decision: DismissalDecision) {
+        guard dismissalPrompt?.id == id else { return }
+        dismissalPrompt = nil
+        switch decision {
+        case .resume:
+            // Back at once, not as a reservation for a second from now.
+            startNow.insert(id)
+            mark(id, state: "missing", reason: "resume")
+            reconfigure()
+        case .skip:
+            mark(id, state: "terminal", reason: "skipped")
+            reconfigure()
+        case .disable:
+            mark(id, state: "missing", reason: "disabled")
+            setEnabled(false)
+        }
+    }
+    private func asksAfterDismissal(_ c: Occurrence, at date: Date) -> Bool {
+        !c.isAgenda && ledger[c.id]?.state == "dismissed" && ledger[c.id]?.cancellation == nil
+            && c.plannedStart <= date && date < c.leaves.addingTimeInterval(-Self.dismissalPromptMargin)
+    }
     private var lastSnapshot: NativeScheduleSnapshot?
     var currentScheduleMetadata: NativeScheduleSnapshot? { lastSnapshot }
     private let now: () -> Date
@@ -251,10 +310,18 @@ final class NativeLiveActivityController: ObservableObject {
         var plannedStart: Date
         /// The partner's courses shown beside this one.
         var companions: [Attributes.Companion] = []
-        /// 上课时收起: the activity leaves the screen here, at the start of class. Nil: at the end of class.
+        /// 上课时收起: the activity leaves the screen here, at the start of its first period. Nil: at the end of class.
         var visibleEnd: Date? = nil
         /// A 日程, not a class: one segment from its start to its end (or to its start when it has no end).
         var isAgenda = false
+        /// 上课时收起, a class of the user's own: one activity before each of its periods
+        /// (`beforeEachPeriod`). `segments` are that period and those after it, which is what
+        /// the card says; the plan sent to the server names that period alone, so that the
+        /// pieces of one class do not overlap there.
+        var perPeriod = false
+        /// The partner of the couple timetable, when this is a class of theirs alone: the
+        /// island shows their name on its left, so it does not pass for the user's own class.
+        var person: String? = nil
         var start: Date { segments.first!.startAt }
         var end: Date { segments.last!.endAt }
         /// When the activity is due off the screen.
@@ -265,7 +332,7 @@ final class NativeLiveActivityController: ObservableObject {
                 + (visibleEnd == nil ? "" : "|before-class")
         }
     }
-    private var currentActivity: Activity<Attributes>? { Activity<Attributes>.activities.first { $0.activityState == .active || $0.activityState == .stale } }
+    private var currentActivity: Activity<Attributes>? { systemActivities.first { $0.activityState == .active || $0.activityState == .stale } }
     init(now: @escaping () -> Date = { .now }, sharedDefaults: UserDefaults? = UserDefaults(suiteName: NextWidgetConfiguration.appGroup)) {
         self.now = now
         self.defaults = sharedDefaults ?? .standard
@@ -338,11 +405,15 @@ final class NativeLiveActivityController: ObservableObject {
         refreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
             while !Task.isCancelled, epoch == generation {
-                if !reconciling {
-                    reconciling = true
-                    await reconcile(epoch)
-                    reconciling = false
+                if reconciling {
+                    // A pass of an earlier plan is still between two calls to the system. It
+                    // leaves at its next check: look again shortly, not in five seconds.
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                    continue
                 }
+                reconciling = true
+                await reconcile(epoch)
+                reconciling = false
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }
@@ -350,9 +421,17 @@ final class NativeLiveActivityController: ObservableObject {
     func foreground() {
         session = UUID().uuidString
         foregroundRecovery = true
-        if isPreviewActive { if (currentActivity?.content.state.endDate ?? .distantPast) <= now() { endPreview() }; return }
+        isForeground = true
+        if isPreviewActive {
+            // The test is over once its time is up or its activity is gone.
+            if let previewActivity, previewActivity.content.state.endDate <= now()
+                || previewActivity.activityState == .ended || previewActivity.activityState == .dismissed { endPreview() }
+            return
+        }
         reconfigure()
     }
+    /// The app left the screen: from here an activity can only be reserved, not started.
+    func leaveForeground() { isForeground = false; didLeaveForeground?() }
     func reset() {
         generation += 1
         end()
@@ -370,16 +449,99 @@ final class NativeLiveActivityController: ObservableObject {
         generation += 1
         refreshTask?.cancel(); refreshTask = nil
         previewEndTask?.cancel(); previewEndTask = nil
+        previewObserver?.cancel(); previewObserver = nil
+        previewActivity = nil
         isPreviewActive = false
-        let activities = Activity<Attributes>.activities
-        for a in activities { mark(a.attributes.occurrenceId, state: "missing", reason: "disabled") }
-        Task { for a in activities { await a.end(nil, dismissalPolicy: .immediate) } }
+        dismissalPrompt = nil
+        startNow = []
+        let previous = retirement
+        retirement = Task { @MainActor [weak self] in
+            await previous?.value
+            await self?.retire(reason: "disabled")
+        }
     }
-    private func endActivities() async { for a in Activity<Attributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
-    func reconcileInBackground() async {
-        for a in Activity<Attributes>.activities where !isEnabled || (a.attributes.reservationEnd ?? a.content.state.endDate) <= now() {
+    /// End every activity. Each is marked first, so that its going is not taken for the
+    /// user's doing and it can be arranged again. One already settled keeps its record.
+    private func retire(reason: String) async {
+        for a in await refreshActivities() {
+            if let id = a.attributes.occurrenceId, ledger[id]?.state != "terminal" { mark(id, state: "missing", reason: reason) }
             await a.end(nil, dismissalPolicy: .immediate)
         }
+    }
+    /// Read the system's activities off the main actor and keep the result.
+    @discardableResult
+    private func refreshActivities() async -> [Activity<Attributes>] {
+        let list = await LiveActivitySystem.activities()
+        let ids = Set(list.map(\.id))
+        // One the system has stopped listing says itself how it went.
+        let current = now()
+        for a in systemActivities where !ids.contains(a.id) && (a.activityState == .ended || a.activityState == .dismissed) { noteGone(a, at: current) }
+        systemActivities = list
+        registryLoaded = true
+        shown.formIntersection(ids)
+        for (id, observer) in stateObservers where !ids.contains(id) { observer.cancel(); stateObservers[id] = nil }
+        return list
+    }
+    /// Watch one activity to know that it was on screen: only one that was can have been
+    /// swiped away by the user, and the app may have been suspended while it appeared. Its
+    /// going is written down here as well: by the next pass the system may no longer list it.
+    private func observe(_ activity: Activity<Attributes>) {
+        let id = activity.id
+        if activity.activityState == .active || activity.activityState == .stale { shown.insert(id) }
+        guard stateObservers[id] == nil else { return }
+        stateObservers[id] = Task { @MainActor [weak self] in
+            for await state in activity.activityStateUpdates {
+                guard !Task.isCancelled else { return }
+                if state == .active || state == .stale { self?.shown.insert(id) }
+                if state == .ended || state == .dismissed {
+                    if let self { noteGone(activity, at: now()) }
+                    break
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self?.stateObservers[id] = nil
+        }
+    }
+    /// An activity that ended or left the screen without this controller ending it (which
+    /// leaves a reason in the ledger first). Past its time it is finished; swiped away, the
+    /// user is asked about it (`dismissalPrompt`); otherwise it is missing and may come back.
+    private func noteGone(_ a: Activity<Attributes>, at current: Date) {
+        guard let id = a.attributes.occurrenceId, ledger[id]?.activityID == a.id, ledger[id]?.cancellation == nil else { return }
+        // Only an activity that was on screen can have been swiped away by the
+        // user; a reservation the system dropped proves nothing.
+        let swiped = a.activityState == .dismissed && (shown.contains(a.id) || ["active", "dismissed"].contains(ledger[id]?.state ?? ""))
+        let next = (a.attributes.reservationEnd ?? current) <= current ? "terminal" : swiped ? "dismissed" : "missing"
+        guard ledger[id]?.state != next else { return }
+        if ledger[id]?.session != session {
+            ledger[id]?.state = next; persist()
+        } else { mark(id, state: next) }
+    }
+    /// A background wake-up: take down what is over, bring what is on screen up to date and
+    /// ask to be woken again at the next end. The app may have been launched for this with no
+    /// timetable loaded, so the states come from what was saved for the widget.
+    func reconcileInBackground() async {
+        await retirement?.value
+        let current = now()
+        let saved = defaults.data(forKey: Attributes.broadcastCoursesKey).flatMap { try? JSONDecoder().decode([Attributes.LocalCourse].self, from: $0) } ?? []
+        var next: Date?
+        for a in await refreshActivities() where a.activityState != .ended && a.activityState != .dismissed {
+            let end = a.attributes.reservationEnd ?? a.content.state.endDate
+            if !isEnabled || end <= current {
+                mark(a.attributes.occurrenceId, state: end <= current ? "terminal" : "missing", reason: end <= current ? "finished" : "disabled")
+                await a.end(nil, dismissalPolicy: .immediate)
+                continue
+            }
+            next = min(next ?? end, end)
+            guard a.activityState == .active || a.activityState == .stale,
+                  let course = saved.first(where: { $0.occurrenceId == a.attributes.occurrenceId && $0.accountScope == a.attributes.accountScope }),
+                  let segments = course.segments else { continue }
+            let state = a.content.state.resolvedForBroadcast(attributes: a.attributes, now: current, cachedCourses: saved)
+            guard state.phase != .idle else { continue }
+            let change = Attributes.nextChange(segments, companions: course.companions, mode: course.mode ?? .whole, after: current) ?? end
+            await a.update(ActivityContent(state: state, staleDate: min(change, end), relevanceScore: Self.relevance(state)))
+        }
+        // The system runs a refresh once: ask again for the next activity to take down.
+        if let next { scheduleBackgroundWakeup?(next) }
     }
     private func valid(_ epoch: Int) -> Bool { epoch == generation && isEnabled && !isPreviewActive && lastSnapshot?.auth.authenticated == true && !Task.isCancelled }
     private func mark(_ id: String?, state: String, reason: String? = nil) {
@@ -402,7 +564,20 @@ final class NativeLiveActivityController: ObservableObject {
             adjustmentNote: c.adjustmentNote, updatedAt: now())
         state.companion = Attributes.resolveCompanion(c.companions, mode: timingMode, now: now())
         if c.isAgenda { state.agenda = true }
+        state.person = c.person
         return state
+    }
+    /// With a class on and the next one already counting down, the one in class has the island.
+    static func relevance(_ state: State) -> Double {
+        state.phase == .inProgress || state.companion?.phase == .inProgress ? 100 : 60
+    }
+    /// What an activity is given. It goes stale at its next display change (class starting, a
+    /// period or a break ending): the system redraws it then and the widget resolves the new
+    /// phase, even when the push for that boundary is late.
+    private func content(_ c: Occurrence) -> ActivityContent<State> {
+        let state = self.state(c)
+        let change = Attributes.nextChange(c.segments, companions: c.companions, mode: timingMode, after: now()) ?? c.leaves
+        return ActivityContent(state: state, staleDate: min(change, c.leaves), relevanceScore: Self.relevance(state))
     }
     private func attributes(_ c: Occurrence, channel: String?) -> Attributes {
         var a = Attributes(semester: lastSnapshot?.data?.currentSemester ?? "", dateKey: c.dateKey, week: c.week,
@@ -450,24 +625,22 @@ final class NativeLiveActivityController: ObservableObject {
         }
     }
     private func reconcile(_ epoch: Int) async {
+        await retirement?.value
+        guard epoch == generation, !Task.isCancelled, !isPreviewActive else { return }
         guard valid(epoch), ActivityAuthorizationInfo().areActivitiesEnabled else {
-            await endActivities(); status = isEnabled ? .unavailable("请登录并允许实时活动。") : .disabled; return
+            await retire(reason: "unavailable"); status = isEnabled ? .unavailable("请登录并允许实时活动。") : .disabled; return
         }
         let current = now()
+        if let prompt = dismissalPrompt, !occurrences.contains(where: { $0.id == prompt.id && asksAfterDismissal($0, at: current) }) { dismissalPrompt = nil }
         var seen = Set<String>()
-        for a in Activity<Attributes>.activities {
+        let registry = await refreshActivities()
+        for a in registry {
             guard valid(epoch) else { return }
             guard a.activityState != .ended && a.activityState != .dismissed else {
-                if let id = a.attributes.occurrenceId, ledger[id]?.activityID == a.id, ledger[id]?.cancellation == nil {
-                    let next = (a.attributes.reservationEnd ?? current) <= current ? "terminal" : a.activityState == .dismissed ? "dismissed" : "missing"
-                    if ledger[id]?.state != next {
-                        if ledger[id]?.session != session {
-                            ledger[id]?.state = next; persist()
-                        } else { mark(id, state: next) }
-                    }
-                }
+                noteGone(a, at: current)
                 continue
             }
+            observe(a)
             let id = a.attributes.occurrenceId ?? ""
             let c = occurrences.first { $0.id == id }
             let active = a.activityState == .active || a.activityState == .stale
@@ -497,28 +670,46 @@ final class NativeLiveActivityController: ObservableObject {
                 await a.end(nil, dismissalPolicy: .immediate)
                 continue
             }
+            if !active, isForeground, c.plannedStart.addingTimeInterval(Self.overdueReservationGrace) <= current {
+                // Its reminder time passed a while ago and the system has not started it (low
+                // power, a missed wake-up). With the app open it is started now instead.
+                mark(id, state: "missing", reason: "overdue")
+                if a.activityState == .active || a.activityState == .stale { continue }
+                await a.end(nil, dismissalPolicy: .immediate)
+                startNow.insert(id)
+                continue
+            }
             seen.insert(id)
             record(c, state: active ? "active" : "pending", activityID: a.id)
-            if active { await a.update(ActivityContent(state: state(c), staleDate: c.leaves)) }
+            if active { await a.update(content(c)) }
         }
         guard valid(epoch) else { return }
         for c in occurrences where c.leaves <= current {
             if ledger[c.id] != nil { mark(c.id, state: "terminal", reason: "finished") }
         }
-        // 上课时收起: a class that follows another with no gap has no time before it to show in.
+        // 上课时收起: a class or a period that follows another with no gap has no time before it to show in.
         let targets = occurrences.filter {
             $0.leaves > current && $0.start < current.addingTimeInterval(7 * 86400) && ($0.visibleEnd == nil || $0.plannedStart < $0.leaves)
         }
         failures = [:]
         var arranged = 0
+        // What the status row says of this pass: the system's quota was full, or a request failed otherwise.
+        var quotaReached = false
+        var requestFailed = false
         for c in targets {
             guard valid(epoch) else { return }
             if seen.contains(c.id) { arranged += 1; continue }
+            if ledger[c.id]?.state == "terminal", ledger[c.id]?.cancellation == "skipped" { failures[c.id] = "本次课程不再提醒"; continue }
             if ledger[c.id]?.state == "terminal" || c.supersedes.contains(where: { committedRemote.contains($0) || ["terminal", "active"].contains(ledger[$0]?.state ?? "") }) { record(c, state: "terminal"); failures[c.id] = "本次课程变更后已终止"; continue }
             if let entry = ledger[c.id], ["active", "pending", "requesting"].contains(entry.state), entry.cancellation == nil, c.plannedStart <= current {
                 // System absence is not proof of dismissal. Suppress within this
                 // session; a new foreground session is allowed to recover.
                 if entry.session == session { mark(c.id, state: "missing") }
+            }
+            if let entry = ledger[c.id], entry.state == "dismissed", entry.cancellation == nil, !c.isAgenda {
+                // Swiped away: whether it comes back is the user's to say (`dismissalPrompt`).
+                if dismissalPrompt == nil, asksAfterDismissal(c, at: current) { dismissalPrompt = DismissalPrompt(id: c.id, name: c.name) }
+                failures[c.id] = "已手动移除"; continue
             }
             if let entry = ledger[c.id], ["dismissed", "missing"].contains(entry.state), entry.session == session, entry.cancellation == nil {
                 failures[c.id] = "下次打开 App 时恢复"; continue
@@ -527,10 +718,13 @@ final class NativeLiveActivityController: ObservableObject {
             if committedRemote.contains(c.id), c.plannedStart > current { failures[c.id] = "已有远程提交记录，等待核对"; continue }
             var channelID = channel(c)
             var scheduled = false
+            // Due and wanted on screen now: started without a reservation, which the system
+            // only allows while the app is on screen.
+            let immediate = startNow.remove(c.id) != nil && isForeground && c.plannedStart <= current
             if #available(iOS 26.0, *) {
                 guard localHandoffComplete else { failures[c.id] = "等待完成启动方式切换"; continue }
                 guard channelID != nil else { failures[c.id] = "频道缺失或映射已过期"; continue }
-                scheduled = true
+                scheduled = !immediate
             } else if remoteStartsEnabled {
                 guard c.plannedStart <= current else { continue }
                 guard foregroundRecovery, let recoverRemote else { continue }
@@ -544,19 +738,20 @@ final class NativeLiveActivityController: ObservableObject {
             }
             guard c.leaves > now().addingTimeInterval(scheduled ? 1 : 0) else { continue }
             do {
-                try request(c, channel: channelID, scheduled: scheduled)
+                // A week of courses is a run of such calls, each made off the main actor
+                // (`LiveActivitySystem`): hang reports showed 1.2 to 3 seconds here.
+                try await request(c, channel: channelID, scheduled: scheduled)
                 arranged += 1
-                // A week of courses is a run of such calls. Give the main run
-                // loop a turn between them, so touches are not held back for
-                // the whole run: hang reports showed 1.2 to 3 seconds here.
-                await Task.yield()
                 guard valid(epoch) else { return }
+            } catch is CancellationError {
+                return
             } catch {
                 failures[c.id] = error.localizedDescription
                 mark(c.id, state: "retryableFailure")
+                if isCapacityError(error) { quotaReached = true } else { requestFailed = true }
                 if isCapacityError(error), #available(iOS 26.0, *) {
                     // Replace at most one strictly later pending reservation.
-                    let candidates = Activity<Attributes>.activities.filter { a in
+                    let candidates = await refreshActivities().filter { a in
                         a.activityState == .pending && a.attributes.accountScope == loadedAccount && (a.attributes.reminderDate ?? .distantPast) > c.plannedStart
                     }.sorted { ($0.attributes.reminderDate ?? .distantPast) > ($1.attributes.reminderDate ?? .distantPast) }
                     guard let victim = candidates.first, let old = occurrences.first(where: { $0.id == victim.attributes.occurrenceId }) else { break }
@@ -565,12 +760,13 @@ final class NativeLiveActivityController: ObservableObject {
                     await victim.end(nil, dismissalPolicy: .immediate)
                     guard valid(epoch) else { return }
                     failures[old.id] = "名额优先用于近期课程"
-                    do { try request(c, channel: channelID, scheduled: true); arranged += 1; failures[c.id] = nil }
+                    do { try await request(c, channel: channelID, scheduled: true); arranged += 1; failures[c.id] = nil }
+                    catch is CancellationError { return }
                     catch {
                         failures[c.id] = error.localizedDescription
                         mark(c.id, state: "retryableFailure")
                         if !isCapacityError(error) {
-                            do { try request(old, channel: channel(old), scheduled: true) }
+                            do { try await request(old, channel: channel(old), scheduled: true) }
                             catch { mark(old.id, state: "retryableFailure", reason: "capacityRebalance") }
                         }
                         break
@@ -579,14 +775,22 @@ final class NativeLiveActivityController: ObservableObject {
             }
         }
         guard valid(epoch) else { return }
-        let successful = Set(Activity<Attributes>.activities.filter { $0.activityState != .ended && $0.activityState != .dismissed && $0.attributes.accountScope == loadedAccount }.compactMap { $0.attributes.occurrenceId })
+        let standing = await refreshActivities().filter { $0.activityState != .ended && $0.activityState != .dismissed }
+        guard valid(epoch) else { return }
+        let successful = Set(standing.filter { $0.attributes.accountScope == loadedAccount }.compactMap { $0.attributes.occurrenceId })
         arranged = targets.filter { successful.contains($0.id) }.count
         coverageStatus = "未来 7 天共 \(targets.count + unsupported.count) 次，已安排 \(arranged) 次"
         if let first = unsupported.first { coverageStatus += "；\(first)" }
         if let missing = targets.first(where: { !successful.contains($0.id) }) { coverageStatus += "；\(missing.dateKey) \(missing.name)：\(failures[missing.id] ?? "等待安排")" }
         let unresolvedCount = conflicts.filter { $0.selectedSource == nil }.count
         if unresolvedCount > 0 { coverageStatus += "；\(unresolvedCount) 个节次冲突待选择" }
-        status = currentActivity == nil ? .waiting : .active
+        // A full quota is said as such: the classes without a place are arranged in a later pass,
+        // and the notifications of 课程通知 are not affected.
+        if quotaReached { status = .limited("系统的实时活动数量已达上限，通知提醒仍按原设置安排。") }
+        else if requestFailed { status = .failed("部分提醒暂时没能安排，稍后会自动重试。") }
+        else { status = currentActivity == nil ? .waiting : .active }
+        // Without a push at its end (offline), a wake-up then still takes the activity down.
+        if let end = standing.compactMap(\.attributes.reservationEnd).filter({ $0 > current }).min() { scheduleBackgroundWakeup?(end) }
     }
     private func isCapacityError(_ error: Error) -> Bool {
         // ActivityKit exposes a named error, never infer quota from arbitrary text.
@@ -597,19 +801,24 @@ final class NativeLiveActivityController: ObservableObject {
         return (error as NSError).domain == "ActivityKit.capacity"
         #endif
     }
-    private func request(_ c: Occurrence, channel: String?, scheduled: Bool) throws {
+    private func request(_ c: Occurrence, channel: String?, scheduled: Bool) async throws {
         record(c, state: "requesting")
-        let content = ActivityContent(state: state(c), staleDate: c.leaves)
-        let activity: Activity<Attributes>
-        if #available(iOS 26.0, *), scheduled, let channel {
-            activity = try Activity.request(attributes: attributes(c, channel: channel), content: content,
-                pushType: .channel(channel), style: .standard,
-                alertConfiguration: AlertConfiguration(title: c.isAgenda ? "日程提醒" : "课程提醒", body: LocalizedStringResource(stringLiteral: c.name), sound: .default),
-                start: max(c.plannedStart, now().addingTimeInterval(1)))
-        } else if #available(iOS 18.0, *), let channel {
-            activity = try Activity.request(attributes: attributes(c, channel: channel), content: content, pushType: .channel(channel))
-        } else { activity = try Activity.request(attributes: attributes(c, channel: nil), content: content, pushType: nil) }
+        // Before iOS 18 an activity cannot follow a channel: it is started without one.
+        var followed: String?
+        if #available(iOS 18.0, *) { followed = channel }
+        let attributes = self.attributes(c, channel: followed)
+        let activity = try await LiveActivitySystem.request(attributes: attributes, content: content(c),
+            alertTitle: c.isAgenda ? "日程提醒" : "课程提醒", alertBody: c.name,
+            start: scheduled ? max(c.plannedStart, now().addingTimeInterval(1)) : nil)
+        // The call cannot be interrupted. One that returns after the user signed out, switched
+        // the activities off or started the test has nothing left here to end it: it goes at once.
+        guard isEnabled, !isPreviewActive, attributes.accountScope == loadedAccount else {
+            await activity.end(nil, dismissalPolicy: .immediate)
+            throw CancellationError()
+        }
+        systemActivities.append(activity)
         record(c, state: scheduled ? "pending" : "active", activityID: activity.id)
+        observe(activity)
     }
     struct RemoteStartWindow: Codable, Equatable {
         let occurrenceId: String; let supersedes: [String]; let dateKey: String; let startPeriod: Int; let endPeriod: Int
@@ -617,12 +826,32 @@ final class NativeLiveActivityController: ObservableObject {
     func remoteStartWindows() -> [RemoteStartWindow] {
         guard isEnabled, ActivityAuthorizationInfo().areActivitiesEnabled else { return [] }
         return occurrences.filter { !$0.isAgenda && $0.leaves > now() && $0.start < now().addingTimeInterval(370 * 86400) }.map {
-            RemoteStartWindow(occurrenceId: $0.id, supersedes: $0.supersedes, dateKey: $0.dateKey, startPeriod: $0.segments[0].period, endPeriod: $0.endPeriod)
+            RemoteStartWindow(occurrenceId: $0.id, supersedes: $0.supersedes, dateKey: $0.dateKey, startPeriod: $0.segments[0].period,
+                              endPeriod: $0.perPeriod ? $0.segments[0].period : $0.endPeriod)
+        }
+    }
+    /// 上课时收起, a class of the user's own: on screen before each of its periods, from the
+    /// reminder to the first and through every break to the next. Each stretch is an activity
+    /// of its own, ended by the channel of the period it counts down to. The first keeps the
+    /// class's identity; a later one is named after it and its period, so that it is the same
+    /// activity from one plan to the next. A period with no break before it gets none.
+    static func beforeEachPeriod(_ c: Occurrence) -> [Occurrence] {
+        c.segments.indices.map { index in
+            let rest = Array(c.segments[index...])
+            let suffix = index == 0 ? "" : "-p\(rest[0].period)"
+            return Occurrence(id: c.id + suffix, supersedes: c.supersedes.map { $0 + suffix }, name: c.name, teacher: c.teacher, location: c.location,
+                periodLabel: index == 0 ? c.periodLabel : periodLabel(start: rest[0].period, end: c.endPeriod), dateKey: c.dateKey, week: c.week,
+                weekRangeLabel: c.weekRangeLabel, adjustmentNote: c.adjustmentNote, segments: rest,
+                plannedStart: index == 0 ? c.plannedStart : c.segments[index - 1].endAt,
+                companions: c.companions, visibleEnd: rest[0].startAt, perPeriod: true, person: c.person)
         }
     }
     private func saveBroadcastCourses() {
         let existing = defaults.data(forKey: Attributes.broadcastCoursesKey).flatMap { try? JSONDecoder().decode([Attributes.LocalCourse].self, from: $0) } ?? []
-        let referenced = Set(Activity<Attributes>.activities.compactMap { $0.attributes.occurrenceId })
+        // What an activity still on screen shows is kept after its class left the plan. Until
+        // the system's activities have been read once, the ledger says which those are.
+        let referenced = registryLoaded ? Set(systemActivities.compactMap { $0.attributes.occurrenceId })
+            : Set(ledger.filter { ["active", "pending", "requesting"].contains($0.value.state) }.map(\.key))
         var records = existing.filter { record in record.accountScope == loadedAccount && referenced.contains(record.occurrenceId ?? "") && !occurrences.contains(where: { c in c.id == record.occurrenceId }) }
         records += occurrences.map { c in
             var r = Attributes.LocalCourse(dateKey: c.dateKey, period: c.segments[0].period, name: c.name, teacher: c.teacher, location: c.location,
@@ -630,6 +859,7 @@ final class NativeLiveActivityController: ObservableObject {
             r.occurrenceId = c.id; r.accountScope = loadedAccount; r.segments = c.segments; r.mode = timingMode; r.contentVersion = c.signature
             r.companions = c.companions.isEmpty ? nil : c.companions
             if c.isAgenda { r.agenda = true }
+            r.person = c.person
             return r
         }
         if let data = try? JSONEncoder().encode(records) { defaults.set(data, forKey: Attributes.broadcastCoursesKey) }
@@ -729,6 +959,22 @@ final class NativeLiveActivityController: ObservableObject {
                         if let previous = runs.last?.last, previous.1 == item.1, previous.0 + 1 == item.0 { runs[runs.count - 1].append(item) }
                         else { runs.append([item]) }
                     }
+                    // A whole-day practical would pass the eight hours an activity may last and
+                    // get none: it is cut between two periods into activities that follow each other.
+                    runs = runs.flatMap { run -> [[(Int, String, NativeScheduleCourse)]] in
+                        var pieces: [[(Int, String, NativeScheduleCourse)]] = []
+                        var opening = Date.distantPast
+                        for item in run {
+                            guard let period = byNumber[item.0], let start = date(day, time: period.startTime, calendar: dateCalendar),
+                                  let end = date(day, time: period.endTime, calendar: dateCalendar) else {
+                                if pieces.isEmpty { pieces.append([item]) } else { pieces[pieces.count - 1].append(item) }
+                                continue
+                            }
+                            if pieces.isEmpty || end.timeIntervalSince(opening) >= Self.longestRun { pieces.append([item]); opening = start }
+                            else { pieces[pieces.count - 1].append(item) }
+                        }
+                        return pieces
+                    }
                     let grouped = Dictionary(grouping: runs, by: { $0[0].1 })
                     for (source, sourceRuns) in grouped {
                         // `scope` keeps another person's identities apart from the user's own.
@@ -762,6 +1008,7 @@ final class NativeLiveActivityController: ObservableObject {
             return result
         }
         var result = collect(data, calendar, label: nil)
+        let ownIDs = Set(result.map(\.id))
         if let partner, let theirData = partner.data, let theirCalendar = partner.calendar {
             // The partner of the couple timetable. A course of theirs that runs
             // around one of the user's is shown in that activity, on a row of
@@ -786,7 +1033,7 @@ final class NativeLiveActivityController: ObservableObject {
                 Occurrence(id: other.id, supersedes: other.supersedes, name: "\(label)：\(other.name)", teacher: other.teacher,
                     location: other.location, periodLabel: other.periodLabel, dateKey: other.dateKey, week: other.week,
                     weekRangeLabel: other.weekRangeLabel, adjustmentNote: other.adjustmentNote, segments: other.segments,
-                    plannedStart: other.plannedStart)
+                    plannedStart: other.plannedStart, person: label)
             }
         }
         if let companion, let label = companionLabel?.trimmedNonEmpty,
@@ -806,6 +1053,9 @@ final class NativeLiveActivityController: ObservableObject {
             previousEnd = max(previousEnd, result[index].end)
             if collapsesInClass { result[index].visibleEnd = result[index].start }
         }
+        // 上课时收起: the user's own class is also shown in each of its breaks, counting down to
+        // the next period. Someone else's class stays one activity, gone when it starts.
+        if collapsesInClass { result = result.flatMap { ownIDs.contains($0.id) ? Self.beforeEachPeriod($0) : [$0] } }
         var protectedIDs = Set(ledger.filter { $0.value.state == "terminal" || $0.value.state == "active" }.map(\.key)).union(committedRemote)
         var changed = true
         while changed {
@@ -835,11 +1085,18 @@ final class NativeLiveActivityController: ObservableObject {
         refreshTask = nil
         previewEndTask?.cancel()
         previewEndTask = nil
+        previewObserver?.cancel()
+        previewObserver = nil
+        previewActivity = nil
+        previewRun += 1
+        let run = previewRun
         isPreviewActive = true
+        dismissalPrompt = nil
         status = .waiting
 
+        // Fifteen minutes of a class that began twenty minutes ago.
         let start = now().addingTimeInterval(-20 * 60)
-        var remaining: TimeInterval = 55 * 60
+        var remaining: TimeInterval = 15 * 60
 #if DEBUG
         // `CPU_DEBUG_LIVE_MINUTES=215` leaves that long, as a four-period afternoon does.
         if let minutes = ProcessInfo.processInfo.environment["CPU_DEBUG_LIVE_MINUTES"].flatMap(Double.init), minutes > 0 {
@@ -872,7 +1129,7 @@ final class NativeLiveActivityController: ObservableObject {
         if let label = partnerLabel, partner != nil {
             state.companion = .init(label: label, phase: .inProgress, courseName: "临床药理学", teacher: "陈老师",
                                     location: "实验楼 305", periodLabel: "第 3 节",
-                                    startDate: start.addingTimeInterval(5 * 60), endDate: now().addingTimeInterval(25 * 60),
+                                    startDate: start.addingTimeInterval(5 * 60), endDate: now().addingTimeInterval(10 * 60),
                                     hue: partnerHue, ownHue: ownHue)
         }
 #if DEBUG
@@ -880,7 +1137,7 @@ final class NativeLiveActivityController: ObservableObject {
         switch ProcessInfo.processInfo.environment["CPU_DEBUG_LIVE_PARTNER"] {
         case "pair":
             state.companion = .init(label: "小鹿", phase: .inProgress, courseName: "临床药理学", teacher: "陈老师", location: "实验楼 305",
-                                    periodLabel: "第 3 节", startDate: start.addingTimeInterval(5 * 60), endDate: now().addingTimeInterval(25 * 60),
+                                    periodLabel: "第 3 节", startDate: start.addingTimeInterval(5 * 60), endDate: now().addingTimeInterval(10 * 60),
                                     hue: 268, ownHue: 42)
         case "upcoming":
             state.companion = .init(label: "小鹿", phase: .upcoming, courseName: "临床药理学", location: "实验楼 305",
@@ -896,19 +1153,27 @@ final class NativeLiveActivityController: ObservableObject {
             dateKey: "preview",
             week: 0
         )
-        let content = ActivityContent(state: state, staleDate: end)
+        let content = ActivityContent(state: state, staleDate: end, relevanceScore: Self.relevance(state))
 
+        let previous = retirement
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await endActivities()
-            guard isPreviewActive, isEnabled else { return }
+            // The reservations make way for the test. Marked as its doing, they are arranged
+            // again as soon as it ends.
+            await previous?.value
+            await retire(reason: "preview")
+            guard isPreviewActive, isEnabled, run == previewRun else { return }
             do {
-                _ = try Activity<ScheduleLiveActivityAttributes>.request(
-                    attributes: attributes,
-                    content: content,
-                    pushType: nil
-                )
+                let activity = try await LiveActivitySystem.request(attributes: attributes, content: content,
+                                                                    alertTitle: "", alertBody: "", start: nil)
+                guard isPreviewActive, run == previewRun else {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                    return
+                }
+                systemActivities.append(activity)
+                previewActivity = activity
                 status = .active
+                observePreview(activity, run: run)
                 previewEndTask = Task { @MainActor [weak self] in
                     let seconds = max(1, end.timeIntervalSinceNow)
                     do {
@@ -920,8 +1185,23 @@ final class NativeLiveActivityController: ObservableObject {
                     self.endPreview()
                 }
             } catch {
+                guard run == previewRun else { return }
                 isPreviewActive = false
-                status = .failed(error.localizedDescription)
+                status = isCapacityError(error) ? .limited("系统暂无可用的实时活动名额，请稍后重试预览。") : .failed("预览没能启动，请稍后重试。")
+            }
+        }
+    }
+
+    /// Swiped away or ended by the system: the reminders come back as if 结束实时活动测试
+    /// had been tapped, instead of staying held back until the test's time is up.
+    private func observePreview(_ activity: Activity<Attributes>, run: Int) {
+        previewObserver = Task { @MainActor [weak self] in
+            for await state in activity.activityStateUpdates {
+                guard !Task.isCancelled else { return }
+                guard state == .ended || state == .dismissed else { continue }
+                guard let self, run == previewRun, isPreviewActive else { return }
+                endPreview()
+                return
             }
         }
     }
@@ -1006,5 +1286,33 @@ final class NativeLiveActivityController: ObservableObject {
         components.minute = parts[1]
         components.second = 0
         return calendar.date(from: components)
+    }
+}
+
+/// ActivityKit's registry and its requests are synchronous calls into the system that can
+/// wait on it for seconds. They are made here, off the main actor, and only their results go
+/// back to the controller; nothing of the controller is touched from here.
+@available(iOS 17.0, *)
+nonisolated enum LiveActivitySystem {
+    typealias Attributes = ScheduleLiveActivityAttributes
+
+    @concurrent static func activities() async -> sending [Activity<Attributes>] {
+        Activity<Attributes>.activities
+    }
+
+    /// With `start` on iOS 26 a reservation that the system starts then, with its alert;
+    /// otherwise an activity that starts now. It follows the attributes' channel when it has one.
+    @concurrent static func request(attributes: Attributes, content: ActivityContent<Attributes.ContentState>,
+                                    alertTitle: String, alertBody: String, start: Date?) async throws -> sending Activity<Attributes> {
+        if #available(iOS 26.0, *), let start, let channel = attributes.broadcastChannel {
+            return try Activity.request(attributes: attributes, content: content, pushType: .channel(channel), style: .standard,
+                alertConfiguration: AlertConfiguration(title: LocalizedStringResource(stringLiteral: alertTitle),
+                                                       body: LocalizedStringResource(stringLiteral: alertBody), sound: .default),
+                start: start)
+        }
+        if #available(iOS 18.0, *), let channel = attributes.broadcastChannel {
+            return try Activity.request(attributes: attributes, content: content, pushType: .channel(channel))
+        }
+        return try Activity.request(attributes: attributes, content: content, pushType: nil)
     }
 }

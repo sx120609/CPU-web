@@ -85,6 +85,45 @@ struct NativeSharedSchedule: Codable, Equatable, Identifiable, Sendable {
         return value.isEmpty ? (meta.ownerName ?? "共享课表") : value
     }
 
+    /// Courses counted by name: one that meets three times a week is one
+    /// course. The server's `meta.courseCount` counts every meeting in the grid.
+    var courseCount: Int { Self.courseCount(schedule.cells) }
+
+    static func courseCount(_ cells: [NativeScheduleCell]) -> Int {
+        Set(cells.flatMap(\.courses).compactMap { $0.name.trimmedNonEmpty }).count
+    }
+
+    /// When this device last received the timetable. A copy saved before that
+    /// was recorded carries no time and reads nil, never a date in 1970.
+    var localFetchedAt: Date? { fetchedAt.timeIntervalSince1970 > 0 ? fetchedAt : nil }
+
+    /// "更新于 12月8日 14:30" from the local receive time; nil when unknown.
+    var updatedText: String? {
+        guard let localFetchedAt else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        formatter.dateFormat = Calendar.current.isDate(localFetchedAt, equalTo: .now, toGranularity: .year)
+            ? "M月d日 HH:mm" : "yyyy年M月d日 HH:mm"
+        return "更新于 \(formatter.string(from: localFetchedAt))"
+    }
+
+    /// The first and last dates ("yyyy-MM-dd") of a term's weeks; nil without weeks.
+    static func termDates(_ weeks: [NativeCalendarWeek]) -> ClosedRange<String>? {
+        let days = weeks.flatMap(\.days).filter { $0.count == 10 }
+        guard let first = days.min(), let last = days.max() else { return nil }
+        return first...last
+    }
+
+    /// Whether this share's term and `term` (the reader's own) have a date in
+    /// common: only then can it be laid over the reader's timetable. An unknown
+    /// own term does not stand in the way.
+    func overlaps(term: ClosedRange<String>?) -> Bool {
+        guard let term else { return true }
+        guard let own = Self.termDates(calendar.weeks) else { return false }
+        return own.overlaps(term)
+    }
+
     /// The semester value of the store showing it. Prefixed so nothing saved
     /// per semester can mix it up with one of the reader's own terms.
     var semesterValue: String { "share:\(meta.code)" }
@@ -374,8 +413,12 @@ struct NativeSharedScheduleLibrary: Codable, Equatable, Sendable {
         return schedules.first { $0.meta.code == caredCode && !$0.revoked }
     }
 
+    /// Whether a share with this code is already saved.
+    func contains(_ code: String) -> Bool { schedules.contains { $0.meta.code == code } }
+
     /// Saves a previewed share under the reader's remark. Importing a code
-    /// again replaces the saved copy instead of adding a second one.
+    /// again updates the saved copy instead of adding a second one; the import
+    /// page says so and fills in the saved remark first.
     mutating func save(_ schedule: NativeSharedSchedule, remark: String) {
         var saved = schedule
         saved.remark = remark.trimmingCharacters(in: .whitespacesAndNewlines)

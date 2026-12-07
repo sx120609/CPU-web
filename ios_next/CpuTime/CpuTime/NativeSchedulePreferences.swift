@@ -43,10 +43,19 @@ final class NativeSchedulePreferences: ObservableObject {
     /// states of the day view.
     @Published var showNowIndicator: Bool { didSet { persist() } }
     @Published var defaultView: String { didSet { persist() } }
+    /// The clock in the timetable's header that lists the courses without a
+    /// set day and period, shown while there are any.
+    @Published var showFreeTimeEntry: Bool { didSet { persist() } }
     @Published var palette: String { didSet { persist() } }
     @Published var density: String { didSet { persist() } }
     @Published private(set) var backgroundPath: String
+    /// Whether the timetable shows its photos at all. Off hides them without
+    /// losing the images or their framing, so they can come back as they were.
+    @Published var backgroundEnabled: Bool { didSet { persist() } }
+    /// How much of the photo shows through in light appearance; the dark
+    /// appearance keeps its own, since one photo rarely suits both at once.
     @Published var backgroundVisibility: Double { didSet { persist() } }
+    @Published var darkBackgroundVisibility: Double { didSet { persist() } }
     @Published var backgroundBlur: Double { didSet { persist() } }
     /// The background in light appearance, cropped as chosen.
     @Published private(set) var backgroundImage: UIImage?
@@ -80,10 +89,13 @@ final class NativeSchedulePreferences: ObservableObject {
         static let showDateHeader = "nativeSchedule.showDateHeader"
         static let showNowIndicator = "nativeSchedule.showNowIndicator"
         static let defaultView = "nativeSchedule.defaultView"
+        static let showFreeTimeEntry = "nativeSchedule.showFreeTimeEntry"
         static let palette = "nativeSchedule.palette"
         static let density = "nativeSchedule.density"
         static let backgroundPath = "nativeSchedule.backgroundPath"
+        static let backgroundEnabled = "nativeSchedule.backgroundEnabled"
         static let backgroundVisibility = "nativeSchedule.backgroundVisibility"
+        static let darkBackgroundVisibility = "nativeSchedule.darkBackgroundVisibility"
         static let backgroundBlur = "nativeSchedule.backgroundBlur"
         static let darkBackgroundPath = "nativeSchedule.darkBackgroundPath"
         static let backgroundCrop = "nativeSchedule.backgroundCrop"
@@ -112,14 +124,20 @@ final class NativeSchedulePreferences: ObservableObject {
         showNowIndicator = defaults.object(forKey: Key.showNowIndicator) as? Bool ?? true
         let savedView = defaults.string(forKey: Key.defaultView) ?? "week"
         defaultView = Self.viewOptions.contains(savedView) ? savedView : "week"
+        showFreeTimeEntry = defaults.object(forKey: Key.showFreeTimeEntry) as? Bool ?? true
         let savedPalette = defaults.string(forKey: Key.palette) ?? "color-glass"
-        palette = Self.paletteOptions.contains(savedPalette) ? savedPalette : "color-glass"
+        palette = Self.isValidPalette(savedPalette) ? savedPalette : "color-glass"
         let savedDensity = defaults.string(forKey: Key.density) ?? "comfortable"
         density = savedDensity == "compact" ? "compact" : "comfortable"
         backgroundPath = defaults.string(forKey: Key.backgroundPath) ?? ""
         // The previous image-opacity value was multiplied by an opaque page
         // surface. Start existing photos at Web's default when migrating.
-        backgroundVisibility = Self.normalizedVisibility(defaults.object(forKey: Key.backgroundVisibility) as? Double ?? 0.76)
+        backgroundEnabled = defaults.object(forKey: Key.backgroundEnabled) as? Bool ?? true
+        let lightVisibility = Self.normalizedVisibility(defaults.object(forKey: Key.backgroundVisibility) as? Double ?? 0.76)
+        backgroundVisibility = lightVisibility
+        // Before light and dark were set apart, one value served both.
+        darkBackgroundVisibility = Self.normalizedVisibility(
+            defaults.object(forKey: Key.darkBackgroundVisibility) as? Double ?? lightVisibility)
         backgroundBlur = Self.normalizedBlur(defaults.object(forKey: Key.backgroundBlur) as? Double ?? 0)
         backgroundImage = nil
         backgroundCrop = Self.crop(defaults.string(forKey: Key.backgroundCrop))
@@ -130,12 +148,29 @@ final class NativeSchedulePreferences: ObservableObject {
         persist()
     }
 
-    /// The background for an appearance: the dark one in dark mode when there is one.
+    /// The background the timetable draws in an appearance: that appearance's
+    /// own photo, else the other one's, and none while the photos are switched off.
     func backgroundImage(dark: Bool) -> UIImage? {
-        dark ? (darkBackgroundImage ?? backgroundImage) : backgroundImage
+        guard backgroundEnabled else { return nil }
+        return dark ? (darkBackgroundImage ?? backgroundImage) : (backgroundImage ?? darkBackgroundImage)
     }
 
+    /// Whether a photo is stored, shown or not.
     var hasBackground: Bool { backgroundImage != nil || darkBackgroundImage != nil }
+
+    /// An appearance's own photo, not the one it borrows.
+    func ownBackgroundImage(dark: Bool) -> UIImage? {
+        dark ? darkBackgroundImage : backgroundImage
+    }
+
+    func backgroundVisibility(dark: Bool) -> Double {
+        dark ? darkBackgroundVisibility : backgroundVisibility
+    }
+
+    func setBackgroundVisibility(_ value: Double, dark: Bool) {
+        let value = Self.normalizedVisibility(value)
+        if dark { darkBackgroundVisibility = value } else { backgroundVisibility = value }
+    }
 
     static var darkBackgroundFileURL: URL {
         backgroundFileURL.deletingLastPathComponent().appendingPathComponent("schedule-background-dark.jpg")
@@ -161,8 +196,14 @@ final class NativeSchedulePreferences: ObservableObject {
             var resourceValues = URLResourceValues()
             resourceValues.isExcludedFromBackup = true
             try? excludedURL.setResourceValues(resourceValues)
-        } else if FileManager.default.fileExists(atPath: darkImageURL.path) {
-            try FileManager.default.removeItem(at: darkImageURL)
+        } else {
+            if FileManager.default.fileExists(atPath: darkImageURL.path) {
+                try FileManager.default.removeItem(at: darkImageURL)
+            }
+            // The photo goes with its adjustments; the softening is shared, so
+            // it goes only with the last photo.
+            darkBackgroundVisibility = 0.76
+            if backgroundImage == nil { backgroundBlur = 0 }
         }
         darkBackgroundCrop = nil
         loadDarkBackgroundImage()
@@ -204,6 +245,11 @@ final class NativeSchedulePreferences: ObservableObject {
     }
 
     static let paletteOptions = ["color-glass", "green", "blue", "teal", "indigo", "violet", "orange", "rose", "slate"]
+
+    /// One of the Web palettes, or a colour picked on this device (`custom-RRGGBB`).
+    static func isValidPalette(_ value: String) -> Bool {
+        paletteOptions.contains(value) || NativeSchedulePalette.isCustom(value)
+    }
     static let viewOptions = ["week", "day", "month"]
     static let densityOptions = ["comfortable", "compact"]
 
@@ -259,8 +305,12 @@ final class NativeSchedulePreferences: ObservableObject {
         return directory.appendingPathComponent("schedule-background.jpg")
     }
 
+    /// How much of a photo may show: below it the photo is lost, above it the
+    /// courses are.
+    static let visibilityRange: ClosedRange<Double> = 0.22...0.88
+
     static func normalizedVisibility(_ value: Double) -> Double {
-        value.isFinite ? min(0.88, max(0.22, value)) : 0.76
+        value.isFinite ? min(visibilityRange.upperBound, max(visibilityRange.lowerBound, value)) : 0.76
     }
 
     static func normalizedBlur(_ value: Double) -> Double {
@@ -270,6 +320,7 @@ final class NativeSchedulePreferences: ObservableObject {
     func reset() throws {
         try setBackgroundData(nil)
         try setDarkBackgroundData(nil)
+        backgroundEnabled = true
         showLocation = true
         showTeacher = true
         showPeriod = true
@@ -287,6 +338,7 @@ final class NativeSchedulePreferences: ObservableObject {
         showDateHeader = true
         showNowIndicator = true
         defaultView = "week"
+        showFreeTimeEntry = true
         palette = "color-glass"
         density = "comfortable"
     }
@@ -313,7 +365,7 @@ final class NativeSchedulePreferences: ObservableObject {
             backgroundImage = nil
             backgroundCrop = nil
             backgroundVisibility = 0.76
-            backgroundBlur = 0
+            if darkBackgroundImage == nil { backgroundBlur = 0 }
         }
         persist()
     }
@@ -367,10 +419,13 @@ final class NativeSchedulePreferences: ObservableObject {
         defaults.set(showDateHeader, forKey: Key.showDateHeader)
         defaults.set(showNowIndicator, forKey: Key.showNowIndicator)
         defaults.set(Self.viewOptions.contains(defaultView) ? defaultView : "week", forKey: Key.defaultView)
-        defaults.set(Self.paletteOptions.contains(palette) ? palette : "color-glass", forKey: Key.palette)
+        defaults.set(showFreeTimeEntry, forKey: Key.showFreeTimeEntry)
+        defaults.set(Self.isValidPalette(palette) ? palette : "color-glass", forKey: Key.palette)
         defaults.set(Self.densityOptions.contains(density) ? density : "comfortable", forKey: Key.density)
         defaults.set(backgroundPath, forKey: Key.backgroundPath)
+        defaults.set(backgroundEnabled, forKey: Key.backgroundEnabled)
         defaults.set(Self.normalizedVisibility(backgroundVisibility), forKey: Key.backgroundVisibility)
+        defaults.set(Self.normalizedVisibility(darkBackgroundVisibility), forKey: Key.darkBackgroundVisibility)
         defaults.set(Self.normalizedBlur(backgroundBlur), forKey: Key.backgroundBlur)
         defaults.set(darkBackgroundImage == nil ? "" : darkImageURL.lastPathComponent, forKey: Key.darkBackgroundPath)
         defaults.set(Self.cropText(backgroundCrop), forKey: Key.backgroundCrop)

@@ -54,6 +54,9 @@ final class CourseRepository {
     private let storage: any ScheduleStorage
     private(set) var snapshot: ScheduleEnvelope?
     private(set) var error: ScheduleFailure?
+    /// The file could not be written back from memory: the next accepted
+    /// snapshot is saved even when it is the one already held.
+    private var cacheNeedsRewrite = false
 
     init(storage: any ScheduleStorage) {
         self.storage = storage
@@ -78,7 +81,8 @@ final class CourseRepository {
                 }
             }
             let cleanData = try value.encoded() // Drop unknown fields before caching or forwarding.
-            if snapshot != value { try storage.write(cleanData) }
+            if snapshot != value || cacheNeedsRewrite { try storage.write(cleanData) }
+            cacheNeedsRewrite = false
             snapshot = value
             error = nil
             return value
@@ -91,11 +95,27 @@ final class CourseRepository {
         }
     }
 
+    /// Checks the file against the snapshot in memory, and writes it again
+    /// when it is missing, damaged or holds something else. False when
+    /// nothing valid is on disk afterwards: only the phone can supply it.
+    func repairCache() -> Bool {
+        guard let snapshot else { return false }
+        if let data = try? storage.read(), (try? ScheduleEnvelope.decode(data)) == snapshot { return true }
+        do {
+            try storage.write(try snapshot.encoded())
+            return true
+        } catch {
+            cacheNeedsRewrite = true
+            return false
+        }
+    }
+
     func clear() throws {
         do {
             try storage.remove()
             snapshot = nil
             error = nil
+            cacheNeedsRewrite = false
         } catch {
             self.error = .storage
             throw ScheduleFailure.storage
@@ -119,6 +139,12 @@ final class CourseRepository {
             let weeks = Set(courses[course.id]?.weeks ?? []).union(course.weeks).sorted()
             courses[course.id] = course.with(weeks: weeks)
         }
+        // Dated days follow their week: the ones of a replaced week go with it.
+        let retainedDays = (existing.days ?? []).filter { day in
+            existing.date(day.date).map { !replacedWeeks.contains(existing.week(on: $0)) } ?? false
+        }
+        let days = (retainedDays + (incoming.days ?? [])).sorted { $0.date < $1.date }
+        let names = Set(courses.values.map(\.name)).union(days.flatMap { $0.courses.map(\.name) })
         return ScheduleEnvelope(
             schemaVersion: incoming.schemaVersion,
             messageType: incoming.messageType,
@@ -128,7 +154,9 @@ final class CourseRepository {
             currentWeek: incoming.currentWeek,
             coveredWeeks: Set(existing.coveredWeeks).union(incoming.coveredWeeks).sorted(),
             periods: incoming.periods ?? existing.periods,
-            courses: courses.values.sorted { $0.id < $1.id }
+            courses: courses.values.sorted { $0.id < $1.id },
+            days: days.isEmpty ? incoming.days : days,
+            appearance: incoming.appearance?.keepingTints(from: existing.appearance, for: names)
         )
     }
 }

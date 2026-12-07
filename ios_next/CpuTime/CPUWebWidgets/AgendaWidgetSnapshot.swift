@@ -155,11 +155,17 @@ nonisolated enum AgendaWidgetRules {
     }
 
     /// The time beside an item. `countdownTo` asks for a running countdown.
+    /// Only `time` is drawn in the accent colour; `prefix` is the words that
+    /// say what the time is (「进行中 · 至 」, 「逾期 」) and stays grey, so the
+    /// eye lands on the hour.
     struct Label: Equatable, Sendable {
-        var text: String
+        var prefix = ""
+        var time = ""
         var overdue = false
         var countdownTo: Date? = nil
         var inProgress = false
+
+        var text: String { prefix + time }
     }
 
     /// An item without an end takes this long, as on the timetable.
@@ -180,8 +186,9 @@ nonisolated enum AgendaWidgetRules {
             guard !item.done else { return nil }
             if item.date.isEmpty { return Entry(item: item, group: .undated) }
             if item.date < today {
-                // A day gone by: only a one-off all-day item is still owed.
-                guard !item.repeats, item.start.isEmpty else { return nil }
+                // A day gone by: a one-off to-do is still owed, its time or not (homework
+                // carries its class's time), and so is a one-off all-day item.
+                guard !item.repeats, item.start.isEmpty || item.todo else { return nil }
                 return Entry(item: item, group: .overdue)
             }
             if item.date == today {
@@ -211,22 +218,23 @@ nonisolated enum AgendaWidgetRules {
     static func label(for item: AgendaWidgetSnapshot.Item, now: Date) -> Label? {
         let today = AgendaWidgetClock.date(now)
         guard !item.date.isEmpty else { return nil }
+        if let overdue = overdue(item, now: now) { return overdue }
         if item.date < today {
             let days = AgendaWidgetClock.days(from: item.date, to: today)
-            return Label(text: days <= 1 ? "昨天" : "逾期 \(days) 天", overdue: true)
+            return Label(prefix: "逾期 ", time: "\(max(1, days)) 天", overdue: true)
         }
         let time = item.end.isEmpty || item.start.isEmpty ? item.start : "\(item.start)–\(item.end)"
         if item.date == today {
-            guard let start = clock(item.start) else { return Label(text: "今天") }
+            guard let start = clock(item.start) else { return Label(time: "今天") }
             let minutes = AgendaWidgetClock.minutes(now)
             if start <= minutes {
-                if let end = clock(item.end), end > minutes { return Label(text: "进行中 · 至 \(item.end)", inProgress: true) }
-                return Label(text: item.todo ? "已到 \(item.start)" : time, overdue: item.todo)
+                if let end = clock(item.end), end > minutes { return Label(prefix: "进行中 · 至 ", time: item.end, inProgress: true) }
+                return Label(time: time)
             }
             if start - minutes <= countdownMinutes {
-                return Label(text: time, countdownTo: AgendaWidgetClock.instant(date: item.date, minutes: start))
+                return Label(time: time, countdownTo: AgendaWidgetClock.instant(date: item.date, minutes: start))
             }
-            return Label(text: time)
+            return Label(time: time)
         }
         let days = AgendaWidgetClock.days(from: today, to: item.date)
         let day: String
@@ -237,7 +245,18 @@ nonisolated enum AgendaWidgetRules {
         } else {
             day = "\(Int(item.date.dropFirst(5).prefix(2)) ?? 0)月\(Int(item.date.suffix(2)) ?? 0)日"
         }
-        return Label(text: item.start.isEmpty ? day : "\(day) \(item.start)")
+        return Label(time: item.start.isEmpty ? day : "\(day) \(item.start)")
+    }
+
+    /// A to-do past its time, in the app's words (`NativeAgendaRules.overdueText`): NapTable's
+    /// elapsed rule, 「逾期不足 1 小时」, then whole hours, then whole 24-hour days.
+    private static func overdue(_ item: AgendaWidgetSnapshot.Item, now: Date) -> Label? {
+        guard item.todo, let start = clock(item.start) else { return nil }
+        let elapsed = now.timeIntervalSince(AgendaWidgetClock.instant(date: item.date, minutes: start))
+        guard elapsed >= 0 else { return nil }
+        if elapsed < 3_600 { return Label(prefix: "逾期不足 ", time: "1 小时", overdue: true) }
+        if elapsed < 86_400 { return Label(prefix: "逾期 ", time: "\(Int(elapsed / 3_600)) 小时", overdue: true) }
+        return Label(prefix: "逾期 ", time: "\(Int(elapsed / 86_400)) 天", overdue: true)
     }
 
     /// Today's count and how many are overdue, for headers and lock screens.
@@ -258,6 +277,11 @@ nonisolated enum AgendaWidgetRules {
             dates.insert(at.addingTimeInterval(1))
             if let end = endMinutes(item) {
                 dates.insert(AgendaWidgetClock.instant(date: item.date, minutes: end).addingTimeInterval(1))
+            }
+            if item.todo {
+                // An overdue to-do's wording changes each hour for a day, then each day.
+                for hour in 1...24 { dates.insert(at.addingTimeInterval(TimeInterval(hour * 3_600 + 1))) }
+                for day in 2...3 { dates.insert(at.addingTimeInterval(TimeInterval(day * 86_400 + 1))) }
             }
         }
         let today = AgendaWidgetClock.date(now)

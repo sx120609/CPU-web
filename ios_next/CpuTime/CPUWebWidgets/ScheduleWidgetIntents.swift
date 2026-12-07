@@ -358,11 +358,11 @@ struct OverviewScheduleWidgetIntent: ScheduleWidgetIntent {
 struct ScheduleIntentTimelineProvider<Configuration: ScheduleWidgetIntent>: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> ScheduleEntry { .placeholder }
 
-    /// 小组件库里的预览用示例课表；桌面上的快照（比如编辑小组件时）用真实课表，和时间线第一条一样。
+    /// 快照用真实课表，和时间线第一条一样：小组件库里看到的就是添加后的样子。
+    /// 只有还没同步过课表时，小组件库才用示例课表顶上，不摆一块「等待同步」；示例钉在上午 08:30。
     func snapshot(for configuration: Configuration, in context: Context) async -> ScheduleEntry {
-        var entry = context.isPreview
-            ? ScheduleEntry.placeholder
-            : ScheduleTimeline.make(now: .now).entries.first ?? .placeholder
+        var entry = ScheduleTimeline.make(now: .now).entries.first ?? .placeholder
+        if context.isPreview, case .loaded = entry.state {} else if context.isPreview { entry = .gallerySample(on: .now) }
         entry.configuration = configuration.configuration
         return entry
     }

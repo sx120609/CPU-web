@@ -2,10 +2,13 @@ import Foundation
 
 /// Pages with their own navigation or immersive controls own the full surface.
 /// The injected Web CSS uses these same prefixes, including on older bundles.
+/// `/search/ai` is the Web 拾间AI: it has its own header with a back button
+/// and its own composer. Bare `/search` stays out: it is the native assistant
+/// hand-off, and `/search/results` is the ordinary site search page.
 enum NativePageChrome {
     static let pageRoutePrefixes = [
         "/forum/topic", "/post", "/services/tools/yaoda-can-fly",
-        "/services/tools/voicehub", "/voicehub",
+        "/services/tools/voicehub", "/voicehub", "/search/ai",
     ]
 
     static func usesPageNavigation(_ path: String) -> Bool {

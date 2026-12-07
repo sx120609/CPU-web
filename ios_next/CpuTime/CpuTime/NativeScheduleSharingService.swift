@@ -54,7 +54,20 @@ final class NativeScheduleSharingService: ObservableObject {
             }
         }
         adopt(account: store.accountFingerprint)
+        dropStaleOverlay()
         publishCompanion()
+    }
+
+    /// Where 叠加到我的课表 keeps the code of the share laid over the user's timetable.
+    static let overlayKey = "cpu.schedule.overlay.v1"
+
+    /// A share removed here, or gone with an account change, is no longer
+    /// laid on top: otherwise the page and its settings would go on believing
+    /// an overlay is on while nothing is drawn.
+    private func dropStaleOverlay() {
+        let defaults = UserDefaults.standard
+        guard let code = defaults.string(forKey: Self.overlayKey), !code.isEmpty, !library.contains(code) else { return }
+        defaults.removeObject(forKey: Self.overlayKey)
     }
 
     private func adopt(account: String) {
@@ -74,6 +87,7 @@ final class NativeScheduleSharingService: ObservableObject {
             // refresh can still read the timetable being cared about.
             try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
+        dropStaleOverlay()
         publishCompanion()
     }
 

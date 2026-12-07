@@ -16,6 +16,12 @@ enum AppWidgetConfiguration {
     static let localDaysFileName = "schedule-widget-local-days.json"
     /// 今日概览. The app reloads it when the 日程 it counts change.
     static let overviewKind = "cn.cputime.mobile.widget.overview"
+    static let upcomingKind = "cn.cputime.mobile.widget.upcoming"
+    static let todayKind = "cn.cputime.mobile.widget.today"
+    static let twoDayKind = "cn.cputime.mobile.widget.twoday"
+    static let weekKind = "cn.cputime.mobile.widget.week"
+    /// Every timetable widget, to reload them and leave the 日程 widget be.
+    static let scheduleKinds = [upcomingKind, todayKind, twoDayKind, weekKind, overviewKind]
     static let themeKey = "scheduleWidgetTheme"
     static let displayOptionsKey = "scheduleWidgetDisplayOptions"
     /// App 里选的课表风格（`ScheduleStyle.storageKey`）。
@@ -276,7 +282,10 @@ struct ScheduleCourse: Decodable, Identifiable {
     private static func minutes(_ value: String?) -> Int? {
         guard let value, value.count >= 5 else { return nil }
         let pieces = value.prefix(5).split(separator: ":")
-        guard pieces.count == 2, let hour = Int(pieces[0]), let minute = Int(pieces[1]) else { return nil }
+        guard pieces.count == 2, let hour = Int(pieces[0]), let minute = Int(pieces[1]),
+              (0...24).contains(hour), (0..<60).contains(minute),
+              // 24:00 is the one way to write midnight at the end of a day; 24:30 is not a time.
+              hour < 24 || minute == 0 else { return nil }
         return hour * 60 + minute
     }
 }
@@ -450,6 +459,15 @@ struct SchedulePayload: Decodable {
         case title, generatedAt, cachedAt, semester, week, currentWeek, displayWeek, strictDate, stale, today, days, weekDays
     }
 
+    /// 学期走到哪了：按天算的已过百分比，和本周之后还剩几周。学期外或没带学期日期时为 `nil`。
+    func termProgress(on date: String) -> (percent: Int, weeksLeft: Int)? {
+        guard let start = termStart, let end = termEnd, date >= start, date <= end,
+              let length = ChineseCalendarInfo.dayGap(from: start, to: end),
+              let elapsed = ChineseCalendarInfo.dayGap(from: start, to: date) else { return nil }
+        let weeks = max(1, (length + 7) / 7)
+        return (min(100, (elapsed + 1) * 100 / (weeks * 7)), max(0, weeks - elapsed / 7 - 1))
+    }
+
     func day(for date: String, fallbackOffset: Int) -> ScheduleDay {
         if fallbackOffset == 0, today?.date == date, let today { return today }
         if let exact = (days ?? []).first(where: { $0.date == date }) { return exact }
@@ -491,10 +509,15 @@ struct SchedulePayload: Decodable {
               let month = Int(date.dropFirst(5).prefix(2)) else { return nil }
         let startMonth = Int(start.dropFirst(5).prefix(2))
         if date < start {
-            let days = ChineseCalendarInfo.dayGap(from: date, to: start)
+            let gap = ChineseCalendarInfo.dayGap(from: date, to: start)
+            // 只有学期日期、还没排课时不倒数开学：数到的那天打开也是一张空课表。
+            let hasTermCourses = ((localDays ?? []) + (days ?? []) + (weekDays ?? [])).contains { day in
+                guard let date = day.date else { return false }
+                return date >= start && date <= end && !day.courseList.isEmpty
+            }
             return ScheduleWidgetVacation(
-                kind: ScheduleWidgetVacation.kind(termEnded: false, termStartMonth: startMonth, distance: days, month: month),
-                daysUntilTerm: days
+                kind: ScheduleWidgetVacation.kind(termEnded: false, termStartMonth: startMonth, distance: gap, month: month),
+                daysUntilTerm: hasTermCourses ? gap : nil
             )
         }
         if date > end {
@@ -661,7 +684,8 @@ enum ScheduleLocalDays {
         )
     }
 
-    private static func record() -> Record? {
+    /// The app's settings previews read it too.
+    static func record() -> Record? {
         guard let url = FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: AppWidgetConfiguration.appGroup)?
             .appendingPathComponent(AppWidgetConfiguration.localDaysFileName),
@@ -686,6 +710,9 @@ struct ScheduleEntry: TimelineEntry {
     /// 烟花层的身份，每按一次彩炮换一个。放烟花那一条沿用按之前的，碎片才会从平时的样子动起来；
     /// 收起的那一条换成新的，整层按平时的样子重新放进来，不会倒着把烟花再放一遍。
     var fireworksRound: Double = 0
+    /// Countdowns and progress are drawn as they stand at `date`, not as live
+    /// timers: the entry shows a moment other than the real one (`gallerySample`).
+    var staticClock = false
 
     var appURL: URL {
         guard case .loaded(let payload) = state else { return AppWidgetConfiguration.appURL }
@@ -698,8 +725,36 @@ struct ScheduleEntry: TimelineEntry {
     /// 示例课表的「今天」就是今天，不然会被当成过期的课表。
     static var placeholder: ScheduleEntry { placeholder(at: .now) }
 
+    /// What the system's widget gallery shows before a timetable has been
+    /// synced: the sample pinned to 08:30 of `day`, so a course is on whatever
+    /// hour the gallery is opened. At the real time the sample was over by the
+    /// evening and the gallery showed tomorrow's courses.
+    static func gallerySample(on day: Date) -> ScheduleEntry {
+        let morning = ChineseCalendarInfo.gregorian.date(bySettingHour: 8, minute: 30, second: 0, of: day) ?? day
+        var entry = placeholder(at: morning)
+        entry.staticClock = true
+        return entry
+    }
+
+    /// 今天两节，明天两节：两日课表和本周课表的预览不会空着一列。
     static func placeholder(at now: Date) -> ScheduleEntry {
-        let today = ScheduleDay.empty(date: SchedulePayload.dateString(now), offset: 0)
+        func course(_ name: String, _ teacher: String, _ room: String, _ start: String, _ end: String, _ slot: Int) -> ScheduleCourse {
+            ScheduleCourse(name: name, teacher: teacher, location: room, note: nil, slotNote: nil,
+                           startTime: start, endTime: end, startSlot: slot, endSlot: slot + 1)
+        }
+        func day(_ offset: Int, _ courses: [ScheduleCourse]) -> ScheduleDay {
+            let date = ChineseCalendarInfo.gregorian.date(byAdding: .day, value: offset, to: now) ?? now
+            let empty = ScheduleDay.empty(date: SchedulePayload.dateString(date), offset: offset)
+            return ScheduleDay(day: empty.day, label: empty.label, date: empty.date, week: 1, isToday: offset == 0, courses: courses)
+        }
+        let today = day(0, [
+            course("药物设计学", "邹老师", "D301", "08:00", "09:40", 1),
+            course("药剂学", "苏老师", "C204", "09:55", "11:35", 3),
+        ])
+        let tomorrow = day(1, [
+            course("药物化学", "林老师", "D205", "10:00", "11:40", 3),
+            course("药理学", "周老师", "C302", "14:00", "15:40", 5),
+        ])
         return ScheduleEntry(
             date: now,
             state: .loaded(
@@ -713,24 +768,8 @@ struct ScheduleEntry: TimelineEntry {
                     displayWeek: 1,
                     strictDate: true,
                     stale: false,
-                    today: ScheduleDay(
-                        day: today.day,
-                        label: today.label,
-                        date: today.date,
-                        week: 1,
-                        isToday: true,
-                        courses: [
-                            ScheduleCourse(
-                                name: "药物设计学", teacher: "邹老师", location: "D301",
-                                note: nil, slotNote: nil, startTime: "08:00", endTime: "09:40", startSlot: 1, endSlot: 2
-                            ),
-                            ScheduleCourse(
-                                name: "药剂学", teacher: "苏老师", location: "C204",
-                                note: nil, slotNote: nil, startTime: "09:55", endTime: "11:35", startSlot: 3, endSlot: 4
-                            ),
-                        ]
-                    ),
-                    days: nil,
+                    today: today,
+                    days: [today, tomorrow],
                     weekDays: nil
                 )
             )

@@ -45,21 +45,29 @@ nonisolated enum ScheduleStyle: String, CaseIterable, Codable, Identifiable, Sen
     var layout: ScheduleStyleLayout {
         switch self {
         case .classic: .init(grid: .cells, course: .card, cornerRadius: 9, borderWidth: 1.5, centered: true, font: .standard)
-        case .minimal: .init(grid: .rows, course: .card, cornerRadius: 9, borderWidth: 0, centered: false, font: .rounded)
-        case .grid: .init(grid: .cells, course: .card, cornerRadius: 8, borderWidth: 1.5, centered: true, font: .rounded)
+        case .minimal: .init(grid: .rows, course: .card, cornerRadius: 11, borderWidth: 0, centered: false, font: .rounded)
+        case .grid: .init(grid: .cells, course: .card, cornerRadius: 11, borderWidth: 1, centered: true, font: .rounded)
         case .table: .init(grid: .table, course: .stripe, cornerRadius: 0, borderWidth: 0, centered: false, font: .standard)
         case .paper: .init(grid: .rows, course: .ink, cornerRadius: 2, borderWidth: 0, centered: false, font: .serif)
         case .board: .init(grid: .sessions, course: .departure, cornerRadius: 2, borderWidth: 0, centered: false, font: .monospaced)
         }
     }
 
-    /// Only minimal and grid keep a gap between day columns; the ruled styles
-    /// need their columns to touch so the lines run through.
-    var columnGap: Double { self == .minimal || self == .grid ? 4 : 0 }
+    /// Only minimal and grid keep a gap between day columns (NapTable's 5pt);
+    /// the ruled styles need their columns to touch so the lines run through.
+    var columnGap: Double { self == .minimal || self == .grid ? 5 : 0 }
 
     /// Whether the week and day panel is outlined. The table draws its own
     /// frame with its rules, and the board is divided by rules alone.
     var framesPanel: Bool { self != .table && self != .board }
+
+    /// The empty cells of the grid. NapTable draws them at its minimal radius,
+    /// 9, under course blocks of 11, so a course reads as a card set on the cells.
+    var cellCornerRadius: Double { self == .grid ? 9 : layout.cornerRadius }
+
+    /// The corner radius of the panel a week sits on. Minimal and grid take
+    /// NapTable's rounder week panel; the ruled styles keep theirs.
+    var weekPanelCornerRadius: Double { self == .minimal || self == .grid ? 26 : 20 }
 }
 
 nonisolated struct ScheduleStyleLayout: Equatable, Sendable {

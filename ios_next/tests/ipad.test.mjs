@@ -47,9 +47,9 @@ test('the timetable fills a large window and gains a side column', async () => {
   // Stretching needs a window regular both ways; the chosen row height is the floor.
   assert.match(view, /horizontalSizeClass == \.regular && verticalSizeClass == \.regular && viewport\.height > 0/);
   assert.match(view, /SchedulePadLayout\.stretchedRowHeight\(\s*base: base/);
-  // A share image is drawn at the chosen height whatever the window is.
-  assert.match(view, /rowHeight: isStatic \? baseWeekRowHeight : weekRowHeight/);
-  assert.match(view, /compactCards: false,\s*rowHeight: baseWeekRowHeight/);
+  // A share image sets its own row height: a 520pt canvas stretched to about 5:9.
+  assert.match(view, /rowHeight: isStatic \? \(staticRowHeight \?\? baseWeekRowHeight\) : weekRowHeight/);
+  assert.match(view, /compactCards: false,\s*rowHeight: rowHeight/);
   assert.match(view, /SchedulePadLayout\.sideColumnWidth\(contentWidth:/);
   assert.match(view, /SchedulePadLayout\.monthSideColumnWidth\(contentWidth:/);
   assert.match(view, /ScheduleMiniMonth\(/);

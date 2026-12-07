@@ -4,6 +4,7 @@ import SwiftUI
 /// same tap-to-edit behaviour; a choice takes effect at once.
 @available(iOS 17.0, *)
 struct ScheduleStylePicker: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var settings = NativeScheduleStyleSettings.shared
     /// The course palette, so the thumbnails use the colours the timetable will.
     var palette: String = "color-glass"
@@ -28,13 +29,22 @@ struct ScheduleStylePicker: View {
                             Spacer(minLength: 8)
                             if settings.style == style {
                                 Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(Color.cpuBrand)
+                                    .foregroundStyle(.themeText)
                             }
                         }
+                        // NapTable's row: its own 16/12 padding edge to edge,
+                        // and the check fades across in 0.2s.
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: settings.style == style)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets())
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 16 }
                     .accessibilityAddTraits(settings.style == style ? [.isSelected] : [])
+                    .accessibilityHint(style.subtitle)
                 }
             } footer: {
                 Text("课表风格不改变课程数据、课程配色或背景图片。")

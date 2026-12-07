@@ -12,9 +12,49 @@ nonisolated enum ScheduleDisplayState: Equatable {
     case failed(ScheduleFailure)
 }
 
+/// Counts the work a WatchConnectivity delegate callback has handed to the
+/// main actor: decoding a snapshot, saving it, sending its receipt. Entered
+/// on the delegate's queue, before the hop, so a background wake can wait for
+/// all of it without polling.
+nonisolated final class SchedulePendingOperations: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func enter() { lock.lock(); count += 1; lock.unlock() }
+
+    func leave() {
+        lock.lock()
+        count -= 1
+        let completed = count == 0 ? waiters : []
+        if count == 0 { waiters = [] }
+        lock.unlock()
+        completed.forEach { $0.resume() }
+    }
+
+    var isIdle: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return count == 0
+    }
+
+    func waitUntilIdle() async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            if count == 0 { lock.unlock(); continuation.resume() }
+            else { waiters.append(continuation); lock.unlock() }
+        }
+    }
+}
+
 @MainActor
 protocol ScheduleTransport: AnyObject {
     var connection: ScheduleConnection { get }
+    var pendingOperations: SchedulePendingOperations { get }
+    /// The fingerprint of the snapshot this device holds. A snapshot too
+    /// large for the application context is announced by fingerprint there
+    /// and follows as a file; this tells whether it has already arrived.
+    var retainedSnapshotID: (() -> String?)? { get set }
     var onConnectionChange: (() -> Void)? { get set }
     /// Returns the snapshot actually retained after validation. It can be newer
     /// than an out-of-order incoming payload and is the only safe receipt target.
@@ -55,6 +95,8 @@ final class ScheduleSyncCoordinator {
     // The phone's persisted Watch cache has no current-session proof. Only a
     // snapshot published by the authenticated native store unlocks sending.
     private var phoneSnapshotValidated = false
+    /// Watch only: nothing valid is cached and the phone has yet to be asked.
+    private var cacheRequestPending = false
     private(set) var refreshing = false
     private(set) var error: ScheduleFailure?
     private(set) var lastQueuedAt: Date?
@@ -90,6 +132,7 @@ final class ScheduleSyncCoordinator {
         transport.onAcknowledgement = { [weak self] fingerprint, receivedAt in self?.acknowledge(fingerprint, at: receivedAt) }
         transport.onError = { [weak self] failure in self?.fail(failure) }
         transport.onClear = { [weak self] in self?.clearReceivedSnapshot() }
+        transport.retainedSnapshotID = { [weak self] in try? self?.repository.snapshot?.fingerprint() }
         provider?.onSnapshot = { [weak self] data in self?.acceptPhoneSnapshot(data) }
         provider?.onFailure = { [weak self] failure in self?.fail(failure) }
     }
@@ -98,7 +141,10 @@ final class ScheduleSyncCoordinator {
         onChange?()
         let connection = transport.connection
         if !connection.activated || !connection.installed || !connection.paired { lastSentData = nil }
-        guard role.sendsSnapshots else { return }
+        guard role.sendsSnapshots else {
+            requestMissingCache()
+            return
+        }
         sendLatest()
         sendSourceStatus()
     }
@@ -110,6 +156,7 @@ final class ScheduleSyncCoordinator {
         error = nil
         refreshTimeout?.cancel()
         refreshing = false
+        cacheRequestPending = false
         lastSyncedAt = .now
         if previous != retained { onSnapshotChange?() }
         onChange?()
@@ -135,8 +182,12 @@ final class ScheduleSyncCoordinator {
     }
 
     private func acknowledge(_ fingerprint: String, at receivedAt: Date) {
+        // A Watch app from before dated days saves the snapshot without the
+        // fields it does not know and names what it saved.
         guard role.sendsSnapshots, phoneSnapshotValidated, let snapshot = repository.snapshot,
-              fingerprint == (try? snapshot.fingerprint()), receivedAt <= Date.now.addingTimeInterval(300),
+              fingerprint == (try? snapshot.fingerprint())
+                || (snapshot.legacy() != snapshot && fingerprint == (try? snapshot.legacy().fingerprint())),
+              receivedAt <= Date.now.addingTimeInterval(300),
               receivedAt >= snapshot.generatedAt else { return }
         lastSyncedAt = receivedAt
         defaults?.set(lastSyncedAt, forKey: "watchScheduleLastAcknowledged")
@@ -154,10 +205,32 @@ final class ScheduleSyncCoordinator {
         start()
         if role.sendsSnapshots {
             sendLatest()
-            if repository.snapshot == nil || repository.snapshot!.isStale(at: .now) { refresh() }
+            // Outside the term, the next term may have been published since.
+            if repository.snapshot == nil || repository.snapshot!.isStale(at: .now)
+                || repository.snapshot!.week(on: .now) == 0 { refresh() }
+        } else {
+            // A healthy cache never wakes the phone. A lost or damaged file is
+            // written again from memory; only with nothing to show is the
+            // phone asked, once it can be reached. Signed out, there is
+            // nothing to ask for: the phone sends a timetable when it has one.
+            cacheRequestPending = !repository.repairCache() && error != .loginRequired
+            requestMissingCache()
         }
         onChange?()
     }
+
+    private func requestMissingCache() {
+        guard role.receivesSnapshots, cacheRequestPending, !refreshing,
+              transport.connection.activated, transport.connection.reachable else { return }
+        cacheRequestPending = false
+        refresh()
+    }
+
+    /// Nothing a delegate callback started is still being decoded, saved or
+    /// acknowledged.
+    var isIdle: Bool { transport.pendingOperations.isIdle }
+
+    func waitUntilIdle() async { await transport.pendingOperations.waitUntilIdle() }
 
     func refresh() {
         guard !refreshing else { return }
@@ -210,6 +283,9 @@ final class ScheduleSyncCoordinator {
         refreshTimeout?.cancel()
         error = failure
         refreshing = false
+        // A snapshot whose file transfer failed has not reached the Watch:
+        // the next foreground or connection change sends it again.
+        if failure == .syncFailed { lastSentData = nil }
         sendSourceStatus()
         onChange?()
     }
@@ -270,5 +346,39 @@ final class ScheduleSyncCoordinator {
         if value.isStale(at: now) { return .stale }
         if !transport.connection.reachable { return .offlineCache }
         return value.courses.isEmpty ? .empty : .valid
+    }
+}
+
+extension ScheduleFailure {
+    /// The failure as the Watch tells it. The descriptions above are the
+    /// phone's, which speaks of the Watch where the Watch means its iPhone.
+    var watchDescription: String {
+        switch self {
+        case .notActivated: return "正在连接 iPhone。"
+        case .notPaired: return "未检测到配对的 iPhone。"
+        case .notInstalled: return "请在 iPhone 上安装药大拾间。"
+        default: return errorDescription ?? "同步失败，已保留上次课表，请重试。"
+        }
+    }
+}
+
+extension ScheduleDisplayState {
+    /// The one line the Watch's 「同步与连接」 page says about the sync.
+    /// `connectionIssue` is what stands between the Watch and its iPhone.
+    func watchStatus(connectionIssue: ScheduleFailure?) -> String {
+        switch self {
+        case .loading: return "正在连接 iPhone。"
+        case .refreshing: return "正在请求 iPhone 同步。"
+        case .valid: return "课表已同步，可离线查看。"
+        case .empty: return "课表已同步，这学期还没有课程。"
+        case .stale: return "课表超过一天没有更新，连接 iPhone 后会同步。"
+        case .offlineCache:
+            // Out of reach is the ordinary case; anything else is worth naming.
+            guard let connectionIssue, connectionIssue != .unavailable else { return "等待 iPhone 连接，可查看离线课表。" }
+            return connectionIssue.watchDescription
+        case .loginRequired: return ScheduleFailure.loginRequired.watchDescription
+        case .awaitingFirstSync: return ScheduleFailure.awaitingFirstSync.watchDescription
+        case .failed(let failure): return failure.watchDescription
+        }
     }
 }

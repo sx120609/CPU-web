@@ -163,7 +163,7 @@ struct NativeCoupleSheet: View {
         }
         NativeCoupleOutlookSection()
         Section {
-            TimelineView(.everyMinute) { context in
+            ScheduleMinuteTimeline { context in
                 LabeledContent("TA 此刻", value: partnerNow(context.date))
             }
             LabeledContent("TA 的课表", value: partner.syncedAt.isEmpty

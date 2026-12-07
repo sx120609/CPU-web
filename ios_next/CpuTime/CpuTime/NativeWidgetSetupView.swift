@@ -30,6 +30,14 @@ struct NativeDeviceSettingsView: View {
                         NativeWidgetSettingsPage(session: session)
                     }
                     SettingsDestinationRow(
+                        title: "放到手边",
+                        detail: "小组件和控制中心",
+                        // 「iPhone 小组件」 above already uses NapTable's square.grid.2x2.
+                        systemImage: "widget.small.badge.plus"
+                    ) {
+                        HomePlacementsView()
+                    }
+                    SettingsDestinationRow(
                         title: "Apple Watch",
                         detail: watchStatus,
                         systemImage: "applewatch"
@@ -54,7 +62,7 @@ struct NativeDeviceSettingsView: View {
                     }
                     SettingsDestinationRow(
                         title: "上课闹钟",
-                        detail: NativeRoutineAlarms.shared.morningOn || NativeRoutineAlarms.shared.napOn ? "已开启" : "早课和午休后叫醒你",
+                        detail: routineAlarmStatus,
                         systemImage: "alarm"
                     ) {
                         NativeRoutineAlarmSettingsPage()
@@ -74,8 +82,9 @@ struct NativeDeviceSettingsView: View {
             }
             .navigationTitle("设备与设置")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", systemImage: "xmark") { dismiss() }
+                        .scheduleDismissButtonStyle()
                 }
             }
         }
@@ -95,6 +104,15 @@ struct NativeDeviceSettingsView: View {
         let enabled = UserDefaults(suiteName: NextWidgetConfiguration.appGroup)?
             .object(forKey: NativeLiveActivityController.enabledKey) as? Bool ?? true
         return enabled ? "已开启，临近课程自动显示" : "已关闭"
+    }
+
+    /// An alarm switched on without the system's permission rings nothing (a restored
+    /// backup brings the switch back but not the permission): the row says so, in the
+    /// alarm page's own words, instead of 已开启.
+    private var routineAlarmStatus: String {
+        let alarms = NativeRoutineAlarms.shared
+        guard alarms.morningOn || alarms.napOn else { return "早课和午休后叫醒你" }
+        return alarms.alarmsAllowed ? "已开启" : "需要允许闹钟"
     }
 }
 
@@ -153,6 +171,7 @@ private struct NativeWatchSettingsPage: View {
 private struct NativeLiveActivitySettingsPage: View {
     var body: some View {
         Form { LiveActivitySettingsSection() }
+            .contentMargins(.top, 12, for: .scrollContent)
             .navigationTitle("实时活动")
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -197,6 +216,8 @@ private struct ScheduleWeekDisplaySettings: View {
                 Text("大").tag("large")
             }
             .pickerStyle(.segmented)
+            .controlSize(.large)
+            ScheduleTextSizePreview(scale: preferences.weekTextScale)
             Toggle("显示老师", isOn: $preferences.showTeacherInWeek)
             Toggle("显示非本周课程", isOn: $preferences.showOffWeek)
         } header: {
@@ -207,7 +228,15 @@ private struct ScheduleWeekDisplaySettings: View {
 
         Section {
             Toggle("显示节次时间", isOn: $preferences.showSlotTime)
-            Toggle("高亮当前节次", isOn: $preferences.showNowIndicator)
+            Toggle(isOn: $preferences.showNowIndicator) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("标出当前时间")
+                    Text("在日、周课表中，用一条线标出当前时间。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
             Toggle("显示回到本周按钮", isOn: $preferences.showBackToWeek)
             Toggle("显示周六", isOn: $preferences.showSaturday)
             Toggle("显示周日", isOn: $preferences.showSunday)
@@ -291,21 +320,100 @@ private struct ScheduleSettingsSection: View {
     }
 }
 
+/// 调休安排: every holiday and make-up day of the term, by date, with the same
+/// 休/班 badge as the month view. Read-only; the dates come with the timetable.
+@available(iOS 17.0, *)
+private struct ScheduleCalendarAdjustmentsList: View {
+    let adjustments: [NativeScheduleAdjustment]
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(Self.byDate(adjustments), id: \.date) { item in
+                    HStack(spacing: 12) {
+                        Text(item.kind == "off" ? "休" : "班")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(item.kind == "off" ? ScheduleAdjustmentBadge.offColor : ScheduleAdjustmentBadge.swapColor,
+                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        Text("\(Self.monthDay(item.date)) \(ChineseCalendarInfo.weekdayLabel(item.date) ?? "")")
+                            .monospacedDigit()
+                        Spacer(minLength: 8)
+                        Text(Self.detail(item))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .navigationTitle("调休安排")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// One row a date: the last entry for a date wins, as in the timetable.
+    private static func byDate(_ list: [NativeScheduleAdjustment]) -> [NativeScheduleAdjustment] {
+        Dictionary(list.map { ($0.date, $0) }, uniquingKeysWith: { _, latest in latest })
+            .values.sorted { $0.date < $1.date }
+    }
+
+    private static func monthDay(_ value: String) -> String {
+        let pieces = value.split(separator: "-").compactMap { Int($0) }
+        guard pieces.count >= 3 else { return value }
+        return "\(pieces[pieces.count - 2]).\(pieces[pieces.count - 1])"
+    }
+
+    /// The day view's wording, with the weekday of the day whose classes move.
+    private static func detail(_ item: NativeScheduleAdjustment) -> String {
+        if item.kind == "swap", item.source?.isEmpty != false { return "补班，课程待确认" }
+        if let note = item.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty { return note }
+        if item.kind == "off" { return "放假，不上课" }
+        guard let source = item.source else { return "调课" }
+        return "上 \(monthDay(source)) \(ChineseCalendarInfo.weekdayLabel(source) ?? "")的课"
+    }
+}
+
 @available(iOS 17.0, *)
 private struct NativeScheduleSettingsView: View {
     @ObservedObject var preferences: NativeSchedulePreferences
     var scheduleStore: NativeScheduleStore? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var backgroundError = ""
+    @State private var confirmingReset = false
+    @State private var showsPalettes = false
+    /// The last colour picked, kept for when 自定义 is chosen again.
+    @AppStorage("nativeSchedule.customPaletteColor") private var customColor = Int(NativeSchedulePalette.defaultCustomColor)
 
+    /// The Web key "indigo" has always been Web's pink theme (#DB2777), so it is
+    /// named for the colour it shows.
     private let palettes = [
         ("color-glass", "彩色玻璃"), ("green", "绿意"), ("blue", "晴蓝"),
-        ("teal", "青绿"), ("indigo", "靛青"), ("violet", "紫罗兰"),
+        ("teal", "青绿"), ("indigo", "粉色"), ("violet", "紫罗兰"),
         ("orange", "暖橙"), ("rose", "玫瑰"), ("slate", "石墨")
     ]
+    private static let customTitle = "自定义"
 
     var body: some View {
         Form {
+            // The page opens on NapTable's heading card, which carries the
+            // view the timetable opens on.
+            Section {
+                // The same 日/周/月 order as the timetable's own switch.
+                SettingsInfoCard("打开课表时先看", systemImage: defaultViewSymbol,
+                                 detail: defaultViewDetail, iconFill: SettingsIconFill.blue) {
+                    Picker("默认视图", selection: $preferences.defaultView) {
+                        Text("日").tag("day")
+                        Text("周").tag("week")
+                        Text("月").tag("month")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+            }
+
             Section {
                 Toggle("显示教室", isOn: $preferences.showLocation)
                 Toggle("显示教师", isOn: $preferences.showTeacher)
@@ -321,45 +429,80 @@ private struct NativeScheduleSettingsView: View {
             ScheduleCoupleWeekLayoutSetting()
 
             Section {
-                Picker("默认视图", selection: $preferences.defaultView) {
-                    Text("周课表").tag("week")
-                    Text("日课表").tag("day")
-                    Text("月历").tag("month")
-                }
                 Picker("排版密度", selection: $preferences.density) {
                     Text("舒适").tag("comfortable")
                     Text("紧凑").tag("compact")
                 }
                 Toggle("显示日期栏", isOn: $preferences.showDateHeader)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("课程配色")
-                        .font(.subheadline.weight(.medium))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
-                        ForEach(palettes, id: \.0) { value, label in
-                            Button {
-                                preferences.palette = value
-                            } label: {
-                                VStack(spacing: 5) {
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(paletteColor(value))
-                                        .frame(height: 30)
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                                .stroke(preferences.palette == value ? Color.cpuBrand : Color.clear, lineWidth: 2)
-                                        }
-                                    Text(label)
-                                        .font(.caption2)
-                                        .foregroundStyle(preferences.palette == value ? Color.cpuBrand : .secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("选择\(label)配色")
-                        }
+                Toggle(isOn: $preferences.showFreeTimeEntry) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("显示自由时间入口")
+                        Text("有未安排节次的课程时，在课表顶部显示时钟入口。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 Text("课表外观")
+            }
+
+            Section {
+                DisclosureGroup(isExpanded: $showsPalettes.animation(reduceMotion ? nil : .smooth)) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 10)], spacing: 8) {
+                        ForEach(palettes, id: \.0) { value, label in
+                            paletteSwatch(value: value, label: label)
+                        }
+                        paletteSwatch(value: NativeSchedulePalette.customPalette(UInt32(truncatingIfNeeded: customColor)),
+                                      label: Self.customTitle)
+                    }
+                    .padding(.vertical, 8)
+
+                    if NativeSchedulePalette.isCustom(preferences.palette) {
+                        ColorPicker("自定义颜色", selection: customColorBinding, supportsOpacity: false)
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(swatchFill(preferences.palette))
+                            .frame(width: 18, height: 18)
+                            .overlay { Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5) }
+                            .accessibilityHidden(true)
+                        Text("课程配色")
+                        Spacer(minLength: 8)
+                        Text(paletteTitle(preferences.palette))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .transaction { transaction in
+                    if reduceMotion { transaction.disablesAnimations = true }
+                }
+            } header: {
+                Text("配色")
+            } footer: {
+                Text("自定义颜色只保存在本机。")
+            }
+
+            // The term's holidays and make-up days in one list. The timetable
+            // only shows them one day at a time.
+            if let adjustments = scheduleStore?.calendar?.adjustments, !adjustments.isEmpty {
+                Section {
+                    NavigationLink {
+                        ScheduleCalendarAdjustmentsList(adjustments: adjustments)
+                    } label: {
+                        LabeledContent {
+                            Text("\(Set(adjustments.map(\.date)).count) 天")
+                        } label: {
+                            Label("查看生效安排", systemImage: "calendar")
+                        }
+                    }
+                } header: {
+                    Text("假期与调休")
+                } footer: {
+                    Text("本学期课表采用的放假和调休安排，只能查看。")
+                }
             }
 
             Section {
@@ -367,14 +510,15 @@ private struct NativeScheduleSettingsView: View {
                     NativeScheduleBackgroundEditor(preferences: preferences, scheduleStore: scheduleStore)
                 } label: {
                     HStack(spacing: 12) {
-                        NativeScheduleBackground(image: preferences.backgroundImage,
-                                                 visibility: preferences.backgroundVisibility,
+                        NativeScheduleBackground(image: preferences.backgroundImage(dark: colorScheme == .dark),
+                                                 visibility: preferences.backgroundVisibility(dark: colorScheme == .dark),
                                                  blur: preferences.backgroundBlur)
                             .frame(width: 52, height: 52)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("背景")
-                            Text(preferences.hasBackground ? "已设置 · 点按预览和调整" : "课表和小组件的背景图，浅色深色可分开")
+                            Text(!preferences.hasBackground ? "课表和小组件的背景图，浅色深色可分开"
+                                 : preferences.backgroundEnabled ? "已设置 · 点按预览和调整" : "已设置 · 未显示")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -389,8 +533,19 @@ private struct NativeScheduleSettingsView: View {
 
             Section {
                 Button("恢复默认设置", role: .destructive) {
-                    do { try preferences.reset() }
-                    catch { backgroundError = "恢复默认设置失败，请重试。" }
+                    confirmingReset = true
+                }
+                // Anchored on the button, as NapTable anchors its destructive confirmations.
+                .confirmationDialog("恢复默认设置？", isPresented: $confirmingReset, titleVisibility: .visible) {
+                    Button("恢复默认设置", role: .destructive) {
+                        do { try preferences.reset() }
+                        catch { backgroundError = "恢复默认设置失败，请重试。" }
+                    }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text(preferences.hasBackground
+                         ? "显示选项和课程配色将恢复默认，课表背景图片与调整记录也会一并删除。"
+                         : "显示选项和课程配色将恢复默认。")
                 }
             }
         }
@@ -411,20 +566,106 @@ private struct NativeScheduleSettingsView: View {
         }
     }
 
-    private func paletteColor(_ value: String) -> LinearGradient {
-        let colors: [Color]
-        switch value {
-        case "green": colors = [Color(red: 0.73, green: 0.93, blue: 0.78), Color(red: 0.35, green: 0.70, blue: 0.52)]
-        case "blue": colors = [Color(red: 0.73, green: 0.86, blue: 1), Color(red: 0.35, green: 0.54, blue: 0.91)]
-        case "teal": colors = [Color(red: 0.65, green: 0.91, blue: 0.88), Color(red: 0.25, green: 0.67, blue: 0.67)]
-        case "indigo": colors = [Color(red: 0.77, green: 0.78, blue: 1), Color(red: 0.41, green: 0.43, blue: 0.82)]
-        case "violet": colors = [Color(red: 0.88, green: 0.78, blue: 1), Color(red: 0.66, green: 0.43, blue: 0.85)]
-        case "orange": colors = [Color(red: 1, green: 0.86, blue: 0.63), Color(red: 0.92, green: 0.53, blue: 0.22)]
-        case "rose": colors = [Color(red: 1, green: 0.78, blue: 0.85), Color(red: 0.88, green: 0.38, blue: 0.58)]
-        case "slate": colors = [Color(red: 0.83, green: 0.86, blue: 0.91), Color(red: 0.36, green: 0.42, blue: 0.51)]
-        default: colors = [Color(red: 0.47, green: 0.79, blue: 0.69), Color(red: 0.46, green: 0.65, blue: 0.95), Color(red: 0.72, green: 0.59, blue: 0.87)]
+    private var defaultViewSymbol: String {
+        switch preferences.defaultView {
+        case "day": "rectangle.split.1x2"
+        case "month": "calendar"
+        default: "rectangle.split.3x3"
         }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    private var defaultViewDetail: String {
+        switch preferences.defaultView {
+        case "day": "按时间查看一天的课程和日程。"
+        case "month": "按月查看安排，再点进某一天。"
+        default: "并排查看一周课程，方便找空档。"
+        }
+    }
+
+    private func paletteTitle(_ value: String) -> String {
+        if NativeSchedulePalette.isCustom(value) { return Self.customTitle }
+        return palettes.first { $0.0 == value }?.1 ?? "彩色玻璃"
+    }
+
+    /// The colour a palette really gives the timetable: its theme colour, or
+    /// for 彩色玻璃 a sweep of course colours.
+    private func swatchFill(_ value: String) -> AnyShapeStyle {
+        if let brand = NativeSchedulePalette.brand(for: value) { return AnyShapeStyle(brand.color) }
+        return AnyShapeStyle(AngularGradient(
+            colors: [Color(red: 0.47, green: 0.79, blue: 0.69), Color(red: 0.46, green: 0.65, blue: 0.95),
+                     Color(red: 0.72, green: 0.59, blue: 0.87), Color(red: 0.95, green: 0.62, blue: 0.55),
+                     Color(red: 0.47, green: 0.79, blue: 0.69)],
+            center: .center))
+    }
+
+    /// NapTable's theme swatch: a 32pt disc with a ring and a check when chosen.
+    private func paletteSwatch(value: String, label: String) -> some View {
+        let custom = NativeSchedulePalette.isCustom(value)
+        let selected = custom ? NativeSchedulePalette.isCustom(preferences.palette) : preferences.palette == value
+        return Button {
+            preferences.palette = value
+        } label: {
+            VStack(spacing: 6) {
+                Circle()
+                    .fill(swatchFill(value))
+                    .frame(width: 32, height: 32)
+                    .overlay {
+                        if custom {
+                            Image(systemName: "eyedropper")
+                                .font(.caption)
+                                .foregroundStyle(.primary)
+                                .padding(4)
+                                .background(.background, in: Circle())
+                        }
+                    }
+                    .padding(5)
+                    .overlay {
+                        Circle().strokeBorder(.primary, lineWidth: 2)
+                            .animation(reduceMotion ? nil : .themeColorChange) { ring in
+                                ring.opacity(selected ? 1 : 0)
+                            }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .background(.background, in: Circle())
+                            .animation(reduceMotion ? nil : .themeColorChange) { checkmark in
+                                checkmark.opacity(selected ? 1 : 0)
+                            }
+                    }
+                    .accessibilityHidden(true)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label)配色")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private var customColorBinding: Binding<Color> {
+        Binding(
+            get: { NativeSchedulePalette.RGBA(UInt32(truncatingIfNeeded: customColor)).color },
+            set: { color in
+                var red = CGFloat.zero, green = CGFloat.zero, blue = CGFloat.zero, alpha = CGFloat.zero
+                let resolved = UIColor(color)
+                if !resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+                    var white = CGFloat.zero
+                    guard resolved.getWhite(&white, alpha: &alpha) else { return }
+                    (red, green, blue) = (white, white, white)
+                }
+                func byte(_ value: CGFloat) -> UInt32 { UInt32((min(max(value, 0), 1) * 255).rounded()) }
+                let hex = byte(red) << 16 | byte(green) << 8 | byte(blue)
+                customColor = Int(hex)
+                preferences.palette = NativeSchedulePalette.customPalette(hex)
+            }
+        )
     }
 
 }
@@ -440,8 +681,29 @@ private struct LiveActivitySettingsSection: View {
     }
 
     var body: some View {
+        // A drawing of what the switch below does. It never starts an activity.
+        LiveActivityDemo()
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+        // Switched off in the system, nothing below takes effect: said before anything else.
+        if !ActivityAuthorizationInfo().areActivitiesEnabled {
+            Section {
+                HStack {
+                    Label("系统已关闭实时活动", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                    Spacer(minLength: 8)
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        Link("打开设置", destination: url)
+                            .fontWeight(.semibold)
+                    }
+                }
+            }
+        }
+
         Section {
-            Toggle("灵动岛课程活动", isOn: Binding(
+            Toggle("显示实时活动", isOn: Binding(
                 get: { enabled },
                 set: { value in
                     enabled = value
@@ -451,36 +713,47 @@ private struct LiveActivitySettingsSection: View {
             if let message = controller.recoveryMessage {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
-            if enabled {
-                Picker("课前提醒", selection: Binding(get: { controller.leadMinutes }, set: { controller.setLeadMinutes($0) })) {
+        }
+
+        // Always listed, so what can be adjusted is known before the switch is on.
+        Section {
+            Picker("提前显示", selection: Binding(get: { controller.leadMinutes }, set: { controller.setLeadMinutes($0) })) {
+                Text("15 分钟").tag(15)
+                Text("30 分钟").tag(30)
+                Text("1 小时").tag(60)
+            }
+            if NativeCoupleService.shared.isActive || NativeScheduleSharingService.shared.library.cared != nil {
+                Picker("TA 和关心的课表提前", selection: Binding(get: { controller.sharedLeadMinutes },
+                                                          set: { controller.setSharedLeadMinutes($0) })) {
                     Text("15 分钟").tag(15)
                     Text("30 分钟").tag(30)
                     Text("1 小时").tag(60)
                 }
-                Picker("连堂课计时", selection: Binding(get: { controller.timingMode }, set: { controller.setTimingMode($0) })) {
-                    Text("整堂计时").tag(ScheduleLiveActivityAttributes.TimingMode.whole)
-                    Text("分节计时").tag(ScheduleLiveActivityAttributes.TimingMode.segmented)
-                }
-                if NativeCoupleService.shared.isActive || NativeScheduleSharingService.shared.library.cared != nil {
-                    Picker("TA 和关心的课表提前", selection: Binding(get: { controller.sharedLeadMinutes },
-                                                              set: { controller.setSharedLeadMinutes($0) })) {
-                        Text("15 分钟").tag(15)
-                        Text("30 分钟").tag(30)
-                        Text("1 小时").tag(60)
-                    }
-                }
-                if controller.supportsBeforeClassOnly {
-                    Toggle("上课时收起", isOn: Binding(get: { controller.beforeClassOnly },
-                                                   set: { controller.setBeforeClassOnly($0) }))
-                }
-                if controller.supportsAgenda {
-                    Toggle("日程也显示实时活动", isOn: Binding(get: { controller.showsAgenda },
-                                                       set: { controller.setShowsAgenda($0) }))
-                }
-                if #available(iOS 26.0, *) {
-                    Toggle("锁屏玻璃背景", isOn: Binding(get: { controller.glassBackground },
-                                                     set: { controller.setGlassBackground($0) }))
-                }
+            }
+            if controller.supportsBeforeClassOnly {
+                Toggle("上课时收起", isOn: Binding(get: { controller.beforeClassOnly },
+                                               set: { controller.setBeforeClassOnly($0) }))
+            }
+            // Off: a run of periods counts down to its last bell. On: each period and each break has its own countdown.
+            Toggle("每节课单独计时", isOn: Binding(get: { controller.timingMode == .segmented },
+                                             set: { controller.setTimingMode($0 ? .segmented : .whole) }))
+            if controller.supportsAgenda {
+                Toggle("日程也显示实时活动", isOn: Binding(get: { controller.showsAgenda },
+                                                   set: { controller.setShowsAgenda($0) }))
+            }
+            if #available(iOS 26.0, *) {
+                Toggle("锁屏玻璃背景", isOn: Binding(get: { controller.glassBackground },
+                                                 set: { controller.setGlassBackground($0) }))
+            }
+        } header: {
+            Text("显示方式")
+        } footer: {
+            if !enabled { Text("开启实时活动后，可调整显示方式。") }
+        }
+        .disabled(!enabled)
+
+        Section {
+            if enabled {
                 if #available(iOS 26.0, *) { Text(controller.coverageStatus).font(.footnote).foregroundStyle(.secondary) }
                 ForEach(controller.conflicts) { conflict in
                     Picker("\(conflict.dateKey) 第 \(conflict.period) 节", selection: Binding(
@@ -528,20 +801,13 @@ private struct LiveActivitySettingsSection: View {
                     }
                 }
             }
-            if !ActivityAuthorizationInfo().areActivitiesEnabled {
-                Label("系统设置中未允许实时活动", systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-            }
-        } header: {
-            Label("灵动岛", systemImage: "rectangle.topthird.inset.filled")
         } footer: {
-            Text("iOS 26 及以上每次打开 App 安排未来 7 天课程；iOS 18–25 使用远程启动。每次课程独立计时，在最后一节下课时收起。手动移除后，下次打开 App 可恢复尚未结束的课程。")
+            Text("iOS 26 及以上每次打开 App 安排未来 7 天课程；iOS 18–25 使用远程启动。每次课程独立计时，在最后一节下课时收起。手动移除后，下次打开 App 时会询问是否继续提醒这节课。")
             if controller.supportsAgenda {
                 Text("日程也显示实时活动：有具体时间、还没勾掉的日程，和课程一样提前显示倒计时，到结束时间收起；没有结束时间的到开始时收起。结束时间按 \(controller.timing?.clock?.stepMinutes ?? 5) 分钟取整。")
             }
             if controller.supportsBeforeClassOnly {
-                Text("上课时收起：只在课前提醒到上课这段时间显示，上课那一刻收起，下课后等下一节课的提醒时间再出现。紧接着上一节的课，课前没有可显示的时间，不显示。")
+                Text("上课时收起：只从提前显示的时间到上课这一段显示，上课那一刻收起；自己的课每到课间再出现，倒计时到下一节上课，下课后等下一节课提前显示的时间。紧接着上一节、中间没有课间的课，课前没有可显示的时间，不显示。")
             }
             Text(controller.broadcastStatus)
         }
@@ -552,6 +818,7 @@ private struct LiveActivitySettingsSection: View {
         case .active: return "checkmark.circle.fill"
         case .failed: return "exclamationmark.triangle.fill"
         case .unavailable: return "minus.circle"
+        case .limited: return "hourglass"
         case .disabled: return "pause.circle"
         case .waiting: return "clock"
         }
@@ -560,7 +827,7 @@ private struct LiveActivitySettingsSection: View {
     private var statusColor: Color {
         switch controller.status {
         case .active: return .cpuBrand
-        case .failed, .unavailable: return .orange
+        case .failed, .unavailable, .limited: return .orange
         case .disabled, .waiting: return .secondary
         }
     }
@@ -578,8 +845,9 @@ struct NativeWidgetSetupView: View {
             WidgetSettingsSection(session: session)
             .navigationTitle("iPhone 小组件")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", systemImage: "xmark") { dismiss() }
+                        .scheduleDismissButtonStyle()
                 }
             }
         }
@@ -598,7 +866,7 @@ private struct WidgetSettingsSection: View {
 
     private let themes = [
         ("color-glass", "彩色玻璃"), ("green", "绿"), ("blue", "蓝"),
-        ("teal", "青"), ("indigo", "靛蓝"), ("violet", "紫"),
+        ("teal", "青"), ("indigo", "粉"), ("violet", "紫"),
         ("orange", "橙"), ("rose", "玫瑰"), ("slate", "灰")
     ]
 
@@ -632,12 +900,53 @@ private struct WidgetSettingsSection: View {
             }
     }
 
+    private func guideStep(_ number: Int, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(Color.cpuBrand, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("第 \(number) 步，\(title)。\(detail)")
+    }
+
+    /// How the widget list is reached from a jiggling Home Screen: iOS 18 moved
+    /// it behind 编辑, earlier systems have a ＋ in the corner.
+    private static var addInstructions: String {
+        if #available(iOS 18.0, *) {
+            return "轻点屏幕顶部的“编辑”，再选“添加小组件”。"
+        } else {
+            return "轻点屏幕顶部的“＋”，打开小组件列表。"
+        }
+    }
+
     @ViewBuilder
     private var sections: some View {
         Section {
             LabeledContent("状态", value: session.widgetSettings.isConfigured ? "课表已同步" : "等待课表同步")
         } footer: {
-            Text("上面是按现在的设置画的示例课表。在桌面或锁屏添加“临近课程”“今日课表”“两日课表”“本周课表”或“日程”，小组件直接用 App 里的课表，打开 App 同步后自动更新。")
+            Text(session.widgetSettings.isConfigured
+                 ? "上面是按现在的设置和你的课表画的。小组件直接用 App 里的课表，打开 App 同步后自动更新。"
+                 : "上面是按现在的设置画的示例课表；同步课表后换成你自己的。")
+        }
+
+        Section {
+            guideStep(1, "长按主屏幕空白处", "回到主屏幕，长按空白处，直到 App 图标开始抖动。")
+            guideStep(2, "找到药大拾间", Self.addInstructions + "搜索“药大拾间”。")
+            guideStep(3, "选好尺寸，添加到桌面", "左右滑动，选择“临近课程”“今日课表”“两日课表”“本周课表”“今日概览”或“日程”及尺寸，轻点“添加小组件”，再轻点“完成”。")
+        } header: {
+            Label("如何添加小组件", systemImage: "plus.square.on.square")
+        } footer: {
+            Text("锁屏小组件在锁屏上长按，轻点“自定”后添加。")
         }
 
         Section {
@@ -742,9 +1051,10 @@ private struct WidgetSettingsSection: View {
 }
 
 /// The widget as it will look with the settings on this page, drawn by the
-/// extension's own views over a sample day (Wednesday-like: one class over,
-/// one on, two to come). The countdown and progress stand still at the
-/// sample's moment; on the home screen they run.
+/// extension's own views from the timetable the widgets have, as it stands
+/// now. Until one has been synced it is a sample day (Wednesday-like: one
+/// class over, one on, two to come). The countdown and progress stand still at
+/// that moment; on the home screen they run.
 @available(iOS 17.0, *)
 struct NativeWidgetPreview: View {
     enum Size: String, CaseIterable {
@@ -789,6 +1099,28 @@ struct NativeWidgetPreview: View {
     let options: WidgetDisplayOptions
     let theme: String
     let widgetStyle: String
+    /// Which widget is drawn, with its own background: a timetable widget, or
+    /// the 日程 widget for the 小组件背景 page.
+    var background = WidgetBackgroundKind.courses
+    /// Read once: the page's switches redraw the preview many times.
+    @State private var entry = NativeWidgetPreview.entry
+    @State private var agendaEntry = NativeWidgetPreview.agendaEntry
+
+    /// The widgets' settings as they are saved, for pages that do not edit them.
+    init(size: Size, background: WidgetBackgroundKind = .courses) {
+        let defaults = UserDefaults(suiteName: NextWidgetConfiguration.appGroup)
+        self.init(size: size, options: WidgetDisplayOptions.load(defaults: defaults),
+                  theme: defaults?.string(forKey: NextWidgetConfiguration.widgetThemeKey) ?? "color-glass",
+                  widgetStyle: defaults?.string(forKey: NextWidgetConfiguration.widgetStyleKey) ?? "follow")
+        self.background = background
+    }
+
+    init(size: Size, options: WidgetDisplayOptions, theme: String, widgetStyle: String) {
+        self.size = size
+        self.options = options
+        self.theme = theme
+        self.widgetStyle = widgetStyle
+    }
 
     /// The pinned preview never takes more of the screen than this.
     private static let maxHeight: CGFloat = 196
@@ -812,10 +1144,18 @@ struct NativeWidgetPreview: View {
             .overlay {
                 GeometryReader { proxy in
                     let scale = min(proxy.size.width / points.width, proxy.size.height / points.height)
-                    ScheduleWidgetView(kind: size.kind, entry: Self.sample, overrides: overrides)
+                    Group {
+                        if background == .agenda {
+                            AgendaWidgetView(entry: agendaEntry, overrides: overrides)
+                        } else {
+                            ScheduleWidgetView(kind: size.kind, entry: entry, overrides: overrides)
+                        }
+                    }
+                        // The widgets do not follow the app's text size.
+                        .dynamicTypeSize(.large)
                         .padding(16)
                         .frame(width: points.width, height: points.height)
-                        .background(ScheduleWidgetBackground(style: style))
+                        .background(ScheduleWidgetBackground(style: style, kind: background))
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
                         .scaleEffect(scale)
@@ -826,7 +1166,7 @@ struct NativeWidgetPreview: View {
             .frame(maxWidth: .infinity)
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(size.title)小组件预览")
+            .accessibilityLabel("\(size.title)\(background == .agenda ? "日程" : "")小组件预览")
     }
 
     /// The extension reads the same JSON the app writes, so go through it.
@@ -834,6 +1174,21 @@ struct NativeWidgetPreview: View {
         guard let data = try? JSONEncoder().encode(options),
               let value = try? JSONDecoder().decode(ScheduleWidgetDisplayOptions.self, from: data) else { return .default }
         return value
+    }
+
+    /// What the 日程 widget would show now; a sample fortnight until the app has written its 日程.
+    private static var agendaEntry: AgendaWidgetEntry {
+        let now = Date()
+        guard let entry = AgendaWidgetProvider.entries(at: now, filter: AgendaWidgetFilter()).first,
+              case .loaded = entry.state else { return .sample(at: now) }
+        return entry
+    }
+
+    /// What the widgets would show now from the timetable the app has written for them.
+    private static var entry: ScheduleEntry {
+        guard let record = ScheduleLocalDays.record() else { return sample }
+        let now = Date()
+        return ScheduleEntry(date: now, state: .loaded(ScheduleLocalDays.payload(record: record, now: now)))
     }
 
     /// This week with a sample timetable, at 10:20 on its Wednesday: the second class is on,
@@ -872,5 +1227,39 @@ struct NativeWidgetPreview: View {
             strictDate: true, stale: false, today: days.first { $0.isToday == true }, days: nil, weekDays: days
         )
         return ScheduleEntry(date: today.addingTimeInterval((10 * 60 + 20) * 60), state: .loaded(payload))
+    }
+}
+
+/// A sample week-view card at the chosen text size, so the setting shows what
+/// it changes. NapTable's sample course, with its 3pt theme-coloured bar.
+@available(iOS 17.0, *)
+private struct ScheduleTextSizePreview: View {
+    let scale: Double
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Capsule()
+                .fill(Color.cpuBrand.opacity(0.35))
+                .frame(width: 3)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("08:30–09:15")
+                    .font(.system(size: 11 * scale).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Text("高等数学")
+                    .font(.system(size: 14 * scale, weight: .semibold))
+                Text("微积分基础与习题讲解")
+                    .font(.system(size: 12 * scale))
+                    .foregroundStyle(.secondary)
+                Text("教学楼 302")
+                    .font(.system(size: 12 * scale))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 4)
+        .animation(.smooth, value: scale)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("预览")
     }
 }

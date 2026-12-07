@@ -37,12 +37,13 @@ final class WatchBackgroundDelegate: NSObject, WKApplicationDelegate {
     private func completeIfReady() {
         // Run after queued main-actor snapshot validation and atomic storage work.
         Task { @MainActor [weak self] in
-            await Task.yield()
             guard let self else { return }
-            self.taskFinisher.completeIfReady(
-                activated: WCSession.default.activationState == .activated,
-                hasContentPending: WCSession.default.hasContentPending
-            )
+            let coordinator = WatchScheduleStore.shared.coordinator
+            await self.taskFinisher.completeIfReady(after: {
+                await coordinator.waitUntilIdle()
+            }, transportReady: {
+                WCSession.default.activationState == .activated && !WCSession.default.hasContentPending
+            }, localIdle: { coordinator.isIdle })
         }
     }
 

@@ -109,11 +109,11 @@ nonisolated struct ChineseHolidayCountdown: Equatable, Sendable {
     /// 距离假期第一天还有几天；0 表示今天就在假期里。
     let daysAway: Int
 
-    /// 「距中秋节还有」「今天是中秋节」。
+    /// 「距离中秋节还有」「今天是中秋节」。
     var leading: String {
         switch daysAway {
         case 0: return "今天是\(window.name)"
-        default: return "距\(window.name)还有"
+        default: return "距离\(window.name)还有"
         }
     }
 

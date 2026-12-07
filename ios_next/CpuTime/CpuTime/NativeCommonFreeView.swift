@@ -1,18 +1,19 @@
 import SwiftUI
 
 /// 找共同空闲: pick whose timetables to compare, the dates, the shortest window
-/// worth having and the part of the day; the free times come out by date,
+/// worth having and the parts of the day; the free times come out by date,
 /// each day drawn as a bar of classes and gaps. A window can become a 日程.
 @available(iOS 17.0, *)
 struct NativeCommonFreeView: View {
     @ObservedObject var store: NativeScheduleStore
-    /// Opens a new 日程 at that date and time, after this page has closed.
-    var createAgenda: ((_ date: String, _ start: String) -> Void)?
+    /// Opens a new 日程 on that date from the start to the end time, after this page has closed.
+    var createAgenda: ((_ date: String, _ start: String, _ end: String) -> Void)?
 
     @ObservedObject private var couple = NativeCoupleService.shared
     @ObservedObject private var sharing = NativeScheduleSharingService.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var mine: NativeScheduleSnapshot?
     @State private var includesPartner = true
@@ -20,23 +21,41 @@ struct NativeCommonFreeView: View {
     @State private var from: Date = .now
     @State private var to: Date = Calendar.current.date(byAdding: .day, value: 6, to: .now) ?? .now
     @State private var minimum = 60
-    @State private var span: Span = .all
+    @State private var periods: Set<Period> = Set(Period.allCases)
     @State private var days: [ScheduleCommonFree.Day] = []
+    /// No result yet: the spinner shows. Afterwards the last result stays on
+    /// screen while a new one is worked out.
     @State private var loading = true
 
-    enum Span: String, CaseIterable, Identifiable {
-        case day = "白天", evening = "晚上", all = "全天"
-        var id: String { rawValue }
-        var range: (Int, Int) {
+    /// 上午, 下午 and 晚上 can be combined; at least one stays chosen. The
+    /// evening runs to 22:30, when the last class is long over.
+    enum Period: Int, CaseIterable, Identifiable {
+        case morning, afternoon, evening
+        var id: Int { rawValue }
+        var title: String {
             switch self {
-            case .day: return (8 * 60, 18 * 60)
-            case .evening: return (18 * 60, 22 * 60 + 30)
-            case .all: return (8 * 60, 22 * 60 + 30)
+            case .morning: return "上午"
+            case .afternoon: return "下午"
+            case .evening: return "晚上"
+            }
+        }
+        var range: ClosedRange<Int> {
+            switch self {
+            case .morning: return (8 * 60)...(12 * 60)
+            case .afternoon: return (12 * 60)...(18 * 60)
+            case .evening: return (18 * 60)...(22 * 60 + 30)
             }
         }
     }
 
-    private static let durations = [30, 60, 120, 180]
+    /// The chosen parts of the day, those that touch joined into one span.
+    private var spans: [ClosedRange<Int>] {
+        ScheduleCommonFree.merge(Period.allCases.filter(periods.contains).map(\.range))
+    }
+
+    /// Shares the publisher stopped are listed and can be compared, but say
+    /// so: their copy no longer follows changes. They are never picked by default.
+    private var shares: [NativeSharedSchedule] { sharing.library.schedules }
 
     private var partnerSnapshot: NativeScheduleSnapshot? {
         guard couple.isActive else { return nil }
@@ -58,7 +77,8 @@ struct NativeCommonFreeView: View {
 
     private var inputKey: String {
         [String(includesPartner), chosenShares.sorted().joined(separator: ","), NativeOccurrenceDates.string(from),
-         NativeOccurrenceDates.string(to), String(minimum), span.rawValue, String(mine != nil)].joined(separator: "|")
+         NativeOccurrenceDates.string(to), String(minimum), periods.map { String($0.rawValue) }.sorted().joined(),
+         String(mine != nil)].joined(separator: "|")
     }
 
     var body: some View {
@@ -76,20 +96,21 @@ struct NativeCommonFreeView: View {
             .navigationTitle("找共同空闲")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", systemImage: "xmark") { dismiss() }
                 }
             }
         }
         .tint(.cpuBrand)
         .task {
             if chosenShares.isEmpty, partnerSnapshot == nil,
-               let code = sharing.library.cared?.meta.code ?? sharing.library.schedules.first?.meta.code {
+               let code = sharing.library.cared?.meta.code ?? shares.first(where: { !$0.revoked })?.meta.code {
                 chosenShares = [code]
             }
             mine = await store.snapshotForCalendarImport()
         }
-        .task(id: inputKey) { compute() }
+        // A newer choice cancels the calculation still running for the older one.
+        .task(id: inputKey) { await compute() }
     }
 
     // MARK: People
@@ -108,9 +129,10 @@ struct NativeCommonFreeView: View {
                         }
                         .disabled(partnerSnapshot == nil)
                     }
-                    ForEach(sharing.library.schedules) { schedule in
+                    ForEach(shares) { schedule in
                         let code = schedule.meta.code
-                        person(name: schedule.name, detail: schedule.calendar.school.trimmedNonEmpty ?? "分享课表",
+                        person(name: schedule.name,
+                               detail: schedule.revoked ? "已停止分享" : schedule.calendar.school.trimmedNonEmpty ?? "分享课表",
                                tint: .teal, symbol: nil, selected: chosenShares.contains(code)) {
                             if chosenShares.contains(code) { chosenShares.remove(code) } else { chosenShares.insert(code) }
                         }
@@ -118,7 +140,12 @@ struct NativeCommonFreeView: View {
                 }
                 .padding(.vertical, 2)
             }
-            if !couple.isActive && sharing.library.schedules.isEmpty {
+            if chosenShares.contains(where: { code in shares.contains { $0.meta.code == code && $0.revoked } }) {
+                Text("已停止分享的课表不会再更新，比较的是最后保存的那份。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if !couple.isActive && shares.isEmpty {
                 Text("保存同学的分享码或绑定情侣课表后，就能在这里一起比较。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -172,40 +199,69 @@ struct NativeCommonFreeView: View {
 
     private var conditionsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("条件", trailing: nil)
+            sectionTitle("查找范围", trailing: nil)
             VStack(spacing: 0) {
                 Group {
                     DatePicker("开始日期", selection: $from, displayedComponents: .date)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                     Divider().padding(.leading, 14)
-                    DatePicker("结束日期", selection: $to, in: from..., displayedComponents: .date)
+                    DatePicker("截止日期", selection: $to, in: from..., displayedComponents: .date)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                 }
                 .environment(\.locale, Locale(identifier: "zh_CN"))
                 Divider().padding(.leading, 14)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("至少空出").font(.subheadline).foregroundStyle(.secondary)
-                    Picker("至少空出", selection: $minimum) {
-                        ForEach(Self.durations, id: \.self) { Text($0 < 60 ? "\($0) 分钟" : "\($0 / 60) 小时").tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                // Half an hour to a whole working day, in half hours.
+                Stepper(value: $minimum, in: 30...480, step: 30) {
+                    LabeledContent("至少空闲", value: ScheduleCommonFree.durationText(minimum))
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.vertical, 8)
                 Divider().padding(.leading, 14)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("时段").font(.subheadline).foregroundStyle(.secondary)
-                    Picker("时段", selection: $span) {
-                        ForEach(Span.allCases) { Text($0.rawValue).tag($0) }
+                VStack(alignment: .leading, spacing: 2) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            Text("查找时段")
+                            Spacer(minLength: 8)
+                            ForEach(Period.allCases) { periodChip($0) }
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("查找时段")
+                            HStack(spacing: 8) { ForEach(Period.allCases) { periodChip($0) } }
+                        }
                     }
-                    .pickerStyle(.segmented)
+                    Text("每天 " + spans.map { "\(ScheduleCommonFree.clock($0.lowerBound))–\(ScheduleCommonFree.clock($0.upperBound))" }
+                        .joined(separator: "、"))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.vertical, 6)
             }
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .onChange(of: from) { _, value in if to < value { to = value } }
+    }
+
+    /// Multiple choice; the last chosen part cannot be turned off.
+    private func periodChip(_ period: Period) -> some View {
+        let isOn = periods.contains(period)
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                if !isOn { periods.insert(period) } else if periods.count > 1 { periods.remove(period) }
+            }
+        } label: {
+            Text(period.title)
+                .font(.subheadline.weight(isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? Color.cpuBrand : Color.primary)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 32)
+                .background(isOn ? AnyShapeStyle(Color.cpuBrand.opacity(0.14)) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill)),
+                            in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     // MARK: Results
@@ -214,15 +270,26 @@ struct NativeCommonFreeView: View {
     private var resultsSection: some View {
         let total = days.reduce(0) { $0 + $1.windows.count }
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("空闲时段", trailing: loading ? nil : total == 0 ? nil : "\(total) 段")
+            HStack {
+                Text("空闲时段").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Text("\(total) 个时段")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText(value: Double(total)))
+                    .opacity(loading ? 0 : 1)
+            }
+            .padding(.horizontal, 4)
             if loading {
                 HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 30)
             } else if days.isEmpty {
-                emptyCard("所选日期不在大家都有课表的学期内", symbol: "calendar.badge.exclamationmark")
+                emptyCard("没有合适的时段", detail: "所选日期不在大家都有课表的学期内，请选择共同学期内的日期。")
             } else if total == 0 {
-                emptyCard("这些天没有满足条件的共同空闲，试试缩短时长或换个时段", symbol: "moon.zzz")
+                emptyCard("没有合适的时段", detail: "试试缩短时长，或多选几个时段。")
             } else {
-                ForEach(days.filter { !$0.windows.isEmpty }) { day in dayCard(day) }
+                ForEach(days.filter { !$0.windows.isEmpty }) { day in
+                    dayCard(day).transition(.opacity)
+                }
             }
             Text("比较的是各自的课表（含停课、调课和调休），不包括日程等个人安排。")
                 .font(.caption)
@@ -232,7 +299,8 @@ struct NativeCommonFreeView: View {
     }
 
     private func dayCard(_ day: ScheduleCommonFree.Day) -> some View {
-        let (earliest, latest) = span.range
+        let earliest = spans.first?.lowerBound ?? 8 * 60
+        let latest = spans.last?.upperBound ?? 22 * 60 + 30
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(NativeOccurrenceText.date(day.date)).font(.headline)
@@ -244,7 +312,7 @@ struct NativeCommonFreeView: View {
                         .background(Color.cpuBrand.opacity(0.12), in: Capsule())
                 }
                 Spacer()
-                Text("\(day.windows.count) 段").font(.caption).foregroundStyle(.secondary)
+                Text("\(day.windows.count) 个时段").font(.caption).foregroundStyle(.secondary)
             }
             ScheduleFreeDayBar(day: day, earliest: earliest, latest: latest)
             VStack(spacing: 8) {
@@ -268,7 +336,8 @@ struct NativeCommonFreeView: View {
                 Button {
                     dismiss()
                     let date = window.date, start = ScheduleCommonFree.clock(window.start)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { createAgenda(date, start) }
+                    let end = ScheduleCommonFree.clock(window.end)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { createAgenda(date, start, end) }
                 } label: {
                     Label("建日程", systemImage: "calendar.badge.plus")
                         .font(.subheadline.weight(.semibold))
@@ -281,10 +350,12 @@ struct NativeCommonFreeView: View {
         }
     }
 
-    private func emptyCard(_ text: String, symbol: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 30)).foregroundStyle(.tertiary)
-            Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+    private func emptyCard(_ title: String, detail: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 30)).foregroundStyle(.tertiary)
+                .padding(.bottom, 4)
+            Text(title).font(.headline)
+            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
@@ -308,14 +379,23 @@ struct NativeCommonFreeView: View {
         return nil
     }
 
-    private func compute() {
-        guard mine != nil else { loading = true; return }
-        let (earliest, latest) = span.range
-        days = ScheduleCommonFree.days(
-            participants, from: NativeOccurrenceDates.string(from), to: NativeOccurrenceDates.string(to),
-            earliest: earliest, latest: latest, minimum: minimum
-        )
-        loading = false
+    /// Expands everybody's semester off the main thread. The previous result
+    /// stays until the new one is ready, then fades over in 0.2s (at once
+    /// under Reduce Motion, and the first time).
+    private func compute() async {
+        guard mine != nil else { return }
+        let snapshots = participants
+        let first = NativeOccurrenceDates.string(from), last = NativeOccurrenceDates.string(to)
+        let spans = spans, minimum = minimum
+        let worker = Task.detached(priority: .userInitiated) {
+            ScheduleCommonFree.days(snapshots, from: first, to: last, spans: spans, minimum: minimum)
+        }
+        let next = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled else { return }
+        withAnimation(loading || reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            days = next
+            loading = false
+        }
     }
 }
 

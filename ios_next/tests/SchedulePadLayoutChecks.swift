@@ -15,8 +15,11 @@ struct SchedulePadLayoutChecks {
         // A phone, or the iPad on its side: the grid is already taller, so nothing changes.
         precondition(row(560) == 44)
         precondition(row(0) == 44)
-        // Never past 2.4 times the chosen height, however tall the window.
-        precondition(row(4000) == 105, "\(row(4000))")
+        // Never past 96 points, however tall the window; a compact row stops
+        // sooner, at 2.4 times its height, and a taller chosen row stays as chosen.
+        precondition(row(4000) == 96, "\(row(4000))")
+        precondition(row(4000, base: 30) == 72, "\(row(4000, base: 30))")
+        precondition(row(4000, base: 110) == 110, "\(row(4000, base: 110))")
         // The user's own row height is the floor, compact or enlarged.
         precondition(row(700, base: 40) == 50)
         precondition(row(700, base: 66) == 66)
@@ -44,6 +47,49 @@ struct SchedulePadLayoutChecks {
         precondition(SchedulePadLayout.monthLineLimit(rowHeight: 104, reserved: 58, lineHeight: 15) == 3)
         precondition(SchedulePadLayout.monthLineLimit(rowHeight: 126, reserved: 42, lineHeight: 18) == 4)
         precondition(SchedulePadLayout.monthLineLimit(rowHeight: 60, reserved: 42, lineHeight: 18) == 3)
+
+        // The month's type: 1 on a 350-point calendar, growing with the width up to 1.4.
+        precondition(ScheduleMonthLayout.textScale(width: 350) == 1)
+        precondition(abs(ScheduleMonthLayout.textScale(width: 361) - 361.0 / 350) < 0.0001)
+        precondition(ScheduleMonthLayout.textScale(width: 700) == 1.4)
+        precondition(ScheduleMonthLayout.textScale(width: 1200) == 1.4)
+        // A narrow phone, and a calendar not yet measured, stay at 1.
+        precondition(ScheduleMonthLayout.textScale(width: 288) == 1)
+        precondition(ScheduleMonthLayout.textScale(width: 0) == 1)
+        // A larger text size scales it, as far as seven 32-point columns still fit.
+        let largeType = ScheduleMonthLayout.textScale(width: 361, dynamicTypeScale: 1.5)
+        precondition(abs(largeType - (361.0 - 44) / 7 / 32) < 0.0001, "\(largeType)")
+        precondition(ScheduleMonthLayout.textScale(width: 361, dynamicTypeScale: 0.9) < 1)
+        // The date's share of a cell at the default size: 6 + 30 + 3 + 12 + 2.
+        precondition(ScheduleMonthLayout.dateHeight(scale: 1) == 53)
+        precondition(SchedulePadLayout.monthLineLimit(rowHeight: 50 + ScheduleMonthLayout.dateHeight(scale: 1),
+                                                      reserved: ScheduleMonthLayout.dateHeight(scale: 1) + 4,
+                                                      lineHeight: 15) == 3)
+
+        // The 休/班 badge stands 5 points proud of the disc where the cell has
+        // the room, and is drawn in by what a narrow cell lacks.
+        precondition(ScheduleMonthLayout.badgeReach(cellWidth: 44, scale: 1) == 5)
+        precondition(ScheduleMonthLayout.badgeReach(cellWidth: 0, scale: 1) == 5)
+        // 格子 on a 320-point phone: 26.7 points for the label and 2 of padding each side.
+        let narrow = ScheduleMonthLayout.badgeReach(cellWidth: 26.7, scale: 1, slack: 2)
+        precondition(abs(narrow - 0.35) < 0.0001, "\(narrow)")
+        precondition(ScheduleMonthLayout.badgeReach(cellWidth: 20, scale: 1) == 0)
+
+        // 当天安排 keeps room for four 54-point lines, 8 points apart, whatever the day holds.
+        precondition(ScheduleMonthLayout.previewRows == 4)
+        precondition(ScheduleMonthLayout.previewHeight(rowHeight: 54) == 240)
+        precondition(ScheduleMonthLayout.previewHeight(rowHeight: 54, rows: 1) == 54)
+
+        // The day a month marks: the day 今 is heading for, the day picked, today, the 1st.
+        precondition(ScheduleMonthLayout.selection(in: "2026-12", selected: "2026-12-20", today: "2026-12-07") == "2026-12-20")
+        precondition(ScheduleMonthLayout.selection(in: "2026-12-01", selected: "2026-11-20", today: "2026-12-07") == "2026-12-07")
+        precondition(ScheduleMonthLayout.selection(in: "2027-01", selected: "2026-12-20", today: "2026-12-07") == "2027-01-01")
+        precondition(ScheduleMonthLayout.selection(in: "2026-12", selected: "2026-12-20", returning: "2026-12-07",
+                                                   today: "2026-12-07") == "2026-12-07")
+        // The month 今 is leaving keeps its own day.
+        precondition(ScheduleMonthLayout.selection(in: "2027-01", selected: "2027-01-15", returning: "2026-12-07",
+                                                   today: "2026-12-07") == "2027-01-15")
+        precondition(ScheduleMonthLayout.selection(in: "", selected: nil, today: nil) == nil)
 
         // The small month: whole weeks from Monday.
         let november = ScheduleMiniMonthGrid.weeks(month: "2026-11")

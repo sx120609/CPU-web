@@ -95,7 +95,7 @@ struct WatchAgendaListView: View {
                 ForEach(sections) { section in
                     Section(section.title) {
                         ForEach(section.items) { item in
-                            WatchAgendaRow(item: item, showsDate: section.title == "之后" || section.title == "已过日期") {
+                            WatchAgendaRow(item: item, showsDate: section.title == "之后" || section.title == "已逾期") {
                                 store.toggle(item)
                             }
                         }
@@ -113,6 +113,7 @@ struct WatchAgendaListView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .watchScrollEdge()
         .navigationTitle("日程")
     }
 }
@@ -134,7 +135,7 @@ private struct WatchAgendaRow: View {
                         .strikethrough(item.done)
                         .foregroundStyle(item.done ? .secondary : .primary)
                         .lineLimit(2)
-                    let detail = [showsDate ? Self.shortDate(item.date) : "", item.timeText, item.location].filter { !$0.isEmpty }.joined(separator: " · ")
+                    let detail = [showsDate ? item.dayText : "", item.timeText, item.location].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !detail.isEmpty {
                         Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -143,11 +144,5 @@ private struct WatchAgendaRow: View {
         }
         .disabled(!item.tickable)
         .accessibilityLabel("\(item.title)，\(item.done ? "已完成" : "未完成")")
-    }
-
-    /// "11-17" → "11月17日"
-    private static func shortDate(_ date: String) -> String {
-        let parts = date.split(separator: "-").compactMap { Int($0) }
-        return parts.count == 3 ? "\(parts[1])月\(parts[2])日" : ""
     }
 }

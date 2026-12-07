@@ -59,22 +59,94 @@ struct NativeAgendaChecks {
         precondition(chips.count == 2)
         precondition(abs(chips[0].y - 50 * 22 / 45) < 0.01 && chips[0].beside)
         // In the lunch break, after period 2: across the gap before period 3, clear of the class.
-        precondition(!chips[1].beside && chips[1].y >= 104 && chips[1].y <= 108 && chips[1].height >= 20)
-        // Beside a class it is a thin bar on the class's right border; in free time it spans the column.
-        precondition(abs(chips[0].frame(columnWidth: 60).maxX - 59.5) < 0.001
-                     && chips[0].frame(columnWidth: 60).width == NativeAgendaChip.besideWidth
+        // Without an end a card is one period tall.
+        precondition(!chips[1].beside && chips[1].y >= 104 && chips[1].y <= 108 && chips[1].height == 50)
+        // One during a class is counted on that class; a card in free time spans the column.
+        precondition(chips[0].course == 0 && NativeAgendaRules.attached(chips)[0]?.map(\.item.id) == ["morning00001"]
                      && chips[1].frame(columnWidth: 60).width == 58)
+        // NapTable's card frame: a card in the break stops at the next class; squeezed under
+        // min(half a period, 22pt) it is lifted; one that starts in the break and runs into the
+        // class is clipped there rather than given to the class; past the last period the
+        // whole card rests on the foot of the column.
+        let afternoon = NativeAgendaRules.chips([
+            item("break0000001", "交作业", date: "2026-10-21", start: "09:45"),
+        ], date: "2026-10-21", rows: periods, rowHeight: 50, gap: 4, courses: [3...3])
+        precondition(afternoon.count == 1 && !afternoon[0].beside && afternoon[0].y == 86 && afternoon[0].height == 22)
+        // A break between two classes too short for a tappable card: the item counts with the
+        // nearer class (here the one it follows) instead of drawing a sliver.
+        let fourPeriods = periods.prefix(2) + [NativeSchedulePeriod(number: 3, startTime: "10:00", endTime: "10:45"),
+                                               NativeSchedulePeriod(number: 4, startTime: "10:55", endTime: "11:40")]
+        let squeezed = NativeAgendaRules.chips([
+            item("break0000003", "交表", date: "2026-10-21", start: "09:45"),
+            item("break0000004", "取快递", date: "2026-10-21", start: "09:58"),
+        ], date: "2026-10-21", rows: Array(fourPeriods), rowHeight: 50, gap: 4, courses: [1...2, 3...4])
+        precondition(squeezed.count == 2 && squeezed.allSatisfy(\.beside))
+        precondition(NativeAgendaRules.attached(squeezed)[0]?.map(\.item.id) == ["break0000003"]
+                     && NativeAgendaRules.attached(squeezed)[1]?.map(\.item.id) == ["break0000004"])
+        let runsIn = NativeAgendaRules.chips([
+            item("break0000002", "社团", date: "2026-10-21", start: "12:00", end: "14:00"),
+        ], date: "2026-10-21", rows: periods, rowHeight: 50, gap: 4, courses: [3...3])
+        precondition(runsIn.count == 1 && !runsIn[0].beside && abs(runsIn[0].y + runsIn[0].height - 108) < 0.001)
+        let late = NativeAgendaRules.chips([item("late00000001", "夜跑", date: "2026-10-21", start: "22:00")],
+                                           date: "2026-10-21", rows: periods, rowHeight: 50, gap: 4, courses: [1...1])
+        precondition(late.count == 1 && !late[0].beside && late[0].y == 108 && late[0].height == 50)
         // Before the first period it is pinned onto period 1, so it keeps beside the class there.
         let early = NativeAgendaRules.chips([item("run000000001", "晨跑", date: "2026-10-21", start: "07:00", end: "07:40")],
                                             date: "2026-10-21", rows: periods, rowHeight: 50, gap: 4, courses: [1...1])
         precondition(early.count == 1 && early[0].y == 0 && early[0].beside)
+
+        // Items in free time that cover each other share one cell, earliest on its face; a
+        // slight overlap (within min(8pt, a fifth)) keeps two cells.
+        let evening = [NativeSchedulePeriod(number: 1, startTime: "08:00", endTime: "08:45"),
+                       NativeSchedulePeriod(number: 2, startTime: "18:00", endTime: "18:45")]
+        let stacked = NativeAgendaRules.chips([
+            item("lunchb000001", "午饭", date: "2026-10-21", start: "12:10"),
+            item("lunch0000001", "取快递", date: "2026-10-21", start: "12:00"),
+            item("lunchc000001", "打电话", date: "2026-10-21", start: "12:05"),
+        ], date: "2026-10-21", rows: evening, rowHeight: 50, gap: 4, courses: [])
+        precondition(stacked.count == 1 && stacked[0].entries.map(\.item.title) == ["取快递", "打电话", "午饭"])
+        // A finished item leaves the grid.
+        var ticked = item("ticked000001", "取快递", date: "2026-10-21", start: "12:00")
+        ticked.done = true
+        precondition(NativeAgendaRules.chips([ticked], date: "2026-10-21", rows: evening, rowHeight: 50, gap: 4, courses: []).isEmpty)
+        let apart = NativeAgendaRules.clusters([
+            NativeAgendaChip(entry: NativeAgendaRules.on([item("aaaa00000001", "甲", date: "2026-10-21", start: "12:00")], date: "2026-10-21")[0],
+                             y: 0, height: 40, beside: false),
+            NativeAgendaChip(entry: NativeAgendaRules.on([item("bbbb00000001", "乙", date: "2026-10-21", start: "12:30")], date: "2026-10-21")[0],
+                             y: 34, height: 40, beside: false),
+        ])
+        precondition(apart.count == 2 && apart[1].y == 34)
+        // The cell's caption says when it falls outside the periods, and 截止 for a to-do.
+        let before = NativeAgendaRules.on([item("run000000001", "晨跑", date: "2026-10-21", start: "07:00")], date: "2026-10-21")[0]
+        precondition(NativeAgendaRules.chipCaption(before, rows: periods) == "课前 07:00")
+        var due = item("todo00000001", "交报告", date: "2026-10-21", start: "20:00")
+        due.kind = "todo"
+        precondition(NativeAgendaRules.chipCaption(NativeAgendaRules.on([due], date: "2026-10-21")[0], rows: periods) == "课后 20:00 截止")
+
+        // The day timeline lists timed items among the classes in clock order: above the class
+        // they come before (or start with), and after the last class otherwise.
+        let dayItems = [
+            item("allday000001", "运动会", date: "2026-10-21"),
+            item("morning00001", "早读", date: "2026-10-21", start: "07:30"),
+            item("sameasclass1", "交作业", date: "2026-10-21", start: "08:00"),
+            item("lunch0000001", "午饭", date: "2026-10-21", start: "12:00"),
+            item("evening00001", "组会", date: "2026-10-21", start: "19:00", end: "20:00"),
+        ]
+        let buckets = NativeAgendaRules.timelineBuckets(NativeAgendaRules.on(dayItems, date: "2026-10-21"),
+                                                        before: [8 * 60, 13 * 60 + 30])
+        precondition(buckets.map { $0.map(\.item.title) } == [["早读", "交作业"], ["午饭"], ["组会"]])
+        // A day without classes keeps them all, in order, and a group whose bell is unknown takes none.
+        precondition(NativeAgendaRules.timelineBuckets(NativeAgendaRules.on(dayItems, date: "2026-10-21"), before: [])
+            .map { $0.map(\.item.title) } == [["早读", "交作业", "午饭", "组会"]])
+        precondition(NativeAgendaRules.timelineBuckets(NativeAgendaRules.on(dayItems, date: "2026-10-21"), before: [nil, 13 * 60 + 30])
+            .map(\.count) == [0, 3, 1])
 
         // Reminders fire before each open occurrence. "Now" is 2026-10-19 06:44 China time.
         let now = Date(timeIntervalSince1970: 1_792_363_440)
         let meeting = item("meeting00001", "组会", date: "2026-10-19", start: "15:00", location: "药学楼", remind: 15)
         let first = NativeAgendaRules.reminders([meeting], from: now, until: now.addingTimeInterval(86_400), limit: 30)
         precondition(first.count == 1 && first[0].at == Date(timeIntervalSince1970: 1_792_392_300))
-        precondition(first[0].title == "日程提醒 · 组会" && first[0].text == "15:00 · 药学楼")
+        precondition(first[0].title == "还有 15 分钟开始：组会" && first[0].text == "15:00 开始，请提前做好准备。地点：药学楼")
         var finished = meeting
         finished.done = true
         precondition(NativeAgendaRules.reminders([finished], from: now, until: now.addingTimeInterval(86_400), limit: 30).isEmpty)
@@ -83,7 +155,7 @@ struct NativeAgendaChecks {
                          doneDates: ["2026-10-20"])
         let days = NativeAgendaRules.reminders([daily], from: now, until: now.addingTimeInterval(3 * 86_400), limit: 30)
         precondition(days.map(\.date) == ["2026-10-19", "2026-10-21"])
-        precondition(days[1].text == "10月21日 · 07:00")
+        precondition(days[1].title == "开始时间到了：背单词" && days[1].text == "07:00 开始，请准时参加。")
 
         // Bridge items decode leniently and come out safe to draw; `repeat` keeps its name.
         let raw = #"{"id":"abcdef123456","title":"组会","date":"2026-13-01","start":"9:00","repeat":"weekly","remind":15,"doneDates":["2026-10-01","bad"]}"#
@@ -98,6 +170,11 @@ struct NativeAgendaChecks {
                      item("late0002", "c", date: "2026-10-24"), item("late0001", "d", date: "2026-10-20"),
                      item("timed001", "e", date: "2026-10-20", start: "09:00"), item("today001", "f", date: "2026-10-26")]
         precondition(NativeAgendaRules.openTodos(todos, today: "2026-10-26").map(\.id) == ["late0001", "late0002", "undated01", "undated02"])
+        // Homework keeps the time of the class it is due at and stays owed after it.
+        var timedTodo = item("timedtodo", "g", date: "2026-10-20", start: "09:00")
+        timedTodo.kind = "todo"
+        precondition(NativeAgendaRules.openTodos(todos + [timedTodo], today: "2026-10-26").map(\.id)
+                     == ["late0001", "timedtodo", "late0002", "undated01", "undated02"])
         // 日程 for the Live Activities: with a time, not ticked off, still ahead, each day of a repeating one.
         let liveNow = ISO8601DateFormatter().date(from: "2026-10-21T02:00:00Z")!   // 10:00 in China
         func chinaTime(_ date: String, _ clock: String) -> Date { ISO8601DateFormatter().date(from: "\(date)T\(clock):00+08:00")! }
@@ -156,7 +233,11 @@ struct NativeAgendaChecks {
         // They are drawn and reminded of like any 日程: on the day, and a day ahead.
         precondition(NativeAgendaRules.on(examItems, date: "2026-10-22").map(\.item.title) == ["考试 · 药理学"])
         let examReminders = NativeAgendaRules.reminders(examItems, from: chinaTime("2026-10-20", "08:00"), until: chinaTime("2026-11-20", "08:00"), limit: 10)
-        precondition(examReminders.map(\.at) == [chinaTime("2026-10-20", "14:00"), chinaTime("2026-10-21", "09:30")])
+        precondition(examReminders.map(\.at) == [chinaTime("2026-10-20", "14:00"), chinaTime("2026-10-21", "09:30"),
+                                                 chinaTime("2026-10-21", "13:30"), chinaTime("2026-10-22", "09:00")],
+                     "a day ahead and 30 minutes before")
+        precondition(examReminders[2].slot == "30" && examReminders[2].title == "还有 30 分钟考试：诊断学"
+                     && examReminders[0].title == "明天考试：诊断学" && examReminders[0].text.hasPrefix("明天 14:00 考试，请提前做好准备。"))
         // A row with a field missing or of another type still reads; one without a course is dropped by the caller.
         let loose = try! JSONDecoder().decode([NativeExam].self, from: Data(#"[{"courseName":" 药理学 ","examTime":null,"seat":12},{}]"#.utf8))
         precondition(loose[0].courseName == "药理学" && loose[0].examTime.isEmpty && loose[0].seat.isEmpty && loose[1].courseName.isEmpty)
@@ -180,6 +261,47 @@ struct NativeAgendaChecks {
         let meetings = [(date: "2026-10-21", start: "14:00"), (date: "2026-10-28", start: "14:00"), (date: "2026-10-23", start: "08:00")]
         precondition(NativeAgendaRules.nextMeeting(meetings, after: "2026-10-21")! == (date: "2026-10-23", start: "08:00"))
         precondition(NativeAgendaRules.nextMeeting(meetings, after: "2026-10-28") == nil)
+
+        // Finished homework, newest due first, undated last.
+        let finishedHomework = NativeAgendaRules.finishedHomework(homeworkItems + [
+            NativeAgendaItem(id: "h7", kind: "todo", title: "药理学：读文献", date: "2026-10-25", done: true),
+            NativeAgendaItem(id: "h8", kind: "todo", title: "药理学：无期", done: true),
+        ], course: "药理学")
+        precondition(finishedHomework.map(\.id) == ["h7", "h4", "h8"])
+
+        // A due date in NapTable's words, and how far off it is. "Now" is 2026-10-21 10:00.
+        precondition(NativeAgendaRules.deadlineText(date: "2026-10-21", start: "18:00", now: liveNow) == "今天 18:00")
+        precondition(NativeAgendaRules.deadlineText(date: "2026-10-22", now: liveNow) == "明天")
+        precondition(NativeAgendaRules.deadlineText(date: "2026-10-23", start: "08:00", now: liveNow) == "10 月 23 日 周五 08:00")
+        precondition(NativeAgendaRules.deadlineText(date: "2027-01-05", start: "09:30", now: liveNow) == "2027 年 1 月 5 日 09:30")
+        func todo(_ date: String, _ start: String = "") -> NativeAgendaItem {
+            NativeAgendaItem(id: "t", kind: "todo", title: "交报告", date: date, start: start)
+        }
+        precondition(NativeAgendaRules.remainingText(todo("2026-10-22", "08:00"), on: "2026-10-22", now: liveNow) == "还有 1 天",
+                     "a later day counts calendar days, not 22 hours")
+        precondition(NativeAgendaRules.remainingText(todo("2026-10-21", "15:30"), on: "2026-10-21", now: liveNow) == "还有 5 小时")
+        precondition(NativeAgendaRules.remainingText(todo("2026-10-21", "10:00"), on: "2026-10-21", now: liveNow.addingTimeInterval(-20)) == "还有 1 分钟")
+        precondition(NativeAgendaRules.remainingText(todo("2026-10-21"), on: "2026-10-21", now: liveNow) == nil)
+        precondition(NativeAgendaRules.overdueText(todo("2026-10-21", "09:30"), on: "2026-10-21", now: liveNow) == "逾期不足 1 小时")
+        precondition(NativeAgendaRules.overdueText(todo("2026-10-21", "07:00"), on: "2026-10-21", now: liveNow) == "逾期 3 小时")
+        precondition(NativeAgendaRules.overdueText(todo("2026-10-20", "11:00"), on: "2026-10-20", now: liveNow) == "逾期 23 小时",
+                     "a timed to-do counts whole hours, then 24-hour days")
+        precondition(NativeAgendaRules.overdueText(todo("2026-10-18", "09:00"), on: "2026-10-18", now: liveNow) == "逾期 3 天")
+        precondition(NativeAgendaRules.overdueText(todo("2026-10-20"), on: "2026-10-20", now: liveNow) == "逾期 1 天",
+                     "a to-do without a time, by calendar day")
+        precondition(NativeAgendaRules.overdueText(todo("2026-10-21"), on: "2026-10-21", now: liveNow) == nil)
+        let pastEvent = NativeAgendaItem(id: "e", title: "讲座", date: "2026-10-21", start: "08:00")
+        precondition(NativeAgendaRules.overdueText(pastEvent, on: "2026-10-21", now: liveNow) == nil
+                     && NativeAgendaRules.remainingText(pastEvent, on: "2026-10-21", now: liveNow) == "时间已过 2 小时")
+        let lateHomework = NativeAgendaOccurrence(item: todo("2026-10-21", "08:00"), date: "2026-10-21", done: false)
+        precondition(NativeAgendaRules.dueLine(lateHomework, now: liveNow) == ("截止 · 今天 08:00 · 已逾期", true))
+        let running = NativeAgendaOccurrence(item: NativeAgendaItem(id: "e2", title: "组会", date: "2026-10-21", start: "09:00", end: "11:00"),
+                                             date: "2026-10-21", done: false)
+        precondition(NativeAgendaRules.dueLine(running, now: liveNow) == ("结束 · 今天 11:00", false))
+        precondition(NativeAgendaRules.dueLine(NativeAgendaOccurrence(item: todo(""), date: "", done: false), now: liveNow).text == "未设日期")
+        let allDay = NativeAgendaItem(id: "e3", title: "运动会", date: "2026-10-23")
+        precondition(NativeAgendaRules.dueLine(NativeAgendaOccurrence(item: allDay, date: "2026-10-23", done: false), now: liveNow).text
+                     == "全天 · 10 月 23 日 周五")
 
         print("NativeAgendaChecks passed")
     }

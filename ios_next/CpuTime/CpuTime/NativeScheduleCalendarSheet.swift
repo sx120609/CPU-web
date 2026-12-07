@@ -14,6 +14,8 @@ struct NativeScheduleCalendarView: View {
     @State private var message: Message?
     @State private var lastSync: NativeScheduleCalendarImporter.LastSync?
     @State private var exportItem: ExportItem?
+    /// The calendar file being built; a new export or leaving the page cancels it.
+    @State private var exportTask: Task<Void, Never>?
 
     enum Phase: Equatable { case idle, preparing, importing, exporting, clearing }
 
@@ -52,9 +54,14 @@ struct NativeScheduleCalendarView: View {
             Text("只删除由药大拾间写入的课程事件，日历里的其他内容不受影响。")
         }
         .sheet(item: $exportItem) { item in
-            NativeCalendarFileShareView(url: item.url)
+            NativeShareFileSheet(items: [item.url])
                 .presentationDetents([.medium, .large])
                 .ignoresSafeArea()
+        }
+        .onDisappear {
+            exportTask?.cancel()
+            exportTask = nil
+            if phase == .exporting { phase = .idle }
         }
     }
 
@@ -267,27 +274,47 @@ struct NativeScheduleCalendarView: View {
     }
 
     private func exportFile() {
+        exportTask?.cancel()
         message = nil
         phase = .exporting
-        Task { @MainActor in
-            defer { phase = .idle }
+        exportTask = Task { @MainActor in
             guard let snapshot = await store.snapshotForCalendarImport() else {
+                guard !Task.isCancelled else { return }
+                phase = .idle
                 withAnimation { message = Message(text: "暂时没有可导出的课表", failed: true) }
                 return
             }
-            let occurrences = NativeScheduleOccurrences.make(snapshot)
-            guard !occurrences.isEmpty else {
-                withAnimation { message = Message(text: "这学期还没有可导出的课程", failed: true) }
-                return
-            }
+            guard !Task.isCancelled else { return }
             let name = Self.fileName(for: snapshot)
-            let ics = NativeScheduleICSExporter.make(occurrences: occurrences, calendarName: name)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).ics")
-            guard (try? Data(ics.utf8).write(to: url, options: .atomic)) != nil else {
-                withAnimation { message = Message(text: "日历文件写入失败", failed: true) }
+            // A whole semester takes a moment to expand and write out: off the
+            // main thread, so the page keeps scrolling meanwhile.
+            let worker = Task.detached(priority: .userInitiated) { () throws -> URL? in
+                let occurrences = NativeScheduleOccurrences.make(snapshot)
+                guard !occurrences.isEmpty else { return nil }
+                let ics = try NativeScheduleICSExporter.make(occurrences: occurrences, calendarName: name)
+                try Task.checkCancellation()
+                return try NativeShareFiles.write(Data(ics.utf8), fileName: "\(name).ics")
+            }
+            let outcome: Result<URL?, Error>
+            do {
+                outcome = .success(try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() })
+            } catch {
+                outcome = .failure(error)
+            }
+            guard !Task.isCancelled else {
+                // A file finished just as the export was given up.
+                if case .success(let url?) = outcome { NativeShareFiles.remove([url]) }
                 return
             }
-            exportItem = ExportItem(url: url)
+            phase = .idle
+            switch outcome {
+            case .success(let url?):
+                exportItem = ExportItem(url: url)
+            case .success(nil):
+                withAnimation { message = Message(text: "这学期还没有可导出的课程", failed: true) }
+            case .failure:
+                withAnimation { message = Message(text: "日历文件写入失败", failed: true) }
+            }
         }
     }
 
@@ -317,17 +344,6 @@ struct NativeScheduleCalendarView: View {
         let scope = snapshot.completeSemester ? "" : "-第\(data.currentWeek)周"
         return "课表-\(semester)\(scope)".replacingOccurrences(of: "/", with: "-")
     }
-}
-
-@available(iOS 17.0, *)
-private struct NativeCalendarFileShareView: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 /// Writes the meetings `NativeScheduleOccurrences` resolves into the default

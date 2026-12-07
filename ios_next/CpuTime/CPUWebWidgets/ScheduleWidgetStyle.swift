@@ -88,6 +88,15 @@ enum WidgetStyle: String, CaseIterable, Sendable {
         .system(size: size, weight: weight, design: self == .minimal ? design : fontDesign)
     }
 
+    /// Numbers: rounded with digits of one width in the minimal style, so a
+    /// time, a room number and a countdown line up and do not shift as they
+    /// change. The other styles keep their own face and only fix the widths.
+    func digitFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        self == .minimal
+            ? .system(size: size, weight: weight, design: .rounded).monospacedDigit()
+            : timeFont(size: size, weight: weight).monospacedDigit()
+    }
+
     /// Times and dates: monospaced on the board.
     func timeFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         self == .board ? .system(size: size, weight: weight, design: .monospaced) : widgetFont(size: size, weight: weight, design: design)
@@ -165,9 +174,26 @@ struct WidgetStyleColors: DynamicProperty {
     private var styled: Bool { style != .minimal && fullColor && showsBackground }
     private var dark: Bool { scheme == .dark }
 
-    var primary: Color { styled ? (style.inkColor(dark: dark) ?? WidgetPalette.primary) : WidgetPalette.primary }
-    var secondary: Color { styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.72) : WidgetPalette.secondary }
-    var muted: Color { styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.6) : WidgetPalette.muted }
+    /// On the neutral dark widget the system greys read cold and uneven, so the
+    /// minimal style sets its three tiers of text itself.
+    private var neutralDark: Bool { style == .minimal && dark && fullColor }
+
+    var primary: Color {
+        if neutralDark { return Color(white: 0.94) }
+        return styled ? (style.inkColor(dark: dark) ?? WidgetPalette.primary) : WidgetPalette.primary
+    }
+    var secondary: Color {
+        if neutralDark { return Color(red: 0xAE / 255, green: 0xAE / 255, blue: 0xB2 / 255) }
+        return styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.72) : WidgetPalette.secondary
+    }
+    var muted: Color {
+        if neutralDark { return Color(red: 0x98 / 255, green: 0x98 / 255, blue: 0x9D / 255) }
+        return styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.6) : WidgetPalette.muted
+    }
+
+    /// The course-colour bars are decoration: held back a little in full colour
+    /// so they do not outweigh the text beside them.
+    var decorationOpacity: Double { fullColor ? (dark ? 0.85 : 0.65) : 1 }
 
     func accent(for theme: ScheduleWidgetTheme) -> Color {
         let base = WidgetPalette.accent(for: theme, dark: dark)
@@ -192,7 +218,8 @@ struct WidgetStyleColors: DynamicProperty {
     }
 
     func tint(for course: ScheduleCourse, colorScheme: ColorScheme, theme: ScheduleWidgetTheme) -> Color {
-        WidgetPalette.tint(for: course, colorScheme: colorScheme, theme: theme)
+        WidgetPalette.tint(for: course, colorScheme: colorScheme, theme: theme,
+                           hasBackground: showsBackground && WidgetBackgroundImage.load(.courses, dark: colorScheme == .dark) != nil)
     }
 
     /// The fill behind a course card: minimal keeps its pale course tint, the
@@ -237,20 +264,62 @@ enum WidgetPalette {
     static let secondary = Color.secondary
     static let muted = Color.secondary.opacity(0.72)
 
-    private static let colorGlassAccents: [(Double, Double, Double)] = [
-        (232, 91, 75), (74, 120, 242), (139, 92, 246), (23, 166, 154), (224, 162, 36), (236, 112, 161),
-    ]
-    private static let colorGlassDarkAccents: [(Double, Double, Double)] = [
-        (255, 138, 122), (128, 163, 255), (178, 146, 255), (72, 214, 199), (240, 190, 84), (255, 150, 192),
-    ]
-    private static let colorGlassTints: [Color] = [
-        Color(red: 253 / 255, green: 236 / 255, blue: 233 / 255),
-        Color(red: 234 / 255, green: 240 / 255, blue: 1),
-        Color(red: 242 / 255, green: 236 / 255, blue: 1),
-        Color(red: 229 / 255, green: 248 / 255, blue: 245 / 255),
-        Color(red: 1, green: 247 / 255, blue: 224 / 255),
-        Color(red: 253 / 255, green: 235 / 255, blue: 244 / 255),
-    ]
+    /// A course's own colour, by the rule of the app's timetable
+    /// (`ScheduleStyleCourseColor`): the hue comes from the UTF-16 hash of the
+    /// name that Web and Android share, so a course is the same colour in the
+    /// app and on the home screen.
+    private struct Swatch {
+        let hue: Double
+        let saturation: Double
+        let backgroundLightness: Double
+
+        init(_ name: String) {
+            let seed = name.replacingOccurrences(
+                of: "[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+",
+                with: " ", options: .regularExpression
+            ).trimmingCharacters(in: CharacterSet(charactersIn: " "))
+            let hash = seed.utf16.reduce(UInt32(0)) { ($0 &* 31) &+ UInt32($1) }
+            // Kept clear of the app teal (hue 172.5°) by the app's own rule,
+            // `ScheduleStyleCourseColor.hueAvoidingTheme`: 0.07 of the circle each side.
+            hue = (172.5 + 25.2 + Double(hash % 360) * 0.86).truncatingRemainder(dividingBy: 360)
+            saturation = Double(58 + ((hash >> 8) % 18))
+            backgroundLightness = Double(89 + ((hash >> 16) % 5))
+        }
+
+        func accent(dark: Bool) -> Color {
+            dark ? WidgetPalette.hsl(hue, min(82, saturation + 8), 80)
+                : WidgetPalette.hsl(hue, min(76, saturation + 4), 24)
+        }
+
+        /// The fill behind a course card; thicker over a photo, which would
+        /// otherwise show through a pale or translucent tint.
+        func fill(dark: Bool, hasBackground: Bool) -> Color {
+            let saturation = min(45, saturation)
+            if dark {
+                return hasBackground ? WidgetPalette.hsl(hue, saturation, 15, 0.8)
+                    : WidgetPalette.hsl(hue, saturation, 50, 0.22)
+            }
+            return WidgetPalette.hsl(hue, saturation, max(93, backgroundLightness), hasBackground ? 0.92 : 1)
+        }
+    }
+
+    private static func hsl(_ hue: Double, _ saturation: Double, _ lightness: Double, _ alpha: Double = 1) -> Color {
+        let s = saturation / 100, l = lightness / 100
+        let chroma = (1 - abs(2 * l - 1)) * s
+        let scaled = hue / 60
+        let x = chroma * (1 - abs(scaled.truncatingRemainder(dividingBy: 2) - 1))
+        let rgb: (Double, Double, Double)
+        switch scaled {
+        case 0..<1: rgb = (chroma, x, 0)
+        case 1..<2: rgb = (x, chroma, 0)
+        case 2..<3: rgb = (0, chroma, x)
+        case 3..<4: rgb = (0, x, chroma)
+        case 4..<5: rgb = (x, 0, chroma)
+        default: rgb = (chroma, 0, x)
+        }
+        let match = l - chroma / 2
+        return Color(.sRGB, red: rgb.0 + match, green: rgb.1 + match, blue: rgb.2 + match, opacity: alpha)
+    }
 
     static func accent(for theme: ScheduleWidgetTheme, dark: Bool = false) -> Color {
         let rgb: (Double, Double, Double)
@@ -270,30 +339,32 @@ enum WidgetPalette {
 
     static func accent(for course: ScheduleCourse, theme: ScheduleWidgetTheme, dark: Bool = false) -> Color {
         guard theme == .colorGlass else { return accent(for: theme, dark: dark) }
-        let rgb = (dark ? colorGlassDarkAccents : colorGlassAccents)[index(for: course.displayName)]
-        return Color(red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255)
+        return Swatch(course.displayName).accent(dark: dark)
     }
 
     /// A course colour for any name: 日程 items share the course palette.
     static func accent(forName name: String, theme: ScheduleWidgetTheme, dark: Bool = false) -> Color {
         guard theme == .colorGlass else { return accent(for: theme, dark: dark) }
-        let rgb = (dark ? colorGlassDarkAccents : colorGlassAccents)[index(for: name)]
-        return Color(red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255)
+        return Swatch(name).accent(dark: dark)
     }
 
     static func background(for colorScheme: ColorScheme) -> Color {
+        // Neutral greys: a course's own colour is the only colour on the widget.
         colorScheme == .dark
-            ? Color(red: 14 / 255, green: 20 / 255, blue: 32 / 255)
-            : Color(red: 248 / 255, green: 251 / 255, blue: 1)
+            ? Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
+            : Color(white: 0xF6 / 255)
     }
 
     static func tint(
         for course: ScheduleCourse,
         colorScheme: ColorScheme,
-        theme: ScheduleWidgetTheme
+        theme: ScheduleWidgetTheme,
+        hasBackground: Bool = false
     ) -> Color {
+        guard theme != .colorGlass else {
+            return Swatch(course.displayName).fill(dark: colorScheme == .dark, hasBackground: hasBackground)
+        }
         if colorScheme == .dark { return accent(for: course, theme: theme, dark: true).opacity(0.18) }
-        guard theme != .colorGlass else { return colorGlassTints[index(for: course.displayName)] }
         switch theme {
         case .green: return Color(red: 244 / 255, green: 251 / 255, blue: 248 / 255)
         case .blue: return Color(red: 243 / 255, green: 248 / 255, blue: 1)
@@ -303,37 +374,96 @@ enum WidgetPalette {
         case .orange: return Color(red: 1, green: 247 / 255, blue: 241 / 255)
         case .rose: return Color(red: 1, green: 245 / 255, blue: 247 / 255)
         case .slate: return Color(red: 248 / 255, green: 250 / 255, blue: 252 / 255)
-        case .colorGlass: return colorGlassTints[index(for: course.displayName)]
+        case .colorGlass: return Swatch(course.displayName).fill(dark: false, hasBackground: hasBackground)
         }
-    }
-
-    private static func index(for name: String) -> Int {
-        let hash = name.unicodeScalars.reduce(0) { partial, scalar in
-            (partial &* 31 &+ Int(scalar.value)) & 0x7fff_ffff
-        }
-        return hash % colorGlassAccents.count
     }
 }
 
-/// The photo set in the app's 小组件背景 (`NativeWidgetBackground`): the dark
-/// one in dark appearance when there is one, else the light one.
+/// Which widgets a 小组件背景 is behind: the timetable widgets share one, the
+/// 日程 widget has its own.
+enum WidgetBackgroundKind: String, CaseIterable, Sendable {
+    case courses, agenda
+}
+
+/// The photo set in the app's 小组件背景 (`NativeWidgetBackground`): each
+/// appearance has its own, and one stands in for the other when only one is set.
 enum WidgetBackgroundImage {
+    /// Written by the app the first time either background is changed after
+    /// the two were set apart. Until then the 日程 widget shows the timetable
+    /// widgets' background, as it did when there was only one.
+    static let agendaSeparateKey = "widgetBackgroundAgendaSeparate"
     private static var cache: [String: (modified: Date, image: UIImage)] = [:]
 
-    static var veil: Double {
-        let value = UserDefaults(suiteName: AppWidgetConfiguration.appGroup)?.object(forKey: "widgetBackgroundVeil") as? Double ?? 0.5
-        return min(0.85, max(0.15, value))
+    /// The timetable widgets keep the names from when there was one background.
+    private static func prefix(_ kind: WidgetBackgroundKind) -> String {
+        kind == .courses ? "widgetBackground" : "widgetBackgroundAgenda"
     }
 
-    static func load(dark: Bool) -> UIImage? {
-        if dark, let image = image(named: "widget-background-dark.jpg") { return image }
-        return image(named: "widget-background-light.jpg")
+    static func enabledKey(_ kind: WidgetBackgroundKind) -> String { prefix(kind) + "Enabled" }
+
+    static func opacityKey(_ kind: WidgetBackgroundKind, dark: Bool) -> String {
+        prefix(kind) + (dark ? "DarkOpacity" : "LightOpacity")
+    }
+
+    static func cropKey(_ kind: WidgetBackgroundKind, dark: Bool) -> String {
+        prefix(kind) + (dark ? "DarkCrop" : "LightCrop")
+    }
+
+    /// The file the widgets draw, or with `source` the photo as it was picked.
+    static func fileName(_ kind: WidgetBackgroundKind, dark: Bool, source: Bool = false) -> String {
+        "widget-background-\(kind == .courses ? "" : "agenda-")\(dark ? "dark" : "light")\(source ? "-source" : "").jpg"
+    }
+
+    private static var defaults: UserDefaults? { UserDefaults(suiteName: AppWidgetConfiguration.appGroup) }
+
+    /// Whose files and settings a kind reads: the timetable widgets' for the
+    /// 日程 widget until it has been given its own.
+    static func stored(_ kind: WidgetBackgroundKind) -> WidgetBackgroundKind {
+        kind == .agenda && defaults?.bool(forKey: agendaSeparateKey) != true ? .courses : kind
+    }
+
+    /// 「显示背景图片」: off keeps the photos and shows the plain widget.
+    static func enabled(_ kind: WidgetBackgroundKind) -> Bool {
+        defaults?.object(forKey: enabledKey(stored(kind))) as? Bool ?? true
+    }
+
+    /// How much of the photo shows over the widget's page colour: 18% in light
+    /// and 28% in dark unless changed. A photo set before the two appearances had
+    /// their own value keeps the strength it had (one veil, by default half).
+    static func opacity(_ kind: WidgetBackgroundKind, dark: Bool) -> Double {
+        func clamped(_ value: Double) -> Double { min(1, max(0.1, value)) }
+        let kind = stored(kind)
+        if let value = defaults?.object(forKey: opacityKey(kind, dark: dark)) as? Double { return clamped(value) }
+        // The 日程 widget's own values are written when it is set apart; only
+        // the shared background can date from before each appearance had one.
+        if kind == .courses {
+            let veil = defaults?.object(forKey: "widgetBackgroundVeil") as? Double
+            if veil != nil || exists(fileName(kind, dark: false)) || exists(fileName(kind, dark: true)) {
+                return clamped(1 - (veil ?? 0.5))
+            }
+        }
+        return dark ? 0.28 : 0.18
+    }
+
+    /// The photo for this appearance, or the other appearance's when only one is set.
+    static func load(_ kind: WidgetBackgroundKind, dark: Bool) -> UIImage? {
+        guard enabled(kind) else { return nil }
+        let kind = stored(kind)
+        return image(named: fileName(kind, dark: dark)) ?? image(named: fileName(kind, dark: !dark))
+    }
+
+    private static func url(_ name: String) -> URL? {
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: AppWidgetConfiguration.appGroup)?
+            .appendingPathComponent(name)
+    }
+
+    private static func exists(_ name: String) -> Bool {
+        url(name).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 
     private static func image(named name: String) -> UIImage? {
-        guard let url = FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: AppWidgetConfiguration.appGroup)?
-            .appendingPathComponent(name),
+        guard let url = url(name),
               let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         else { return nil }
         if let cached = cache[name], cached.modified == modified { return cached.image }
@@ -344,12 +474,15 @@ enum WidgetBackgroundImage {
 }
 
 /// The home-screen background of every widget: the style's page colour (or
-/// the widget colour), under the user's photo and a veil of that colour. A
+/// the widget colour), with the user's photo for that kind of widget over it
+/// at its own opacity. A
 /// removable container background lets the system leave it out for StandBy
 /// and the tinted and clear home screens.
 @available(iOS 17.0, *)
 struct ScheduleWidgetBackground: View {
     let style: WidgetStyle
+    /// Whose photo: the 日程 widget passes its own.
+    var kind = WidgetBackgroundKind.courses
     /// Off in the gallery, which shows the plain page.
     var showsPhoto = true
     @Environment(\.colorScheme) private var colorScheme
@@ -357,13 +490,31 @@ struct ScheduleWidgetBackground: View {
     var body: some View {
         let dark = colorScheme == .dark
         let canvas = style.canvasColor(dark: dark) ?? WidgetPalette.background(for: colorScheme)
-        if showsPhoto, let photo = WidgetBackgroundImage.load(dark: dark) {
-            ZStack {
-                Image(uiImage: photo).resizable().scaledToFill()
-                canvas.opacity(WidgetBackgroundImage.veil)
+        if showsPhoto, let photo = WidgetBackgroundImage.load(kind, dark: dark) {
+            GeometryReader { geometry in
+                ZStack {
+                    canvas
+                    Image(uiImage: photo).resizable().scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .opacity(WidgetBackgroundImage.opacity(kind, dark: dark))
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
             }
         } else {
             canvas
         }
+    }
+}
+
+extension Text {
+    /// A name or a room with its digits set in `digitFont`; the rest keeps the
+    /// font of the surrounding text.
+    init(_ value: String, digitFont: Font) {
+        var text = AttributedString(value)
+        for index in text.characters.indices where text.characters[index].isNumber {
+            text[index..<text.characters.index(after: index)].font = digitFont
+        }
+        self.init(text)
     }
 }

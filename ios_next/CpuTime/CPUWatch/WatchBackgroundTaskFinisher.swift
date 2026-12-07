@@ -35,9 +35,20 @@ final class WatchConnectivityBackgroundTaskFinisher {
         }
     }
 
-    func completeIfReady(activated: Bool, hasContentPending: Bool) {
-        guard activated, !hasContentPending else { return }
-        completeAll()
+    /// Completes once WCSession has drained and the work its deliveries
+    /// started here (decoding, saving, the receipt) has finished. watchOS may
+    /// suspend the app right after completion, so a timetable still being
+    /// saved would be lost.
+    func completeIfReady(after localWork: () async -> Void, transportReady: () -> Bool, localIdle: () -> Bool) async {
+        while !pending.isEmpty && transportReady() {
+            await localWork()
+            guard transportReady() else { return }
+            // Another delivery may have registered work while this task was resuming.
+            if localIdle() {
+                completeAll()
+                return
+            }
+        }
     }
 
     func completeAll() {

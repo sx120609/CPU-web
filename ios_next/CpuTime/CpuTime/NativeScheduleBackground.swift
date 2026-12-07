@@ -50,10 +50,14 @@ struct ScheduleOffWeekTag: View {
 
 /// The page and the editor share this renderer. The photo uses Web's centered
 /// `cover` layout with one overlay, rather than multiplying two opacities.
+/// Classic keeps its blue-grey gradient; the other styles sit on the system
+/// grouped background, which `ThemePalette` measures its tiers against.
 @available(iOS 17.0, *)
 struct NativeScheduleBackground: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scheduleStyle) private var style
     let image: UIImage?
     var visibility: Double = 0.76
     var blur: Double = 0
@@ -61,46 +65,57 @@ struct NativeScheduleBackground: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                LinearGradient(
-                    colors: colorScheme == .dark
-                        // Neutral, ending on the site's dark page colour (`--cpu-bg`).
-                        ? [NativeSchedulePalette.RGBA(0x15181c).color, NativeSchedulePalette.RGBA(0x0e1012).color]
-                        : [NativeSchedulePalette.RGBA(0xedf4ff).color, NativeSchedulePalette.RGBA(0xf7fbff).color,
-                           NativeSchedulePalette.RGBA(0xf8fafc).color],
-                    startPoint: .top, endPoint: .bottom
-                )
+                if style == .classic {
+                    LinearGradient(
+                        colors: colorScheme == .dark
+                            // Neutral, ending on the site's dark page colour (`--cpu-bg`).
+                            ? [NativeSchedulePalette.RGBA(0x15181c).color, NativeSchedulePalette.RGBA(0x0e1012).color]
+                            : [NativeSchedulePalette.RGBA(0xedf4ff).color, NativeSchedulePalette.RGBA(0xf7fbff).color,
+                               NativeSchedulePalette.RGBA(0xf8fafc).color],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                } else {
+                    Color(uiColor: .systemGroupedBackground)
+                }
                 if let image {
                     let radius = NativeSchedulePreferences.normalizedBlur(blur)
                     // Overscan prevents blurred edges from revealing an empty
                     // strip when using a portrait, square, or landscape photo.
                     let extra = max(8, radius * 2)
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: proxy.size.width + extra * 2, height: proxy.size.height + extra * 2)
-                        .clipped()
-                        .blur(radius: radius)
-                        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-                    overlayColor.opacity(overlayOpacity)
+                    ZStack {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: proxy.size.width + extra * 2, height: proxy.size.height + extra * 2)
+                            .clipped()
+                            .blur(radius: radius)
+                            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                        Self.overlayColor(dark: colorScheme == .dark, visibility: visibility,
+                                          reduceTransparency: reduceTransparency)
+                    }
+                    // Another photo (or the other appearance's) cross-fades in as a
+                    // new layer; turning the photo on or off fades it the same way.
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
+            .animation(reduceMotion ? nil : .smooth, value: image.map(ObjectIdentifier.init))
+            .animation(reduceMotion ? nil : .smooth, value: visibility)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private var overlayColor: Color {
-        colorScheme == .dark
+    /// The wash laid over the photo; the crop editor lays the same one inside its frame.
+    static func overlayColor(dark: Bool, visibility: Double, reduceTransparency: Bool) -> Color {
+        let color = dark
             ? Color(red: 11 / 255, green: 27 / 255, blue: 24 / 255)
             : Color(red: 248 / 255, green: 251 / 255, blue: 255 / 255)
-    }
-
-    private var overlayOpacity: Double {
         let opacity = 1 - NativeSchedulePreferences.normalizedVisibility(visibility)
-        if reduceTransparency { return colorScheme == .dark ? 0.82 : 0.88 }
-        return colorScheme == .dark ? max(0.22, opacity * 0.58) : opacity
+        if reduceTransparency { return color.opacity(dark ? 0.82 : 0.88) }
+        return color.opacity(dark ? max(0.22, opacity * 0.58) : opacity)
     }
 }
 
@@ -132,12 +147,23 @@ struct NativeScheduleBackgroundEditor: View {
     var scheduleStore: NativeScheduleStore? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appearance: Appearance = .light
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var widgetPhoto: PhotosPickerItem?
     @State private var widgetDark = false
+    /// Whose background the section edits: the timetable widgets' or the 日程 widget's.
+    @State private var widgetKind = WidgetBackgroundKind.courses
     @State private var widgetImages: [Bool: UIImage] = [:]
-    @State private var widgetVeil = NativeWidgetBackground.veil
+    @State private var widgetOpacity = [false: NativeWidgetBackground.opacity(.courses, dark: false),
+                                        true: NativeWidgetBackground.opacity(.courses, dark: true)]
+    @State private var widgetEnabled = NativeWidgetBackground.enabled(.courses)
+    @State private var widgetPreviewSize = NativeWidgetPreview.Size.small
+    /// Bumped when what the widgets draw has changed on disk: the preview reads it from there.
+    @State private var widgetRevision = 0
+    @State private var widgetCropping: CropTarget?
+    @State private var confirmingWidgetRemoval = false
+    @State private var confirmingRemoval = false
     @State private var cropping: CropTarget?
     @State private var isSaving = false
     @State private var errorMessage = ""
@@ -146,22 +172,69 @@ struct NativeScheduleBackgroundEditor: View {
         case light = "浅色模式", dark = "深色模式"
         var id: String { rawValue }
         var isDark: Bool { self == .dark }
+        var other: Appearance { self == .dark ? .light : .dark }
     }
 
     struct CropTarget: Identifiable {
         let image: UIImage
+        /// Whose photo it is.
         let dark: Bool
+        /// For a widget background: whose it is.
+        var kind = WidgetBackgroundKind.courses
+        /// For the timetable's photo: the appearance previewed first.
+        var previewDark: Bool? = nil
         var id: Bool { dark }
     }
 
-    /// This appearance's own image: the dark tab shows only a dark-only one.
+    /// This appearance's own image, not the one it borrows from the other.
     private var ownImage: UIImage? {
-        appearance.isDark ? preferences.darkBackgroundImage : preferences.backgroundImage
+        preferences.ownBackgroundImage(dark: appearance.isDark)
+    }
+
+    /// The other appearance's own photo, which this one shows when it has none.
+    private var followsOther: Bool {
+        ownImage == nil && preferences.ownBackgroundImage(dark: !appearance.isDark) != nil
+    }
+
+    /// What this appearance shows, as NapTable's background slots put it.
+    private var status: String {
+        if ownImage != nil { return preferences.backgroundEnabled ? "已设置" : "已设置 · 未显示" }
+        if followsOther { return appearance.isDark ? "跟随浅色" : "跟随深色" }
+        return "未设置"
+    }
+
+    /// Opens the framing of what this appearance shows: its own photo, or
+    /// the one it follows, whose framing is shared.
+    private func adjustCurrentBackground() {
+        let sourceDark = ownImage != nil ? appearance.isDark : !appearance.isDark
+        if let image = preferences.originalBackground(dark: sourceDark) {
+            cropping = CropTarget(image: image, dark: sourceDark, previewDark: appearance.isDark)
+        }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                // NapTable's heading card says what the page is for; the
+                // how-to stays under the controls it explains.
+                SettingsInfoCard("课表背景", systemImage: "photo",
+                                 detail: "浅色插画或照片更容易看清课程。背景只保存在本机，不会上传。",
+                                 iconFill: SettingsIconFill.green)
+                    .padding(.horizontal, 4)
+
+                // Off hides the photos and keeps them, framing and all.
+                Toggle("显示背景图片", isOn: Binding(
+                    get: { preferences.hasBackground && preferences.backgroundEnabled },
+                    set: { value in
+                        withAnimation(reduceMotion ? nil : .smooth) { preferences.backgroundEnabled = value }
+                    }
+                ))
+                .font(.subheadline.weight(.medium))
+                .disabled(!preferences.hasBackground)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+
                 Picker("外观", selection: $appearance) {
                     ForEach(Appearance.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -171,26 +244,31 @@ struct NativeScheduleBackgroundEditor: View {
 
                 photoButtons
 
-                if appearance.isDark && preferences.darkBackgroundImage == nil {
-                    Label(preferences.backgroundImage == nil ? "深色模式下没有背景图。"
-                          : "深色模式沿用浅色的背景图；可以另选一张更暗的。", systemImage: "moon")
+                if followsOther {
+                    Label(appearance.isDark ? "深色模式沿用浅色的背景图；可以另选一张更暗的。"
+                          : "浅色模式沿用深色的背景图；可以另选一张更亮的。",
+                          systemImage: appearance.isDark ? "moon" : "sun.max")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
+                let visibilityTitle = appearance.isDark ? "深色不透明度" : "浅色不透明度"
+                let visibility = preferences.backgroundVisibility(dark: appearance.isDark)
                 VStack(spacing: 22) {
-                    adjustment("背景显现", value: $preferences.backgroundVisibility,
-                               range: 0.22...0.88, step: 0.01,
-                               display: "\(Int((preferences.backgroundVisibility * 100).rounded()))%")
+                    adjustment(visibilityTitle, value: Binding(
+                                   get: { preferences.backgroundVisibility(dark: appearance.isDark) },
+                                   set: { preferences.setBackgroundVisibility($0, dark: appearance.isDark) }),
+                               range: NativeSchedulePreferences.visibilityRange, step: 0.01,
+                               display: "\(Int((visibility * 100).rounded()))%")
                     adjustment("柔化程度", value: $preferences.backgroundBlur,
                                range: 0...18, step: 1,
                                display: "\(Int(preferences.backgroundBlur))")
                 }
-                .disabled(!preferences.hasBackground || isSaving)
+                .disabled(preferences.backgroundImage(dark: appearance.isDark) == nil || isSaving)
                 .padding(18)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
 
-                Text("可以为浅色和深色模式各选一张，用「调整范围」决定显示照片的哪一部分。浅色插画或照片更容易看清课程；背景只保存在本机。")
+                Text("可以为浅色和深色模式各选一张，只设一张时两种模式共用；不透明度分别调整。用「调整背景」决定显示照片的哪一部分。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -210,6 +288,7 @@ struct NativeScheduleBackgroundEditor: View {
             }
         }
         .tint(.cpuBrand)
+        .animation(reduceMotion ? nil : .smooth, value: preferences.backgroundEnabled)
         .onAppear {
             appearance = systemScheme == .dark ? .dark : .light
 #if DEBUG
@@ -218,14 +297,14 @@ struct NativeScheduleBackgroundEditor: View {
             let environment = ProcessInfo.processInfo.environment
             if let path = environment["CPU_DEBUG_BACKGROUND_IMAGE"], let data = FileManager.default.contents(atPath: path) {
                 try? preferences.setBackgroundData(data)
-                if environment["CPU_DEBUG_WIDGET_BACKGROUND"] == "1" { try? NativeWidgetBackground.set(data, dark: false) }
+                if environment["CPU_DEBUG_WIDGET_BACKGROUND"] == "1" { try? NativeWidgetBackground.set(data, kind: .courses, dark: false) }
                 if environment["CPU_DEBUG_BACKGROUND_EDITOR"] == "crop", let image = preferences.originalBackground(dark: false) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { cropping = CropTarget(image: image, dark: false) }
                 }
             }
 #endif
-            widgetImages = [false: NativeWidgetBackground.image(dark: false), true: NativeWidgetBackground.image(dark: true)]
-                .compactMapValues { $0 }
+            refreshWidgetBackground()
+            widgetDark = systemScheme == .dark
         }
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
@@ -234,27 +313,66 @@ struct NativeScheduleBackgroundEditor: View {
                 if dark { try preferences.setDarkBackgroundData(data) } else { try preferences.setBackgroundData(data) }
                 // Straight on to the framing of the new photo.
                 if let image = preferences.originalBackground(dark: dark) {
-                    cropping = CropTarget(image: image, dark: dark)
+                    cropping = CropTarget(image: image, dark: dark, previewDark: dark)
                 }
             }
             selectedPhoto = nil
         }
+        .onChange(of: widgetKind) { _, _ in refreshWidgetBackground() }
         .onChange(of: widgetPhoto) { _, item in
             guard let item else { return }
-            let dark = widgetDark
+            let dark = widgetDark, kind = widgetKind
             load(item) { data in
-                try NativeWidgetBackground.set(data, dark: dark)
-                widgetImages[dark] = NativeWidgetBackground.image(dark: dark)
+                try NativeWidgetBackground.set(data, kind: kind, dark: dark)
+                refreshWidgetBackground()
+                // Straight on to the framing of the new photo.
+                if let image = NativeWidgetBackground.source(kind, dark: dark) {
+                    widgetCropping = CropTarget(image: image, dark: dark, kind: kind)
+                }
             }
             widgetPhoto = nil
         }
+        .fullScreenCover(item: $widgetCropping) { target in
+            // Small and large widgets are close to square; the medium one shows the middle band.
+            NativeBackgroundCropEditor(image: target.image, aspect: 1,
+                                       initial: NativeWidgetBackground.crop(target.kind, dark: target.dark)) { rect, _ in
+                do {
+                    try NativeWidgetBackground.setCrop(rect, kind: target.kind, dark: target.dark)
+                    refreshWidgetBackground()
+                } catch { errorMessage = "背景设置未能保存，请重试。" }
+            }
+        }
+        .confirmationDialog("移除\(widgetDark ? "深色" : "浅色")模式的\(Self.title(widgetKind))小组件背景？",
+                            isPresented: $confirmingWidgetRemoval, titleVisibility: .visible) {
+            Button("移除", role: .destructive) {
+                do {
+                    try NativeWidgetBackground.set(nil, kind: widgetKind, dark: widgetDark)
+                    refreshWidgetBackground()
+                } catch { errorMessage = "图片未能移除，请重试。" }
+            }
+            Button("取消", role: .cancel) {}
+        }
         .fullScreenCover(item: $cropping) { target in
+            // A photo both appearances share can be previewed in either, each
+            // with its own strength; one that belongs to a single appearance stays on it.
+            let locks = preferences.ownBackgroundImage(dark: !target.dark) != nil
             NativeBackgroundCropEditor(
                 image: target.image,
                 aspect: WindowGeometry.size.width / max(1, WindowGeometry.size.height),
-                initial: target.dark ? preferences.darkBackgroundCrop : preferences.backgroundCrop
-            ) { rect in
+                initial: target.dark ? preferences.darkBackgroundCrop : preferences.backgroundCrop,
+                visibility: .init(light: preferences.backgroundVisibility(dark: false),
+                                  dark: preferences.backgroundVisibility(dark: true)),
+                initialDark: locks ? target.dark : (target.previewDark ?? target.dark),
+                locksAppearance: locks
+            ) { rect, visibility in
                 preferences.setBackgroundCrop(rect, dark: target.dark)
+                guard let visibility else { return }
+                if locks {
+                    preferences.setBackgroundVisibility(target.dark ? visibility.dark : visibility.light, dark: target.dark)
+                } else {
+                    preferences.setBackgroundVisibility(visibility.light, dark: false)
+                    preferences.setBackgroundVisibility(visibility.dark, dark: true)
+                }
             }
         }
         .alert("背景", isPresented: Binding(
@@ -276,7 +394,7 @@ struct NativeScheduleBackgroundEditor: View {
                 }
                 try apply(data)
             } catch {
-                errorMessage = "图片读取失败，请换一张重试。"
+                errorMessage = "无法读取该图片，请更换后重试。"
             }
             isSaving = false
         }
@@ -285,39 +403,78 @@ struct NativeScheduleBackgroundEditor: View {
     private var photoButtons: some View {
         HStack(spacing: 10) {
             PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                Label(isSaving ? "正在读取…" : ownImage == nil ? "选择图片" : "更换", systemImage: "photo")
+                Label(isSaving ? "正在读取…" : ownImage != nil ? "更换图片" : (followsOther ? "单独设置图片" : "选择图片"),
+                      systemImage: "photo.on.rectangle")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.borderedProminent)
             .disabled(isSaving)
 
             Button {
-                if let image = preferences.originalBackground(dark: appearance.isDark) {
-                    cropping = CropTarget(image: image, dark: appearance.isDark)
-                }
+                adjustCurrentBackground()
             } label: {
-                Label("调整范围", systemImage: "crop")
+                Label("调整背景", systemImage: "crop")
                     .frame(minHeight: 36)
             }
             .buttonStyle(.bordered)
-            .disabled(isSaving || ownImage == nil)
+            .disabled(isSaving || (ownImage == nil && !followsOther))
 
             Button(role: .destructive) {
-                do {
-                    if appearance.isDark { try preferences.setDarkBackgroundData(nil) } else { try preferences.setBackgroundData(nil) }
-                } catch { errorMessage = "清除背景失败，请重试。" }
+                confirmingRemoval = true
             } label: {
                 Image(systemName: "trash")
                     .frame(minHeight: 36)
             }
             .buttonStyle(.bordered)
             .disabled(isSaving || ownImage == nil)
-            .accessibilityLabel("清除\(appearance.rawValue)背景")
+            .accessibilityLabel("移除\(appearance.rawValue)背景图片")
+            .confirmationDialog("移除\(appearance.rawValue)的背景图片？", isPresented: $confirmingRemoval,
+                                titleVisibility: .visible) {
+                Button("移除", role: .destructive) {
+                    let dark = appearance.isDark
+                    do {
+                        try withAnimation(reduceMotion ? nil : .smooth) {
+                            if dark { try preferences.setDarkBackgroundData(nil) } else { try preferences.setBackgroundData(nil) }
+                        }
+                    } catch { errorMessage = "图片未能移除，请重试。" }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(preferences.ownBackgroundImage(dark: !appearance.isDark) != nil
+                     ? "移除后，\(appearance.rawValue)将改用\(appearance.other.rawValue)的图片，原图与调整记录将一并删除。"
+                     : "原图与调整记录将一并删除。如仅需暂时隐藏，请关闭「显示背景图片」。")
+            }
         }
     }
 
+    /// What the two kinds of widget are called on this page.
+    private static func title(_ kind: WidgetBackgroundKind) -> String {
+        kind == .courses ? "课程" : "日程"
+    }
+
+    /// Reads what the widgets of the chosen kind will draw back from the App Group.
+    private func refreshWidgetBackground() {
+        let kind = widgetKind
+        widgetImages = [false: NativeWidgetBackground.image(kind, dark: false), true: NativeWidgetBackground.image(kind, dark: true)]
+            .compactMapValues { $0 }
+        widgetOpacity = [false: NativeWidgetBackground.opacity(kind, dark: false), true: NativeWidgetBackground.opacity(kind, dark: true)]
+        widgetEnabled = NativeWidgetBackground.enabled(kind)
+        widgetRevision += 1
+    }
+
+    /// One line on what this appearance's widgets show.
+    private var widgetStatus: String {
+        if widgetImages.isEmpty { return "未设置图片" }
+        if !widgetEnabled { return "已关闭显示" }
+        if widgetImages[widgetDark] == nil { return "共用\(widgetDark ? "浅色" : "深色")图片" }
+        return "不透明度 \(Int(((widgetOpacity[widgetDark] ?? 0) * 100).rounded()))%"
+    }
+
     private var widgetSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let own = widgetImages[widgetDark]
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label("小组件背景", systemImage: "square.grid.2x2")
                     .font(.headline)
@@ -329,58 +486,93 @@ struct NativeScheduleBackgroundEditor: View {
                 .pickerStyle(.segmented)
                 .frame(width: 120)
             }
-            HStack(alignment: .center, spacing: 14) {
-                widgetPreview
-                VStack(alignment: .leading, spacing: 10) {
-                    PhotosPicker(selection: $widgetPhoto, matching: .images) {
-                        Label(widgetImages[widgetDark] == nil ? "选择图片" : "更换", systemImage: "photo")
-                    }
-                    .buttonStyle(.bordered)
-                    if widgetImages[widgetDark] != nil {
-                        Button("清除", role: .destructive) {
-                            do {
-                                try NativeWidgetBackground.set(nil, dark: widgetDark)
-                                widgetImages[widgetDark] = nil
-                            } catch { errorMessage = "清除失败，请重试。" }
-                        }
-                        .buttonStyle(.bordered)
-                    }
+            Picker("小组件类型", selection: $widgetKind) {
+                ForEach(WidgetBackgroundKind.allCases, id: \.self) { kind in
+                    Text(Self.title(kind)).tag(kind)
                 }
             }
-            adjustment("文字底色", value: Binding(get: { widgetVeil }, set: { widgetVeil = $0 }),
-                       range: 0.15...0.85, step: 0.05, display: "\(Int((widgetVeil * 100).rounded()))%")
-                .disabled(widgetImages.isEmpty)
-                .onChange(of: widgetVeil) { _, value in NativeWidgetBackground.veil = value }
-            Text(widgetDark && widgetImages[true] == nil && widgetImages[false] != nil
-                 ? "深色模式沿用浅色的图片。" : "主屏幕上的课表小组件会换上这张图；底色越浓，文字越清楚。")
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            // The widget itself, drawn by the extension's views from the real timetable or 日程.
+            NativeWidgetPreview(size: widgetPreviewSize, background: widgetKind)
+                .id("\(widgetRevision)-\(widgetDark)-\(widgetKind.rawValue)")
+                .environment(\.colorScheme, widgetDark ? .dark : .light)
+            Picker("预览尺寸", selection: $widgetPreviewSize) {
+                ForEach([NativeWidgetPreview.Size.small, .medium, .large], id: \.self) { size in
+                    Text(size.title).tag(size)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            HStack {
+                Text(widgetDark ? "深色模式" : "浅色模式").font(.subheadline.weight(.medium))
+                Spacer()
+                Text(widgetStatus).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Toggle("显示背景图片", isOn: Binding(get: { widgetEnabled }, set: { value in
+                do {
+                    try NativeWidgetBackground.setEnabled(value, kind: widgetKind)
+                } catch { errorMessage = "背景设置未能保存，请重试。" }
+                refreshWidgetBackground()
+            }))
+            .font(.subheadline.weight(.medium))
+            .disabled(widgetImages.isEmpty)
+            HStack(spacing: 10) {
+                PhotosPicker(selection: $widgetPhoto, matching: .images) {
+                    Label(own != nil ? "更换图片" : (widgetImages.isEmpty ? "选择图片" : "单独设置图片"), systemImage: "photo")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isSaving)
+                Button {
+                    if let image = NativeWidgetBackground.source(widgetKind, dark: widgetDark) {
+                        widgetCropping = CropTarget(image: image, dark: widgetDark, kind: widgetKind)
+                    }
+                } label: {
+                    Label("调整背景", systemImage: "crop")
+                        .frame(minHeight: 36)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isSaving || own == nil)
+                Button(role: .destructive) {
+                    confirmingWidgetRemoval = true
+                } label: {
+                    Image(systemName: "trash")
+                        .frame(minHeight: 36)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isSaving || own == nil)
+                .accessibilityLabel("移除\(widgetDark ? "深色" : "浅色")\(Self.title(widgetKind))小组件背景")
+            }
+            let opacity = widgetOpacity[widgetDark] ?? NativeWidgetBackground.opacity(widgetKind, dark: widgetDark)
+            VStack(spacing: 10) {
+                HStack {
+                    Text("不透明度").font(.subheadline.weight(.medium))
+                    Spacer()
+                    Text("\(Int((opacity * 100).rounded()))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                // Saved when the slider is let go: every save reloads the widgets.
+                Slider(value: Binding(get: { opacity }, set: { widgetOpacity[widgetDark] = $0 }),
+                       in: NativeWidgetBackground.opacityRange, step: 0.01) { editing in
+                    guard !editing else { return }
+                    do {
+                        try NativeWidgetBackground.setOpacity(widgetOpacity[widgetDark] ?? opacity, kind: widgetKind, dark: widgetDark)
+                    } catch { errorMessage = "背景设置未能保存，请重试。" }
+                    refreshWidgetBackground()
+                }
+                .accessibilityLabel("不透明度")
+                .accessibilityValue("\(Int((opacity * 100).rounded()))%")
+            }
+            .disabled(widgetImages.isEmpty || !widgetEnabled)
+            Text("课程小组件和日程小组件的背景分开设置，浅色、深色可以各设一张；只设一张时，浅色与深色共用。图片越淡，文字越清楚。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(18)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
-    }
-
-    /// A small square widget with the chosen photo and veil.
-    private var widgetPreview: some View {
-        let image = widgetImages[widgetDark] ?? (widgetDark ? widgetImages[false] : nil)
-        return ZStack(alignment: .topLeading) {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-                (widgetDark ? Color.black : Color.white).opacity(widgetVeil)
-            } else {
-                (widgetDark ? Color(white: 0.12) : Color.white)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("下一节").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                Text("药理学").font(.system(size: 14, weight: .bold))
-                Text("10:00 · 教学楼 A102").font(.system(size: 9)).foregroundStyle(.secondary)
-            }
-            .padding(10)
-            .environment(\.colorScheme, widgetDark ? .dark : .light)
-        }
-        .frame(width: 104, height: 104)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
     }
 
     private var preview: some View {
@@ -388,8 +580,9 @@ struct NativeScheduleBackgroundEditor: View {
             HStack {
                 Text("效果预览").font(.subheadline.weight(.semibold))
                 Spacer()
-                Text(preferences.backgroundImage(dark: appearance.isDark) == nil ? "默认背景" : "实时更新")
+                Text(status)
                     .font(.caption).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
             }
             GeometryReader { proxy in
                 if let scheduleStore {
@@ -403,7 +596,7 @@ struct NativeScheduleBackgroundEditor: View {
                         .accessibilityHidden(true)
                 } else {
                     NativeScheduleBackground(image: preferences.backgroundImage(dark: appearance.isDark),
-                                             visibility: preferences.backgroundVisibility,
+                                             visibility: preferences.backgroundVisibility(dark: appearance.isDark),
                                              blur: preferences.backgroundBlur)
                     if preferences.backgroundImage(dark: appearance.isDark) == nil {
                         ContentUnavailableView("还没有设置背景图", systemImage: "photo")

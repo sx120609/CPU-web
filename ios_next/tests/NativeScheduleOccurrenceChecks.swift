@@ -37,12 +37,27 @@ struct NativeScheduleOccurrenceChecks {
         precondition(formatter.string(from: found[1].start) == "2026-09-16 18:30")
         precondition(formatter.string(from: found[1].end) == "2026-09-16 20:00")
         precondition(found[0].key == "2026-2027-1|1|1|1|2|m")
+        // Each period has its own end; the lab, on its own clock times, ends both with itself.
+        precondition(found[0].periodEnds.map(formatter.string) == ["2026-09-07 08:45", "2026-09-07 09:40"])
+        precondition(found[1].periodEnds.map(formatter.string) == ["2026-09-16 20:00", "2026-09-16 20:00"])
+
+        // 本学期课时: math meets twice, two periods each, and counts bell by bell.
+        let timeline = ScheduleCoursePeriodTimeline(course: " 高等数学", in: found)
+        precondition(timeline.ends.count == 4)
+        func at(_ text: String) -> Date { formatter.date(from: text)! }
+        precondition(timeline.finished(at: at("2026-09-07 08:44")) == 0)
+        precondition(timeline.finished(at: at("2026-09-07 08:45")) == 1)
+        precondition(timeline.nextEnd(after: at("2026-09-07 08:45")) == at("2026-09-07 09:40"))
+        precondition(timeline.finished(at: at("2026-09-19 08:50")) == 3)
+        precondition(timeline.nextEnd(after: at("2026-09-19 09:40")) == nil)
+        // The same meeting listed under two rows of the academic system's table is one.
+        precondition(ScheduleCoursePeriodTimeline(course: "高等数学", in: found + [found[0]]).ends.count == 4)
 
         // A single week only covers that week.
         let week = NativeScheduleSnapshot(periods: periods, data: data, calendar: calendar)
         precondition(NativeScheduleOccurrences.make(week).map(\.date) == ["2026-09-07"])
 
-        let ics = NativeScheduleICSExporter.make(occurrences: found, calendarName: "课表-2026秋", stamp: Date(timeIntervalSince1970: 0))
+        let ics = try! NativeScheduleICSExporter.make(occurrences: found, calendarName: "课表-2026秋", stamp: Date(timeIntervalSince1970: 0))
         precondition(ics.hasPrefix("BEGIN:VCALENDAR\r\n") && ics.hasSuffix("END:VCALENDAR\r\n"))
         precondition(ics.components(separatedBy: "BEGIN:VEVENT").count == 4)
         precondition(ics.contains("DTSTART;TZID=Asia/Shanghai:20260916T183000"))
@@ -51,6 +66,9 @@ struct NativeScheduleOccurrenceChecks {
         precondition(ics.contains("调休补 2026-09-07 的课"))
         // Every physical line stays within 75 octets.
         for line in ics.components(separatedBy: "\r\n") { precondition(line.utf8.count <= 75, line) }
+        // Pasted CRLF or a lone CR becomes an escaped line break, never a raw CR.
+        let pasted = try! NativeScheduleICSExporter.make(occurrences: [], calendarName: "a\r\nb\rc", stamp: Date(timeIntervalSince1970: 0))
+        precondition(pasted.contains("X-WR-CALNAME:a\\nb\\nc\r\n"), pasted)
         print("occurrence checks passed")
     }
 }

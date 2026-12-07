@@ -38,6 +38,10 @@ enum NativeWidgetLocalSchedule {
         /// 学期第一天和最后一天，小组件靠它认出寒暑假、课表过期。旧版本写的文件没有。
         var termStart: String? = nil
         var termEnd: String? = nil
+        /// The days the term's 调休表 gives off and the days it makes up classes on. 上课闹钟 tells
+        /// them apart once 节假日响铃 is off; a file from an older version has neither.
+        var offDays: [String]? = nil
+        var makeupDays: [String]? = nil
     }
 
     /// 各学期的「优先显示」（课名 → 优先级）。重叠的课在小组件里和课表、实时活动一样只留排在前面的。
@@ -164,9 +168,15 @@ enum NativeWidgetLocalSchedule {
                 .filter { $0.kind == "off" }
                 .map { (date: $0.date, note: $0.note ?? "") }
         )
+        var offDays = calendar.adjustments.filter { $0.kind == "off" }.map(\.date).sorted()
+        var makeupDays = calendar.adjustments.filter { $0.kind == "swap" }.map(\.date).sorted()
         if !snapshot.completeSemester, let existing, existing.semester == data.currentSemester {
             for day in existing.days where byDate[day.date] == nil { byDate[day.date] = day }
             if holidays.isEmpty { holidays = existing.holidays ?? [] }
+            if offDays.isEmpty, makeupDays.isEmpty {
+                offDays = existing.offDays ?? []
+                makeupDays = existing.makeupDays ?? []
+            }
         }
         // 学期起止按校历的周：第一周的第一天到最后一周的最后一天，没有周历时用校历写的起止。
         let calendarDays = calendar.weeks.flatMap(\.days).sorted()
@@ -177,26 +187,22 @@ enum NativeWidgetLocalSchedule {
             days: byDate.values.sorted { $0.date < $1.date },
             holidays: holidays,
             termStart: termStart.flatMap { $0.count == 10 ? $0 : nil },
-            termEnd: termEnd.flatMap { $0.count == 10 ? $0 : nil }
+            termEnd: termEnd.flatMap { $0.count == 10 ? $0 : nil },
+            offDays: offDays,
+            makeupDays: makeupDays
         )
     }
 
     /// 调休：放假返回 `nil`，补课换成被补的那一天。和实时活动的规则一样。
-    private static func resolvedDay(
+    /// The Watch snapshot (`PhoneWatchSchedule`) uses it too, so both find the week of the
+    /// day being made up from the calendar's own week rows and never disagree.
+    static func resolvedDay(
         date: String,
         day: Int,
         week: Int,
         calendar: NativeScheduleCalendar
     ) -> (day: Int, week: Int)? {
-        guard let adjustment = calendar.adjustments.first(where: { $0.date == date }) else { return (day, week) }
-        if adjustment.kind == "off" { return nil }
-        if adjustment.kind == "swap" {
-            guard let source = adjustment.source,
-                  let sourceWeek = calendar.weeks.first(where: { $0.days.contains(source) }),
-                  let sourceDay = weekday(of: source) else { return nil }
-            return (sourceDay, sourceWeek.week)
-        }
-        return (day, week)
+        ScheduleMakeupRules.resolvedDay(date: date, day: day, week: week, calendar: calendar)
     }
 
     private static var url: URL? {

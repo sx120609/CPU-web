@@ -74,7 +74,7 @@ test('课表怎么用 comes up once per device and again from 更多', async () 
   assert.match(present, /guard guideSeen < ScheduleGuideSheet\.version, !isBackgroundPreview, !isReadOnly, store\.result != nil,/);
   assert.match(present, /guideSeen = ScheduleGuideSheet\.version\s+guidePresented = true/);
   // Never over another sheet.
-  for (const state of ['scheduleToolsPresented', 'stylePickerPresented', 'sharingPresented', 'couplePresented', 'courseEditorPresentation == nil']) {
+  for (const state of ['scheduleToolsPresented', 'stylePickerPresented', 'sharingPresented', 'couplePresented', 'courseEditorPresentation != nil', 'isPresentingAnything']) {
     assert.ok(present.includes(state), state);
   }
   assert.match(view, /scheduleToolRow\("使用指引", detail: "课表怎么用"/);

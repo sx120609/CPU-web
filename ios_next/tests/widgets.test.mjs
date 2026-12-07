@@ -39,12 +39,12 @@ test('the widget gallery is Debug only; the app draws the schedule widget views 
     assert.match(project, new RegExp(`CPUWebWidgets/${file.replace('.', '\\.')} in Sources \\*/,`), file);
   }
   const release = project.slice(project.indexOf('/* Release configuration for PBXNativeTarget "CpuTime" */ = {'));
-  const excluded = (release.slice(0, release.indexOf('};')).match(/EXCLUDED_SOURCE_FILE_NAMES = "?([^";]+)"?;/)?.[1] ?? '').split(' ');
-  // The settings page previews the schedule widgets in every configuration; only the
-  // 日程 widget's views, which nothing in the app draws outside the gallery, stay out of Release.
-  assert.deepEqual(excluded, ['AgendaWidget.swift']);
+  // The settings page previews the schedule widgets in every configuration, and the
+  // 小组件背景 page the 日程 widget over its own background: no widget view stays out of Release.
+  assert.doesNotMatch(release.slice(0, release.indexOf('};')), /EXCLUDED_SOURCE_FILE_NAMES/);
   const page = await read(`${app}/NativeWidgetSetupView.swift`);
-  assert.match(page, /ScheduleWidgetView\(kind: size\.kind, entry: Self\.sample, overrides: overrides\)/);
+  assert.match(page, /ScheduleWidgetView\(kind: size\.kind, entry: entry, overrides: overrides\)/);
+  assert.match(page, /AgendaWidgetView\(entry: agendaEntry, overrides: overrides\)/);
   assert.match(page, /\.safeAreaInset\(edge: \.top, spacing: 0\)/);
   // The preview pins its own moment, so it cannot run the system's timers.
   assert.match(page.slice(page.indexOf('struct NativeWidgetPreview')), /staticClock: true/);
@@ -151,7 +151,9 @@ test('overlapping courses reach the widgets in display-priority order', async ()
 
 test('the week widget and the iPad sizes', async () => {
   const bundle = await read(`${widgets}/ScheduleWidgets.swift`);
-  assert.match(bundle, /kind = "cn\.cputime\.mobile\.widget\.week"/);
+  // The kinds are named in WidgetModels.swift, where the app reads them to reload the timetable widgets alone.
+  assert.match(bundle, /kind = AppWidgetConfiguration\.weekKind/);
+  assert.match(await read(`${widgets}/WidgetModels.swift`), /static let weekKind = "cn\.cputime\.mobile\.widget\.week"/);
   assert.match(bundle, /\.supportedFamilies\(\[\.systemLarge, \.systemExtraLarge\]\)/);
   const twoDay = bundle.slice(bundle.indexOf('struct TwoDayScheduleWidget'), bundle.indexOf('struct WeekScheduleWidget'));
   assert.match(twoDay, /\.systemExtraLarge/);

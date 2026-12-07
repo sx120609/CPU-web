@@ -125,7 +125,7 @@ struct NativeCoupleOutlookSection: View {
         // only from a section it holds directly.
         if !extras.partnerDays.isEmpty {
             Section {
-                TimelineView(.everyMinute) { context in
+                ScheduleMinuteTimeline { context in
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(Array(extras.outlooks(now: context.date).enumerated()), id: \.element.date) { index, outlook in
                             VStack(alignment: .leading, spacing: 5) {

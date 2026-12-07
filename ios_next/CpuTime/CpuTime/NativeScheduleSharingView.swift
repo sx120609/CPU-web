@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// "共享课表": the user's own share code on top, the timetables other people
 /// shared with them below.
@@ -17,6 +18,8 @@ struct NativeScheduleSharingView: View {
     @State private var removeTarget: NativeSharedSchedule?
     @State private var renameTarget: NativeSharedSchedule?
     @State private var renameText = ""
+    /// The code just copied; its button shows a checkmark for a moment.
+    @State private var copiedCode: String?
 
     var body: some View {
         NavigationStack {
@@ -65,16 +68,32 @@ struct NativeScheduleSharingView: View {
     private var ownSection: some View {
         Section {
             if let share = sharing.share(for: semester) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(share.code)
-                        .font(.system(size: 30, weight: .semibold, design: .monospaced))
-                        .tracking(3)
-                        .textSelection(.enabled)
-                        .accessibilityLabel("分享码 \(share.code.map(String.init).joined(separator: " "))")
-                    Text([semesterLabel, "\(share.courseCount) 门课", Self.updatedText(share.updatedAt)]
-                        .compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(share.code)
+                            .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                            .tracking(3)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("分享码 \(share.code.map(String.init).joined(separator: " "))")
+                        Text([semesterLabel, ownCourseCount.map { "\($0) 门课" }, Self.updatedText(share.updatedAt)]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        copy(share.code)
+                    } label: {
+                        Image(systemName: copiedCode == share.code ? "checkmark" : "doc.on.doc")
+                            .font(.body.weight(.medium))
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .sensoryFeedback(.success, trigger: copiedCode) { _, new in new != nil }
+                    .accessibilityLabel("复制分享码")
+                    .accessibilityValue(copiedCode == share.code ? "已复制" : "")
                 }
                 .padding(.vertical, 4)
 
@@ -141,7 +160,9 @@ struct NativeScheduleSharingView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(share.code).font(.body.monospaced().weight(.medium))
-                            Text("\(share.semester) · \(share.courseCount) 门课")
+                            // The server's count is of meetings, not courses, so
+                            // another term's code shows only its term.
+                            Text(share.semester)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -158,6 +179,24 @@ struct NativeScheduleSharingView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Courses counted by name in the term on screen, from the whole-semester
+    /// copy the timetable already holds; nil until it does. Nothing is loaded
+    /// for this.
+    private var ownCourseCount: Int? {
+        guard let snapshot = store.latestSnapshot, snapshot.completeSemester, let data = snapshot.data,
+              data.currentSemester == semester else { return nil }
+        return NativeSharedSchedule.courseCount(data.cells)
+    }
+
+    private func copy(_ code: String) {
+        UIPasteboard.general.string = code
+        withAnimation { copiedCode = code }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            if copiedCode == code { withAnimation { copiedCode = nil } }
         }
     }
 
@@ -257,6 +296,46 @@ struct NativeScheduleSharingView: View {
             .buttonStyle(.borderless)
             .disabled(schedule.revoked)
             .accessibilityLabel(cared ? "取消关心 \(schedule.name)" : "关心 \(schedule.name)")
+
+            // 备注 and 移除 in plain sight, as well as behind a swipe.
+            HStack(spacing: 0) {
+                Button {
+                    renameText = schedule.remark
+                    renameTarget = schedule
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.subheadline.weight(.medium))
+                        .frame(width: 40, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("编辑共享课表「\(schedule.name)」的备注")
+                Divider().frame(height: 14)
+                Button(role: .destructive) {
+                    removeTarget = schedule
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.subheadline.weight(.medium))
+                        .frame(width: 40, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .tint(.red)
+                .accessibilityLabel("移除共享课表「\(schedule.name)」")
+                // On the trash button: from iOS 26 the dialog opens next to
+                // what raised it, not in the middle of the list.
+                .confirmationDialog(
+                    "移除共享课表「\(schedule.name)」？",
+                    isPresented: Binding(get: { removeTarget?.meta.code == schedule.meta.code }, set: { if !$0 { removeTarget = nil } }),
+                    titleVisibility: .visible
+                ) {
+                    Button("移除课表", role: .destructive) { sharing.remove(schedule.meta.code) }
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text(cared ? "仅从你的列表移除，不影响对方课表。也会取消关心，TA 的课不再出现在实时活动里。"
+                         : "仅从你的列表移除，不影响对方课表。")
+                }
+            }
+            .buttonStyle(.borderless)
+            .background(.fill.tertiary, in: Capsule())
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("移除", role: .destructive) { removeTarget = schedule }
@@ -273,28 +352,19 @@ struct NativeScheduleSharingView: View {
             } label: { Label("修改备注", systemImage: "pencil") }
             Button(role: .destructive) { removeTarget = schedule } label: { Label("移除", systemImage: "trash") }
         }
-        .confirmationDialog(
-            "移除「\(schedule.name)」？",
-            isPresented: Binding(get: { removeTarget?.meta.code == schedule.meta.code }, set: { if !$0 { removeTarget = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("移除", role: .destructive) { sharing.remove(schedule.meta.code) }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(cared ? "会同时取消关心，这份课表不再出现在实时活动里。" : "只从这台设备上移除，对方的分享不受影响。")
-        }
     }
 
     static func summary(_ schedule: NativeSharedSchedule) -> String {
         var parts: [String] = []
         // The remark is the title; the nickname is worth a line only when it differs.
         if let owner = schedule.meta.ownerName, owner != schedule.name { parts.append("来自 \(owner)") }
-        parts.append("\(schedule.schedule.cells.reduce(0) { $0 + $1.courses.count }) 门课")
-        if let updated = updatedText(schedule.meta.updatedAt) { parts.append(updated) }
+        parts.append("\(schedule.courseCount) 门课")
+        // When this device last received it, not when the publisher last saved it.
+        if let updated = schedule.updatedText { parts.append(updated) }
         return parts.joined(separator: " · ")
     }
 
-    /// "更新于 10月7日" from the server's ISO timestamp.
+    /// "更新于 10月7日" from the server's ISO timestamp, for the user's own share.
     static func updatedText(_ value: String) -> String? {
         let parser = ISO8601DateFormatter()
         parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -318,18 +388,30 @@ private struct NativeScheduleShareImportView: View {
     @State private var preview: NativeSharedSchedule?
     @State private var loading = false
     @State private var errorMessage: String?
+    /// 设为关心 on the confirm step; on when this share is already the cared one.
+    @State private var caring = false
+
+    private var complete: Bool { code.count == NativeShareCodeField.length }
 
     var body: some View {
         Form {
             Section {
-                TextField("8 位分享码，或粘贴分享链接", text: $code)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .font(.body.monospaced())
+                NativeShareCodeField(code: $code, onSubmit: load)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     .onChange(of: code) { _, _ in
                         preview = nil
                         errorMessage = nil
                     }
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("对方更新课表后，会自动同步。", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.footnote)
+                    Text("分享码由对方在「课表 → 更多 → 共享课表」里生成，也可以直接粘贴分享链接。")
+                }
+            }
+
+            Section {
                 Button {
                     load()
                 } label: {
@@ -338,42 +420,73 @@ private struct NativeScheduleShareImportView: View {
                         if loading { Spacer(); ProgressView().controlSize(.small) }
                     }
                 }
-                .disabled(loading || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(loading || !complete)
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
-            } footer: {
-                Text("分享码由对方在「课表 → 更多 → 共享课表」里生成。")
             }
 
             if let preview {
-                Section("这份课表") {
+                let saved = sharing.library.contains(preview.meta.code)
+                Section {
                     LabeledContent("来自", value: preview.meta.ownerName ?? "没有留昵称")
                     LabeledContent("学期", value: preview.meta.semester)
-                    LabeledContent("课程", value: "\(preview.schedule.cells.reduce(0) { $0 + $1.courses.count }) 门")
+                    LabeledContent("课程", value: "\(preview.courseCount) 门")
                     LabeledContent("教学周", value: "\(preview.calendar.weeks.count) 周")
+                } header: {
+                    Text("这份课表")
+                } footer: {
+                    if saved {
+                        Text("这份课表已添加。更新后换成对方现在的课表，备注保留。")
+                    }
                 }
                 Section {
-                    TextField(preview.meta.ownerName ?? "例如 室友小王", text: $remark)
-                    Button("确认导入") {
+                    Toggle(isOn: $caring) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("设为关心")
+                            Text("实时活动显示对方课程")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    // Only one share is cared about at a time.
+                    if let other = sharing.library.cared, other.meta.code != preview.meta.code {
+                        Text(caring ? "一次只能关心一份，导入后会取代「\(other.name)」。"
+                             : "已关心「\(other.name)」。一次只能关心一份，打开后会换成这份。")
+                    }
+                }
+                Section {
+                    // Typed, never filled in from the nickname, as in NapTable: the
+                    // remark is how this share is told apart in the list and the
+                    // Live Activity. Updating a saved share keeps the remark given then.
+                    TextField("输入课表备注", text: $remark)
+                    Button(saved ? "更新" : "确认导入") {
                         sharing.save(preview, remark: remark)
+                        if caring {
+                            sharing.care(preview.meta.code)
+                        } else if sharing.library.caredCode == preview.meta.code {
+                            sharing.care(nil)
+                        }
                         dismiss()
                     }
-                    .disabled(remark.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && preview.meta.ownerName == nil)
+                    .disabled(remark.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
                     Text("备注")
                 } footer: {
-                    Text("备注只保存在这台设备上，用来在列表和实时活动里认出这份课表。")
+                    Text("备注仅自己可见，填好才能导入，用来在列表和实时活动里认出这份课表。")
                 }
             }
         }
-        .navigationTitle("用分享码导入")
+        .navigationTitle(preview == nil ? "用分享码导入" : "确认课表")
         .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(loading)
     }
 
     private func load() {
+        guard complete, !loading else { return }
         loading = true
         errorMessage = nil
         let input = code
@@ -385,6 +498,7 @@ private struct NativeScheduleShareImportView: View {
                 if let saved = sharing.library.schedules.first(where: { $0.meta.code == schedule.meta.code }) {
                     remark = saved.remark
                 }
+                caring = sharing.library.caredCode == schedule.meta.code
                 preview = schedule
             } catch {
                 errorMessage = error.localizedDescription

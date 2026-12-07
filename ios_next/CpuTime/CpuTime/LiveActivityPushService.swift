@@ -1,6 +1,9 @@
 import ActivityKit
 import Combine
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 @available(iOS 17.2, *)
 @MainActor
@@ -20,6 +23,11 @@ final class LiveActivityPushService: ObservableObject {
     private var dirty = false
     private var configurationRevision = 0
     private var token: String?
+    /// A sync that failed is tried again for as long as it takes: 30 s later, then twice as
+    /// long each time, a quarter of an hour at most. `nextRetry` is set while one is owed.
+    private var retryDelay: TimeInterval = 30
+    private var retryTask: Task<Void, Never>?
+    private var nextRetry: Date?
     private let defaults = UserDefaults.standard
     private var account: String? { NativeLiveActivityController.shared.currentScheduleMetadata?.auth.account }
     private var installationId: String {
@@ -35,6 +43,7 @@ final class LiveActivityPushService: ObservableObject {
         controller.resetPushService = { [weak self] in self?.resetForLogout() }
         controller.planDidChange = { [weak self] in self?.scheduleSync() }
         controller.recoverRemote = { [weak self] id in try await self?.recover(id) }
+        controller.didLeaveForeground = { [weak self] in self?.leftForeground() }
         guard controller.isEnabled else { scheduleSync(); return }
         if localScheduling {
             controller.remoteStartsEnabled = false
@@ -73,17 +82,32 @@ final class LiveActivityPushService: ObservableObject {
         ["installationId": installationId, "accountScope": account, "environment": Self.environment,
          "bundleID": Bundle.main.bundleIdentifier ?? "cn.cputime.mobile"]
     }
-    private func scheduleSync() {
+    private func scheduleSync(extendsBackgroundTime: Bool = true) {
+        // Whatever asked for this sync, it is the retry as well.
+        retryTask?.cancel(); retryTask = nil
         dirty = true
         configurationRevision += 1
         guard syncTask == nil, let request = apiRequest else { return }
         let epoch = generation
         syncTask = Task { [weak self] in
             guard let self else { return }
-            defer { syncTask = nil; if dirty || epoch != generation { scheduleSync() } }
-            var attempts = 0
+            // Leaving the app in the middle of an upload: the system is asked for the time to
+            // finish it, and the upload is cut short when that time runs out. A background
+            // refresh comes with its own.
+            let background = extendsBackgroundTime ? BackgroundTime { [weak self] in
+                guard let self, !NativeLiveActivityController.shared.isForeground else { return }
+                syncTask?.cancel()
+            } : nil
+            var failed = false
+            defer {
+                background?.end()
+                if !failed { retryDelay = 30 }
+                syncTask = nil
+                if dirty || epoch != generation { scheduleSync() }
+            }
             while dirty, epoch == generation, !Task.isCancelled {
                 dirty = false
+                nextRetry = nil
                 do {
                     try await flushRevocations(request)
                     let controller = NativeLiveActivityController.shared
@@ -167,18 +191,83 @@ final class LiveActivityPushService: ObservableObject {
                         controller.broadcastStatus = "已同步整学期课程计划，提前 \(controller.leadMinutes) 分钟。"
                     }
                     dirty = configurationRevision != sentRevision
-                    attempts = 0
                 } catch {
                     guard epoch == generation else { return }
                     if error.localizedDescription.contains("计划版本冲突"), let account { defaults.removeObject(forKey: key("pendingDigest", account)) }
-                    NativeLiveActivityController.shared.broadcastStatus = localScheduling ? "联网配置失败；已有有效频道缓存可继续使用，未完成交接时等待联网。" : "远程计划同步失败，旧计划可能仍生效；联网后重试。"
-                    attempts += 1
-                    guard attempts < 4 else { dirty = false; return }
-                    dirty = true
-                    do { try await Task.sleep(for: .seconds(min(30, 2 << attempts))) } catch { return }
+                    // Cut short by the system: nothing is known to be wrong with the network or the server.
+                    if !Task.isCancelled { NativeLiveActivityController.shared.broadcastStatus = Self.userMessage(for: error) }
+                    // The plan stays unsent however long the phone is offline: `scheduleRetry`
+                    // comes back to it, and so does any change or return to the app.
+                    failed = true
+                    dirty = false
+                    scheduleRetry()
+                    return
                 }
             }
         }
+    }
+    /// What the settings page says of a sync that failed.
+    static func userMessage(for error: Error) -> String {
+        error is URLError ? "网络连接不可用，恢复后会自动重试。" : "提醒服务暂时不可用，稍后会自动重试。"
+    }
+    /// Come back to a failed sync. On screen a timer does it. Off screen a timer does not run,
+    /// so the system is asked to wake the app around then (`LiveActivityBackgroundRefresh`).
+    private func scheduleRetry() {
+        guard retryTask == nil else { return }
+        let delay = retryDelay
+        let date = Date().addingTimeInterval(delay)
+        nextRetry = date
+        let controller = NativeLiveActivityController.shared
+        guard controller.isForeground else { controller.scheduleBackgroundWakeup?(date); return }
+        retryDelay = min(retryDelay * 2, 15 * 60)
+        retryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            retryTask = nil
+            scheduleSync()
+        }
+    }
+    /// The app left the screen: the retry a timer was waiting for is handed to the system.
+    private func leftForeground() {
+        retryTask?.cancel(); retryTask = nil
+        if let nextRetry { NativeLiveActivityController.shared.scheduleBackgroundWakeup?(nextRetry) }
+    }
+    /// A background wake-up: send what an earlier attempt could not.
+    func retryInBackground() async {
+        guard nextRetry != nil, !Task.isCancelled else { return }
+        if syncTask == nil { scheduleSync(extendsBackgroundTime: false) }
+        guard let work = syncTask else { return }
+        await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            Task { @MainActor in
+                if !NativeLiveActivityController.shared.isForeground { work.cancel() }
+            }
+        }
+    }
+    /// The system's grant to keep running after the app leaves the screen. Ended once: when
+    /// it expires, or when the sync finishes first.
+    @MainActor private final class BackgroundTime {
+        #if os(iOS)
+        private var identifier = UIBackgroundTaskIdentifier.invalid
+        init(onExpiration: @escaping @MainActor @Sendable () -> Void) {
+            identifier = UIApplication.shared.beginBackgroundTask(withName: "live-activity-sync") { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.identifier != .invalid else { return }
+                    onExpiration()
+                    self.end()
+                }
+            }
+        }
+        func end() {
+            guard identifier != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(identifier)
+            identifier = .invalid
+        }
+        #else
+        init(onExpiration: @escaping @MainActor @Sendable () -> Void) {}
+        func end() {}
+        #endif
     }
     private func recover(_ occurrence: String) async throws -> String? {
         guard let apiRequest, let account else { return nil }

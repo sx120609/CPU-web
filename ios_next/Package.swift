@@ -40,6 +40,7 @@ let package = Package(
                 "WatchShared/AppGroupIdentifier.swift",
                 "WatchShared/CourseRepository.swift",
                 "WatchShared/ScheduleEnvelope.swift",
+                "WatchShared/WatchDayScreen.swift",
                 "WatchShared/WatchWidgetSupport.swift",
                 "WatchSync/ScheduleReceiptDeduplicator.swift",
                 "WatchSync/ScheduleSyncCoordinator.swift",

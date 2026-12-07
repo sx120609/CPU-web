@@ -52,6 +52,14 @@ struct NativeSchedulePriorityChecks {
         )
         expect(shape(ranked) == ["乙 1-2 L0", "丙 3-4 L0"], "多门课时最高的在前")
 
+        // A cancelled meeting is behind whatever is held at its time, priority or not.
+        let ghost = block("甲", 1, 2)
+        let behind = NativeSchedulePriority.place([ghost, block("乙", 1, 2), block("丙", 3, 4)],
+                                                  priorities: ["甲": 3], behind: [ghost.id])
+        expect(shape(behind) == ["乙 1-2 L0", "丙 3-4 L0"], "停课的那次排在照常上的课后面")
+        let alone = NativeSchedulePriority.place([block("甲", 1, 4), block("乙", 3, 4)], priorities: [:], behind: ["甲-1"])
+        expect(shape(alone) == ["甲 1-2 L0", "乙 3-4 L0"], "停课的那次只露出没被盖住的节次")
+
         // The Live Activity takes the same answer, but only when it is unambiguous.
         let names = ["a": "甲", "b": "乙", "c": "丙"]
         expect(NativeSchedulePriority.preferred(among: names, priorities: ["乙": 2, "甲": 1]) == "b", "实时活动取优先级最高的课")

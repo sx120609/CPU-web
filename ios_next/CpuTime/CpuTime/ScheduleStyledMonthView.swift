@@ -7,10 +7,16 @@ import SwiftUI
 struct ScheduleStyledMonthPage: View {
     let days: [NativeScheduleMonthView.Day]
     let todayDate: String?
+    /// The teaching week today is in, set off in the week column.
+    var currentWeek: Int? = nil
+    /// The calendar's type scale (`ScheduleMonthLayout.textScale`).
+    var scale: CGFloat = 1
+    /// Off where the calendar is the top of a panel it shares with 当天安排.
+    var showsSurface = true
     let accessibilityLabel: (NativeScheduleMonthView.Day) -> String
     let onDay: (NativeScheduleMonthView.Day) -> Void
-    /// Dragging the calendar up or down turns the month: 1 is the next one.
-    var onMoveMonth: (Int) -> Void = { _ in }
+    /// VoiceOver's 查看当天安排 on a day.
+    var onDetails: (NativeScheduleMonthView.Day) -> Void = { _ in }
 
     @Environment(\.scheduleCouple) private var couple
     @Environment(\.scheduleStyle) private var style
@@ -27,11 +33,16 @@ struct ScheduleStyledMonthPage: View {
     private var dark: Bool { colorScheme == .dark }
     private var ink: Color { style.inkColor(dark: dark) }
     private var accent: Color { style.styleAccent(dark: dark, fallback: ThemePalette.of(brand).text(dark: dark)) }
-    private var fill: Color {
-        style == .grid || style == .table ? ThemePalette.of(brand).fill(dark: dark) : accent
+    private var ownsCanvas: Bool { style == .paper || style == .board }
+    /// The selected day's disc and the number on it. Paper and board mark
+    /// with their own accent and page colour, the others with the theme's.
+    private var fill: Color { ownsCanvas ? accent : ThemePalette.of(brand).fill(dark: dark) }
+    private var onFill: Color {
+        ownsCanvas ? (style.canvasColor(dark: dark) ?? .white) : ThemePalette.of(brand).onFill(dark: dark)
     }
-    private var onAccent: Color {
-        style == .paper || style == .board ? (style.canvasColor(dark: dark) ?? .white) : .white
+    /// The weekday row and the week column: one quiet colour for all of it.
+    private var meta: AnyShapeStyle {
+        ownsCanvas ? AnyShapeStyle(ink.opacity(0.78)) : AnyShapeStyle(.scheduleMeta)
     }
     private var rule: Color { ink.opacity(contrast == .increased ? 0.6 : 0.24) }
     /// The board's heavy rule, as between morning, afternoon and evening in its week view.
@@ -45,22 +56,27 @@ struct ScheduleStyledMonthPage: View {
         stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
     }
 
-    /// Taller while the partner's count sits under the user's courses. On an
-    /// iPad the rows share the height the calendar is given.
+    /// The date, then three course names; taller while the partner's count
+    /// sits under the user's courses. On an iPad the rows share the height
+    /// the calendar is given.
     private var rowHeight: CGFloat {
-        let base: CGFloat = couple == nil ? 92 : 108
+        let base = ScheduleMonthLayout.dateHeight(scale: scale) + (couple == nil ? 53 : 69)
         guard let availableHeight else { return base }
+        // What is not a row: minimal's padding, weekday line and the gap under it.
+        let chrome = style == .minimal ? 36 + headerHeight : 64
         return SchedulePadLayout.monthRowHeight(base: base, available: availableHeight,
-                                                chrome: 64, spacing: 6, weeks: rows.count)
+                                                chrome: chrome, spacing: style == .minimal ? rowSpacing : 6,
+                                                weeks: rows.count)
     }
 
     var body: some View {
         grid
-            .modifier(ScheduleMonthSwipe(onMove: onMoveMonth))
             .foregroundStyle(ink)
             .background {
                 // Dense text sits on a flat base; no per-cell material.
-                if style == .paper || style == .board {
+                if !showsSurface {
+                    Color.clear
+                } else if style == .paper || style == .board {
                     (style.canvasColor(dark: dark) ?? .clear).opacity(hasBackground ? 0.96 : 1)
                 } else {
                     ScheduleSurface(cornerRadius: style == .grid ? 12 : 20, isPanel: true, showsBorder: style != .table)
@@ -82,7 +98,13 @@ struct ScheduleStyledMonthPage: View {
 
     private var grid: some View {
         let rows = rows
-        return VStack(spacing: style == .grid || style == .minimal ? 6 : 0) {
+        let rowWeeks = rows.map { row in row.lazy.compactMap(\.week).first }
+        // A month of the term names each row's teaching week in a narrow
+        // leading column; a vacation month does not give the space away.
+        let showsWeeks = rowWeeks.contains { $0 != nil }
+        let gutter = ScheduleMonthLayout.weekColumnWidth(scale)
+        // Minimal takes NapTable's month: 12 points under the weekday line.
+        return VStack(spacing: style == .minimal ? 12 : (style == .grid ? 6 : 0)) {
             if style == .paper, let date = days.first(where: \.inMonth)?.date {
                 Text(Self.paperMonthTitle(date))
                     .font(.system(.subheadline, design: style.fontDesign).weight(.semibold))
@@ -90,15 +112,25 @@ struct ScheduleStyledMonthPage: View {
                     .frame(height: 30)
                     .padding(.horizontal, 12)
             }
-            ScheduleFoldRow(count: Self.weekdayLabels.count, spacing: columnSpacing) { index in
-                Text(Self.weekdayLabels[index])
-                    .font(.system(size: style == .paper ? 12 : 11,
-                                  weight: style == .board ? .bold : .medium,
-                                  design: style.fontDesign))
-                    .foregroundStyle(ink.opacity(index >= 5 ? 0.62 : 0.78))
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: columnSpacing) {
+                if showsWeeks {
+                    Text("周")
+                        .font(.system(size: 9 * scale, weight: .medium, design: style.fontDesign))
+                        .foregroundStyle(meta)
+                        .frame(width: gutter)
+                        .accessibilityHidden(true)
+                }
+                // One colour for the seven weekdays; the date numbers set the weekend apart.
+                ScheduleFoldRow(count: Self.weekdayLabels.count, spacing: columnSpacing) { index in
+                    Text(Self.weekdayLabels[index])
+                        .font(.system(size: (style == .paper ? 12 : 11) * scale,
+                                      weight: style == .board ? .bold : .medium,
+                                      design: style.fontDesign))
+                        .foregroundStyle(meta)
+                        .frame(maxWidth: .infinity)
+                }
             }
-            .frame(height: style == .table || style == .board ? 28 : 22)
+            .frame(height: headerHeight)
             .background(style == .table ? Color.primary.opacity(dark ? 0.06 : 0.045) : Color.clear)
             .overlay(alignment: .bottom) {
                 if style == .table { Rectangle().fill(rule).frame(height: 0.6) }
@@ -109,62 +141,100 @@ struct ScheduleStyledMonthPage: View {
                 // The board is divided by a heavy rule under the weekdays.
                 Rectangle().fill(boardRule).frame(height: 2)
             }
-            VStack(spacing: columnSpacing) {
-                ForEach(rows, id: \.first?.date) { row in
-                    // On a partly folded iPhone Duo the fold is left empty.
-                    ScheduleFoldRow(count: row.count, spacing: columnSpacing) { index in cell(row[index]) }
-                        .overlay(alignment: .bottom) {
-                            if style == .board && row.first?.date != rows.last?.first?.date {
-                                Rectangle().fill(ink.opacity(dark ? 0.24 : 0.16)).frame(height: 0.6)
-                            }
+            VStack(spacing: rowSpacing) {
+                ForEach(Array(rows.enumerated()), id: \.element.first?.date) { position, row in
+                    HStack(spacing: columnSpacing) {
+                        if showsWeeks { weekCell(rowWeeks[position], width: gutter) }
+                        // On a partly folded iPhone Duo the fold is left empty.
+                        ScheduleFoldRow(count: row.count, spacing: columnSpacing) { index in cell(row[index]) }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if style == .board && position != rows.count - 1 {
+                            Rectangle().fill(ink.opacity(dark ? 0.24 : 0.16)).frame(height: 0.6)
                         }
+                    }
                 }
             }
         }
         .padding(.horizontal, style == .table || style == .board ? 0 : 10)
         // The table's heading fill and rules have to meet its frame.
-        .padding(.top, style == .paper ? 12 : (style == .table ? 0 : (style == .minimal ? 12 : 8)))
-        .padding(.bottom, style == .paper ? 12 : (style == .table || style == .board ? 0 : 8))
+        .padding(.top, style == .paper ? 12 : (style == .table ? 0 : (style == .minimal ? 14 : 8)))
+        .padding(.bottom, style == .paper ? 12 : (style == .table || style == .board ? 0 : (style == .minimal ? 10 : 8)))
     }
 
     private var squared: Bool { style == .table || style == .paper || style == .board }
 
-    private var columnSpacing: CGFloat { style == .grid ? 5 : (style == .minimal ? 2 : 0) }
+    /// Minimal's numbers are NapTable's: 4 points between columns, 2 between rows.
+    private var columnSpacing: CGFloat { style == .grid ? 5 : (style == .minimal ? 4 : 0) }
+    private var rowSpacing: CGFloat { style == .grid ? 5 : (style == .minimal ? 2 : 0) }
+    /// The weekday line; minimal's grows with the calendar's type.
+    private var headerHeight: CGFloat {
+        if style == .minimal { return 16 * scale }
+        return style == .table || style == .board ? 28 : 22
+    }
 
+    /// The row's teaching week, level with its dates; this week is bold, in
+    /// the accent colour.
+    private func weekCell(_ week: Int?, width: CGFloat) -> some View {
+        let isCurrent = week != nil && week == currentWeek
+        return Text(week.map(String.init) ?? "")
+            .font(.system(size: 10 * scale, weight: isCurrent ? .bold : .medium,
+                          design: style == .board ? .monospaced : style.fontDesign))
+            .monospacedDigit()
+            .foregroundStyle(isCurrent ? AnyShapeStyle(accent) : meta)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(height: ScheduleMonthLayout.discSize(scale))
+            .padding(.top, ScheduleMonthLayout.topInset)
+            .frame(width: width, height: rowHeight, alignment: .top)
+            .modifier(TableRules(active: style == .table, trailing: true, rule: rule))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
     private func cell(_ day: Day) -> some View {
+        if day.inMonth {
+            dayButton(day)
+        } else {
+            // A day of the month before or after: not drawn, not tappable,
+            // not read. The table still closes its cell.
+            (style == .table && day.weekday >= 6 ? ink.opacity(0.04) : Color.clear)
+                .frame(maxWidth: .infinity)
+                .frame(height: rowHeight)
+                .modifier(TableRules(active: style == .table, trailing: day.weekday < 7, rule: rule))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func dayButton(_ day: Day) -> some View {
         let isToday = day.date == todayDate
         let radius: CGFloat = style == .grid ? 8 : 10
         return Button { onDay(day) } label: {
-            VStack(spacing: 1) {
-                Text("\(day.number)")
-                    .font(.system(size: 14, weight: isToday ? .bold : .semibold,
-                                  design: style == .board ? .monospaced : style.fontDesign))
-                    .monospacedDigit()
-                    .foregroundStyle(isToday ? onAccent : numberColor(day))
-                    .frame(minWidth: 22, minHeight: 22)
-                    .background {
-                        // Today's date sits in a disc of the theme colour.
-                        if isToday { RoundedRectangle(cornerRadius: squared ? 0 : 11, style: .continuous).fill(fill) }
-                    }
-                Text(day.subtitle.isEmpty ? " " : day.subtitle)
-                    .font(.system(size: 9, weight: day.isFestival ? .medium : .regular, design: style.fontDesign))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(subtitleColor(day))
+            VStack(spacing: 0) {
+                // The selected day's disc is filled; today's is a ring while
+                // another day is selected.
+                ScheduleMonthDateLabel(
+                    day: day, isToday: isToday, scale: scale, squared: squared,
+                    fill: fill, onFill: onFill, accent: accent,
+                    numberColor: numberColor(day), subtitleColor: subtitleColor(day),
+                    numberDesign: style == .board ? .monospaced : style.fontDesign,
+                    subtitleDesign: style.fontDesign, edgeSlack: 2
+                ) {
+                    adjustmentBadge(day.adjustment)
+                }
                 ScheduleMonthCourseLines(
                     lines: lines(day), partner: partner(day), radius: squared ? 0 : 3,
                     meta: ink.opacity(0.62), design: style.textDesign,
-                    large: availableHeight != nil, rowHeight: rowHeight
+                    large: availableHeight != nil,
+                    dateHeight: ScheduleMonthLayout.dateHeight(scale: scale), rowHeight: rowHeight
                 )
-                .padding(.top, 1)
+                .padding(.top, 2)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 2)
-            .padding(.top, 3)
+            .padding(.top, ScheduleMonthLayout.topInset)
             .frame(maxWidth: .infinity)
             .frame(height: rowHeight, alignment: .top)
-            .opacity(day.inMonth ? 1 : 0.45)
-            .modifier(ScheduleMonthDayMarks(day: day))
             .background {
                 switch style {
                 case .grid:
@@ -186,19 +256,28 @@ struct ScheduleStyledMonthPage: View {
                         .strokeBorder(isToday ? fill : rule, lineWidth: isToday ? style.layout.borderWidth : 0.7)
                 }
             }
-            // The table rules only the trailing and bottom edges, so a shared edge is drawn once.
-            .overlay(alignment: .trailing) {
-                if style == .table, day.weekday < 7 { Rectangle().fill(rule).frame(width: 0.6) }
-            }
-            .overlay(alignment: .bottom) {
-                if style == .table { Rectangle().fill(rule).frame(height: 0.6) }
-            }
-            .overlay(alignment: .topTrailing) { adjustmentBadge(day.adjustment).padding(2) }
+            .modifier(TableRules(active: style == .table, trailing: day.weekday < 7, rule: rule))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel(day))
-        .accessibilityAddTraits(.isButton)
+        .buttonStyle(ScheduleMonthDayButtonStyle())
+        .modifier(ScheduleMonthDayAccessibility(day: day, label: accessibilityLabel(day)) { onDetails(day) })
+    }
+
+    /// The table rules only the trailing and bottom edges, so a shared edge is drawn once.
+    private struct TableRules: ViewModifier {
+        let active: Bool
+        let trailing: Bool
+        let rule: Color
+
+        func body(content: Content) -> some View {
+            content
+                .overlay(alignment: .trailing) {
+                    if active && trailing { Rectangle().fill(rule).frame(width: 0.6) }
+                }
+                .overlay(alignment: .bottom) {
+                    if active { Rectangle().fill(rule).frame(height: 0.6) }
+                }
+        }
     }
 
     /// The day's courses, one name each. While the partner's courses are
@@ -217,26 +296,28 @@ struct ScheduleStyledMonthPage: View {
         return .init(count: day.partnerCourses, tint: CoupleRules.personTone(color: couple.partnerColor, dark: dark))
     }
 
+    /// Weekend dates are quieter; a day off is told by its badge and by the
+    /// holiday's name, not by the number.
     private func numberColor(_ day: Day) -> Color {
-        if day.adjustment?.kind == "off" || day.isStatutoryHoliday {
-            return style == .paper ? accent : holidayColor
-        }
-        return ink
+        guard day.weekday >= 6 else { return ink }
+        return ownsCanvas ? ink.opacity(0.62) : .secondary
     }
 
+    /// Only a festival or solar term is coloured, in the holiday colour when
+    /// it is a statutory holiday.
     private func subtitleColor(_ day: Day) -> Color {
+        guard day.isFestival else { return ink.opacity(contrast == .increased ? 0.9 : 0.72) }
         if day.isStatutoryHoliday { return style == .paper ? accent : holidayColor }
-        if day.isFestival || day.date == todayDate { return accent }
-        return ink.opacity(contrast == .increased ? 0.9 : 0.72)
+        return accent
     }
 
     @ViewBuilder
     private func adjustmentBadge(_ adjustment: NativeScheduleAdjustment?) -> some View {
         if let adjustment {
-            if style == .paper || style == .board {
+            if ownsCanvas {
                 Text(adjustment.kind == "off" ? "休" : "班")
                     .font(.system(size: 9, weight: .bold, design: style.fontDesign))
-                    .foregroundStyle(adjustment.kind == "off" ? onAccent : ink)
+                    .foregroundStyle(adjustment.kind == "off" ? onFill : ink)
                     .frame(width: 12, height: 12)
                     .background(adjustment.kind == "off" ? accent : Color.clear)
                     .overlay { Rectangle().stroke(ink, lineWidth: adjustment.kind == "off" ? 0 : 1) }
@@ -265,6 +346,142 @@ struct ScheduleStyledMonthPage: View {
     }
 }
 
+/// The date at the top of a month cell: the number in its disc, the 休/班 badge
+/// on the disc's corner and the lunar day or festival under it. As in NapTable
+/// the disc is filled on the selected day and a thin ring on today while
+/// another day is selected, so the strongest mark follows the selection.
+@available(iOS 17.0, *)
+struct ScheduleMonthDateLabel<Badge: View>: View {
+    let day: NativeScheduleMonthView.Day
+    let isToday: Bool
+    let scale: CGFloat
+    /// Table, paper and board mark with a square.
+    var squared = false
+    let fill: Color
+    let onFill: Color
+    /// Today's ring and number.
+    let accent: Color
+    let numberColor: Color
+    let subtitleColor: Color
+    var numberDesign: Font.Design = .rounded
+    var subtitleDesign: Font.Design = .default
+    /// The cell's own padding either side of the label, which the badge may use.
+    var edgeSlack: CGFloat = 0
+    @ViewBuilder let badge: () -> Badge
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The width the cell gives the label; 0 until it is measured.
+    @State private var width: CGFloat = 0
+
+    /// The 休/班 badge stays inside its own cell (`ScheduleMonthLayout.badgeReach`).
+    private var badgeReach: CGFloat {
+        ScheduleMonthLayout.badgeReach(cellWidth: width, scale: scale, slack: edgeSlack)
+    }
+
+    var body: some View {
+        let selected = day.selected
+        let disc = ScheduleMonthLayout.discSize(scale)
+        let reach = badgeReach
+        VStack(spacing: ScheduleMonthLayout.dateSpacing) {
+            Text("\(day.number)")
+                .font(.system(size: ScheduleMonthLayout.numberSize(scale),
+                              weight: selected || isToday ? .bold : .medium, design: numberDesign))
+                .monospacedDigit()
+                .foregroundStyle(selected ? onFill : (isToday ? accent : numberColor))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: selected)
+                .frame(width: disc, height: disc)
+                .background {
+                    Group {
+                        if squared { marks(Rectangle(), selected: selected) } else { marks(Circle(), selected: selected) }
+                    }
+                    .modifier(ScheduleMonthBadgeCutout(active: day.adjustment != nil, squared: squared, reach: reach))
+                }
+                .overlay(alignment: .topTrailing) {
+                    if day.adjustment != nil { badge().offset(x: reach, y: -5) }
+                }
+                .overlay(alignment: .topLeading) {
+                    // 日程 not yet done: a dot at the corner the badge leaves free.
+                    if day.agenda > 0 {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 5, height: 5)
+                            .offset(x: squared ? -6 : 0)
+                            .accessibilityHidden(true)
+                    }
+                }
+            Text(day.subtitle.isEmpty ? " " : day.subtitle)
+                .font(.system(size: ScheduleMonthLayout.subtitleSize(scale),
+                              weight: day.isFestival ? .medium : .regular, design: subtitleDesign))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(subtitleColor)
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// Both marks are always there and only fade and scale, so a selection
+    /// moving inside the month can be animated: the fade over 0.22 s, the
+    /// scale from 0.7 on NapTable's spring (stiffness 260, damping 16). A
+    /// month that is turned brings new cells, which simply appear.
+    private func marks<Mark: InsettableShape>(_ shape: Mark, selected: Bool) -> some View {
+        ZStack {
+            mark(shape.fill(fill), visible: selected)
+            mark(shape.strokeBorder(accent, lineWidth: 1), visible: isToday && !selected)
+        }
+    }
+
+    private func mark(_ shape: some View, visible: Bool) -> some View {
+        shape
+            .opacity(visible ? 1 : 0)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: visible)
+            .scaleEffect(visible ? 1 : 0.7)
+            .animation(reduceMotion ? nil : .spring(response: 0.39, dampingFraction: 0.5), value: visible)
+    }
+}
+
+/// Cuts the corner of a date's disc away under its 休/班 badge, 2 points clear
+/// all round: the badge never touches the fill, and a background photo shows
+/// through the gap.
+@available(iOS 17.0, *)
+private struct ScheduleMonthBadgeCutout: ViewModifier {
+    let active: Bool
+    let squared: Bool
+    /// How far the badge stands out past the disc's trailing edge.
+    var reach: CGFloat = 5
+
+    /// The mask reaches this far past the disc, whose spring overshoots a little.
+    private static let margin: CGFloat = 20
+
+    func body(content: Content) -> some View {
+        if active {
+            content.mask {
+                ZStack(alignment: .topTrailing) {
+                    Rectangle()
+                    Group {
+                        if squared { Rectangle() } else { Circle() }
+                    }
+                    .frame(width: ScheduleAdjustmentBadge.size + 4, height: ScheduleAdjustmentBadge.size + 4)
+                    .offset(x: reach + 2 - Self.margin, y: Self.margin - 7)
+                    .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .padding(-Self.margin)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// A day of the month dims while it is pressed, as in NapTable.
+@available(iOS 17.0, *)
+struct ScheduleMonthDayButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
 /// The courses inside a day cell of the month view: one name a line, at most
 /// three lines, and the partner's count on a line of its own.
 @available(iOS 17.0, *)
@@ -287,6 +504,8 @@ struct ScheduleMonthCourseLines: View {
     var design: Font.Design = .default
     /// The iPad's wider cells: larger names, and as many as the row holds.
     var large = false
+    /// What the date above takes from the cell (`ScheduleMonthLayout.dateHeight`).
+    var dateHeight: CGFloat = 38
     /// The cell's height; nil keeps the phone's three lines.
     var rowHeight: CGFloat? = nil
 
@@ -294,7 +513,7 @@ struct ScheduleMonthCourseLines: View {
 
     private var limit: Int {
         guard let rowHeight else { return 3 }
-        return SchedulePadLayout.monthLineLimit(rowHeight: rowHeight, reserved: partner == nil ? 42 : 58,
+        return SchedulePadLayout.monthLineLimit(rowHeight: rowHeight, reserved: dateHeight + (partner == nil ? 4 : 20),
                                                 lineHeight: lineHeight + 1)
     }
 

@@ -6,7 +6,7 @@ import SwiftUI
 
 /// A course's place relative to "now" on the day being shown.
 struct ScheduleStyledDayStatus {
-    enum Phase { case current, upcoming, completed }
+    enum Phase { case current, upcoming, completed, cancelled }
     let clocks: [ScheduleSlot]
     /// Minutes since midnight when the day shown is today and "now" is marked.
     let now: Int?
@@ -28,7 +28,13 @@ struct ScheduleStyledDayStatus {
         return value
     }
 
+    /// A cancelled meeting is neither in progress nor finished, whatever the time.
     func phase(_ block: NativeScheduleCourseBlock) -> Phase {
+        block.cancelledOccurrence != nil ? .cancelled : timePhase(block)
+    }
+
+    /// Where the meeting's time falls, cancelled or not.
+    func timePhase(_ block: NativeScheduleCourseBlock) -> Phase {
         guard let end = scheduleClockMinutes(end(block)), let start = scheduleClockMinutes(start(block)) else {
             return .upcoming
         }
@@ -39,6 +45,7 @@ struct ScheduleStyledDayStatus {
 
     func label(_ block: NativeScheduleCourseBlock) -> String? {
         switch phase(block) {
+        case .cancelled: return "本次停课"
         case .completed: return "已结束"
         case .current:
             let remaining = (scheduleClockMinutes(end(block)) ?? 0) - (now ?? 0)
@@ -47,6 +54,12 @@ struct ScheduleStyledDayStatus {
             guard let now, let start = scheduleClockMinutes(start(block)), start > now else { return nil }
             return start - now < 60 ? "\(start - now) 分钟后" : nil
         }
+    }
+
+    /// The state VoiceOver reads after a course. A cancelled meeting's card
+    /// already carries 本次停课 as its value, so it is not said twice.
+    func spokenLabel(_ block: NativeScheduleCourseBlock) -> String? {
+        phase(block) == .cancelled ? nil : label(block)
     }
 }
 
@@ -65,18 +78,14 @@ private func scheduleSpokenLabel(_ block: NativeScheduleCourseBlock, status: Sch
 }
 
 private extension View {
-    /// A course row: one tap opens the editor.
-    func scheduleCourseAction(_ action: @escaping () -> Void) -> some View {
-        contentShape(Rectangle())
-            .onTapGesture(perform: action)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("轻点查看课程详情")
-    }
-
-    /// The same for one course card, with its state and long-press menu.
+    /// A course card with its state and long-press menu: one tap opens its
+    /// details, and the card dims while pressed.
     @available(iOS 17.0, *)
     func scheduleCourseAction(_ block: NativeScheduleCourseBlock, _ action: @escaping () -> Void) -> some View {
-        scheduleCourseInteractions(block).scheduleCourseAction(action)
+        Button(action: action) { contentShape(Rectangle()) }
+            .buttonStyle(ScheduleCoursePressStyle())
+            .scheduleCourseInteractions(block)
+            .scheduleCourseHint(block)
     }
 }
 
@@ -101,10 +110,17 @@ struct ScheduleStyledDayView: View {
     /// Shown under the rest card, e.g. the reason for a day off.
     var emptyNote: String? = nil
     var holidayGreeting: String? = nil
+    /// The page's date is in no teaching week: the rest card says so.
+    var outsideTerm = false
     /// The visible height to centre the rest card in.
     var emptyHeight: CGFloat = 0
     var showLocation = true
     var showTeacher = true
+    /// The day's 日程 with a time, which the minimal timeline lists among the
+    /// classes in clock order. Empty in every other style.
+    var agenda: [NativeAgendaOccurrence] = []
+    var onAgendaOpen: (NativeAgendaOccurrence) -> Void = { _ in }
+    var onAgendaToggle: (NativeAgendaOccurrence) -> Void = { _ in }
     let onCourseSelected: (NativeScheduleCourseBlock) -> Void
     let onEmptySlot: (Int) -> Void
 
@@ -118,20 +134,22 @@ struct ScheduleStyledDayView: View {
     }
 
     /// Minimal, paper and board show the rest card on a free day; grid and
-    /// table keep their empty rows so a course can still be added there.
-    static func showsRestCard(style: ScheduleStyle, blocks: [NativeScheduleCourseBlock]) -> Bool {
-        blocks.isEmpty && (style == .minimal || style == .paper || style == .board)
+    /// table keep their empty rows so a course can still be added there. A
+    /// day with 日程 in its timeline is not a free one.
+    static func showsRestCard(style: ScheduleStyle, blocks: [NativeScheduleCourseBlock], agendaCount: Int = 0) -> Bool {
+        blocks.isEmpty && agendaCount == 0 && (style == .minimal || style == .paper || style == .board)
     }
 
     var body: some View {
-        if Self.showsRestCard(style: style, blocks: blocks) {
-            ScheduleEmptyDayView(note: emptyNote, holidayGreeting: holidayGreeting)
+        if Self.showsRestCard(style: style, blocks: blocks, agendaCount: agenda.count) {
+            ScheduleEmptyDayView(note: emptyNote, holidayGreeting: holidayGreeting, outsideTerm: outsideTerm)
                 .frame(height: max(emptyHeight, Self.restCardHeight(cardHeight)))
         } else {
             switch style {
             case .minimal:
                 ScheduleDayTimeline(blocks: orderedBlocks, status: status, cardHeight: cardHeight,
                                     showLocation: showLocation, showTeacher: showTeacher,
+                                    agenda: agenda, onAgendaOpen: onAgendaOpen, onAgendaToggle: onAgendaToggle,
                                     onCourseSelected: onCourseSelected)
             case .grid: grid
             case .table: table
@@ -148,12 +166,14 @@ struct ScheduleStyledDayView: View {
     /// The pager around the day view has a fixed cross axis, so the height has
     /// to match the rows drawn here.
     static func height(style: ScheduleStyle, blocks: [NativeScheduleCourseBlock], clocks: [ScheduleSlot],
-                       slotCount: Int, cardHeight: CGFloat) -> CGFloat {
-        if showsRestCard(style: style, blocks: blocks) { return restCardHeight(cardHeight) }
+                       slotCount: Int, cardHeight: CGFloat, agendaCount: Int = 0) -> CGFloat {
+        if showsRestCard(style: style, blocks: blocks, agendaCount: agendaCount) { return restCardHeight(cardHeight) }
         let rows = Array(clocks.prefix(slotCount))
         switch style {
         case .classic: return 0
-        case .minimal: return ScheduleDayTimeline.height(blocks: blocks, cardHeight: cardHeight)
+        case .minimal:
+            return ScheduleDayTimeline.height(blocks: blocks, clocks: clocks, cardHeight: cardHeight,
+                                              agendaCount: agendaCount)
         case .grid:
             return CGFloat(rows.count) * gridRowHeight(cardHeight)
                 + CGFloat(max(0, rows.count - 1)) * NativeScheduleStyledDayColumn.slotGap
@@ -245,10 +265,57 @@ struct ScheduleStyledDayView: View {
     }
 }
 
+/// What a day page's callbacks were made for: the timetable, its data and the
+/// page they act on. A page that is not drawn again keeps the callbacks it
+/// has, so these are compared along with what it shows.
+struct ScheduleDayPageSource: Equatable {
+    let storeID: ObjectIdentifier
+    let result: NativeScheduleResult
+    let week: Int?
+    /// "yyyy-MM-dd".
+    let date: String?
+}
+
+/// A styled day, drawn again only when what it shows changes. The timetable
+/// page is evaluated on every change of its own (the strip's mark moving, a
+/// page sliding, another day's minute passing) and makes each day's view anew
+/// with new closures, which SwiftUI cannot tell from the old ones. The
+/// callbacks are not compared: what they capture is in `source`. What the
+/// cards take from the environment reaches them anyway.
+@available(iOS 17.0, *)
+struct ScheduleStyledDayContent: View, Equatable {
+    let source: ScheduleDayPageSource
+    let view: ScheduleStyledDayView
+
+    var body: some View { view }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        let a = lhs.view
+        let b = rhs.view
+        return lhs.source == rhs.source
+            && a.day == b.day
+            && a.blocks == b.blocks
+            && a.clocks == b.clocks
+            && a.slotCount == b.slotCount
+            && a.nowMinutes == b.nowMinutes
+            && a.completedBeforeMinutes == b.completedBeforeMinutes
+            && a.cardHeight == b.cardHeight
+            && a.emptyNote == b.emptyNote
+            && a.holidayGreeting == b.holidayGreeting
+            && a.outsideTerm == b.outsideTerm
+            && a.emptyHeight == b.emptyHeight
+            && a.showLocation == b.showLocation
+            && a.showTeacher == b.showTeacher
+            && a.agenda == b.agenda
+    }
+}
+
 // MARK: - Minimal: timeline
 
 /// Courses in order of their start time, with no rows reserved for empty
-/// periods. Courses starting together share one node on the rail.
+/// periods. Courses starting together share one node on the rail. The day's
+/// 日程 with a time stand between them, each a row as tall as a class with a node of its
+/// own, so the day reads in clock order.
 @available(iOS 17.0, *)
 private struct ScheduleDayTimeline: View {
     let blocks: [NativeScheduleCourseBlock]
@@ -256,12 +323,18 @@ private struct ScheduleDayTimeline: View {
     let cardHeight: CGFloat
     let showLocation: Bool
     let showTeacher: Bool
+    var agenda: [NativeAgendaOccurrence] = []
+    var onAgendaOpen: (NativeAgendaOccurrence) -> Void = { _ in }
+    var onAgendaToggle: (NativeAgendaOccurrence) -> Void = { _ in }
     let onCourseSelected: (NativeScheduleCourseBlock) -> Void
 
     private static let groupGap: CGFloat = 20
     private static let cardGap: CGFloat = 10
     /// The node's position in each group, level with the first line of the time.
     private static let nodeY: CGFloat = 28
+    /// A break this long between two groups gets a row of its own; an ordinary
+    /// ten minutes between classes does not.
+    private static let minimumLabeledGap = 30
 
     private enum Phase: Equatable {
         case none
@@ -270,46 +343,71 @@ private struct ScheduleDayTimeline: View {
         case next(minutesUntil: Int)
     }
 
-    static func height(blocks: [NativeScheduleCourseBlock], cardHeight: CGFloat) -> CGFloat {
-        guard !blocks.isEmpty else { return max(220, cardHeight * 2) }
-        let groupCount = Set(blocks.map(\.startSlot)).count
-        return CGFloat(blocks.count) * cardHeight
-            + CGFloat(blocks.count - groupCount) * cardGap
-            + CGFloat(groupCount - 1) * groupGap
+    /// The row naming a long break: as tall as the text needs, growing with the cards.
+    private static func gapRowHeight(_ cardHeight: CGFloat) -> CGFloat { max(18, cardHeight * 0.16) }
+
+    /// A 日程 row is as tall as a class card, as NapTable's note rows are.
+    private static func agendaRowHeight(_ cardHeight: CGFloat) -> CGFloat { cardHeight }
+
+    static func height(blocks: [NativeScheduleCourseBlock], clocks: [ScheduleSlot], cardHeight: CGFloat,
+                       agendaCount: Int = 0) -> CGFloat {
+        let agendaRows = CGFloat(agendaCount) * (agendaRowHeight(cardHeight) + groupGap)
+        guard !blocks.isEmpty else { return agendaCount == 0 ? max(220, cardHeight * 2) : agendaRows - groupGap }
+        let groups = groups(blocks)
+        let status = ScheduleStyledDayStatus(clocks: clocks, now: nil, completedBefore: nil)
+        let gapRows = labeledGaps(groups, status: status).compactMap { $0 }.count
+        return agendaRows + CGFloat(blocks.count) * cardHeight
+            + CGFloat(blocks.count - groups.count) * cardGap
+            + CGFloat(groups.count - 1) * groupGap
+            + CGFloat(gapRows) * (gapRowHeight(cardHeight) + groupGap)
     }
 
-    private var groups: [[NativeScheduleCourseBlock]] {
+    /// Courses starting at the same period form one group.
+    private static func groups(_ blocks: [NativeScheduleCourseBlock]) -> [[NativeScheduleCourseBlock]] {
         Dictionary(grouping: blocks, by: \.startSlot)
             .sorted { $0.key < $1.key }
             .map { _, courses in courses.sorted { ($0.lane, $0.endSlot, $0.id) < ($1.lane, $1.endSlot, $1.id) } }
     }
 
-    private func range(_ courses: [NativeScheduleCourseBlock]) -> (start: Int, end: Int)? {
-        guard let first = courses.first,
-              let last = courses.max(by: { $0.endSlot < $1.endSlot }),
-              let start = scheduleClockMinutes(status.start(first)),
-              let end = scheduleClockMinutes(status.end(last)) else { return nil }
-        return (start, end)
+    /// From the first bell to the last of a group. A cancelled meeting takes no time.
+    private static func range(_ courses: [NativeScheduleCourseBlock], status: ScheduleStyledDayStatus) -> Range<Int>? {
+        let active = courses.filter { $0.cancelledOccurrence == nil }
+        guard let start = active.compactMap({ scheduleClockMinutes(status.start($0)) }).min(),
+              let end = active.compactMap({ scheduleClockMinutes(status.end($0)) }).max(),
+              start < end else { return nil }
+        return start..<end
     }
 
-    private func phases(_ groups: [[NativeScheduleCourseBlock]]) -> [Phase] {
-        let ranges = groups.map(range)
-        guard let now = status.now else {
-            // A past day: everything is finished, without a "now" to count from.
-            return ranges.map { range in
-                guard let limit = status.completedBefore, let range else { return .none }
-                return range.end <= limit ? .past : .none
+    /// The free time after each group, up to the next group's start; nil when it
+    /// is shorter than `minimumLabeledGap`. Measured from the latest end so far, so
+    /// a long class still running is not a break.
+    private static func labeledGaps(_ groups: [[NativeScheduleCourseBlock]],
+                                    status: ScheduleStyledDayStatus) -> [Range<Int>?] {
+        var latestEnd: Int?
+        return groups.indices.map { index in
+            if let range = range(groups[index], status: status) {
+                latestEnd = max(latestEnd ?? range.upperBound, range.upperBound)
             }
+            guard index + 1 < groups.count, let end = latestEnd,
+                  let next = range(groups[index + 1], status: status)?.lowerBound,
+                  next - end >= minimumLabeledGap else { return nil }
+            return end..<next
         }
+    }
+
+    private func phases(_ ranges: [Range<Int>?]) -> [Phase] {
+        // Any day but today keeps plain nodes and times: on a past day the
+        // check on each card already says the class is over.
+        guard let now = status.now else { return ranges.map { _ in .none } }
         var foundNext = false
-        let inClass = ranges.contains { range in range.map { $0.start <= now && now <= $0.end } ?? false }
+        let inClass = ranges.contains { $0?.contains(now) == true }
         return ranges.map { range in
             guard let range else { return .none }
-            if now > range.end { return .past }
-            if now >= range.start { return .current(remaining: range.end - now) }
+            if now >= range.upperBound { return .past }
+            if now >= range.lowerBound { return .current(remaining: range.upperBound - now) }
             if !inClass && !foundNext {
                 foundNext = true
-                return .next(minutesUntil: range.start - now)
+                return .next(minutesUntil: range.lowerBound - now)
             }
             return .none
         }
@@ -319,147 +417,212 @@ private struct ScheduleDayTimeline: View {
         CGFloat(courses.count) * cardHeight + CGFloat(courses.count - 1) * Self.cardGap
     }
 
-    /// Where "now" falls down the rail; the rail above it takes the theme colour.
-    private func progressY(_ groups: [[NativeScheduleCourseBlock]]) -> CGFloat? {
-        guard let now = status.now else { return nil }
-        var knots: [(minutes: Int, y: CGFloat)] = []
+    /// Where everything sits down the column: the top of each group, a node
+    /// for every group and every 日程 row, and the height of it all.
+    private struct Layout {
+        var groupTops: [CGFloat] = []
+        var nodes: [(y: CGFloat, phase: Phase)] = []
+        var height: CGFloat = 0
+    }
+
+    /// The 日程 of a bucket come above their group; a break's row follows its
+    /// group, and whatever comes next starts a gap below that.
+    private func layout(groups: [[NativeScheduleCourseBlock]], phases: [Phase], gaps: [Range<Int>?],
+                        buckets: [[NativeAgendaOccurrence]]) -> Layout {
+        let agendaStep = Self.agendaRowHeight(cardHeight) + Self.groupGap
+        var layout = Layout()
         var top: CGFloat = 0
-        for courses in groups {
-            let height = heightOfGroup(courses)
-            if let range = range(courses) {
-                knots.append((max(range.start, knots.last?.minutes ?? range.start), top + Self.nodeY))
-                knots.append((max(range.end, knots.last?.minutes ?? range.end), top + max(Self.nodeY, height)))
+        func placeAgenda(_ entries: [NativeAgendaOccurrence]) {
+            for _ in entries {
+                layout.nodes.append((top + Self.nodeY, .none))
+                top += agendaStep
             }
-            top += height + Self.groupGap
         }
-        guard let first = knots.first, now >= first.minutes else { return 0 }
-        for (a, b) in zip(knots, knots.dropFirst()) where now < b.minutes {
-            let fraction = CGFloat(now - a.minutes) / CGFloat(max(1, b.minutes - a.minutes))
-            return a.y + (b.y - a.y) * fraction
+        for index in groups.indices {
+            placeAgenda(buckets[index])
+            layout.groupTops.append(top)
+            layout.nodes.append((top + Self.nodeY, phases[index]))
+            top += heightOfGroup(groups[index]) + Self.groupGap
+                + (gaps[index] == nil ? 0 : Self.gapRowHeight(cardHeight) + Self.groupGap)
         }
-        return knots.last?.y ?? 0
+        placeAgenda(buckets[groups.count])
+        layout.height = max(0, top - Self.groupGap)
+        return layout
+    }
+
+    private func agendaRows(_ entries: [NativeAgendaOccurrence]) -> some View {
+        ForEach(entries) { entry in
+            ScheduleTimelineAgendaRow(entry: entry,
+                                      isHomework: blocks.contains { NativeAgendaRules.isHomework(entry.item, course: $0.course.name) },
+                                      onOpen: { onAgendaOpen(entry) }, onToggle: { onAgendaToggle(entry) })
+                .frame(height: Self.agendaRowHeight(cardHeight))
+        }
     }
 
     var body: some View {
-        let groups = groups
-        let phases = phases(groups)
-        let groupTops = groups.indices.map { index in
-            groups[..<index].reduce(CGFloat(0)) { $0 + heightOfGroup($1) + Self.groupGap }
+        let groups = Self.groups(blocks)
+        let ranges = groups.map { Self.range($0, status: status) }
+        let phases = phases(ranges)
+        let gaps = Self.labeledGaps(groups, status: status)
+        let gapRowHeight = Self.gapRowHeight(cardHeight)
+        let buckets = NativeAgendaRules.timelineBuckets(
+            agenda, before: groups.map { scheduleClockMinutes(status.start($0[0])) })
+        let layout = layout(groups: groups, phases: phases, gaps: gaps, buckets: buckets)
+        let groupTops = layout.groupTops
+        let contentHeight = layout.height
+        let segments = groups.indices.compactMap { index -> ScheduleDayTimelineProgress.Segment? in
+            guard let range = ranges[index] else { return nil }
+            return .init(start: range.lowerBound, end: range.upperBound, top: groupTops[index],
+                         height: heightOfGroup(groups[index]))
         }
-        // The coloured rail always reaches the highlighted node, even when the
-        // interpolated time has not caught up with it during a break.
-        let highlightedNodeY = groups.indices.compactMap { index -> CGFloat? in
-            switch phases[index] {
-            case .current, .next: return groupTops[index] + Self.nodeY
-            case .past, .none: return nil
-            }
-        }.max() ?? 0
-        let progress = progressY(groups).map { max($0, highlightedNodeY) }
-        let isInClass = phases.contains { if case .current = $0 { return true } else { return false } }
+        let progress = status.now.flatMap { ScheduleDayTimelineProgress.presentation(now: $0, segments: segments) }
         VStack(alignment: .leading, spacing: Self.groupGap) {
             ForEach(groups.indices, id: \.self) { index in
+                agendaRows(buckets[index])
                 let courses = groups[index]
                 let phase = phases[index]
                 let startSlot = courses[0].startSlot
                 let endSlot = courses.map(\.endSlot).max() ?? startSlot
-                let groupHeight = heightOfGroup(courses)
-                let lineTop = index == 0 ? Self.nodeY : 0
-                let lineBottom = index == groups.count - 1
-                    ? (isInClass ? max(Self.nodeY, (progress ?? 0) - groupTops[index]) : Self.nodeY)
-                    : groupHeight + Self.groupGap
-                let filled = progress.map {
-                    min(max($0 - groupTops[index] - lineTop, 0), max(0, lineBottom - lineTop))
-                } ?? 0
                 HStack(alignment: .top, spacing: 12) {
                     // The start time leads; the end time and the periods step back
                     // beneath it. In class or next up, the third line becomes a countdown.
+                    let endTime = status.clocks.first { $0.number == endSlot }?.end ?? "—"
+                    let slotRange = startSlot == endSlot ? "第 \(startSlot) 节" : "\(startSlot)–\(endSlot) 节"
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(status.start(courses[0]))
                             .font(.system(size: 17, weight: .semibold, design: .rounded))
                             .foregroundStyle(startStyle(phase))
-                        Text(status.clocks.first { $0.number == endSlot }?.end ?? "—")
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                        Text(endTime)
+                            .font(.system(size: 12, weight: .regular, design: .rounded))
                             .foregroundStyle(.scheduleMeta)
-                        if let text = statusText(phase) {
-                            Text(text)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.themeText)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(.themeTint(0.12), in: Capsule())
-                                .padding(.top, 2)
-                        } else {
-                            Text(startSlot == endSlot ? "第 \(startSlot) 节" : "\(startSlot)–\(endSlot) 节")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.scheduleMeta)
-                                .padding(.top, 2)
+                            .lineLimit(2)
+                        // The periods may wrap at large text sizes rather than be cut short.
+                        Group {
+                            if let text = statusText(phase) {
+                                Text(text)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .lineLimit(1)
+                                    .foregroundStyle(.themeText)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(.themeTint(0.12), in: Capsule())
+                            } else {
+                                Text(slotRange)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.scheduleMeta)
+                            }
                         }
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
                     }
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .frame(width: 56, alignment: .trailing)
                     .padding(.top, 17)
-                    .accessibilityElement(children: .combine)
+                    // Read as one sentence, not as the separate lines of the column.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(
+                        ["\(slotRange)，\(status.start(courses[0])) 至 \(endTime)", statusText(phase)]
+                            .compactMap { $0 }.joined(separator: "，")
+                    )
 
                     VStack(spacing: Self.cardGap) {
                         ForEach(courses) { block in
-                            ScheduleTimelineCourseCard(
-                                course: block.course,
-                                isCompleted: status.phase(block) == .completed,
-                                // The left column already names the periods; a card repeats
-                                // them only when several courses start together.
-                                slotLabel: courses.count > 1
-                                    ? "\(scheduleSlotText(block)) · \(status.start(block))–\(status.end(block))" : nil,
-                                showLocation: showLocation, showTeacher: showTeacher
-                            )
-                            .frame(height: cardHeight)
-                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            Button { onCourseSelected(block) } label: {
+                                ScheduleTimelineCourseCard(
+                                    course: block.course,
+                                    // A cancelled meeting was never held: it gets no check.
+                                    isCompleted: status.phase(block) == .completed,
+                                    // The left column already names the periods; a card repeats
+                                    // them only when several courses start together.
+                                    slotLabel: courses.count > 1
+                                        ? "\(scheduleSlotText(block)) · \(status.start(block))–\(status.end(block))" : nil,
+                                    showLocation: showLocation, showTeacher: showTeacher
+                                )
+                                .frame(height: cardHeight)
+                                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            }
+                            .buttonStyle(ScheduleCoursePressStyle())
                             .scheduleCourseInteractions(block)
-                            .onTapGesture { onCourseSelected(block) }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(scheduleSpokenLabel(block, status: status, state: status.label(block)))
+                            .accessibilityLabel(scheduleSpokenLabel(block, status: status, state: status.spokenLabel(block)))
                             .accessibilityAddTraits(.isButton)
-                            .accessibilityHint("轻点查看课程详情")
+                            .scheduleCourseHint(block)
+                            .accessibilityAction { onCourseSelected(block) }
                         }
                     }
                     .frame(maxWidth: .infinity)
                 }
                 .padding(.leading, 16)
-                .overlay(alignment: .topLeading) {
-                    // The rail runs outside the times and breaks around each node, so a
-                    // solid dot covers it and a ring stays open.
-                    let nodeRadius = TimelineNode.diameter(for: phase) / 2
-                    let rail = Path { path in
-                        let upperEnd = min(lineBottom, Self.nodeY - nodeRadius)
-                        if upperEnd > lineTop {
-                            path.addRect(CGRect(x: 2, y: lineTop, width: 1, height: upperEnd - lineTop))
-                        }
-                        let lowerStart = max(lineTop, Self.nodeY + nodeRadius)
-                        if lineBottom > lowerStart {
-                            path.addRect(CGRect(x: 2, y: lowerStart, width: 1, height: lineBottom - lowerStart))
-                        }
-                    }
-                    ZStack(alignment: .top) {
-                        rail.fill(Color.secondary.opacity(0.15))
-                            .frame(width: 5, height: max(groupHeight, lineBottom))
-                        rail.fill(.themeText.opacity(0.6))
-                            .frame(width: 5, height: max(groupHeight, lineBottom))
-                            .mask(alignment: .top) { Rectangle().frame(height: lineTop + filled) }
-                        TimelineNode(phase: phase)
-                            .offset(y: Self.nodeY - TimelineNode.size / 2)
-                        if isInClass, let progress,
-                           progress > groupTops[index] + lineTop,
-                           progress <= groupTops[index] + lineBottom,
-                           abs(progress - groupTops[index] - Self.nodeY) > nodeRadius + 1 {
-                            Capsule().fill(.themeText).frame(width: 9, height: 2)
-                                .offset(y: progress - groupTops[index] - 1)
-                        }
-                    }
-                    .frame(width: 5, height: groupHeight, alignment: .top)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if let gap = gaps[index] {
+                    gapRow(gap, height: gapRowHeight)
                 }
+            }
+            // Whatever comes after the last class of the day.
+            agendaRows(buckets[groups.count])
+        }
+        .background(alignment: .topLeading) {
+            // One rail for the whole column, outside the times; it breaks around
+            // each node, so a solid dot covers it and a ring stays open.
+            ScheduleTimelineRail(
+                nodes: layout.nodes.map { .init(y: $0.y, diameter: TimelineNode.diameter(for: $0.phase)) },
+                height: contentHeight, progress: progress
+            )
+        }
+        .overlay(alignment: .topLeading) {
+            ZStack(alignment: .top) {
+                ForEach(layout.nodes.indices, id: \.self) { index in
+                    TimelineNode(phase: layout.nodes[index].phase)
+                        .offset(y: layout.nodes[index].y - TimelineNode.size / 2)
+                }
+            }
+            .frame(width: 5, height: contentHeight, alignment: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// A long break between two groups: its length in line with the cards' leading
+    /// edge, then a dashed line setting the groups apart. The rail runs through the
+    /// row, and the tick for "now" travels down it while the break lasts.
+    private func gapRow(_ gap: Range<Int>, height: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            Text(Self.gapText(gap))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.scheduleMeta)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+            GapLine()
+                .stroke(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [2, 4]))
+                .frame(height: 1)
+                .accessibilityHidden(true)
+        }
+        // 16 for the rail, 56 for the times and 12 between: the cards' leading edge.
+        .padding(.leading, 84)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: height)
+        .accessibilityElement(children: .combine)
+    }
+
+    static func gapText(_ gap: Range<Int>) -> String {
+        let minutes = gap.count
+        let duration = minutes < 60
+            ? "\(minutes) 分钟"
+            : minutes % 60 == 0 ? "\(minutes / 60) 小时" : "\(minutes / 60) 小时 \(minutes % 60) 分"
+        // A break that spans 12:30 is the lunch break.
+        return gap.contains(12 * 60 + 30) ? "午休 · \(duration)" : "空闲 \(duration)"
+    }
+
+    private struct GapLine: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { path in
+                path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
             }
         }
     }
@@ -475,10 +638,10 @@ private struct ScheduleDayTimeline: View {
     private func statusText(_ phase: Phase) -> String? {
         switch phase {
         case .current(let remaining):
-            return "还剩 \(max(1, remaining)) 分"
+            return "剩 \(max(1, remaining)) 分"
         case .next(let minutes):
             if minutes < 60 { return "\(max(1, minutes)) 分钟后" }
-            return "约 \(Int((Double(minutes) / 60).rounded())) 小时后"
+            return "\(Int((Double(minutes) / 60).rounded())) 小时后"
         case .past, .none:
             return nil
         }
@@ -514,6 +677,243 @@ private struct ScheduleDayTimeline: View {
             }
             .frame(width: Self.size, height: Self.size)
         }
+    }
+}
+
+/// A 日程 with a time, in the day timeline, laid out as NapTable's note row:
+/// its times in the clock column as a class has them, with what the time
+/// means under them, and a card as tall as a class with its content at the
+/// top. The card opens it; the circle ticks it off, and so does the long press.
+@available(iOS 17.0, *)
+private struct ScheduleTimelineAgendaRow: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    let entry: NativeAgendaOccurrence
+    /// A to-do written for one of the day's classes: labelled 作业.
+    var isHomework = false
+    let onOpen: () -> Void
+    let onToggle: () -> Void
+
+    /// As the content of a class card in the timeline.
+    private static let topInset: CGFloat = 16
+
+    private var isExam: Bool { NativeExamRules.isExam(entry.item.id) }
+    private var label: String { isExam ? "考试" : isHomework ? "作业" : "日程" }
+    private var symbol: String {
+        isExam ? "pencil.and.list.clipboard" : entry.item.kind == "todo" ? "checklist" : "calendar"
+    }
+    /// NapTable's words for the time: a to-do's is when it is due, an event's
+    /// when it starts, or the span it runs.
+    private var caption: String {
+        entry.item.kind == "todo" ? "截止时间" : entry.item.end.isEmpty ? "开始时间" : "进行时段"
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(entry.item.start)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+                if !entry.item.end.isEmpty {
+                    Text(entry.item.end)
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(.scheduleMeta)
+                        .lineLimit(2)
+                }
+                Text(caption)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.scheduleMeta)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: 56, alignment: .trailing)
+            .padding(.top, 17)
+            .accessibilityHidden(true)
+
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 5) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(label)
+                            .font(.caption.weight(.medium))
+                    }
+                    Text(entry.item.title)
+                        .font(.headline.weight(.semibold))
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(.themeText)
+                .padding(.horizontal, 16)
+                // Clear of the circle at the trailing edge.
+                .padding(.trailing, isExam ? 0 : 28)
+                .padding(.top, Self.topInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background {
+                    shape.fill(.themeTint(scheme == .dark ? 0.16 : 0.08))
+                        .overlay {
+                            shape.strokeBorder(.themeText.opacity(contrast == .increased ? 0.8 : 0.3), lineWidth: 0.75)
+                        }
+                }
+                .contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .contentShape(.contextMenuPreview, shape)
+            .modifier(ScheduleAgendaMenu(entry: entry, open: onOpen, toggle: onToggle))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([caption, entry.timeText, label, entry.item.title].joined(separator: "，"))
+            .accessibilityHint(isExam ? "轻点查看考试安排" : "轻点查看或修改")
+            .accessibilityAddTraits(.isButton)
+            .overlay(alignment: .topTrailing) {
+                // An exam is 教务's, not something to tick off.
+                if !isExam {
+                    Button(action: onToggle) {
+                        Image(systemName: "circle")
+                            .font(.system(size: 20))
+                            .foregroundStyle(.themeText)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
+                    .accessibilityLabel("完成\(entry.item.title)")
+                }
+            }
+        }
+        .padding(.leading, 16)
+    }
+}
+
+// MARK: - Minimal: the rail's progress
+
+/// Where "now" is down the day timeline. Progress follows elapsed time across
+/// the whole height of a group, independent of where the nodes sit, and ends at
+/// the class boundary.
+nonisolated enum ScheduleDayTimelineProgress {
+    struct Segment {
+        let start: Int
+        let end: Int
+        let top: CGFloat
+        let height: CGFloat
+    }
+
+    struct Presentation {
+        let filled: [Range<CGFloat>]
+        let ticks: [CGFloat]
+    }
+
+    static func presentation(now: Int, segments: [Segment]) -> Presentation? {
+        guard let position = position(now: now, segments: segments) else { return nil }
+        var filled: [Range<CGFloat>] = []
+        var ticks: [CGFloat] = []
+        var start: CGFloat = 0
+        for segment in segments {
+            guard let elapsed = offset(now: now, start: segment.start, end: segment.end,
+                                       height: segment.height) else { continue }
+            let before = min(position, segment.top)
+            if start < before { filled.append(start..<before) }
+            // Overlapping classes still advance independently within their own cards.
+            let tick = segment.top + elapsed
+            if segment.top < tick { filled.append(segment.top..<tick) }
+            ticks.append(tick)
+            start = segment.top + segment.height
+        }
+        if start < position { filled.append(start..<position) }
+        if ticks.isEmpty && segments.contains(where: { now < $0.end }) {
+            ticks.append(position)
+        }
+        return Presentation(filled: filled, ticks: ticks)
+    }
+
+    /// Course cards and the space between them share one continuous position.
+    /// Before the first class there is no elapsed progress and no tick.
+    static func position(now: Int, segments: [Segment]) -> CGFloat? {
+        var knots: [(minutes: Int, y: CGFloat)] = []
+        for segment in segments where segment.start < segment.end && segment.height > 0 {
+            knots.append((max(segment.start, knots.last?.minutes ?? segment.start), segment.top))
+            knots.append((max(segment.end, knots.last?.minutes ?? segment.end), segment.top + segment.height))
+        }
+        guard let first = knots.first, now >= first.minutes else { return nil }
+        for (a, b) in zip(knots, knots.dropFirst()) where now < b.minutes {
+            let fraction = CGFloat(now - a.minutes) / CGFloat(max(1, b.minutes - a.minutes))
+            return a.y + (b.y - a.y) * fraction
+        }
+        return knots.last?.y
+    }
+
+    static func offset(now: Int, start: Int, end: Int, height: CGFloat) -> CGFloat? {
+        guard end > start, height > 0, height.isFinite, start <= now, now < end else { return nil }
+        return height * CGFloat(now - start) / CGFloat(end - start)
+    }
+}
+
+/// The grey rail of the day timeline, from the first node to the last, with the
+/// part already passed in the theme colour and a tick at "now".
+@available(iOS 17.0, *)
+private struct ScheduleTimelineRail: View {
+    struct Node {
+        let y: CGFloat
+        var diameter: CGFloat = 5
+    }
+
+    let nodes: [Node]
+    let height: CGFloat
+    var progress: ScheduleDayTimelineProgress.Presentation? = nil
+
+    private func rail(tail: CGFloat?) -> Path {
+        Path { path in
+            guard let first = nodes.first else { return }
+            var start = first.y
+            for node in nodes {
+                let end = node.y - node.diameter / 2
+                if end > start {
+                    path.addRect(CGRect(x: 2, y: start, width: 1, height: end - start))
+                }
+                start = node.y + node.diameter / 2
+            }
+            // The last class has no node below it: the rail follows the tick to the card's foot.
+            if let tail, tail > start {
+                path.addRect(CGRect(x: 2, y: start, width: 1, height: tail - start))
+            }
+        }
+    }
+
+    var body: some View {
+        let tickHeight: CGFloat = 2
+        let tickRadius = tickHeight / 2
+        let ticks = progress?.ticks.map { min($0, height - tickRadius) } ?? []
+        let rail = rail(tail: ticks.last)
+        ZStack(alignment: .top) {
+            rail.fill(Color.secondary.opacity(0.3))
+                .frame(width: 5, height: height)
+            if let progress, let first = nodes.first {
+                rail.fill(.themeText.opacity(0.6))
+                    .mask {
+                        Path { path in
+                            for range in progress.filled {
+                                path.addRect(CGRect(x: 2, y: range.lowerBound, width: 1,
+                                                    height: range.upperBound - range.lowerBound))
+                            }
+                        }
+                    }
+                    .frame(width: 5, height: height)
+                ForEach(ticks.filter { first.y < $0 }, id: \.self) { tick in
+                    Capsule()
+                        .fill(.themeText)
+                        .frame(width: 9, height: tickHeight)
+                        .offset(y: tick - tickRadius)
+                }
+            }
+        }
+        .frame(width: 5, height: height, alignment: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -560,7 +960,8 @@ private struct ScheduleTimelineCourseCard: View {
             }
         }
         .foregroundStyle(accent)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        // From the top, so the name is level with the start time beside the card.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .background { shape.fill(tint.fill(dark: dark, hasBackground: hasBackground)).allowsHitTesting(false) }
@@ -705,7 +1106,7 @@ private struct ScheduleDayTableCourse: View {
         .foregroundStyle(ink)
         .background(tint.fill(dark: scheme == .dark))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(scheduleSpokenLabel(block, status: status, state: status.label(block)))
+        .accessibilityLabel(scheduleSpokenLabel(block, status: status, state: status.spokenLabel(block)))
     }
 }
 
@@ -773,7 +1174,7 @@ private struct ScheduleStyledDepartureRow: View {
             if showsDivider { Rectangle().fill(ink.opacity(0.15)).frame(height: 0.5) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(scheduleSpokenLabel(block, status: status, state: status.label(block)))
+        .accessibilityLabel(scheduleSpokenLabel(block, status: status, state: status.spokenLabel(block)))
     }
 }
 
@@ -813,15 +1214,22 @@ private struct ScheduleBoardDayView: View {
             + (count - concurrent) * rowHeight(cardHeight) + 2 * headingHeight + 2 * verticalPadding
     }
 
+    /// A cancelled meeting stays on the board where its time puts it, but is
+    /// never the one in progress: until it would have ended it waits with what
+    /// is still to come.
     private func courses(_ phase: ScheduleStyledDayStatus.Phase) -> [NativeScheduleCourseBlock] {
-        blocks.filter { status.phase($0) == phase }
+        blocks.filter { block in
+            let time = status.timePhase(block)
+            return (block.cancelledOccurrence != nil && time == .current ? .upcoming : time) == phase
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let now = status.now {
                 let current = courses(.current), upcoming = courses(.upcoming), finished = courses(.completed)
-                ScheduleBoardNowLine(minutes: now, remaining: current.count + upcoming.count)
+                ScheduleBoardNowLine(minutes: now, remaining: (current + upcoming)
+                    .filter { $0.cancelledOccurrence == nil }.count)
                     .frame(height: Self.nowHeight)
                 ForEach(current) { block in
                     course(block, height: Self.heroHeight(cardHeight)) {
@@ -851,10 +1259,12 @@ private struct ScheduleBoardDayView: View {
     private func list(_ title: String, _ courses: [NativeScheduleCourseBlock], countsDown: Bool) -> some View {
         if !courses.isEmpty {
             ScheduleBoardHeading(title: title).frame(height: Self.headingHeight)
+            // The countdown belongs to the next class that is actually held.
+            let next = courses.first { $0.cancelledOccurrence == nil }
             ForEach(courses) { block in
                 course(block, height: Self.rowHeight(cardHeight)) {
                     ScheduleBoardRow(block: block, status: status, showLocation: showLocation,
-                                     note: note(block, isNext: countsDown && block.id == courses.first?.id),
+                                     note: note(block, isNext: countsDown && block.id == next?.id),
                                      showsDivider: block.id != courses.last?.id)
                 }
             }
@@ -870,8 +1280,10 @@ private struct ScheduleBoardDayView: View {
 
     /// The trailing edge of a row: a countdown for the next course, and 已结束
     /// for a finished course in the plain timetable. Every other row leaves it
-    /// empty; the times already lead.
+    /// empty; the times already lead. A cancelled meeting has its 已停课 mark
+    /// in that corner instead.
     private func note(_ block: NativeScheduleCourseBlock, isNext: Bool) -> ScheduleBoardRow.Note? {
+        if status.phase(block) == .cancelled { return nil }
         if status.phase(block) == .completed { return .init(text: "已结束", emphasized: false) }
         if isNext, let now = status.now, let start = scheduleClockMinutes(status.start(block)), start > now {
             let wait = start - now
@@ -1083,70 +1495,73 @@ private struct ScheduleBoardFinishedRow: View {
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(scheduleSpokenLabel(block, status: status, state: "已结束"))
+        .accessibilityLabel(scheduleSpokenLabel(block, status: status,
+                                                state: block.cancelledOccurrence != nil ? nil : "已结束"))
     }
 }
 
 // MARK: - Rest day
 
-/// The rest card of a day with no courses.
+/// The rest state of a day with no courses: a card under the day strip, or a
+/// row in the month's 当天安排.
 @available(iOS 17.0, *)
 struct ScheduleEmptyDayView: View {
+    /// The reason for a day off, from the school calendar.
     var note: String? = nil
     var holidayGreeting: String? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scheduleStaticRendering) private var staticRendering
-    /// A holiday's fireworks, while they play: from opening the day once, or the party popper.
-    @State private var fireworks: Date?
-    @AppStorage("cpu.schedule.fireworksShown") private var fireworksShown = ""
-
-    /// A festive holiday: fireworks, not for 清明.
-    private var festive: Bool {
-        guard let holidayGreeting, !holidayGreeting.isEmpty else { return false }
-        return !holidayGreeting.hasPrefix("清明")
-    }
+    /// The date is in no teaching week of the term.
+    var outsideTerm = false
+    /// Today had classes and they are all over: the same look, with a closing word.
+    var finished = false
+    /// The row under the month: the words beside a small illustration.
+    var compact = false
 
     @Environment(\.scheduleStyle) private var style
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scheduleHasBackground) private var hasBackground
+    @Environment(\.scheduleThemeBrand) private var brand
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var detail: String {
-        if let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty { return note }
-        return holidayGreeting ?? "留点时间，做喜欢的事"
+    private var dark: Bool { colorScheme == .dark }
+    private var accent: Color { style.styleAccent(dark: dark, fallback: ThemePalette.of(brand).text(dark: dark)) }
+
+    /// A day whose classes are over is not greeted as a holiday.
+    private var greeting: String? {
+        guard !finished, let holidayGreeting, !holidayGreeting.isEmpty else { return nil }
+        return holidayGreeting
+    }
+
+    private var reason: String? {
+        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else { return nil }
+        return note
     }
 
     var body: some View {
-        let dark = colorScheme == .dark
+        if compact { row } else { card }
+    }
+
+    // MARK: Card (day view)
+
+    private var cardDetail: String {
+        if finished { return "辛苦啦，剩下的时间留给自己" }
+        if outsideTerm { return "不在当前学期的教学周内" }
+        return reason ?? greeting ?? "留点时间，做喜欢的事"
+    }
+
+    private var card: some View {
+        let ink = style.inkColor(dark: dark)
         let shape = RoundedRectangle(cornerRadius: style == .paper || style == .board ? 2 : 32, style: .continuous)
-        VStack(spacing: 24) {
-            ScheduleRestIllustration()
+        return VStack(spacing: 24) {
+            cardIllustration
                 .frame(width: 184, height: 140)
-                .accessibilityHidden(true)
-                .overlay(alignment: .topTrailing) {
-                    if festive && !staticRendering {
-                        Button {
-                            fireworks = .now
-                        } label: {
-                            Image(systemName: "party.popper.fill")
-                                .font(.system(size: 26, weight: .semibold))
-                                .symbolRenderingMode(.hierarchical)
-                                .foregroundStyle(.pink)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(holidayGreeting ?? "")，放烟花")
-                        .offset(x: 18, y: -10)
-                    }
-                }
             VStack(spacing: 10) {
-                Text("这天没有课程")
+                Text(finished ? "今天的课上完了" : (outsideTerm ? "不在当前学期" : "这天没有课程"))
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(style.inkColor(dark: dark))
-                Text(detail)
+                    .foregroundStyle(ink)
+                // Paper and board write on their own page colour, in their own ink.
+                Text(cardDetail)
                     .font(.subheadline)
-                    .foregroundStyle(.scheduleMeta)
+                    .foregroundStyle(style == .paper || style == .board ? AnyShapeStyle(ink.opacity(0.65)) : AnyShapeStyle(.secondary))
                     .lineSpacing(4)
             }
             .fontDesign(style.fontDesign)
@@ -1159,7 +1574,7 @@ struct ScheduleEmptyDayView: View {
         .frame(maxWidth: 360)
         .background {
             if let canvas = style.canvasColor(dark: dark), !hasBackground {
-                shape.fill(canvas).overlay { shape.strokeBorder(style.inkColor(dark: dark).opacity(0.18), lineWidth: 1) }
+                shape.fill(canvas).overlay { shape.strokeBorder(ink.opacity(0.18), lineWidth: 1) }
             } else {
                 shape.fill(ScheduleCardSurface(hasBackground: hasBackground))
                     .overlay { shape.fill(.themeTint(dark ? 0.06 : 0.025)) }
@@ -1170,20 +1585,68 @@ struct ScheduleEmptyDayView: View {
         // At accessibility sizes read from the top instead of centring the card low on the screen.
         .frame(maxWidth: .infinity, maxHeight: .infinity,
                alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center)
-        .overlay {
-            if let fireworks, !reduceMotion { ScheduleFireworks(startedAt: fireworks) }
+        .modifier(ScheduleHolidayFireworks())
+    }
+
+    /// A holiday, or a date outside the term, trades the cloud for a tinted
+    /// disc with the party popper (a leaf for 清明) or a calendar in it.
+    @ViewBuilder
+    private var cardIllustration: some View {
+        if greeting != nil || (outsideTerm && !finished) {
+            ZStack {
+                Circle()
+                    .fill(accent.opacity(dark ? 0.10 : 0.05))
+                    .frame(width: 132, height: 132)
+                illustration
+            }
+        } else {
+            illustration
         }
-        .task(id: fireworks) {
-            guard fireworks != nil else { return }
-            try? await Task.sleep(for: .seconds(3.4))
-            self.fireworks = nil
+    }
+
+    // MARK: Row (month view)
+
+    private var rowDetail: String {
+        if finished { return "辛苦啦，剩下的时间留给自己" }
+        if outsideTerm { return "不在当前学期的教学周内" }
+        if greeting != nil { return "这天没课，放松一下" }
+        return reason ?? "留点时间，做喜欢的事"
+    }
+
+    private var row: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(finished ? "今天的课上完了" : greeting ?? (outsideTerm ? "暂无课程" : "这天没课"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(rowDetail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.leading)
+            .accessibilityElement(children: .combine)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            illustration
+                .frame(width: 72, height: 56)
         }
-        // The first time a holiday is opened, the fireworks go off by themselves.
-        .onAppear {
-            let key = "\(holidayGreeting ?? "")@\(Calendar.current.component(.year, from: .now))"
-            guard festive, !staticRendering, fireworksShown != key else { return }
-            fireworksShown = key
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { fireworks = .now }
+        .padding(.horizontal, 8)
+    }
+
+    @ViewBuilder
+    private var illustration: some View {
+        if let greeting {
+            ScheduleHolidayCelebrationButton(greeting: greeting, compact: compact, playsOnFirstAppearance: !compact)
+        } else if outsideTerm && !finished {
+            Image(systemName: "calendar")
+                .font(.system(size: compact ? 30 : 44, weight: .ultraLight))
+                .foregroundStyle(accent)
+                .opacity(0.55)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(true)
+        } else {
+            ScheduleRestIllustration()
+                .accessibilityHidden(true)
         }
     }
 }

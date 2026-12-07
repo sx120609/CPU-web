@@ -202,7 +202,7 @@ struct NativeDormSheet: View {
             case .free:
                 DormFreePage(dorm: dorm, date: $freeDate, minFree: $minFree, today: today)
             case .morning:
-                TimelineView(.everyMinute) { context in
+                ScheduleMinuteTimeline { context in
                     DormMorningPage(dorm: dorm, today: DormRules.today(context.date), minute: DormRules.minute(context.date))
                 }
             case .room:

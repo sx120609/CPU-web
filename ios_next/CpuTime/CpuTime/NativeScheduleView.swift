@@ -5,6 +5,162 @@ import UIKit
 /// The native timetable surface. Data loading and authentication stay in
 /// NativeScheduleStore so the SwiftUI surface can also be embedded beside the
 /// existing web routes.
+/// The timetable's controls over its scrolling content. From iOS 26 they are
+/// a bar on the scroll view's top edge: the timetable slides behind them and
+/// the status bar, fading out softly instead of being cut off at a line.
+/// Earlier systems keep the controls above the scroll view.
+@available(iOS 17.0, *)
+private struct ScheduleImmersiveChrome<Header: View, Content: View>: View {
+    @ViewBuilder var header: (_ immersive: Bool) -> Header
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            content()
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .safeAreaBar(edge: .top, spacing: 0) { header(true) }
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                header(false)
+                content()
+            }
+        }
+    }
+}
+
+/// How far the timetable is scrolled down. Kept out of the view's own state:
+/// only the day pages beside the one on screen read it, so scrolling redraws
+/// nothing else.
+@available(iOS 17.0, *)
+@Observable
+final class ScheduleScrollOffset {
+    var y: CGFloat = 0
+}
+
+/// The month the navigator names while a page of the month view is on its
+/// way: the title follows the page under the finger, and `monthAnchor` only
+/// changes once it has landed. Kept out of the view's own state, so a page
+/// passing the middle redraws the title and nothing else.
+@available(iOS 17.0, *)
+@Observable
+final class ScheduleMonthTitleState {
+    /// `yyyy-MM`; nil while the calendar rests on `monthAnchor`.
+    var month: String?
+}
+
+/// The month view's title: the year and month, their digits rolling as the
+/// month turns, and the lunar year beside them. It reads the title state
+/// itself, so only this row is redrawn while a page is on its way.
+@available(iOS 17.0, *)
+private struct ScheduleMonthNavigatorTitle: View {
+    let state: ScheduleMonthTitleState
+    /// A day of the month the calendar rests on.
+    let anchor: String
+    let design: Font.Design?
+    let accent: Color
+    let secondary: AnyShapeStyle
+
+    var body: some View {
+        let shown = state.month ?? String(anchor.prefix(7))
+        let parts = ScheduleMiniMonthGrid.parts(shown)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(parts.map { "\($0.year) 年 \($0.month) 月" } ?? shown)
+                .font(.headline)
+                .fontDesign(design)
+                .foregroundStyle(accent)
+                // Up for a later month, down for an earlier one.
+                .scheduleRollingNumber(Double(parts.map { $0.year * 12 + $0.month } ?? 0))
+                .accessibilityAddTraits(.isHeader)
+            if let lunar = ChineseCalendarInfo.info(forDate: shown + "-01")?.lunar.yearLabel {
+                Text("农历\(lunar)")
+                    .font(.subheadline)
+                    .fontDesign(design)
+                    .foregroundStyle(secondary)
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+    }
+}
+
+/// 当天安排 as a card of its own: its surface, and a holiday's fireworks over
+/// it from its party popper. Where it shares the calendar's panel (简约 on a
+/// phone) that panel draws both.
+@available(iOS 17.0, *)
+private struct ScheduleMonthDayPanelSurface: ViewModifier {
+    let standalone: Bool
+
+    func body(content: Content) -> some View {
+        if standalone {
+            content
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    NativeScheduleBackgroundSurface()
+                        .clipShape(shape)
+                        .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+                }
+                .modifier(ScheduleHolidayFireworks())
+        } else {
+            content
+        }
+    }
+}
+
+/// Follows the timetable's scroll offset, and scrolls it back to the top when
+/// `resetToken` changes. Before iOS 18 neither is available, and a day page
+/// simply arrives wherever the last one was left.
+@available(iOS 17.0, *)
+private struct ScheduleScrollTracking: ViewModifier {
+    let offset: ScheduleScrollOffset
+    let resetToken: Int
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.modifier(Tracked(offset: offset, resetToken: resetToken))
+        } else {
+            content
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private struct Tracked: ViewModifier {
+        let offset: ScheduleScrollOffset
+        let resetToken: Int
+        @State private var position = ScrollPosition()
+
+        func body(content: Content) -> some View {
+            content
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    ($0.contentOffset.y + $0.contentInsets.top).rounded()
+                } action: { _, y in
+                    offset.y = max(0, y)
+                }
+                .onChange(of: resetToken) { _, _ in
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { position.scrollTo(edge: .top) }
+                    offset.y = 0
+                }
+        }
+    }
+}
+
+/// A day page beside the one on screen, held at the top of what is visible.
+/// The day view scrolls as one page; a neighbour that scrolled along with it
+/// would arrive part-way down, or blank where the day on screen is the longer.
+/// A modifier, so that scrolling moves the page without evaluating it again.
+@available(iOS 17.0, *)
+private struct ScheduleDayPageLift: ViewModifier {
+    let offset: ScheduleScrollOffset
+    let lifted: Bool
+
+    func body(content: Content) -> some View {
+        content.offset(y: lifted ? offset.y : 0)
+    }
+}
+
 @available(iOS 17.0, *)
 struct NativeScheduleView: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -12,6 +168,10 @@ struct NativeScheduleView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A day card at the standard text size; it grows with Dynamic Type so a
+    /// three-line card is not clipped at the larger sizes.
+    @ScaledMetric(relativeTo: .headline) private var timelineCardHeight: CGFloat = ScheduleStyledDayView.standardCardHeight
     @ObservedObject private var store: NativeScheduleStore
     @ObservedObject private var preferences = NativeSchedulePreferences.shared
     @ObservedObject private var couple = NativeCoupleService.shared
@@ -26,6 +186,14 @@ struct NativeScheduleView: View {
     private let onLogin: () -> Void
     private let isBackgroundPreview: Bool
 
+    /// The date the page was last told is today, see `scheduleDayBoundary`.
+    @State private var dayStamp = ""
+    /// A refresh that failed with a timetable already on screen, shown as an
+    /// alert so the grid stays where it is (NapTable's 「课表未能更新」).
+    @State private var refreshFailure: String?
+    /// Fades the old page out when the view or the term changes (NapTable's
+    /// source transition).
+    @State private var crossfade = ScheduleSourceCrossfade()
     @State private var selectedDay = 1
     @State private var didInitializeDay = false
     @State private var viewMode: ScheduleViewMode = .week
@@ -34,16 +202,25 @@ struct NativeScheduleView: View {
     // grid, causing SwiftUI to show the add form for a real course.
     @State private var courseEditorPresentation: CourseEditorPresentation?
     @State private var weekPickerPresented = false
+    /// The narrowest week in the week picker's adaptive grid (NapTable's 54pt).
+    @ScaledMetric(relativeTo: .subheadline) private var weekChoiceWidth: CGFloat = 54
     @State private var scheduleToolsPresented = false
     @State private var backgroundEditorPresented = false
     @State private var stylePickerPresented = false
     @State private var unscheduledPresented = false
+    @State private var occurrenceHistoryPresented = false
+    /// 已删除的课程, from 更多.
+    @State private var deletedCoursesPresented = false
+    /// Bumped when the last sheet or alert has gone, to look again for a guide or notice held back.
+    @State private var presentationQuietToken = 0
     /// 课表怎么用: shown once per device (`ScheduleGuideSheet.version`), and from 更多.
     @State private var guidePresented = false
     @AppStorage(ScheduleGuideSheet.seenKey) private var guideSeen = 0
     /// The line over the two-column strip, until it has been seen once.
     @AppStorage("nativeSchedule.coupleSplitHintSeen") private var coupleSplitHintSeen = false
     @State private var coupleSplitHintShownAt: Date?
+    /// The split hint's measured height while it is up; 0 otherwise.
+    @State private var coupleSplitHintHeight: CGFloat = 0
     /// What the overlay strip (情侣课表, a shared timetable on top) was last built from, and its days.
     @State private var overlayStripMemo = ScheduleOverlayStripMemo()
     @State private var sharingPresented = false
@@ -54,9 +231,9 @@ struct NativeScheduleView: View {
     @State private var shareChoicePresented = false
     /// 调整这一次: the meeting being moved, while its sheet is up.
     @State private var occurrenceEditor: NativeOccurrenceEditorContext?
-    /// A cancelled meeting tapped: asks whether to put it back.
-    @State private var cancelledTapped: NativeScheduleCourseBlock?
     @State private var occurrenceError: String?
+    /// Why a course asked for from search or Shortcuts could not be opened.
+    @State private var pendingCourseNotice: String?
 #if DEBUG
     /// `course-preview`: the long-press card, which a script cannot open.
     @State private var debugPreviewBlock: NativeScheduleCourseBlock?
@@ -69,6 +246,8 @@ struct NativeScheduleView: View {
     @State private var coupleClock = Date()
     @State private var viewedShare: NativeSharedSchedule?
     @State private var sharePayload: NativeScheduleSharePayload?
+    /// The picture being encoded for 分享课表图片; a newer export cancels it.
+    @State private var shareExport: Task<Void, Never>?
     // Native pagers own the horizontal pan and keep the current page under the
     // finger. The center page is restored after a transition commits the new
     // week/day to the store, so vertical scrolling never competes with a
@@ -78,15 +257,38 @@ struct NativeScheduleView: View {
     @State private var weekPaging = false
     @State private var dayPaging = false
     @State private var weekTransitionToken = 0
+    @State private var weekJump: NativeScheduleWeekJump?
     @State private var dayTransitionToken = 0
+    @State private var dayJump: NativeScheduleDayJump?
     @State private var monthAnchor = ""
-    /// The day the month's 当天安排 panel shows; nil for today or the month's first day.
-    @State private var monthFocusDate: String?
+    /// The day picked in the month view, and the one it opens on: the single
+    /// selection of the calendar and of 当天安排 (see `monthPanelDate`).
     @State private var selectedMonthDate = ""
     @State private var pendingMonthDay: String?
+    /// 今 from another month: the day its month selects before it is reached.
+    @State private var pendingMonthReturnDate: String?
+    /// A turn of the month the arrows or 今 asked the pager for.
+    @State private var monthTurn: ScheduleMonthTurn?
+    @State private var monthTurnID = 0
+    @State private var monthTitleState = ScheduleMonthTitleState()
+    /// 当天安排: a class row and the heading, growing with the text size as in NapTable.
+    @ScaledMetric(relativeTo: .body) private var monthPanelRowHeight: CGFloat = 54
+    @ScaledMetric(relativeTo: .headline) private var monthPanelHeaderHeight: CGFloat = 50
+    /// The day whose whole 当天安排 is open in a sheet, from the count in its heading.
+    @State private var monthDayDetails: ScheduleMonthDaySelection?
+    /// What a row of that sheet asked for, run once the sheet has closed: a
+    /// course's quick look and the 日程 editor are sheets of this page too.
+    @State private var pendingMonthDayAction: (() -> Void)?
     /// The scrolling area's size: on an iPad the grids stretch to fill it and
     /// the day and month views gain a side column (`SchedulePadLayout`).
     @State private var viewport: CGSize = .zero
+    /// What the tab bar takes from the bottom of `viewport`.
+    @State private var viewportBottomInset: CGFloat = 0
+    /// Where the day pager starts in the scrolling content.
+    @State private var dayPagerTop: CGFloat = 0
+    @State private var scrollOffset = ScheduleScrollOffset()
+    /// Changed when a day page lands: the timetable scrolls back to its top.
+    @State private var scrollResetToken = 0
     /// The month the day view's side calendar shows, while it is paged away
     /// from the selected day's own month.
     @State private var sideMonthAnchor: String?
@@ -111,6 +313,9 @@ struct NativeScheduleView: View {
     static let largestTextSize = DynamicTypeSize.xxxLarge
 
     var body: some View {
+        // Read here so the page is drawn again when the day changes: today's
+        // column and header are worked out from the clock as it is drawn.
+        let _ = dayStamp
         withExtraPresentations(mainBody)
             .dynamicTypeSize(...Self.largestTextSize)
     }
@@ -119,16 +324,43 @@ struct NativeScheduleView: View {
     /// of `mainBody` so its long modifier chain still type-checks.
     private func withExtraPresentations<Content: View>(_ content: Content) -> some View {
         content
-        // A course picked in system search: its next meeting in the shown week, else any.
-        .onReceive(NotificationCenter.default.publisher(for: NativeScheduleSpotlight.openNotification)) { note in
-            guard !isReadOnly, let name = note.object as? String, let result = store.result else { return }
-            let week = weekNumber(store.selectedWeek)
-            for day in 1...7 {
-                if let block = blocks(for: day, week: week, result: result).first(where: { $0.course.name == name && $0.cancelledOccurrence == nil }) {
-                    selectCourse(block, day: day, week: week, result: result)
-                    return
-                }
-            }
+        .background { ScheduleSourceCrossfadeAnchor(crossfade: crossfade).ignoresSafeArea() }
+        // A picture of the old page must never outlive a change of look.
+        .onChange(of: colorScheme) { _, _ in crossfade.cancel() }
+        .onChange(of: reduceMotion) { _, reduced in if reduced { crossfade.cancel() } }
+        .onDisappear { crossfade.cancel() }
+        // Midnight with the page left open, or the app back after it: today
+        // moves on whether or not the "now" line is being tracked.
+        .scheduleDayBoundary(calendar: Self.chinaCalendar) {
+            let today = Self.todayDate ?? ""
+            if dayStamp != today { dayStamp = today }
+        }
+        // Without a timetable the state card says it and offers 重试; with
+        // one, the timetable stays and an alert reports the failed refresh.
+        .onChange(of: errorMessage) { _, message in
+            guard let message, store.result != nil, !isUnauthorized, !isBackgroundPreview else { return }
+            refreshFailure = message
+        }
+        .alert("课表未能更新", isPresented: Binding(
+            get: { refreshFailure != nil }, set: { if !$0 { refreshFailure = nil } }
+        )) {
+            Button("重试") { refresh() }
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(refreshFailure ?? "")
+        }
+        // A course picked in system search or 打开课程: held by the router
+        // until the timetable has its data, then opened at its next meeting.
+        .onReceive(ScheduleShortcutRouter.shared.$pendingCourse) { _ in takePendingCourse() }
+        .onChange(of: store.result != nil) { _, _ in takePendingCourse() }
+        .onReceive(ScheduleShortcutRouter.shared.$pendingCourseFailure) { message in
+            guard let message, !isBackgroundPreview, !isReadOnly else { return }
+            ScheduleShortcutRouter.shared.pendingCourseFailure = nil
+            pendingCourseNotice = message
+        }
+        .alert(pendingCourseNotice ?? "", isPresented: Binding(
+            get: { pendingCourseNotice != nil }, set: { if !$0 { pendingCourseNotice = nil } })) {
+            Button("好", role: .cancel) {}
         }
 #if DEBUG
         .sheet(item: $debugPreviewBlock) { block in
@@ -158,8 +390,15 @@ struct NativeScheduleView: View {
 #endif
         .confirmationDialog("分享课表图片", isPresented: $shareChoicePresented, titleVisibility: .visible) {
             if let result = store.result {
+                // The view on screen comes first: the day in the day view, the week otherwise.
+                let target = shareDayTarget(result)
+                if viewMode == .day, let target {
+                    Button("这一天（\(occurrenceDateText(target.date))）") {
+                        exportDayImage(result, day: target.day, week: target.week, date: target.date)
+                    }
+                }
                 Button("这一周") { exportScheduleImage(result) }
-                if let target = shareDayTarget(result) {
+                if viewMode != .day, let target {
                     Button("这一天（\(occurrenceDateText(target.date))）") {
                         exportDayImage(result, day: target.day, week: target.week, date: target.date)
                     }
@@ -167,10 +406,21 @@ struct NativeScheduleView: View {
             }
             Button("取消", role: .cancel) {}
         }
+        .sheet(item: $monthDayDetails, onDismiss: {
+            let action = pendingMonthDayAction
+            pendingMonthDayAction = nil
+            action?()
+        }) { selection in
+            monthDayDetailsSheet(selection.date)
+        }
         .sheet(isPresented: $commonFreePresented) {
             NativeCommonFreeView(
                 store: store,
-                createAgenda: agendaService.available ? { date, start in agendaService.openNew(date: date, start: start) } : nil
+                // A free window becomes a 日程 from its start to its end: the
+                // editor takes a draft carrying both.
+                createAgenda: agendaService.available ? { date, start, end in
+                    agendaService.presentation = .draft(NativeAgendaItem(id: "", title: "", date: date, start: start, end: end))
+                } : nil
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -193,18 +443,7 @@ struct NativeScheduleView: View {
             .presentationDragIndicator(.visible)
             .padPageSheet()
         }
-        .confirmationDialog(
-            cancelledTapped.map { "「\($0.course.name)」这次停课" } ?? "",
-            isPresented: Binding(get: { cancelledTapped != nil }, set: { if !$0 { cancelledTapped = nil } }),
-            titleVisibility: .visible,
-            presenting: cancelledTapped
-        ) { block in
-            Button("恢复原安排") { restoreOccurrence(keys: cancelledKeys(block), date: block.cancelledOccurrence?.date ?? "") }
-            Button("取消", role: .cancel) {}
-        } message: { block in
-            Text(occurrenceDateText(block.cancelledOccurrence?.date ?? "") + " 的这节课已停课；恢复后按原来的时间上课。")
-        }
-        .alert("没有保存", isPresented: Binding(get: { occurrenceError != nil }, set: { if !$0 { occurrenceError = nil } })) {
+        .alert("未能保存", isPresented: Binding(get: { occurrenceError != nil }, set: { if !$0 { occurrenceError = nil } })) {
             Button("好", role: .cancel) {}
         } message: {
             Text(occurrenceError ?? "")
@@ -212,6 +451,7 @@ struct NativeScheduleView: View {
         .sheet(isPresented: $overlayPickerPresented) {
             NativeScheduleOverlayPicker(
                 selection: $overlayCode,
+                ownTerm: ownTermDates,
                 openSharing: {
                     overlayPickerPresented = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sharingPresented = true }
@@ -230,8 +470,9 @@ struct NativeScheduleView: View {
                     .navigationTitle("Apple 日历")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { calendarPresented = false }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭", systemImage: "xmark") { calendarPresented = false }
+                                .scheduleDismissButtonStyle()
                         }
                     }
             }
@@ -243,7 +484,7 @@ struct NativeScheduleView: View {
     }
 
     private var mainBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ScheduleImmersiveChrome { immersive in
             // Keep the controls pinned while the timetable is being swiped.
             // The Web version treats this region as chrome outside its pager.
             if let result = store.result {
@@ -252,7 +493,11 @@ struct NativeScheduleView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 8)
                     .background {
-                        if preferences.backgroundImage(dark: colorScheme == .dark) != nil {
+                        // Immersive, the page runs on behind the controls and
+                        // the status bar; otherwise they get a surface of their own.
+                        if immersive {
+                            EmptyView()
+                        } else if preferences.backgroundImage(dark: colorScheme == .dark) != nil {
                             NativeScheduleBackgroundSurface().ignoresSafeArea(edges: .top)
                         } else if let canvas = styleCanvas {
                             canvas.ignoresSafeArea(edges: .top)
@@ -260,19 +505,17 @@ struct NativeScheduleView: View {
                             Color(uiColor: .systemGroupedBackground)
                         }
                     }
-                    .overlay(alignment: .bottom) { Divider() }
+                    .overlay(alignment: .bottom) { if !immersive { Divider() } }
             }
-
+        } content: {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {
                     // A timetable already on screen is never replaced by a
-                    // state card. Authorization and refresh problems appear as
-                    // a banner above it instead.
+                    // state card. Lapsed authorization is a lasting state and
+                    // gets a banner above it; a failed refresh is an alert.
                     if let result = store.result {
                         if isUnauthorized {
                             authorizationBanner
-                        } else if !isLoading, let message = errorMessage {
-                            errorBanner(message)
                         }
 
                         if viewMode == .day,
@@ -302,7 +545,9 @@ struct NativeScheduleView: View {
                                     onClose: { withAnimation(.snappy(duration: 0.2)) { coupleSplitHintSeen = true } }
                                 )
                                 .onAppear { coupleSplitHintShownAt = Date() }
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { coupleSplitHintHeight = $0 }
                                 .onDisappear {
+                                    coupleSplitHintHeight = 0
                                     // Seen for a moment counts as seen: it does not come back.
                                     if let shown = coupleSplitHintShownAt, Date().timeIntervalSince(shown) > 3 { coupleSplitHintSeen = true }
                                 }
@@ -329,7 +574,11 @@ struct NativeScheduleView: View {
                         } else if viewMode == .day {
                             if !isReadOnly {
                                 let date = rawDayDate(selectedDay, week: weekNumber(store.selectedWeek), result: result)
-                                let entries = agendaService.on(date)
+                                // The timeline lists the ones with a time itself, among the classes.
+                                let inTimeline = Set(timelineAgenda(
+                                    NativeScheduleDayPage(week: store.selectedWeek.nilIfEmpty, day: selectedDay),
+                                    result: result).map(\.id))
+                                let entries = agendaService.on(date).filter { !inTimeline.contains($0.id) }
                                 if !entries.isEmpty {
                                     ScheduleAgendaDayList(
                                         entries: entries,
@@ -343,13 +592,30 @@ struct NativeScheduleView: View {
                         } else if let side = monthSideColumnWidth {
                             // A wide window: 当天安排 beside the calendar, not under it.
                             HStack(alignment: .top, spacing: SchedulePadLayout.sideColumnGap) {
-                                monthCalendar(result)
+                                monthCalendar(result, beside: true)
                                     .frame(maxWidth: .infinity)
                                     .environment(\.scheduleMonthAvailableHeight, monthAvailableHeight(beside: true))
                                 monthDayPanel(result, beside: true)
                                     .frame(width: side)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                        } else if style == .minimal {
+                            // 简约, as in NapTable: the calendar and 当天安排 are one
+                            // panel with a hairline between them. The months slide
+                            // inside it.
+                            VStack(spacing: 0) {
+                                monthCalendar(result, sharesPanel: true)
+                                    .environment(\.scheduleMonthAvailableHeight, monthAvailableHeight(beside: false))
+                                Rectangle()
+                                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06))
+                                    .frame(height: 0.5)
+                                    .padding(.horizontal, 16)
+                                monthDayPanel(result, sharesPanel: true)
+                            }
+                            // A holiday's fireworks play over the calendar as well.
+                            .modifier(ScheduleHolidayFireworks())
+                            .background { ScheduleSurface(cornerRadius: 20, isPanel: true) }
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         } else {
                             monthCalendar(result)
                                 .environment(\.scheduleMonthAvailableHeight, monthAvailableHeight(beside: false))
@@ -367,33 +633,40 @@ struct NativeScheduleView: View {
                 }
                 .padding(.horizontal, Self.contentInset)
                 .padding(.top, 8)
-                .padding(.bottom, 8)
+                .padding(.bottom, 8 + weekBottomSpacing)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+                .coordinateSpace(.named(Self.contentSpace))
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize, axes: .vertical)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+            // What is left under the controls: immersive, the scroll view's own
+            // frame runs up behind them.
+            .onGeometryChange(for: CGSize.self) {
+                CGSize(width: $0.size.width, height: $0.size.height - $0.safeAreaInsets.top)
+            } action: { viewport = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { viewportBottomInset = $0 }
+            .modifier(ScheduleScrollTracking(offset: scrollOffset, resetToken: scrollResetToken))
         }
         .background {
             // Paper and board bring their own page colour; a photo still wins.
-            if !preferences.hasBackground, let canvas = styleCanvas {
+            if preferences.backgroundImage(dark: colorScheme == .dark) == nil, let canvas = styleCanvas {
                 canvas.ignoresSafeArea()
             } else {
                 NativeScheduleBackground(image: preferences.backgroundImage(dark: colorScheme == .dark),
-                                         visibility: preferences.backgroundVisibility,
+                                         visibility: preferences.backgroundVisibility(dark: colorScheme == .dark),
                                          blur: preferences.backgroundBlur)
                     .ignoresSafeArea()
             }
         }
         .environment(\.scheduleHasBackground, preferences.backgroundImage(dark: colorScheme == .dark) != nil)
-        .environment(\.scheduleBackgroundVisibility, preferences.backgroundVisibility)
+        .environment(\.scheduleBackgroundVisibility, preferences.backgroundVisibility(dark: colorScheme == .dark))
         .environment(\.scheduleStyle, style)
         .environment(\.scheduleCouple, coupleLayer)
         .environment(\.scheduleCourseMenu, courseMenuProvider)
         .environment(\.scheduleAgenda, agendaContext)
         .environment(\.schedulePalette, preferences.palette)
-        .environment(\.scheduleThemeBrand, ScheduleStyle.themeBrand(palette: preferences.palette))
+        .scheduleThemeColors(palette: preferences.palette)
         .task {
             viewMode = ScheduleViewMode(rawValue: preferences.defaultView) ?? .week
 #if DEBUG
@@ -500,6 +773,7 @@ struct NativeScheduleView: View {
                         }
                     case "calendar", "calendar-file": calendarPresented = true
                     case "tools": scheduleToolsPresented = true
+                    case "background": backgroundEditorPresented = true
                     case "course-sheet", "course-editor":
                         let week = weekNumber(store.selectedWeek)
                         if let (day, block) = (1...7).lazy.compactMap({ day in
@@ -575,6 +849,8 @@ struct NativeScheduleView: View {
                         agendaService.presentation = .exams
                     case "unscheduled":
                         unscheduledPresented = true
+                    case "occurrence-history":
+                        occurrenceHistoryPresented = true
                     // 课表怎么用, as it is shown the first time.
                     case "guide":
                         guidePresented = true
@@ -638,6 +914,19 @@ struct NativeScheduleView: View {
             checkOverlapNotice()
             presentGuideIfNeeded()
         }
+        .onChange(of: isPresentingAnything) { _, presenting in
+            if !presenting { presentationQuietToken += 1 }
+        }
+        .task(id: presentationQuietToken) {
+            // A guide or notice held back while something was up comes once
+            // the last one has finished sliding away.
+            guard presentationQuietToken > 0 else { return }
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            // A course from search or 打开课程 that came while a sheet was up goes first.
+            takePendingCourse()
+            checkOverlapNotice()
+            presentGuideIfNeeded()
+        }
         .sheet(isPresented: $guidePresented) {
             ScheduleGuideSheet(overlayIsOn: overlayIsOn)
         }
@@ -673,6 +962,8 @@ struct NativeScheduleView: View {
         }
         .onChange(of: viewMode) { _, mode in
             resetPagerSelections()
+            // The switch has already seeded the month, before the mode changed;
+            // this is for a month view opened any other way and changes nothing then.
             if mode == .month { seedMonthSelection(store.result, reset: true) }
         }
         .onDisappear {
@@ -680,6 +971,7 @@ struct NativeScheduleView: View {
             dayTransitionToken &+= 1
             weekPaging = false
             dayPaging = false
+            dayJump = nil
         }
         .sheet(item: $courseEditorPresentation) { presentation in
             Group {
@@ -717,12 +1009,47 @@ struct NativeScheduleView: View {
             .presentationDragIndicator(.visible)
             .padPageSheet()
         }
+        .sheet(isPresented: $occurrenceHistoryPresented) {
+            NavigationStack {
+                ScheduleOccurrenceHistory(store: store) { key in
+                    // The timetable on screen names the course when it holds it.
+                    for cell in store.result?.cells ?? [] {
+                        if let course = cell.courses.first(where: { $0.editKeys.contains(key) }) { return course.name }
+                    }
+                    return nil
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭", systemImage: "xmark") { occurrenceHistoryPresented = false }
+                            .scheduleDismissButtonStyle()
+                    }
+                }
+            }
+            .tint(.cpuBrand)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $deletedCoursesPresented) {
+            NavigationStack {
+                ScheduleDeletedCoursesView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭", systemImage: "xmark") { deletedCoursesPresented = false }
+                                .scheduleDismissButtonStyle()
+                        }
+                    }
+            }
+            .tint(.cpuBrand)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $unscheduledPresented) {
             NavigationStack {
                 NativeUnscheduledCoursesView(courses: store.result?.unscheduled ?? [])
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { unscheduledPresented = false }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭", systemImage: "xmark") { unscheduledPresented = false }
+                                .scheduleDismissButtonStyle()
                         }
                     }
             }
@@ -734,8 +1061,9 @@ struct NativeScheduleView: View {
             NavigationStack {
                 ScheduleStylePicker(palette: preferences.palette)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { stylePickerPresented = false }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭", systemImage: "xmark") { stylePickerPresented = false }
+                                .scheduleDismissButtonStyle()
                         }
                     }
             }
@@ -764,9 +1092,10 @@ struct NativeScheduleView: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(item: $sharePayload) { payload in
-            NativeActivityView(activityItems: payload.items)
+            NativeShareFileSheet(items: payload.items)
                 .ignoresSafeArea()
         }
+        .onDisappear { shareExport?.cancel() }
         .sheet(isPresented: $sharingPresented) {
             NativeScheduleSharingView(store: store) { schedule in
                 // Let the sheet finish closing before the cover goes up.
@@ -971,7 +1300,7 @@ struct NativeScheduleView: View {
         }
     }
 
-    /// The refresh spinner, the day/week/month switch, 回到本周 and 更多.
+    /// The refresh spinner, the day/week/month switch and 更多.
     @ViewBuilder
     private func headerControls(_ result: NativeScheduleResult) -> some View {
         if isLoading {
@@ -980,7 +1309,23 @@ struct NativeScheduleView: View {
                 .accessibilityLabel("正在更新课表")
         }
 
-        Picker("课表视图", selection: $viewMode) {
+        Picker("课表视图", selection: Binding(
+            get: { viewMode },
+            set: { mode in
+                guard mode != viewMode else { return }
+                let covered = beginSourceTransition()
+                // The month's day is chosen before its first layout, or the
+                // calendar would show the month it was left on for a frame.
+                // Leaving it, the day picked there becomes the one browsed.
+                if mode == .month {
+                    seedMonthSelection(store.result, reset: true)
+                } else if viewMode == .month {
+                    commitMonthSelection()
+                }
+                viewMode = mode
+                Task { await finishSourceTransition(covered) }
+            }
+        )) {
             // Keep the day/week order from Web; month follows them.
             Text("日").tag(ScheduleViewMode.day)
             Text("周").tag(ScheduleViewMode.week)
@@ -989,10 +1334,132 @@ struct NativeScheduleView: View {
         .pickerStyle(.segmented)
         .controlSize(.small)
         .labelsHidden()
-        .frame(width: 120)
+        .frame(width: 112)
         .accessibilityLabel("切换课表视图")
 
+        // The icon buttons share one glass capsule, the way a toolbar groups
+        // its items. 更多 stays at the trailing edge, matching the Web header.
+        HStack(spacing: 0) {
+            if preferences.showFreeTimeEntry, !result.unscheduled.isEmpty {
+                freeTimeEntry(count: result.unscheduled.count)
+            }
+            scheduleToolsMenu()
+        }
+        .padding(.horizontal, 2)
+        .modifier(ScheduleGlassControl(cornerRadius: 18))
+    }
+
+    /// NapTable's clock for the courses with no set day and period, with
+    /// their number on it. 更多 still lists them when this is switched off.
+    private func freeTimeEntry(count: Int) -> some View {
+        Button {
+            unscheduledPresented = true
+        } label: {
+            Image(systemName: "clock.badge.questionmark")
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
+                .overlay(alignment: .topTrailing) {
+                    Text(count > 99 ? "99+" : String(count))
+                        .font(.system(size: 9, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 3)
+                        .frame(minWidth: 14, minHeight: 14)
+                        .background(navigatorAccent, in: Capsule())
+                        // NapTable's placement: tucked just inside the 36pt
+                        // icon, so the shared glass capsule never clips it.
+                        .offset(x: -1, y: 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .accessibilityLabel("自由时间课程")
+        .accessibilityValue("\(count) 门，点击查看")
+        .transaction { $0.animation = nil }
+    }
+
+    /// The week (or month) title at the leading edge, its two arrows at the
+    /// trailing one. The grid itself swipes from week to week, so the arrows
+    /// are small and the title takes the width.
+    @ViewBuilder
+    private func headerNavigator(_ result: NativeScheduleResult) -> some View {
+        if viewMode == .month {
+            monthNavigator()
+        } else {
+            HStack(alignment: .center, spacing: 0) {
+                VStack(alignment: .leading, spacing: 3) {
+                    // The week and its dates share a baseline; the row opens
+                    // the week picker. The accent colour says it can be tapped.
+                    Button {
+                        weekPickerPresented = true
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(weekTitle(result))
+                                .font(.headline)
+                                .fontDesign(navigatorTitleDesign)
+                                .foregroundStyle(navigatorAccent)
+                            if let range = weekRange(result), !range.isEmpty {
+                                Text(range)
+                                    .font(.subheadline)
+                                    .fontDesign(navigatorDateDesign)
+                                    .foregroundStyle(navigatorSecondary)
+                            }
+                        }
+                        // Another term brings another week with it: that one is
+                        // swapped at once, only a turned week rolls.
+                        .transaction(value: store.selectedSemester) { $0.animation = nil }
+                        .scheduleRollingNumber(Double(weekNumber(store.selectedWeek) ?? 0))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, minHeight: showsOverlayLine ? nil : Self.navigatorHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("选择周次")
+                    .accessibilityValue([weekTitle(result), weekRange(result)].compactMap { $0 }.joined(separator: "，"))
+                    // The page turn's own animation stops here, or the row
+                    // would slide with the grid; the digits roll on theirs.
+                    .transaction { $0.animation = nil }
+
+                    // Bound to a partner, or with a shared timetable laid on
+                    // top: their line sits under the week, in the same column.
+                    if let shared = overlayShared {
+                        sharedOverlayLine(shared)
+                    } else if isCoupleBound {
+                        coupleStatusLine
+                    }
+                }
+                .padding(.leading, Self.navigatorTitleInset)
+                .frame(maxWidth: .infinity, minHeight: Self.navigatorHeight, alignment: .leading)
+
+                jumpToNowButton(result)
+
+                weekStepButton(
+                    systemName: "chevron.left",
+                    label: "上一周",
+                    enabled: canMoveWeek(-1, result: result)
+                ) {
+                    moveWeek(-1, result: result)
+                }
+
+                weekStepButton(
+                    systemName: "chevron.right",
+                    label: "下一周",
+                    enabled: canMoveWeek(1, result: result)
+                ) {
+                    moveWeek(1, result: result)
+                }
+            }
+        }
+    }
+
+    /// 今: back to this week, today or this month. It sits with the arrows,
+    /// which leaves the row above to the term's name.
+    @ViewBuilder
+    private func jumpToNowButton(_ result: NativeScheduleResult) -> some View {
         if preferences.showBackToWeek {
+            let atNow = isViewingCurrentPosition(result)
             Button {
                 switch viewMode {
                 case .day: jumpToCurrentDay(result)
@@ -1000,125 +1467,40 @@ struct NativeScheduleView: View {
                 case .month: jumpToCurrentMonth()
                 }
             } label: {
-                Image(systemName: "location.north.line")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 34, height: 34)
-                    .modifier(ScheduleGlassControl(cornerRadius: 17))
-                    .clipShape(Circle())
+                Text("今")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 40, height: Self.navigatorHeight)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.primary)
+            .foregroundStyle(atNow ? AnyShapeStyle(.tertiary) : AnyShapeStyle(navigatorAccent))
+            .hoverEffect(.highlight)
             .accessibilityLabel(viewMode == .month ? "回到本月" : (viewMode == .day ? "跳转到今日" : "回到本周"))
             .keyboardShortcut("t", modifiers: .command)
             // A background refresh keeps the cached timetable usable, so
             // only the meaningless jump is disabled.
-            .disabled(isViewingCurrentPosition(result))
-        }
-
-        // Keep the overflow action at the trailing edge, matching the
-        // Web header and leaving refresh/additional actions in one
-        // predictable place.
-        scheduleToolsMenu()
-    }
-
-    /// The week (or month) title between its two arrows.
-    @ViewBuilder
-    private func headerNavigator(_ result: NativeScheduleResult) -> some View {
-        if viewMode == .month {
-            monthNavigator()
-        } else {
-        HStack(spacing: 6) {
-            weekStepButton(
-                systemName: "chevron.left",
-                label: "上一周",
-                enabled: canMoveWeek(-1, result: result)
-            ) {
-                moveWeek(-1, result: result)
-            }
-
-            if showsOverlayLine {
-                // Bound: the week and its dates share the first line, and
-                // the partner's status takes the second. No extra row.
-                VStack(spacing: 3) {
-                    Button {
-                        weekPickerPresented = true
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(weekTitle(result))
-                                .font(.headline)
-                                .fontDesign(navigatorTitleDesign)
-                            if let range = weekRange(result), !range.isEmpty {
-                                Text(range)
-                                    .font(.caption)
-                                    .fontDesign(navigatorDateDesign)
-                                    .foregroundStyle(navigatorSecondary)
-                            }
-                        }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("选择周次")
-                    if let shared = overlayShared {
-                        sharedOverlayLine(shared)
-                    } else {
-                        coupleStatusLine
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 42)
-            } else {
-            Button {
-                weekPickerPresented = true
-            } label: {
-                VStack(spacing: 2) {
-                    Text(weekTitle(result))
-                        .font(.headline)
-                        .fontDesign(navigatorTitleDesign)
-                        .lineLimit(1)
-                    if let range = weekRange(result), !range.isEmpty {
-                        Text(range)
-                            .font(.caption)
-                            .fontDesign(navigatorDateDesign)
-                            .foregroundStyle(navigatorSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 42)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("选择周次")
-            }
-
-            weekStepButton(
-                systemName: "chevron.right",
-                label: "下一周",
-                enabled: canMoveWeek(1, result: result)
-            ) {
-                moveWeek(1, result: result)
-            }
-        }
+            .disabled(atNow)
         }
     }
 
     private func monthNavigator() -> some View {
-        HStack(spacing: 6) {
-            weekStepButton(systemName: "chevron.left", label: "上一月", enabled: true) { moveMonth(-1) }
-            VStack(spacing: 2) {
-                Text(monthTitle).font(.headline).fontDesign(navigatorTitleDesign).lineLimit(1)
-                if let lunar = ChineseCalendarInfo.info(forDate: monthAnchor)?.lunar.yearLabel {
-                    Text("农历\(lunar)").font(.caption).fontDesign(navigatorTitleDesign)
-                        .foregroundStyle(navigatorSecondary).lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 42)
-            weekStepButton(systemName: "chevron.right", label: "下一月", enabled: true) { moveMonth(1) }
+        HStack(alignment: .center, spacing: 0) {
+            ScheduleMonthNavigatorTitle(
+                state: monthTitleState, anchor: monthAnchor.isEmpty ? (Self.todayDate ?? "") : monthAnchor,
+                design: navigatorTitleDesign, accent: navigatorAccent, secondary: navigatorSecondary
+            )
+            .padding(.leading, Self.navigatorTitleInset)
+            .frame(maxWidth: .infinity, minHeight: Self.navigatorHeight, alignment: .leading)
+
+            if let result = store.result { jumpToNowButton(result) }
+            weekStepButton(systemName: "chevron.left", label: "上个月", enabled: true) { moveMonth(-1) }
+            weekStepButton(systemName: "chevron.right", label: "下个月", enabled: true) { moveMonth(1) }
         }
     }
 
-    private func monthCalendar(_ result: NativeScheduleResult) -> some View {
+    /// `sharesPanel` is 简约 on a phone, where the calendar and 当天安排 are one panel.
+    private func monthCalendar(_ result: NativeScheduleResult, beside: Bool = false,
+                               sharesPanel: Bool = false) -> some View {
         NativeScheduleMonthView(
             monthAnchor: monthAnchor.isEmpty ? (Self.todayDate ?? "") : monthAnchor,
             todayDate: Self.todayDate,
@@ -1132,21 +1514,35 @@ struct NativeScheduleView: View {
             },
             // A tap shows the day below; 日视图 there opens it.
             canOpenDay: { _ in true },
-            onOpenDay: { date in withAnimation(.snappy(duration: 0.22)) { monthFocusDate = date } },
+            onOpenDay: { date in
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                    pendingMonthReturnDate = nil
+                    selectedMonthDate = date
+                }
+            },
             onMoveMonth: { moveMonth($0) },
-            selectedDate: monthPanelDate,
-            agendaCount: { date in agendaService.on(date).filter { !$0.done }.count }
+            onOpenDetails: { openMonthDayDetails($0) },
+            selectedDate: selectedMonthDate.nilIfEmpty,
+            returnDate: pendingMonthReturnDate,
+            turn: monthTurn,
+            onVisibleMonth: { monthTitleState.month = $0 },
+            onSettle: { settleMonth($0) },
+            sharesPanel: sharesPanel,
+            // On a phone a page slides out over the page margin; beside
+            // 当天安排 it stays inside its own column.
+            pageOutset: beside ? 0 : Self.contentInset,
+            // The user's own 日程 are not marked on somebody else's timetable,
+            // where 当天安排 does not list them either.
+            agendaCount: { date in isReadOnly ? 0 : agendaService.on(date).filter { !$0.done }.count }
         )
     }
 
-    /// The day 当天安排 shows: the one tapped in this month, else today when it
-    /// is in this month, else the month's first day.
+    /// The day the month marks and 当天安排 shows: the one picked, when it is in
+    /// the month on screen, else today when that is, else the month's first day.
     private var monthPanelDate: String? {
         let anchor = monthAnchor.isEmpty ? (Self.todayDate ?? "") : monthAnchor
-        let month = String(anchor.prefix(7))
-        if let monthFocusDate, monthFocusDate.hasPrefix(month) { return monthFocusDate }
-        if let today = Self.todayDate, today.hasPrefix(month) { return today }
-        return month.count == 7 ? month + "-01" : nil
+        return ScheduleMonthLayout.selection(in: anchor, selected: selectedMonthDate.nilIfEmpty,
+                                             returning: pendingMonthReturnDate, today: Self.todayDate)
     }
 
     /// 当天安排: the chosen day's classes and 日程 under the month, each class
@@ -1154,72 +1550,80 @@ struct NativeScheduleView: View {
     /// `beside` is the wide layout: the panel stands next to what it describes
     /// instead of under it. `forDayView` is the panel beside the day view, where
     /// the classes are already on screen and only their summary is repeated.
+    /// `sharesPanel` is 简约 on a phone: the calendar above draws the surface.
+    ///
+    /// Under the calendar the list is a preview, as in NapTable: the first
+    /// lines of the day in a height that is kept whatever the day holds, and
+    /// the count in the heading opens the whole day in a sheet. Beside the
+    /// calendar the panel has the window's height to itself and lists it all.
     @ViewBuilder
     private func monthDayPanel(_ result: NativeScheduleResult, date chosen: String? = nil,
-                               beside: Bool = false, forDayView: Bool = false) -> some View {
+                               beside: Bool = false, forDayView: Bool = false,
+                               sharesPanel: Bool = false) -> some View {
         if let date = chosen ?? monthPanelDate {
             let slot = monthDateIndex[date]
-            let courses = (slot.map { blocks(for: $0.day, week: $0.week, result: result) } ?? [])
-                .sorted { ($0.courseStartSlot, $0.lane) < ($1.courseStartSlot, $1.lane) }
-            let entries = agendaService.on(date)
+            let courses = monthDayCourses(date, result: result)
+            let showsAgenda = agendaService.available && !isReadOnly
+            let entries = showsAgenda ? agendaService.on(date) : []
             let adjustment = store.calendar?.adjustments.first { $0.date == date }
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(occurrenceDateText(date))
-                        .font(.headline)
-                    if let slot { Text("第 \(slot.week) 周").font(.subheadline).foregroundStyle(.secondary) }
-                    if let adjustment {
-                        Text(adjustment.kind == "off" ? "休" : "班")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .background(adjustment.kind == "off" ? Color.pink : Color.orange, in: RoundedRectangle(cornerRadius: 4))
-                    }
-                    Spacer()
-                    if slot != nil, !forDayView {
-                        Button {
-                            openDayView(date)
-                        } label: {
-                            HStack(spacing: 2) {
-                                Text("日视图")
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                            }
-                            .font(.subheadline.weight(.medium))
+                if forDayView {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(occurrenceDateText(date))
+                            .font(.headline)
+                        if let slot { Text("第 \(slot.week) 周").font(.subheadline).foregroundStyle(.secondary) }
+                        if let adjustment {
+                            Text(adjustment.kind == "off" ? "休" : "班")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .background(adjustment.kind == "off" ? Color.pink : Color.orange, in: RoundedRectangle(cornerRadius: 4))
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.cpuBrand)
+                        Spacer()
                     }
-                }
-                if forDayView, !courses.isEmpty {
-                    Label(daySummary(courses), systemImage: "book.closed")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                if courses.isEmpty && entries.isEmpty {
-                    HStack(spacing: 10) {
-                        Image(systemName: adjustment?.kind == "off" ? "sun.max" : "cup.and.saucer")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                        Text(adjustment?.kind == "off" ? "放假，没有课" : slot == nil ? "不在本学期内" : "这天没有课")
+                    if !courses.isEmpty {
+                        Label(daySummary(courses), systemImage: "book.closed")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 4)
-                }
-                if !forDayView {
-                    ForEach(courses) { block in
-                        monthPanelCourse(block)
-                            .scheduleCourseInteractions(block)
-                            .onTapGesture {
-                                if let slot { selectCourse(block, day: slot.day, week: slot.week, result: result) }
-                            }
+                    if courses.isEmpty && entries.isEmpty {
+                        // The day beside this panel already shows its rest card.
+                        HStack(spacing: 10) {
+                            Image(systemName: adjustment?.kind == "off" ? "sun.max" : "cup.and.saucer")
+                                .font(.title3)
+                                .foregroundStyle(.secondary)
+                            Text(adjustment?.kind == "off" ? "放假，没有课" : slot == nil ? "不在本学期内" : "这天没有课")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
                     }
-                }
-                if agendaService.available && !isReadOnly {
                     if !entries.isEmpty {
-                        if !(forDayView && courses.isEmpty) { Divider() }
+                        if !courses.isEmpty { Divider() }
                         ForEach(entries) { entry in monthPanelAgenda(entry) }
                     }
+                } else {
+                    let limit = beside ? nil : ScheduleMonthLayout.previewRows
+                    monthPanelHeader(date: date, slot: slot, adjustment: adjustment,
+                                     count: monthPanelCount(courses: courses, entries: entries),
+                                     opensDetails: !beside)
+                    Group {
+                        // Today lists what is still to come, so it follows the clock.
+                        if date == Self.todayDate, !courses.isEmpty {
+                            ScheduleMinuteTimeline { context in
+                                monthPanelLines(courses, now: ScheduleStyleTime.minutes(context.date), date: date,
+                                                slot: slot, entries: entries, adjustment: adjustment,
+                                                limit: limit, result: result)
+                            }
+                        } else {
+                            monthPanelLines(courses, now: nil, date: date, slot: slot, entries: entries,
+                                            adjustment: adjustment, limit: limit, result: result)
+                        }
+                    }
+                    .frame(height: limit.map { ScheduleMonthLayout.previewHeight(rowHeight: monthPanelRowHeight, rows: $0) },
+                           alignment: .top)
+                }
+                if showsAgenda {
                     Button {
                         agendaService.openNew(date: date)
                     } label: {
@@ -1232,14 +1636,255 @@ struct NativeScheduleView: View {
                 }
             }
             .padding(16)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-                NativeScheduleBackgroundSurface()
-                    .clipShape(shape)
-                    .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+            .modifier(ScheduleMonthDayPanelSurface(standalone: !sharesPanel))
+            .padding(.top, beside || sharesPanel ? 0 : 12)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: date)
+        }
+    }
+
+    /// The classes of `date` in the order they are held; none outside the term.
+    private func monthDayCourses(_ date: String, result: NativeScheduleResult) -> [NativeScheduleCourseBlock] {
+        (monthDateIndex[date].map { blocks(for: $0.day, week: $0.week, result: result) } ?? [])
+            .sorted { ($0.courseStartSlot, $0.lane) < ($1.courseStartSlot, $1.lane) }
+    }
+
+    /// The colour of the panel's own marks: 今天, and the way into the day view.
+    private var monthPanelAccent: Color {
+        guard style != .classic else { return .cpuBrand }
+        let dark = colorScheme == .dark
+        return style.styleAccent(
+            dark: dark, fallback: ThemePalette.of(ScheduleStyle.themeBrand(palette: preferences.palette)).text(dark: dark))
+    }
+
+    /// 「共 3 门」, or 「共 5 项」 when the day has 日程 as well; nil for an empty day.
+    /// A cancelled meeting and the partner's classes are not counted.
+    private func monthPanelCount(courses: [NativeScheduleCourseBlock], entries: [NativeAgendaOccurrence]) -> String? {
+        let held = courses.filter { $0.cancelledOccurrence == nil && $0.owner != .partner }.count
+        if held + entries.count == 0 { return nil }
+        return entries.isEmpty ? "共 \(held) 门" : "共 \(held + entries.count) 项"
+    }
+
+    /// The panel's heading, as in NapTable: 「12月7日 · 周一」 with 今天 beside it
+    /// on today, under it the teaching week, the lunar date and what the day
+    /// is, and at the trailing edge the count that opens the day view.
+    /// `opensDetails` is the panel under the calendar: its count opens the
+    /// whole day in a sheet, which has 日视图 in it. Beside the calendar the
+    /// panel lists the whole day itself and the button goes to the day view.
+    private func monthPanelHeader(date: String, slot: NativeScheduleMonthView.DaySlot?,
+                                  adjustment: NativeScheduleAdjustment?, count: String?,
+                                  opensDetails: Bool) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(monthPanelTitle(date))
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    if date == Self.todayDate {
+                        Text("今天")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(monthPanelAccent)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 3)
+                            .background(monthPanelAccent.opacity(0.10), in: Capsule())
+                    }
+                }
+                Text(monthPanelSubtitle(date, slot: slot, adjustment: adjustment))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.top, beside ? 0 : 12)
-            .animation(.snappy(duration: 0.22), value: date)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // A day with something on it and the list cut short: the count
+            // opens all of it. Otherwise the button is the way into the day view.
+            let details = opensDetails ? count : nil
+            if details != nil || slot != nil {
+                Button {
+                    if details != nil { monthDayDetails = ScheduleMonthDaySelection(date: date) } else { openDayView(date) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(details ?? [count, "日视图"].compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption.weight(.medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .foregroundStyle(monthPanelAccent)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("查看当天安排")
+                .accessibilityValue(count ?? "")
+                .accessibilityHint(details != nil ? "打开这一天的全部安排" : "打开这一天的日视图")
+            }
+        }
+        .frame(minHeight: monthPanelHeaderHeight)
+    }
+
+    /// 「12月7日 · 周一」; the sheet of the whole day writes 「12月7日 周一」.
+    private func monthPanelTitle(_ date: String, separator: String = " · ") -> String {
+        let parts = date.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let day = ChineseCalendarInfo.date(fromDate: date) else { return date }
+        let labels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let weekday = labels[(ChineseCalendarInfo.gregorian.component(.weekday, from: day) + 6) % 7]
+        return "\(parts[1])月\(parts[2])日\(separator)\(weekday)"
+    }
+
+    /// 「第 14 周 · 十月廿九 · 大雪」: the teaching week, the lunar date, then the
+    /// holiday or solar term, or on a make-up day whose classes are held.
+    private func monthPanelSubtitle(_ date: String, slot: NativeScheduleMonthView.DaySlot?,
+                                    adjustment: NativeScheduleAdjustment?) -> String {
+        var parts: [String] = []
+        if let slot { parts.append("第 \(slot.week) 周") }
+        let info = ChineseCalendarInfo.info(forDate: date)
+        if let info { parts.append(info.lunar.fullLabel) }
+        if let adjustment, adjustment.kind != "off" {
+            parts.append(adjustmentDetail(adjustment))
+        } else if let badge = info?.badge {
+            parts.append(badge)
+        } else if adjustment != nil {
+            parts.append("放假")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The day's lines in the panel: its classes and 日程 in the order the
+    /// day runs, the 日程 without a time last, and no more than `limit` of
+    /// them. With `now` (today) only the classes not yet over are listed;
+    /// once all are over, and there is no 日程 either, a closing word takes
+    /// their place. The whole day stays one tap away, behind the count.
+    @ViewBuilder
+    private func monthPanelLines(_ all: [NativeScheduleCourseBlock], now: Int?, date: String,
+                                 slot: NativeScheduleMonthView.DaySlot?, entries: [NativeAgendaOccurrence],
+                                 adjustment: NativeScheduleAdjustment?, limit: Int?,
+                                 result: NativeScheduleResult) -> some View {
+        let status = ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil)
+        let courses = now.map { now in
+            all.filter { block in scheduleClockMinutes(status.end(block)).map { $0 > now } ?? true }
+        } ?? all
+        if courses.isEmpty && entries.isEmpty {
+            ScheduleEmptyDayView(
+                note: adjustment.map(adjustmentDetail),
+                holidayGreeting: debugHolidayGreeting ?? ChineseCalendarInfo.restGreeting(forDate: date),
+                outsideTerm: slot == nil,
+                finished: !all.isEmpty,
+                compact: true
+            )
+            // In the middle of the room the list would have had.
+            .frame(maxHeight: limit == nil ? nil : .infinity)
+        } else {
+            let lines = ScheduleMonthDayEntry.entries(courses: courses, agenda: entries, start: status.start)
+            VStack(spacing: ScheduleMonthLayout.previewSpacing) {
+                ForEach(limit.map { Array(lines.prefix($0)) } ?? lines) { line in
+                    switch line.content {
+                    case .course(let block):
+                        monthPanelCourse(block)
+                            .frame(height: monthPanelRowHeight)
+                            .scheduleCourseInteractions(block)
+                            .onTapGesture {
+                                guard let slot else { return }
+                                // As when the month view is left: the day whose class
+                                // is opened is the one browsed from here on.
+                                selectMonthDate(date, result: result)
+                                selectCourse(block, day: slot.day, week: slot.week, result: result)
+                            }
+                    case .agenda(let entry):
+                        ScheduleMonthDayAgendaRow(entry: entry, accent: monthPanelAccent,
+                                                  onOpen: { agendaService.open(entry) },
+                                                  onToggle: { agendaService.toggle(entry) })
+                            .frame(height: monthPanelRowHeight)
+                    }
+                }
+            }
+            .environment(\.scheduleCourseMenu, monthPanelMenu(date: date, result: result))
+        }
+    }
+
+    /// The long-press menu of a class listed in 当天安排. What is chosen from
+    /// it acts on the day the class is listed under, so that day becomes the
+    /// one browsed first, as when the class is tapped. In the sheet of the
+    /// whole day (`deferred`) the sheet closes before the command runs, since
+    /// what the command opens is a sheet of this page as well.
+    private func monthPanelMenu(date: String, result: NativeScheduleResult,
+                                deferred: Bool = false) -> ScheduleCourseMenuProvider? {
+        guard let base = courseMenuProvider else { return nil }
+        let inTerm = monthDateIndex[date] != nil
+        return ScheduleCourseMenuProvider(
+            sections: { block in
+                base.sections(block).map { section in
+                    section.map { action in
+                        ScheduleCourseMenuAction(action.title, systemImage: action.systemImage, role: action.role, tint: action.tint) {
+                            let run = {
+                                if inTerm { selectMonthDate(date, result: result) }
+                                action.perform()
+                            }
+                            if deferred { afterMonthDayDetails(run) } else { run() }
+                        }
+                    }
+                }
+            },
+            preview: base.preview,
+            editsCourses: base.editsCourses
+        )
+    }
+
+    /// The whole day of `date`, opened from the count in 当天安排: every class,
+    /// those already over included, and every 日程.
+    @ViewBuilder
+    private func monthDayDetailsSheet(_ date: String) -> some View {
+        if let result = store.result {
+            let slot = monthDateIndex[date]
+            let showsAgenda = agendaService.available && !isReadOnly
+            let status = ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil)
+            ScheduleMonthDayDetails(
+                title: monthPanelTitle(date, separator: " "),
+                subtitle: monthPanelSubtitle(date, slot: slot,
+                                             adjustment: store.calendar?.adjustments.first { $0.date == date }),
+                entries: ScheduleMonthDayEntry.entries(courses: monthDayCourses(date, result: result),
+                                                       agenda: showsAgenda ? agendaService.on(date) : [],
+                                                       start: status.start),
+                accent: monthPanelAccent,
+                partnerName: coupleLayer.map { $0.partnerName.isEmpty ? "TA" : $0.partnerName },
+                onOpenDay: slot == nil ? nil : { afterMonthDayDetails { openDayView(date) } },
+                onCourse: { block in
+                    guard let slot else { return }
+                    afterMonthDayDetails {
+                        selectMonthDate(date, result: result)
+                        selectCourse(block, day: slot.day, week: slot.week, result: result)
+                    }
+                },
+                onAgenda: { entry in afterMonthDayDetails { agendaService.open(entry) } },
+                onToggleAgenda: { agendaService.toggle($0) },
+                onAddAgenda: showsAgenda ? { afterMonthDayDetails { agendaService.openNew(date: date) } } : nil
+            )
+            // A sheet does not inherit what the page sets for its own content.
+            .environment(\.scheduleStyle, style)
+            .environment(\.schedulePalette, preferences.palette)
+            .environment(\.scheduleThemeBrand, ScheduleStyle.themeBrand(palette: preferences.palette))
+            .environment(\.scheduleCourseMenu, monthPanelMenu(date: date, result: result, deferred: true))
+        }
+    }
+
+    /// Closes the sheet of the whole day, then runs `action`.
+    private func afterMonthDayDetails(_ action: @escaping () -> Void) {
+        pendingMonthDayAction = action
+        monthDayDetails = nil
+    }
+
+    /// VoiceOver's 查看当天安排 on a day of the month: the day is picked and
+    /// its whole day opens. Beside the calendar, where the panel already lists
+    /// the whole day, that is the day view.
+    private func openMonthDayDetails(_ date: String) {
+        pendingMonthReturnDate = nil
+        selectedMonthDate = date
+        if monthSideColumnWidth != nil {
+            openDayView(date)
+        } else {
+            monthDayDetails = ScheduleMonthDaySelection(date: date)
         }
     }
 
@@ -1294,47 +1939,72 @@ struct NativeScheduleView: View {
         .onChange(of: selected) { _, _ in sideMonthAnchor = nil }
     }
 
+    /// A class in 当天安排, laid out as in NapTable: the times in a column of
+    /// their own, then a card with the course colour as a short bar, the name,
+    /// and under it the room, the teacher and the periods.
     private func monthPanelCourse(_ block: NativeScheduleCourseBlock) -> some View {
         let status = ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil)
-        let accent = NativeScheduleThemeColor.accent(for: block.course.name, palette: preferences.palette, scheme: colorScheme)
+        let dark = colorScheme == .dark
+        // Classic keeps the Web palette; the other styles use their own course colours.
+        let styled = ScheduleStyleCourseColor(name: block.course.name, palette: preferences.palette)
+        let classic = NativeScheduleThemeColor.accent(for: block.course.name, palette: preferences.palette, scheme: colorScheme)
+        let accent = style == .classic ? classic : styled.accent(dark: dark)
+        let fill = style == .classic
+            ? classic.opacity(dark ? 0.14 : 0.07)
+            : styled.fill(dark: dark, hasBackground: preferences.backgroundImage(dark: dark) != nil)
         let partner = block.owner == .partner
-        return HStack(spacing: 12) {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(status.start(block)).font(.subheadline.weight(.semibold).monospacedDigit())
-                Text(status.end(block)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            // Wide enough for 「08:00」 at every text size, so it never wraps.
-            .lineLimit(1)
-            .fixedSize()
-            .frame(minWidth: 48, alignment: .trailing)
-            RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 4)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(block.course.name)
-                        .font(.body.weight(.semibold))
-                        .strikethrough(block.cancelledOccurrence != nil)
-                        .lineLimit(1)
-                    if partner, let layer = coupleLayer {
-                        Text(layer.partnerName.isEmpty ? "TA" : layer.partnerName)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.teal)
-                    }
-                }
-                Text([block.courseStartSlot == block.courseEndSlot ? "第 \(block.courseStartSlot) 节"
-                        : "第 \(block.courseStartSlot)–\(block.courseEndSlot) 节",
-                      ScheduleStyleTime.location(block.course.location)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption)
+        let slots = block.courseStartSlot == block.courseEndSlot
+            ? "第 \(block.courseStartSlot) 节" : "第 \(block.courseStartSlot)–\(block.courseEndSlot) 节"
+        let details = [preferences.showLocation ? ScheduleStyleTime.location(block.course.location) : nil,
+                       preferences.showTeacher ? block.course.teacher?.trimmedNonEmpty : nil,
+                       slots].compactMap { $0 }.joined(separator: " · ")
+        return HStack(spacing: 10) {
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(status.start(block))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                Text(status.end(block))
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            .monospacedDigit()
+            .lineLimit(1)
+            .frame(width: 46, alignment: .trailing)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(status.start(block)) 至 \(status.end(block))")
+
+            HStack(spacing: 10) {
+                Capsule()
+                    .fill(accent.opacity(0.55))
+                    .frame(width: 3, height: 24)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(block.course.name)
+                            .font(.subheadline.weight(.semibold))
+                            .strikethrough(block.cancelledOccurrence != nil)
+                            .lineLimit(1)
+                        if partner, let layer = coupleLayer {
+                            Text(layer.partnerName.isEmpty ? "TA" : layer.partnerName)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.teal)
+                        }
+                    }
+                    Text(details)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxHeight: .infinity)
+            .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
-        .background(accent.opacity(colorScheme == .dark ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
+        // The long press lifts the row with the card's corners.
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
+    /// A 日程 in the panel beside the day view, which lists no classes to set it among.
     private func monthPanelAgenda(_ entry: NativeAgendaOccurrence) -> some View {
         HStack(spacing: 10) {
             Button { agendaService.toggle(entry) } label: {
@@ -1358,6 +2028,7 @@ struct NativeScheduleView: View {
             }
             .buttonStyle(.plain)
         }
+        .modifier(ScheduleAgendaMenu(entry: entry, open: { agendaService.open(entry) }, toggle: { agendaService.toggle(entry) }))
     }
 
     private var monthDateIndex: [String: NativeScheduleMonthView.DaySlot] {
@@ -1371,16 +2042,43 @@ struct NativeScheduleView: View {
         return index
     }
 
-    private var monthTitle: String {
-        let pieces = monthAnchor.split(separator: "-")
-        guard pieces.count >= 2, let year = Int(pieces[0]), let month = Int(pieces[1]) else { return monthAnchor }
-        return "\(year) 年 \(month) 月"
+    /// An arrow: the next or the previous month slides in. Counted from the
+    /// month the title names, so a second tap while a page is still on its
+    /// way goes one month further.
+    private func moveMonth(_ offset: Int) {
+        let anchor = monthAnchor.isEmpty ? (Self.todayDate ?? "") : monthAnchor
+        let shown = monthTitleState.month ?? String(anchor.prefix(7))
+        guard let target = ScheduleMiniMonthGrid.month(shown, offset: offset) else { return }
+        turnMonth(to: target, direction: offset < 0 ? -1 : 1)
     }
 
-    private func moveMonth(_ offset: Int) {
-        guard let date = ChineseCalendarInfo.date(fromDate: monthAnchor),
-              let moved = ChineseCalendarInfo.gregorian.date(byAdding: .month, value: offset, to: date) else { return }
-        withAnimation(.easeInOut(duration: 0.2)) { monthAnchor = ChineseCalendarInfo.dateString(moved) }
+    /// Asks the pager to slide to `month` (`yyyy-MM`); the title names it at
+    /// once and `monthAnchor` follows when the page has landed. With Reduce
+    /// Motion the month is simply changed.
+    private func turnMonth(to month: String, direction: Int) {
+        guard viewMode == .month, !reduceMotion else {
+            settleMonth(month)
+            return
+        }
+        monthTitleState.month = month
+        monthTurnID &+= 1
+        monthTurn = ScheduleMonthTurn(id: monthTurnID, month: month, direction: direction)
+    }
+
+    /// The pager has landed on `month` (`yyyy-MM`), by a swipe or a turn.
+    private func settleMonth(_ month: String) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            monthAnchor = month + "-01"
+            // A turn asked for while this page was still on its way stays for the pager.
+            if monthTurn?.month == month { monthTurn = nil }
+            monthTitleState.month = monthTurn?.month
+            if let returning = pendingMonthReturnDate, monthTurn == nil {
+                if returning.hasPrefix(month) { selectedMonthDate = returning }
+                pendingMonthReturnDate = nil
+            }
+        }
     }
 
     private func openDayView(_ date: String) {
@@ -1389,8 +2087,21 @@ struct NativeScheduleView: View {
         viewMode = .day
     }
 
+    /// Leaving the month view by the switch: the day picked there becomes the
+    /// one the day and week views browse, when it is a day of the term.
+    private func commitMonthSelection() {
+        guard let result = store.result, let date = monthPanelDate, monthDateIndex[date] != nil else { return }
+        selectMonthDate(date, result: result)
+    }
+
     private func selectMonthDate(_ date: String, result: NativeScheduleResult) {
+        pendingMonthReturnDate = nil
         selectedMonthDate = date
+        browseMonthDate(date, result: result)
+    }
+
+    /// Moves the week and day the other views browse to `date`.
+    private func browseMonthDate(_ date: String, result: NativeScheduleResult) {
         pendingMonthDay = nil
         guard let slot = monthDateIndex[date],
               visibleDays(week: slot.week, result: result).contains(slot.day) else { return }
@@ -1414,20 +2125,39 @@ struct NativeScheduleView: View {
         pendingMonthDay = nil
     }
 
+    /// 今 in the month view. In today's month today is picked, whatever day
+    /// was; from another month the page slides back, the month left keeps its
+    /// own day, and today's month has today picked before it comes in.
     private func jumpToCurrentMonth() {
         guard let today = Self.todayDate else { return }
-        withAnimation(.easeInOut(duration: 0.2)) {
-            selectedMonthDate = today
-            monthAnchor = today
+        let anchor = monthAnchor.isEmpty ? today : monthAnchor
+        let shown = monthTitleState.month ?? String(anchor.prefix(7))
+        let month = String(today.prefix(7))
+        if shown == month {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                pendingMonthReturnDate = nil
+                selectedMonthDate = today
+            }
+        } else {
+            pendingMonthReturnDate = today
+            turnMonth(to: month, direction: month > shown ? 1 : -1)
         }
-        if let result = store.result { selectMonthDate(today, result: result) }
+        if let result = store.result { browseMonthDate(today, result: result) }
     }
 
+    /// Entering the month view: it opens on the day the day or week view was
+    /// browsing, and that day is the one selected.
     private func seedMonthSelection(_ result: NativeScheduleResult?, reset: Bool = false) {
         let browsing = result.flatMap { rawDayDate(selectedDay, week: weekNumber(store.selectedWeek), result: $0) }
         let fallback = browsing ?? Self.todayDate ?? ChineseCalendarInfo.dateString(.now)
         if reset || selectedMonthDate.isEmpty { selectedMonthDate = fallback }
         if reset || monthAnchor.isEmpty { monthAnchor = selectedMonthDate }
+        if reset {
+            // Nothing of the last visit is still on its way.
+            pendingMonthReturnDate = nil
+            monthTurn = nil
+            monthTitleState.month = nil
+        }
     }
 
     private func isViewingCurrentPosition(_ result: NativeScheduleResult) -> Bool {
@@ -1436,7 +2166,9 @@ struct NativeScheduleView: View {
         case .week: return isViewingCurrentWeek(result) && isSelectionToday
         case .month:
             guard let today = Self.todayDate else { return true }
-            return selectedMonthDate == today && monthAnchor.prefix(7) == today.prefix(7)
+            // The day marked in the calendar: with another day of this month
+            // picked there is still a way back to today.
+            return monthPanelDate == today
         }
     }
 
@@ -1450,26 +2182,79 @@ struct NativeScheduleView: View {
     private func semesterMenu(_ result: NativeScheduleResult) -> some View {
         if isReadOnly {
             // One timetable, nothing to switch to.
-            Label(semesterTitle(result), systemImage: "person.2")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 34)
-                .modifier(ScheduleGlassControl(cornerRadius: 17))
-                .clipShape(Capsule())
+            semesterHeading(result, symbol: "person.2.fill", disclosure: false)
+                .accessibilityElement(children: .combine)
                 .accessibilityLabel("共享课表：\(semesterTitle(result))")
+                .accessibilityAddTraits(.isHeader)
         } else {
             ownSemesterMenu(result)
         }
+    }
+
+    /// The term as the page's heading: title-sized, with no pill of its own.
+    /// The small chevron in a tinted circle says it opens the list of terms.
+    private func semesterHeading(_ result: NativeScheduleResult, symbol: String? = nil, disclosure: Bool) -> some View {
+        HStack(spacing: 6) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.subheadline)
+                    .foregroundStyle(navigatorAccent)
+            }
+            Text(semesterHeadingTitle(result))
+                .font(.title3.weight(.bold))
+                .fontDesign(navigatorHeadingDesign)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .truncationMode(.tail)
+            if disclosure {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .heavy))
+                    .foregroundStyle(navigatorAccent)
+                    .frame(width: 18, height: 18)
+                    .background(navigatorAccent.opacity(0.12), in: Circle())
+            }
+        }
+        .foregroundStyle(style.inkColor(dark: colorScheme == .dark))
+        .padding(.leading, Self.navigatorTitleInset)
+        .frame(minHeight: Self.navigatorHeight, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// Covers the old page with a snapshot; false with Reduce Motion or no
+    /// snapshot, and the switch is then immediate.
+    private func beginSourceTransition() -> Bool {
+        guard !reduceMotion, !isBackgroundPreview else { return false }
+        return crossfade.cover()
+    }
+
+    /// The new content is in place under the snapshot: give the main queue
+    /// one turn, then fade the old page out over 0.25s.
+    private func finishSourceTransition(_ covered: Bool) async {
+        guard covered else { return }
+        await Task.yield()
+        crossfade.reveal()
     }
 
     private func ownSemesterMenu(_ result: NativeScheduleResult) -> some View {
         Menu {
             ForEach(result.semesters, id: \.value) { semester in
                 Button {
-                    Task { await store.selectSemester(semester.value) }
+                    Task {
+                        let covered = semester.value != store.selectedSemester && beginSourceTransition()
+                        guard covered else {
+                            await store.selectSemester(semester.value)
+                            return
+                        }
+                        // A term saved on the phone is in place almost at once;
+                        // one still coming from 教务 must not hold the old
+                        // picture up, so the fade starts within 0.3s either way.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(300))
+                            await finishSourceTransition(covered)
+                        }
+                        await store.selectSemester(semester.value)
+                        await finishSourceTransition(covered)
+                    }
                 } label: {
                     if semester.value == store.selectedSemester {
                         Label(semester.label, systemImage: "checkmark")
@@ -1479,17 +2264,11 @@ struct NativeScheduleView: View {
                 }
             }
         } label: {
-            Text(semesterTitle(result))
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 34)
-                .modifier(ScheduleGlassControl(cornerRadius: 17))
-                .clipShape(Capsule())
+            semesterHeading(result, disclosure: true)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("选择学期")
+        .accessibilityValue(semesterTitle(result))
     }
 
     /// Keep this as a single icon in the header, but present the actions in a
@@ -1499,11 +2278,10 @@ struct NativeScheduleView: View {
         Button {
             scheduleToolsPresented = true
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 17, weight: .semibold))
-                .frame(width: 34, height: 34)
-                .modifier(ScheduleGlassControl(cornerRadius: 17))
-                .clipShape(Circle())
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
@@ -1535,7 +2313,9 @@ struct NativeScheduleView: View {
                             presentAgendaAfterTools { agendaService.openNew(date: date ?? NativeAgendaRules.today()) }
                         }
                     }
-                    scheduleToolTile("分享图片", systemImage: "square.and.arrow.up", tint: .indigo) {
+                    // NapTable's symbols for these entries: a picture for the image, the
+                    // share arrow for the code, two people for the overlay and common free time.
+                    scheduleToolTile("分享图片", systemImage: "photo", tint: .indigo) {
                         scheduleToolsPresented = false
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { shareChoicePresented = true }
                     }
@@ -1558,6 +2338,24 @@ struct NativeScheduleView: View {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { unscheduledPresented = true }
                         }
                     }
+                    // 停课、调课过的那几次课：有才显示这一行。
+                    if !isReadOnly, let changes = store.occurrenceChanges, !changes.isEmpty {
+                        scheduleToolDivider
+                        scheduleToolRow("临时安排", detail: "停课、调课的记录，可以逐条恢复",
+                                        systemImage: "calendar.badge.clock", tint: .orange) {
+                            scheduleToolsPresented = false
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { occurrenceHistoryPresented = true }
+                        }
+                    }
+                    // Academic courses deleted in the editor: the timetable no longer shows them anywhere else.
+                    if !isReadOnly, result.source != .graduate {
+                        scheduleToolDivider
+                        scheduleToolRow("已删除的课程", detail: "删除过的教务课程，可以逐门恢复",
+                                        systemImage: "arrow.uturn.backward.circle.fill", tint: .gray) {
+                            scheduleToolsPresented = false
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { deletedCoursesPresented = true }
+                        }
+                    }
                     if !isReadOnly {
                         scheduleToolDivider
                         scheduleToolRow("日程与待办", detail: "作业、考试和自己的安排", systemImage: "checklist", tint: .orange) {
@@ -1576,7 +2374,7 @@ struct NativeScheduleView: View {
 
                 if !isReadOnly {
                     scheduleToolsSection("一起看") {
-                        scheduleToolRow("共享课表", detail: "发分享码，或关心同学的课表", systemImage: "person.2.fill", tint: .blue) {
+                        scheduleToolRow("共享课表", detail: "发分享码，或关心同学的课表", systemImage: "square.and.arrow.up.fill", tint: .blue) {
                             scheduleToolsPresented = false
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sharingPresented = true }
                         }
@@ -1584,13 +2382,13 @@ struct NativeScheduleView: View {
                         scheduleToolRow(
                             "叠加到我的课表",
                             detail: overlayShared.map { "正在叠加 \($0.name)" } ?? "把同学的课并排放进你的课表",
-                            systemImage: "square.2.layers.3d.fill", tint: .teal
+                            systemImage: "person.2.fill", tint: .teal
                         ) {
                             scheduleToolsPresented = false
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { overlayPickerPresented = true }
                         }
                         scheduleToolDivider
-                        scheduleToolRow("找共同空闲", detail: "和同学、TA 比一比哪天都有空", systemImage: "clock.badge.checkmark.fill", tint: .indigo) {
+                        scheduleToolRow("找共同空闲", detail: "和同学、TA 比一比哪天都有空", systemImage: "person.2.badge.gearshape.fill", tint: .indigo) {
                             scheduleToolsPresented = false
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { commonFreePresented = true }
                         }
@@ -1608,7 +2406,8 @@ struct NativeScheduleView: View {
                 }
 
                 scheduleToolsSection("外观与设置") {
-                    scheduleToolRow("课表风格", systemImage: "paintpalette.fill", tint: .purple) {
+                    // The style in use, as NapTable's entry row names it.
+                    scheduleToolRow("课表风格", detail: style.title, systemImage: "paintpalette.fill", tint: .purple) {
                         scheduleToolsPresented = false
                         DispatchQueue.main.async { stylePickerPresented = true }
                     }
@@ -1640,8 +2439,9 @@ struct NativeScheduleView: View {
             .navigationTitle("更多")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { scheduleToolsPresented = false }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", systemImage: "xmark") { scheduleToolsPresented = false }
+                        .scheduleDismissButtonStyle()
                 }
             }
         }
@@ -1747,24 +2547,10 @@ struct NativeScheduleView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                // Bound to a partner, the words give their width to the status line.
-                // At accessibility text sizes the words would crowd out the title.
-                let arrowOnly = (showsOverlayLine && viewMode != .month) || dynamicTypeSize.isAccessibilitySize
-                if systemName == "chevron.right" {
-                    if !arrowOnly { Text(label) }
-                    Image(systemName: systemName)
-                } else {
-                    Image(systemName: systemName)
-                    if !arrowOnly { Text(label) }
-                }
-            }
-            .font(.caption.weight(.medium))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(minWidth: (showsOverlayLine && viewMode != .month) || dynamicTypeSize.isAccessibilitySize ? 36 : 68,
-                   minHeight: 42)
-            .contentShape(Rectangle())
+            Image(systemName: systemName)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 40, height: Self.navigatorHeight)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? AnyShapeStyle(style.inkColor(dark: colorScheme == .dark)) : AnyShapeStyle(.tertiary))
@@ -1775,15 +2561,25 @@ struct NativeScheduleView: View {
         .accessibilityLabel(label)
     }
 
-    /// The week and month titles follow the style's typeface. Classic and
-    /// minimal stay on the system face.
+    /// The week and month titles follow the style's typeface: minimal sets
+    /// their digits in its rounded face, like its date header (Chinese has
+    /// no rounded face and stays as it is). Classic stays on the system face.
     private var navigatorTitleDesign: Font.Design? {
-        style == .classic || style == .minimal ? nil : style.textDesign
+        style == .classic ? nil : style.textDesign
     }
     /// The date range under the week title is all digits, so the board may
     /// keep its monospaced face there.
     private var navigatorDateDesign: Font.Design? {
-        style == .classic || style == .minimal ? nil : style.fontDesign
+        style == .classic ? nil : style.fontDesign
+    }
+    /// The term's name above them. Classic and minimal keep the system face there.
+    private var navigatorHeadingDesign: Font.Design? {
+        style == .classic || style == .minimal ? nil : style.textDesign
+    }
+    /// The title that opens the week picker: the brand colour, or the
+    /// style's own accent where it has one.
+    private var navigatorAccent: Color {
+        style.styleAccent(dark: colorScheme == .dark, fallback: .cpuBrand)
     }
     /// Paper and board have a page colour of their own; the second line is
     /// their ink, thinned, in place of the system grey.
@@ -1810,7 +2606,8 @@ struct NativeScheduleView: View {
                                  adjustmentDetail: dayAdjustment.map(adjustmentDetail),
                                  courseCount: blocks(for: day, week: week, result: result).count)
                 },
-                selectedDay: selectedDay
+                week: week,
+                selectedDay: stripDay
             ) { day in
                 selectDay(day, week: week, result: result)
             }
@@ -1818,8 +2615,19 @@ struct NativeScheduleView: View {
         }
     }
 
+    /// The day the strip marks: the one a slide is heading for, from the
+    /// moment it starts, so a tapped date answers at once.
+    private var stripDay: Int {
+        guard let page = dayJump?.page, page.week == store.selectedWeek.nilIfEmpty else { return selectedDay }
+        return page.day
+    }
+
     private func selectDay(_ day: Int, week: Int?, result: NativeScheduleResult) {
-        withAnimation(.snappy(duration: 0.2)) {
+        // A page on its way lands first: a tap in that third of a second is
+        // dropped, as a swipe is.
+        guard !dayPaging, dayJump == nil else { return }
+        if slideToDay(NativeScheduleDayPage(week: store.selectedWeek.nilIfEmpty, day: day), result: result) { return }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
             selectedDay = day
             if let date = rawDayDate(day, week: week, result: result) {
                 selectedMonthDate = date
@@ -1832,7 +2640,7 @@ struct NativeScheduleView: View {
         let week = weekNumber(store.selectedWeek)
         return HStack(spacing: 2) {
             ForEach(visibleDays, id: \.self) { day in
-                let isSelected = selectedDay == day
+                let isSelected = stripDay == day
                 let isToday = dayIsToday(day, week: week, result: result)
                 let hasCourses = !blocks(for: day, week: week, result: result).isEmpty
                 Button {
@@ -1954,10 +2762,19 @@ struct NativeScheduleView: View {
         style == .classic
             // The rows end with 4pt of padding. Left out of the pager's height,
             // the taller page was centred and lost its top 2pt.
-            ? Self.scheduleGridHeight(rowHeight: rowHeight, topInset: Self.weekGridTopInset) + 4
+            // The date header is left out with 日期 turned off, as the styled weeks do.
+            ? Self.scheduleGridHeight(rowHeight: rowHeight, includesDateHeader: preferences.showDateHeader,
+                                      topInset: Self.weekGridTopInset) + 4
             : ScheduleStyledWeekRows.height(rowHeight: rowHeight, slotCount: ScheduleSlot.all.count,
                                             showsDateHeader: preferences.showDateHeader, style: style)
                 + Self.weekGridTopInset + 2
+    }
+
+    /// Minimal and grid set their week cards in the small type whatever the
+    /// density, as NapTable does: on a wide column (an iPad's) the card's own
+    /// scale is what enlarges it. The other styles follow the density setting.
+    private var styledWeekCompactCards: Bool {
+        preferences.density == "compact" || style == .minimal || style == .grid
     }
 
     /// The week grid of every style except classic. Calendar resolution, lanes
@@ -1969,7 +2786,8 @@ struct NativeScheduleView: View {
         days: [Int],
         columns: Range<Int>? = nil,
         columnWidth: CGFloat,
-        isStatic: Bool = false
+        isStatic: Bool = false,
+        staticRowHeight: CGFloat? = nil
     ) -> some View {
         ScheduleStyledWeekRows(
             days: (columns.map { Array(days[$0]) } ?? days).map { day in
@@ -1990,11 +2808,14 @@ struct NativeScheduleView: View {
             },
             columnWidth: columnWidth,
             // A share image keeps the chosen height whatever the window is.
-            rowHeight: isStatic ? baseWeekRowHeight : weekRowHeight,
-            compactCards: !isStatic && preferences.density == "compact",
+            rowHeight: isStatic ? (staticRowHeight ?? baseWeekRowHeight) : weekRowHeight,
+            compactCards: !isStatic && styledWeekCompactCards,
             showsDateHeader: isStatic || preferences.showDateHeader,
             showLocation: preferences.showLocation,
             showsNow: !isStatic && preferences.showNowIndicator,
+            // Split at a fold, each half is told whether the other one holds today.
+            todayInWeek: columns != nil
+                && days.contains { dayIsToday($0, week: columnWeek($0, week: week, days: days), result: result) },
             onCourseSelected: { day, block in
                 selectCourse(block, day: day.day, week: columnWeek(day.day, week: week, days: days), result: result)
             },
@@ -2011,16 +2832,18 @@ struct NativeScheduleView: View {
     // MARK: Display settings
 
     /// The week view's columns, left to right. A hidden Saturday or Sunday
-    /// stays when it has a class or is a make-up or holiday date.
+    /// stays when it has a class, a 日程 still open, or is a make-up or holiday date.
     private func weekColumns(week: Int?, result: NativeScheduleResult) -> [Int] {
         let sundayWeek = preferences.sundayFirst ? week.map { $0 - 1 } : week
         var kept = Set<Int>()
         if adjustment(day: 6, week: week, result: result) != nil
             || !blocks(for: 6, week: week, result: result).isEmpty
+            || hasOpenAgenda(day: 6, week: week, result: result)
             || (mergesOverlay && partnerHasCourse(day: 6, week: week, result: result)) { kept.insert(6) }
         if adjustment(day: 7, week: sundayWeek, result: result) != nil
             || ((sundayWeek == week || hasCalendarWeek(sundayWeek))
                 && (!blocks(for: 7, week: sundayWeek, result: result).isEmpty
+                    || hasOpenAgenda(day: 7, week: sundayWeek, result: result)
                     || (mergesOverlay && partnerHasCourse(day: 7, week: sundayWeek, result: result)))) { kept.insert(7) }
         return preferences.weekColumns(adjustedDays: kept)
     }
@@ -2064,9 +2887,18 @@ struct NativeScheduleView: View {
 
     /// The saved shared timetable laid over the user's, chosen in 叠加到我的课表.
     /// It takes the place of the partner's while it is on.
+    /// A share whose term has no date in common with the user's draws nothing,
+    /// so it is not on while another term is shown; back in its term it is again.
     private var overlayShared: NativeSharedSchedule? {
-        guard !isReadOnly, !overlayCode.isEmpty else { return nil }
-        return sharing.library.schedules.first { $0.meta.code == overlayCode }
+        guard !isReadOnly, !overlayCode.isEmpty,
+              let shared = sharing.library.schedules.first(where: { $0.meta.code == overlayCode }),
+              shared.overlaps(term: ownTermDates) else { return nil }
+        return shared
+    }
+
+    /// The first and last dates of the user's own term on screen.
+    private var ownTermDates: ClosedRange<String>? {
+        store.calendar.flatMap { NativeSharedSchedule.termDates($0.weeks) }
     }
 
     /// The partner's courses on `date`, laid out with their own calendar, so
@@ -2089,7 +2921,8 @@ struct NativeScheduleView: View {
                   let end = ScheduleOverlayTiming.minutes(slot.end) else { return nil }
             return .init(number: slot.number, start: start, end: end)
         }
-        return blocks.map { ScheduleOverlayTiming.remap($0, theirs: theirs, mine: mine) }
+        return ScheduleOverlayTiming.settle(blocks.map { ScheduleOverlayTiming.remap($0, theirs: theirs, mine: mine) },
+                                            slotCount: ScheduleSlot.all.count)
     }
 
     /// 一起看的周视图 on 合并: the other timetable's courses are drawn in the week grid
@@ -2116,6 +2949,8 @@ struct NativeScheduleView: View {
             if placed.fromPartner {
                 // The grid draws the day of its column, whatever their calendar calls it.
                 block.date = date
+                // Shared cells keep to whole periods, clear of the user's cards.
+                block.clockShift = 0
             }
             if placed.fromPartner && placed.meets { clashes.append(block) } else { tiles.append(block) }
         }
@@ -2142,6 +2977,13 @@ struct NativeScheduleView: View {
         return Self.partnerBlocks(on: rawDayDate(day, week: week, result: result), layer: layer)?.isEmpty == false
     }
 
+    /// Whether the user has a 日程 still open on that column's date: a hidden
+    /// weekend day still shows then, as NapTable keeps a day with a note.
+    private func hasOpenAgenda(day: Int, week: Int?, result: NativeScheduleResult) -> Bool {
+        guard !isReadOnly else { return false }
+        return agendaService.on(rawDayDate(day, week: week, result: result)).contains { !$0.done }
+    }
+
     // MARK: Overlay strip
 
     /// The week view while somebody else's timetable is laid on top: the days
@@ -2158,6 +3000,7 @@ struct NativeScheduleView: View {
         let memo = overlayStripMemo
         memo.sync(.init(result: result, calendar: store.calendar, layer: layer,
                         occurrenceChanges: isReadOnly ? nil : store.occurrenceChanges,
+                        restoring: isReadOnly ? [] : store.restoringOccurrences,
                         priorities: store.displayPriorities, today: today,
                         weekend: [preferences.showSaturday, preferences.showSunday, preferences.sundayFirst]))
         let pages = memo.pages { overlayStripPages(result) }
@@ -2259,12 +3102,19 @@ struct NativeScheduleView: View {
         } else {
             let rows = ScheduleSlot.all
             VStack(spacing: 0) {
-                Text(month ?? "节次")
-                    .font(.system(size: 11, weight: .bold, design: style.fontDesign))
-                    .foregroundStyle(.scheduleMeta)
-                    .contentTransition(.numericText())
-                    .animation(.smooth, value: month)
-                    .frame(width: ScheduleStyledWeekRows.axisWidth, height: NativeScheduleStyledDayColumn.dateHeaderHeight)
+                Group {
+                    if style == .minimal || style == .grid {
+                        // The same corner as the week grid's axis.
+                        ScheduleMonthCornerHeader(month: leading.flatMap { ScheduleMonthCornerHeader.month(of: $0.date) })
+                    } else {
+                        Text(month ?? "节次")
+                            .font(.system(size: 11, weight: .bold, design: style.fontDesign))
+                            .foregroundStyle(.scheduleMeta)
+                    }
+                }
+                .contentTransition(.numericText())
+                .animation(.smooth, value: month)
+                .frame(width: ScheduleStyledWeekRows.axisWidth, height: NativeScheduleStyledDayColumn.dateHeaderHeight)
                 VStack(spacing: NativeScheduleStyledDayColumn.slotGap) {
                     ForEach(rows, id: \.number) { slot in
                         ScheduleStyledSlotLabel(
@@ -2317,7 +3167,7 @@ struct NativeScheduleView: View {
             NativeScheduleStyledDayColumn(
                 day: page.day, dateText: nil, isToday: value.isToday && style != .table,
                 adjustmentKind: value.adjustmentKind, columnWidth: width, rowHeight: weekRowHeight,
-                compactCards: preferences.density == "compact", showsDateHeader: false,
+                compactCards: styledWeekCompactCards, showsDateHeader: false,
                 blocks: partner ? value.theirs : value.mine, showLocation: preferences.showLocation,
                 onCourseSelected: select, onEmptySlot: add,
                 agendaDate: partner ? nil : page.date, drawsTodayBackground: false
@@ -2413,7 +3263,7 @@ struct NativeScheduleView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("不再叠加 \(shared.name) 的课表")
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The second line of the week title: what the partner is doing, the days
@@ -2479,7 +3329,7 @@ struct NativeScheduleView: View {
             .accessibilityLabel("在课表里显示 TA 的课")
             .accessibilityValue(couple.visible ? "开" : "关")
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The courses of a weekday that do not run in `week`, for the periods
@@ -2552,17 +3402,119 @@ struct NativeScheduleView: View {
         )
     }
 
+    /// Takes the course the router holds: shows the week of the meeting it
+    /// names, then opens that meeting's quick look.
+    private func takePendingCourse() {
+        let router = ScheduleShortcutRouter.shared
+        guard !isBackgroundPreview, !isReadOnly, let target = router.pendingCourse, let result = store.result else { return }
+        // A quick look raised over another sheet would be dropped by SwiftUI: the request
+        // waits until nothing is up (see `presentationQuietToken`).
+        guard !isPresentingAnything else { return }
+        // The search index is the current term's; while another term is shown, week N
+        // would be that term's week N. Switch back first and take the request once it is in.
+        let shownSemester = store.selectedSemester.trimmedNonEmpty ?? result.currentSemester
+        if let semester = target.semester.trimmedNonEmpty, semester != shownSemester {
+            Task {
+                await store.selectSemester(semester)
+                takePendingCourse()
+            }
+            return
+        }
+        router.pendingCourse = nil
+        if weekNumber(store.selectedWeek) != target.week,
+           let week = result.weeks.first(where: { weekNumber($0.value) == target.week })?.value {
+            selectedDay = target.day
+            store.commitWeekSelection(week)
+        }
+        let matches = blocks(for: target.day, week: target.week, result: result)
+            .filter { $0.owner != .partner && $0.course.name == target.name && $0.cancelledOccurrence == nil }
+        let room = { (block: NativeScheduleCourseBlock) in
+            block.course.location?.trimmedNonEmpty.map(ScheduleClassroom.only) == target.location
+        }
+        let slot = { (block: NativeScheduleCourseBlock) in target.startSlot == nil || block.courseStartSlot == target.startSlot }
+        guard let block = matches.first(where: { slot($0) && room($0) }) ?? matches.first(where: slot) ?? matches.first else {
+            pendingCourseNotice = NativeScheduleSpotlight.notFoundMessage
+            return
+        }
+        selectCourse(block, day: target.day, week: target.week, result: result)
+    }
+
     /// Opens the quick look for a course shown on `day`. The quick look names
     /// the weekday it is shown on; editing from it uses the weekday the course
     /// actually belongs to, which differs on a make-up day.
     private func selectCourse(_ shown: NativeScheduleCourseBlock, day: Int, week: Int?, result: NativeScheduleResult) {
-        if shown.cancelledOccurrence != nil {
-            cancelledTapped = shown
-            return
-        }
         let effective = effectiveSlot(day: day, week: week, result: result)
         // A piece left visible beside a course in front still opens the whole course.
         let block = shown.whole
+        let clocks = ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil)
+        // What a course set to show first is covering: the day laid out without any
+        // priority, less the course itself and anything it does not outrank.
+        let priorities = store.displayPriorities
+        let rank = NativeSchedulePriority.value(of: block.course.name, in: priorities)
+        let partner = block.owner == .partner
+        func describe(_ others: [NativeScheduleCourseBlock]) -> [ScheduleHiddenCourse] {
+            var seen = Set<String>()
+            return others.map { other in
+                let slots = other.startSlot == other.endSlot
+                    ? "第 \(other.startSlot) 节" : "第 \(other.startSlot)–\(other.endSlot) 节"
+                return ScheduleHiddenCourse(name: other.course.name,
+                                            time: "\(slots) · \(clocks.start(other))–\(clocks.end(other))",
+                                            location: ScheduleStyleTime.location(other.course.location))
+            }
+            .filter { seen.insert($0.id).inserted }
+        }
+        func others(in blocks: [NativeScheduleCourseBlock], from start: Int, to end: Int) -> [NativeScheduleCourseBlock] {
+            blocks.filter { other in
+                NativeSchedulePriority.key(other.course.name) != NativeSchedulePriority.key(block.course.name)
+                    && other.startSlot <= end && start <= other.endSlot
+            }
+        }
+        // 同一时间还有 lists what a card stands in front of, on every timetable:
+        // a card of the overlay strip covers the rest of its run of periods
+        // (its +N), the partner's included; on the user's own grid, a course set
+        // to show first covers those it outranks. Courses of equal priority sit
+        // side by side and cover nothing.
+        let covered: [ScheduleHiddenCourse]
+        var covering: String?
+        if shown.hiddenOverlaps > 0 {
+            let all = partner
+                ? coupleLayer.flatMap { Self.partnerBlocks(on: shown.date, layer: $0) } ?? []
+                : Self.dayBlocks(day: day, week: week, result: result, calendar: store.calendar,
+                                 priorities: [:], cancelled: [])
+            covered = describe(others(in: all, from: shown.startSlot, to: shown.endSlot))
+        } else if partner || rank == 0 {
+            covered = []
+        } else {
+            covered = describe(others(in: Self.dayBlocks(day: day, week: week, result: result, calendar: store.calendar,
+                                                         priorities: [:], cancelled: []),
+                                      from: block.startSlot, to: block.endSlot)
+                .filter { NativeSchedulePriority.value(of: $0.course.name, in: priorities) < rank })
+            covering = covered.isEmpty || isReadOnly ? nil : block.course.name
+        }
+        // A cancelled meeting is drawn behind the course held at its time, which
+        // lists it here with 恢复原安排.
+        var listed = covered
+        if !partner, !isReadOnly, shown.hiddenOverlaps == 0, block.cancelledOccurrence == nil, let date = shown.date {
+            let cancelled = (store.occurrenceChanges ?? []).filter { $0.isCancelled && $0.date == date }
+            if !cancelled.isEmpty {
+                let ghosts = Self.dayBlocks(day: day, week: week, result: result, calendar: store.calendar,
+                                            priorities: [:], cancelled: cancelled, cancelledBehind: false)
+                    .filter { $0.cancelledOccurrence != nil && $0.startSlot <= block.endSlot && block.startSlot <= $0.endSlot }
+                for var ghost in ghosts {
+                    guard let change = ghost.cancelledOccurrence else { continue }
+                    ghost.day = day
+                    let slots = ghost.startSlot == ghost.endSlot
+                        ? "第 \(ghost.startSlot) 节" : "第 \(ghost.startSlot)–\(ghost.endSlot) 节"
+                    listed.append(ScheduleHiddenCourse(
+                        name: ghost.course.name,
+                        time: "\(slots) · 本次停课",
+                        location: ScheduleStyleTime.location(ghost.course.location),
+                        restoreKeys: cancelledKeys(ghost),
+                        restoreDate: change.date
+                    ))
+                }
+            }
+        }
         courseEditorPresentation = .preview(SelectedCourse(
             id: block.id,
             course: block.course,
@@ -2571,24 +3523,65 @@ struct NativeScheduleView: View {
             startSlot: block.startSlot,
             endSlot: block.endSlot,
             schedule: scheduleText(block, day: day),
-            // The partner's course can be looked at, not edited; nor can a
-            // single moved meeting as a whole course.
-            ownerTitle: block.owner == .partner ? coupleLayer?.ownerTitle
-                : block.course.occurrenceFrom.map { "调课 · 原定 \(occurrenceDateText($0))" },
+            // The partner's course can be looked at, not edited. A single
+            // moved meeting edits the course it was moved from.
+            ownerTitle: block.owner == .partner ? coupleLayer?.ownerTitle : nil,
             date: block.owner == .partner ? nil : shown.date,
-            startTime: ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil).start(block),
-            endTime: ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil).end(block)
+            startTime: clocks.start(block),
+            endTime: clocks.end(block),
+            occurrenceNote: Self.occurrenceRow(block),
+            // A cancelled meeting opens the same quick look, which offers to put it back.
+            cancelled: block.owner == .partner ? nil : block.cancelledOccurrence.map {
+                .init(keys: cancelledKeys(block), date: $0.date)
+            },
+            partner: block.owner == .partner,
+            hidden: listed,
+            covering: covering,
+            meetingInTerm: covering == nil ? nil : { [calendar = store.calendar] name in
+                Self.coursesMeeting(name, result: result, calendar: calendar)
+            },
+            partnerSnapshot: partner ? coupleLayer?.partner.snapshot() : nil,
+            readOnlyNotice: isReadOnly || (partner && coupleLayer?.kind == .shared) ? "共享课表只读"
+                : partner ? "TA 的课表，只能查看" : nil,
+            wholeCourse: block.owner == .partner ? []
+                : block.course.occurrenceKey.flatMap { key in
+                    block.course.occurrenceFrom.flatMap { originalCourse(keys: movedKeys(key: key, from: $0)) }
+                }.map { [$0] } ?? []
         ))
+    }
+
+    /// The courses that meet the one called `name` on some day of the term,
+    /// by priority-free layout, so 优先显示 can tell whether bringing it
+    /// forward at one time turns round an order set at another.
+    private static func coursesMeeting(_ name: String, result: NativeScheduleResult,
+                                       calendar: NativeScheduleCalendar?) -> Set<String> {
+        let key = NativeSchedulePriority.key(name)
+        let weeks: [Int?] = calendar.map { $0.weeks.map(\.week) } ?? [nil]
+        var names = Set<String>()
+        for week in weeks {
+            for day in 1...7 {
+                let blocks = dayBlocks(day: day, week: week, result: result, calendar: calendar, priorities: [:])
+                let own = blocks.filter { NativeSchedulePriority.key($0.course.name) == key }
+                guard !own.isEmpty else { continue }
+                for other in blocks where NativeSchedulePriority.key(other.course.name) != key
+                    && own.contains(where: { $0.startSlot <= other.endSlot && other.startSlot <= $0.endSlot }) {
+                    names.insert(other.course.name)
+                }
+            }
+        }
+        return names
     }
 
     // MARK: Long press and single meetings
 
-    /// The long-press menu of the courses on this page; none on somebody else's timetable.
+    /// The long-press menu of the courses on this page. On somebody else's
+    /// timetable it is the larger card with only 查看详情.
     private var courseMenuProvider: ScheduleCourseMenuProvider? {
-        guard !isReadOnly, let result = store.result else { return nil }
+        guard let result = store.result else { return nil }
         return ScheduleCourseMenuProvider(
             sections: { block in courseMenuSections(block, result: result) },
-            preview: { block in AnyView(coursePreview(block)) }
+            preview: { block in AnyView(coursePreview(block)) },
+            editsCourses: !isReadOnly && result.source != .graduate
         )
     }
 
@@ -2597,6 +3590,10 @@ struct NativeScheduleView: View {
         return store.calendar?.weeks.first { $0.days.contains(date) }?.week
     }
 
+    /// The long-press menu: the course's own commands and those of this one
+    /// meeting in one run, then the extras after a divider. As in NapTable a
+    /// course the user can edit starts at 编辑整门课, since a tap already opens
+    /// its details; 查看详情 stays on read-only cards and uneditable courses.
     private func courseMenuSections(_ block: NativeScheduleCourseBlock,
                                     result: NativeScheduleResult) -> [[ScheduleCourseMenuAction]] {
         let day = block.day ?? selectedDay
@@ -2604,51 +3601,89 @@ struct NativeScheduleView: View {
         let open = ScheduleCourseMenuAction("查看详情", systemImage: "info.circle") {
             selectCourse(block, day: day, week: week, result: result)
         }
-        if block.owner == .partner { return [[open]] }
-        if let change = block.cancelledOccurrence {
-            return [[ScheduleCourseMenuAction("恢复原安排", systemImage: "arrow.uturn.backward") {
-                restoreOccurrence(keys: cancelledKeys(block), date: change.date)
-            }], [open]]
-        }
-        var first = [open]
-        if result.source != .graduate, !block.isMovedOccurrence {
-            first.append(ScheduleCourseMenuAction("编辑整门课", systemImage: "pencil") {
+        if block.owner == .partner || isReadOnly { return [[open]] }
+        var first: [ScheduleCourseMenuAction] = []
+        if result.source != .graduate {
+            // A meeting moved here edits the course it was moved from.
+            let whole: SelectedCourse?
+            if block.isMovedOccurrence, let from = block.course.occurrenceFrom, let key = block.course.occurrenceKey {
+                whole = originalCourse(keys: movedKeys(key: key, from: from))
+            } else {
                 let effective = effectiveSlot(day: day, week: week, result: result)
-                let whole = block.whole
-                courseEditorPresentation = .edit(SelectedCourse(
-                    id: whole.id, course: whole.course, day: effective.day, bigSlot: whole.bigSlot,
-                    startSlot: whole.startSlot, endSlot: whole.endSlot, schedule: scheduleText(whole, day: day)
-                ))
+                let course = block.whole
+                whole = SelectedCourse(
+                    id: course.id, course: course.course, day: effective.day, bigSlot: course.bigSlot,
+                    startSlot: course.startSlot, endSlot: course.endSlot, schedule: scheduleText(course, day: day)
+                )
+            }
+            if let whole {
+                first.append(ScheduleCourseMenuAction("编辑整门课", systemImage: "slider.horizontal.3") {
+                    courseEditorPresentation = .edit(whole)
+                })
+            }
+        }
+        if first.isEmpty { first.append(open) }
+        // 记作业 right after 编辑整门课, where NapTable puts its note, ahead of the one-off changes.
+        if agendaService.available, let date = block.date {
+            let name = block.course.name
+            first.append(ScheduleCourseMenuAction("记作业", systemImage: "square.and.pencil") {
+                // Due when the course next meets; found only now, since it reads the whole term.
+                let due = homeworkDue(course: name, after: date)
+                agendaService.openHomework(course: name, due: due?.date ?? "", start: due?.start ?? "")
             })
         }
-        var once: [ScheduleCourseMenuAction] = []
-        if store.occurrenceChanges != nil, result.source != .graduate, let date = block.date,
+        let restoreTint = UIColor.systemGreen
+        if store.occurrenceChanges != nil, result.source != .graduate,
+           let date = block.cancelledOccurrence?.date ?? block.date,
            store.calendar?.adjustments.contains(where: { $0.date == date }) != true {
-            if block.isMovedOccurrence, let from = block.course.occurrenceFrom, let key = block.course.occurrenceKey {
+            if let change = block.cancelledOccurrence {
+                // A cancelled meeting can be made up straight away: what is
+                // saved replaces the cancellation.
+                let keys = cancelledKeys(block)
+                first.append(ScheduleCourseMenuAction("调整这一次", systemImage: "calendar.badge.clock") {
+                    occurrenceEditor = NativeOccurrenceEditorContext(
+                        course: block.course, keys: keys, date: change.date,
+                        startSlot: block.courseStartSlot, endSlot: block.courseEndSlot, existing: change,
+                        original: (block.courseStartSlot, block.courseEndSlot)
+                    )
+                })
+                first.append(ScheduleCourseMenuAction("恢复原安排", systemImage: "arrow.uturn.backward", tint: restoreTint) {
+                    restoreOccurrence(keys: keys, date: change.date)
+                })
+            } else if block.isMovedOccurrence, let from = block.course.occurrenceFrom, let key = block.course.occurrenceKey {
                 let keys = movedKeys(key: key, from: from)
                 let existing = store.occurrenceChanges?.first { $0.key == key && $0.date == from }
-                once.append(ScheduleCourseMenuAction("再调整这一次", systemImage: "calendar.badge.clock") {
+                first.append(ScheduleCourseMenuAction("调整这一次", systemImage: "calendar.badge.clock") {
                     occurrenceEditor = NativeOccurrenceEditorContext(
                         course: block.course, keys: keys, date: from,
                         startSlot: block.courseStartSlot, endSlot: block.courseEndSlot, existing: existing, original: originalSlots(keys: keys, date: from)
                     )
                 })
-                once.append(ScheduleCourseMenuAction("恢复原安排", systemImage: "arrow.uturn.backward") {
+                // Stopping a moved meeting cancels it on the date it was planned for.
+                first.append(ScheduleCourseMenuAction("这次停课", systemImage: "calendar.badge.minus", role: .destructive) {
+                    changeOccurrence(keys: keys, date: from) { NativeScheduleOccurrenceChange(key: $0, date: from, cancelled: true) }
+                })
+                first.append(ScheduleCourseMenuAction("恢复原安排", systemImage: "arrow.uturn.backward", tint: restoreTint) {
                     restoreOccurrence(keys: keys, date: from)
                 })
             } else {
                 let keys = occurrenceKeys(block)
-                once.append(ScheduleCourseMenuAction("调整这一次", systemImage: "calendar.badge.clock") {
+                first.append(ScheduleCourseMenuAction("调整这一次", systemImage: "calendar.badge.clock") {
                     occurrenceEditor = NativeOccurrenceEditorContext(
                         course: block.course, keys: keys, date: date,
                         startSlot: block.courseStartSlot, endSlot: block.courseEndSlot, existing: nil,
                         original: (block.courseStartSlot, block.courseEndSlot)
                     )
                 })
-                once.append(ScheduleCourseMenuAction("这次停课", systemImage: "xmark.circle", role: .destructive) {
+                first.append(ScheduleCourseMenuAction("这次停课", systemImage: "calendar.badge.minus", role: .destructive) {
                     changeOccurrence(keys: keys, date: date) { NativeScheduleOccurrenceChange(key: $0, date: date, cancelled: true) }
                 })
             }
+        } else if let change = block.cancelledOccurrence {
+            // Without the edits loaded the cancellation can still be undone.
+            first.append(ScheduleCourseMenuAction("恢复原安排", systemImage: "arrow.uturn.backward", tint: restoreTint) {
+                restoreOccurrence(keys: cancelledKeys(block), date: change.date)
+            })
         }
         var more: [ScheduleCourseMenuAction] = []
         // 这次不显示实时活动, for a meeting still ahead while activities are on.
@@ -2667,19 +3702,15 @@ struct NativeScheduleView: View {
                 agendaService.openNew(date: date, start: start)
             })
             let name = block.course.name
-            more.append(ScheduleCourseMenuAction("记作业", systemImage: "square.and.pencil") {
-                // Due when the course next meets; found only now, since it reads the whole term.
-                let due = homeworkDue(course: name, after: date)
-                agendaService.openHomework(course: name, due: due?.date ?? "", start: due?.start ?? "")
-            })
             let open = NativeAgendaRules.homework(agendaService.items, course: name).count
             if open > 0 {
+                // The course's sheet lists them under 这门课的作业.
                 more.append(ScheduleCourseMenuAction("这门课的作业（\(open) 项没交）", systemImage: "checklist") {
-                    agendaService.openList()
+                    selectCourse(block, day: day, week: week, result: result)
                 })
             }
         }
-        return [first, once, more]
+        return [first, more]
     }
 
     /// The edit keys a meeting of `block` is saved under: one per row of the
@@ -2701,6 +3732,27 @@ struct NativeScheduleView: View {
             $0.date == from && ($0.key == key || ($0.toDate == base.toDate && $0.startSlot == base.startSlot
                 && $0.endSlot == base.endSlot && $0.location == base.location))
         }.map(\.key)
+    }
+
+    /// The course a moved meeting belongs to, as the timetable holds it,
+    /// for 编辑整门课 on the meeting.
+    private func originalCourse(keys: [String]) -> SelectedCourse? {
+        guard let result = store.result else { return nil }
+        for cell in result.cells {
+            for (index, course) in cell.courses.enumerated() where !Set(course.editKeys).isDisjoint(with: keys)
+                || keys.contains(nativeCourseEditKey(day: cell.day, bigSlot: cell.bigSlot, course: course)) {
+                let start = course.startSlot ?? cell.bigSlot * 2 - 1
+                let block = NativeScheduleCourseBlock(
+                    id: "original-\(cell.day)-\(cell.bigSlot)-\(index)-\(course.name)", course: course,
+                    bigSlot: cell.bigSlot, startSlot: start, endSlot: course.endSlot ?? max(start, cell.bigSlot * 2), lane: 0
+                )
+                return SelectedCourse(
+                    id: block.id, course: course, day: cell.day, bigSlot: cell.bigSlot,
+                    startSlot: block.startSlot, endSlot: block.endSlot, schedule: scheduleText(block, day: cell.day)
+                )
+            }
+        }
+        return nil
     }
 
     /// Where the meeting sat before it was moved, from the course's other weeks.
@@ -2749,6 +3801,14 @@ struct NativeScheduleView: View {
         NativeOccurrenceText.date(date)
     }
 
+    /// The 本次 line of the preview and the quick look: 「11月12日 周四 停课」 for
+    /// a cancelled meeting, 「原定 11月12日 周四，仅本次调整」 for a moved one.
+    private static func occurrenceRow(_ block: NativeScheduleCourseBlock) -> String? {
+        guard block.owner != .partner else { return nil }
+        if let date = block.cancelledOccurrence?.date { return "\(NativeOccurrenceText.date(date)) 停课" }
+        return block.course.occurrenceFrom.map { "原定 \(NativeOccurrenceText.date($0))，仅本次调整" }
+    }
+
     private func coursePreview(_ block: NativeScheduleCourseBlock) -> some View {
         let course = block.course
         let status = ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil)
@@ -2756,24 +3816,21 @@ struct NativeScheduleView: View {
             ? "第 \(block.courseStartSlot) 节" : "第 \(block.courseStartSlot)–\(block.courseEndSlot) 节"
         let when = [block.date.map(occurrenceDateText), slots, "\(status.start(block))–\(status.end(block))"]
             .compactMap { $0 }.joined(separator: " · ")
-        var rows: [(symbol: String, text: String)] = [("clock", when)]
-        if let location = ScheduleStyleTime.location(course.location) { rows.append(("mappin.and.ellipse", location)) }
-        if let teacher = course.teacher?.trimmedNonEmpty { rows.append(("person", teacher)) }
-        if !course.weeks.isEmpty, !block.isMovedOccurrence { rows.append(("calendar", course.weeks)) }
-        let state: (symbol: String, text: String, color: Color)?
-        if block.cancelledOccurrence != nil {
-            state = ("xmark.circle.fill", "这次停课", .secondary)
-        } else if let from = course.occurrenceFrom {
-            state = ("arrow.uturn.right.circle.fill", "调课 · 原定 \(occurrenceDateText(from))", .orange)
-        } else if block.owner == .partner, let title = coupleLayer?.ownerTitle {
-            state = ("person.2.fill", title, .teal)
-        } else {
-            state = nil
-        }
+        // The quick look's rows in the quick look's order, so the two list the same facts.
+        var rows: [(symbol: String, label: String, text: String)] = []
+        if let note = Self.occurrenceRow(block) { rows.append(("calendar.badge.clock", "本次", note)) }
+        if let location = ScheduleStyleTime.location(course.location) { rows.append(("mappin.and.ellipse", "教室", location)) }
+        if let teacher = course.teacher?.trimmedNonEmpty { rows.append(("person", "老师", teacher)) }
+        if !course.weeks.isEmpty, !block.isMovedOccurrence { rows.append(("calendar", "周次", course.weeks)) }
+        if let note = course.editableNote { rows.append(("text.alignleft", "备注", note)) }
         return ScheduleCoursePreviewCard(
             title: course.name,
             tint: NativeScheduleThemeColor.accent(for: course.name, palette: preferences.palette, scheme: colorScheme),
-            rows: rows, status: state
+            palette: preferences.palette,
+            time: when,
+            owner: block.owner == .partner ? coupleLayer?.ownerTitle : nil,
+            cancelled: block.cancelledOccurrence != nil,
+            rows: rows
         )
     }
 
@@ -2790,15 +3847,21 @@ struct NativeScheduleView: View {
     }
 
     private func dayGrid(_ result: NativeScheduleResult) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // The pager runs to the edges of the window and each page keeps the
+        // content inset itself, as the week grid does: a card and its shadow
+        // slide from edge to edge instead of being cut 16pt short of it.
+        // Beside the side column the pager stays inside its own column.
+        let pageInset = sideColumnWidth == nil ? Self.contentInset : 0
+        return VStack(alignment: .leading, spacing: 8) {
             GeometryReader { proxy in
-                let columnWidth = max(220, proxy.size.width - Self.slotAxisWidth - Self.columnGap)
+                let columnWidth = max(220, proxy.size.width - 2 * pageInset - Self.slotAxisWidth - Self.columnGap)
                 dayPager(result: result, width: proxy.size.width) { page in
                     if let pair = coupleDay(page, result: result) {
                         // Bound to a partner, every style shows the day as two columns.
                         coupleDayPage(pair, page: page, result: result)
-                            .padding(.vertical, Self.styledDayInset)
-                            .padding(.horizontal, Self.contentInset)
+                            .padding(.vertical, styledDayInset)
+                            .padding(.bottom, Self.styledDayBottomInset)
+                            .padding(.horizontal, Self.contentInset + pageInset)
                             .frame(width: proxy.size.width, height: dayGridHeight(result), alignment: .top)
                     } else if style == .classic {
                         scheduleRows(
@@ -2815,23 +3878,88 @@ struct NativeScheduleView: View {
                         // transition. Keep a small, day-only breathing room so
                         // the first course card is never cut by that edge.
                         .padding(.top, Self.dayGridTopInset)
+                        .padding(.horizontal, pageInset)
                         .frame(width: proxy.size.width, alignment: .leading)
                     } else {
                         styledDay(result: result, week: page.week.flatMap(Int.init), day: page.day)
-                            .padding(.vertical, Self.styledDayInset)
+                            .padding(.vertical, styledDayInset)
+                            .padding(.bottom, Self.styledDayBottomInset)
+                            .padding(.horizontal, pageInset)
                             .frame(width: proxy.size.width, height: dayGridHeight(result), alignment: .top)
                     }
                 }
             }
             .frame(height: dayGridHeight(result))
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .named(Self.contentSpace)).minY.rounded()
+            } action: { dayPagerTop = $0 }
         }
+        .padding(.horizontal, -pageInset)
     }
 
-    /// The day pager has a fixed cross axis, so it takes the tallest of the
-    /// three pages it can show.
+    /// The day pager has a fixed cross axis. It takes the height of the day on
+    /// screen, and at least what is left of the window: a longer day swiped in
+    /// is then cut off no higher than the bottom of the screen, and a shorter
+    /// one leaves nothing blank to scroll into. Its neighbours are held at the
+    /// top meanwhile (`ScheduleDayPageLift`).
     private func dayGridHeight(_ result: NativeScheduleResult) -> CGFloat {
-        let own = ownDayGridHeight(result)
-        return coupleLayer == nil ? own : max(own, ScheduleCoupleDayView.height() + 2 * Self.styledDayInset)
+        guard let fill = dayPagerFill else { return tallestDayGridHeight(result) }
+        return max(dayPageHeight(NativeScheduleDayPage(week: store.selectedWeek.nilIfEmpty, day: selectedDay), result: result), fill)
+    }
+
+    /// What is left of the window under the top of the day pager; nil where
+    /// the pager does not lead the page (beside a side column, in a preview)
+    /// or before the window is measured.
+    private var dayPagerFill: CGFloat? {
+        guard sideColumnWidth == nil, !isBackgroundPreview, viewport.height > 0, dayPagerTop > 0 else { return nil }
+        let fill = viewport.height - viewportBottomInset - dayPagerTop - 8
+        return fill > 120 ? fill.rounded(.down) : nil
+    }
+
+    /// The tallest of the pages the pager can show: the day on screen, the
+    /// one on either side, and the day a slide is heading for.
+    private func tallestDayGridHeight(_ result: NativeScheduleResult) -> CGFloat {
+        [
+            adjacentDayPage(-1, result: result),
+            NativeScheduleDayPage(week: store.selectedWeek.nilIfEmpty, day: selectedDay),
+            adjacentDayPage(1, result: result),
+            dayJump?.page,
+        ].compactMap { $0 }.map { dayPageHeight($0, result: result) }.max() ?? 0
+    }
+
+    /// One day's own height in the pager.
+    private func dayPageHeight(_ page: NativeScheduleDayPage, result: NativeScheduleResult) -> CGFloat {
+        if coupleDay(page, result: result) != nil {
+            return ScheduleCoupleDayView.height() + 2 * styledDayInset + Self.styledDayBottomInset
+        }
+        guard style != .classic else {
+            return Self.scheduleGridHeight(
+                rowHeight: dayRowHeight,
+                includesDateHeader: false,
+                topInset: Self.dayGridTopInset
+            )
+        }
+        return ScheduleStyledDayView.height(
+            style: style,
+            blocks: blocks(for: page.day, week: page.week.flatMap(Int.init), result: result),
+            clocks: ScheduleSlot.all,
+            slotCount: ScheduleSlot.all.count,
+            cardHeight: styledDayCardHeight,
+            agendaCount: timelineAgenda(page, result: result).count
+        ) + 2 * styledDayInset + Self.styledDayBottomInset
+    }
+
+    /// The 日程 with a time that a day page lists among its classes, in clock
+    /// order: the minimal timeline does, on the user's own timetable. Not
+    /// beside the side column of a wide window, which lists the day's 日程
+    /// already, and not on the two-column couple day. Everything else stays
+    /// in the list above the day, finished ones too: they leave the
+    /// timeline, as NapTable's completed notes do, but stay where the tick
+    /// can be undone.
+    private func timelineAgenda(_ page: NativeScheduleDayPage, result: NativeScheduleResult) -> [NativeAgendaOccurrence] {
+        guard style == .minimal, !isReadOnly, sideColumnWidth == nil, coupleDay(page, result: result) == nil else { return [] }
+        let date = rawDayDate(page.day, week: page.week.flatMap(Int.init), result: result)
+        return agendaService.on(date).filter { !$0.done && NativeAgendaRules.minutes($0.item.start) != nil }
     }
 
     /// The user's and the partner's courses of a day page; nil while the
@@ -2856,8 +3984,11 @@ struct NativeScheduleView: View {
     ) -> some View {
         let week = page.week.flatMap(Int.init)
         let isToday = dayIsToday(page.day, week: week, result: result)
-        func view(_ now: Date?) -> ScheduleCoupleDayView {
-            ScheduleCoupleDayView(
+        let source = ScheduleDayPageSource(storeID: ObjectIdentifier(store), result: result, week: week,
+                                           date: rawDayDate(page.day, week: week, result: result))
+        // Equatable: sliding to another day does not lay these columns out again.
+        func view(_ now: Date?) -> some View {
+            ScheduleCoupleDayContent(source: source, view: ScheduleCoupleDayView(
                 layer: pair.layer, mine: pair.mine, theirs: pair.theirs,
                 nowMinutes: preferences.showNowIndicator ? now.map { ScheduleStyleTime.minutes($0) } : nil,
                 showLocation: preferences.showLocation,
@@ -2867,44 +3998,37 @@ struct NativeScheduleView: View {
                     presentAddCourse(day: effective.day, week: effective.week, startSlot: slot,
                                      date: rawDayDate(page.day, week: week, result: result))
                 }
-            )
+            ))
+            .equatable()
         }
         return Group {
             if isToday {
-                TimelineView(.everyMinute) { context in view(context.date) }
+                ScheduleMinuteTimeline { context in view(context.date) }
             } else {
                 view(nil)
             }
         }
     }
 
-    private func ownDayGridHeight(_ result: NativeScheduleResult) -> CGFloat {
-        guard style != .classic else {
-            return Self.scheduleGridHeight(
-                rowHeight: dayRowHeight,
-                includesDateHeader: false,
-                topInset: Self.dayGridTopInset
-            )
-        }
-        let pages = [
-            adjacentDayPage(-1, result: result),
-            NativeScheduleDayPage(week: store.selectedWeek.nilIfEmpty, day: selectedDay),
-            adjacentDayPage(1, result: result),
-        ].compactMap { $0 }
-        let tallest = pages.map { page in
-            ScheduleStyledDayView.height(
-                style: style,
-                blocks: blocks(for: page.day, week: page.week.flatMap(Int.init), result: result),
-                clocks: ScheduleSlot.all,
-                slotCount: ScheduleSlot.all.count,
-                cardHeight: styledDayCardHeight
-            )
-        }.max() ?? 0
-        return tallest + 2 * Self.styledDayInset
+    /// The minimal timeline's cards are a touch taller than the rows of the
+    /// other styles, as in NapTable; the compact density scales any of them down.
+    private var styledDayCardHeight: CGFloat {
+        timelineCardHeight * (style == .minimal ? 1.05 : 1) * (preferences.density == "compact" ? 0.9 : 1)
     }
 
-    private var styledDayCardHeight: CGFloat {
-        ScheduleStyledDayView.standardCardHeight * (preferences.density == "compact" ? 0.9 : 1)
+    /// Room above and below a styled day page, so the pager does not clip a
+    /// pressed card, its shadow or the first row's rule: NapTable's 16pt,
+    /// and a little more once the cards have grown with the text size.
+    private var styledDayInset: CGFloat {
+        max(16, styledDayCardHeight * 0.02 + 8)
+    }
+
+    /// The height a rest card is centred in: what is left of the window under
+    /// the day strip, less the page's own insets. 0 where the pager does not
+    /// lead the page, and the card keeps its own height.
+    private var styledDayEmptyHeight: CGFloat {
+        guard let fill = dayPagerFill else { return 0 }
+        return max(0, fill - 2 * styledDayInset - Self.styledDayBottomInset)
     }
 
     /// The day view of every style except classic. Today refreshes each minute
@@ -2913,8 +4037,16 @@ struct NativeScheduleView: View {
         let date = rawDayDate(day, week: week, result: result)
         let isToday = dayIsToday(day, week: week, result: result)
         let adjustment = adjustment(day: day, week: week, result: result)
-        func view(_ now: Date?) -> ScheduleStyledDayView {
-            ScheduleStyledDayView(
+        let agenda = timelineAgenda(NativeScheduleDayPage(week: week.map(String.init), day: day), result: result)
+        let source = ScheduleDayPageSource(storeID: ObjectIdentifier(store), result: result, week: week, date: date)
+        // The Sunday shown ahead of the first week belongs to no teaching week.
+        let outsideTerm = date.map { date in
+            !(store.calendar?.weeks.contains { $0.days.contains(date) } ?? true)
+        } ?? false
+        // Equatable: a day's cards are not built again while the strip's mark
+        // moves, a page slides or another day's minute passes.
+        func view(_ now: Date?) -> some View {
+            ScheduleStyledDayContent(source: source, view: ScheduleStyledDayView(
                 day: day,
                 blocks: blocks(for: day, week: week, result: result),
                 nowMinutes: preferences.showNowIndicator ? now.map { ScheduleStyleTime.minutes($0) } : nil,
@@ -2926,19 +4058,25 @@ struct NativeScheduleView: View {
                 cardHeight: styledDayCardHeight,
                 emptyNote: adjustment.map(adjustmentDetail),
                 holidayGreeting: debugHolidayGreeting ?? date.flatMap { ChineseCalendarInfo.restGreeting(forDate: $0) },
+                outsideTerm: outsideTerm,
+                emptyHeight: styledDayEmptyHeight,
                 showLocation: preferences.showLocation,
                 showTeacher: preferences.showTeacher,
+                agenda: agenda,
+                onAgendaOpen: { agendaService.open($0) },
+                onAgendaToggle: { agendaService.toggle($0) },
                 onCourseSelected: { block in selectCourse(block, day: day, week: week, result: result) },
                 onEmptySlot: { slot in
                     let effective = effectiveSlot(day: day, week: week, result: result)
                     presentAddCourse(day: effective.day, week: effective.week, startSlot: slot,
                                      date: rawDayDate(day, week: week, result: result))
                 }
-            )
+            ))
+            .equatable()
         }
         return Group {
             if isToday {
-                TimelineView(.everyMinute) { context in view(context.date) }
+                ScheduleMinuteTimeline { context in view(context.date) }
             } else {
                 view(nil)
             }
@@ -2951,15 +4089,21 @@ struct NativeScheduleView: View {
             * CGFloat(NativeSchedulePreferences.normalizedRowHeight(preferences.rowHeight) / 100)
     }
 
-    /// In a window tall enough to leave room under the last period (an iPad),
-    /// the rows share that room so the week fills the screen. Never shorter
-    /// than the chosen height: on a phone the grid scrolls as before.
+    /// In a window tall enough to leave room under the last period, the rows
+    /// share that room so the week fills the screen, as NapTable's do on every
+    /// device. Never shorter than the chosen height (密度 and 行高 still set
+    /// the floor): a grid already taller than the window scrolls as before.
     private var weekRowHeight: CGFloat {
         let base = baseWeekRowHeight
-        guard fillsViewport else { return base }
-        let zero = weekSurfaceHeight(rowHeight: 0)
+        guard viewport.height > 0, !isBackgroundPreview else { return base }
+        // A phone keeps its tab bar and the clear space under the panel; an
+        // iPad's stretched grid runs down to the scroll padding.
+        let available = fillsViewport
+            ? viewport.height - Self.scrollPadding - bannerAllowance
+            : viewport.height - viewportBottomInset - Self.scrollPadding - weekBottomSpacing - bannerAllowance
+        let zero = weekSurfaceHeight(rowHeight: 0) + coupleSplitHintAllowance
         return SchedulePadLayout.stretchedRowHeight(
-            base: base, available: viewport.height - Self.scrollPadding - bannerAllowance,
+            base: base, available: available,
             fixed: zero, perRow: weekSurfaceHeight(rowHeight: 1) - zero
         )
     }
@@ -2981,7 +4125,16 @@ struct NativeScheduleView: View {
         )
     }
 
-    /// Stretching is for windows that are regular both ways and measured.
+    /// Clear space under the week panel, above the tab bar. NapTable keeps
+    /// 24pt there; the pager's frame already ends 2pt below the panel. A window
+    /// whose rows stretch to fill it (an iPad) keeps only the scroll padding,
+    /// which `weekRowHeight` has taken out of what the rows share.
+    private var weekBottomSpacing: CGFloat {
+        viewMode == .week && store.result != nil && !fillsViewport ? 22 : 0
+    }
+
+    /// The iPad layout: windows regular both ways and measured. Their grids
+    /// run down to the scroll padding, and the day and month stretch too.
     private var fillsViewport: Bool {
         horizontalSizeClass == .regular && verticalSizeClass == .regular && viewport.height > 0 && !isBackgroundPreview
     }
@@ -3005,10 +4158,15 @@ struct NativeScheduleView: View {
         return viewport.height - Self.scrollPadding - bannerAllowance - (beside ? 0 : 272)
     }
 
-    /// A banner above the grid (sign-in again, refresh failed) takes its room first.
+    /// The one-time split hint above the 情侣/叠加 strip, and the stack's 16pt under it.
+    private var coupleSplitHintAllowance: CGFloat {
+        coupleSplitHintHeight > 0 && viewMode == .week && overlayIsOn && !mergesOverlay ? coupleSplitHintHeight + 16 : 0
+    }
+
+    /// The sign-in-again banner above the grid takes its room first.
     private var bannerAllowance: CGFloat {
         guard store.result != nil else { return 0 }
-        return isUnauthorized || (!isLoading && errorMessage != nil) ? 76 : 0
+        return isUnauthorized ? 76 : 0
     }
 
     /// The make-up or holiday note above the day view.
@@ -3036,10 +4194,12 @@ struct NativeScheduleView: View {
 
     private func visibleDays(week: Int?, result: NativeScheduleResult) -> [Int] {
         // With weekends hidden, a weekend day still shows when it is a make-up
-        // or holiday date, or when it has a course: hiding it would hide the course.
+        // or holiday date, or when it has a course or a 日程 still open: hiding
+        // it would hide them.
         let adjustedDays = Set((6...7).filter {
             adjustment(day: $0, week: week, result: result) != nil
                 || !blocks(for: $0, week: week, result: result).isEmpty
+                || hasOpenAgenda(day: $0, week: week, result: result)
                 || partnerHasCourse(day: $0, week: week, result: result)
         })
         return preferences.visibleDays(adjustedDays: adjustedDays)
@@ -3053,9 +4213,10 @@ struct NativeScheduleView: View {
         width: CGFloat,
         @ViewBuilder page: @escaping (NativeScheduleDayPage) -> Page
     ) -> some View {
-        let previous = adjacentDayPage(-1, result: result)
+        // While a jump slides, the page on that side is its destination.
+        let previous = dayJump?.direction == -1 ? dayJump?.page : adjacentDayPage(-1, result: result)
         let current = NativeScheduleDayPage(week: store.selectedWeek.nilIfEmpty, day: selectedDay)
-        let next = adjacentDayPage(1, result: result)
+        let next = dayJump?.direction == 1 ? dayJump?.page : adjacentDayPage(1, result: result)
         return TabView(selection: $dayPageSelection) {
             dayPagerPage(id: 0, value: previous, width: width, page: page)
             dayPagerPage(id: 1, value: current, width: width, page: page)
@@ -3064,6 +4225,9 @@ struct NativeScheduleView: View {
         .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(width: width, alignment: .leading)
         .clipped()
+        // The destination takes its place off screen as it is, whatever
+        // animation the strip's mark moves with.
+        .transaction(value: dayJump) { $0.animation = nil }
         .onAppear { dayPageSelection = 1 }
         .onChange(of: dayPageSelection) { _, selection in
             handleDayPageSelection(selection, result: result)
@@ -3081,6 +4245,8 @@ struct NativeScheduleView: View {
             if let value {
                 page(value)
                     .frame(width: width, alignment: .leading)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .modifier(ScheduleDayPageLift(offset: scrollOffset, lifted: id != 1))
             } else {
                 Color.clear
                     .frame(
@@ -3105,9 +4271,10 @@ struct NativeScheduleView: View {
         width: CGFloat,
         @ViewBuilder page: @escaping (Int?) -> Page
     ) -> some View {
-        let previous = adjacentWeekValue(-1, result: result).flatMap(weekNumber)
+        // While a jump slides, the page on that side is its destination.
+        let previous = (weekJump?.direction == -1 ? weekJump?.value : adjacentWeekValue(-1, result: result)).flatMap(weekNumber)
         let current = weekNumber(store.selectedWeek)
-        let next = adjacentWeekValue(1, result: result).flatMap(weekNumber)
+        let next = (weekJump?.direction == 1 ? weekJump?.value : adjacentWeekValue(1, result: result)).flatMap(weekNumber)
         return TabView(selection: $weekPageSelection) {
             weekPagerPage(id: 0, value: previous, width: width, page: page)
             weekPagerPage(id: 1, value: current, width: width, page: page)
@@ -3145,7 +4312,8 @@ struct NativeScheduleView: View {
     private func handleWeekPageSelection(_ selection: Int, result: NativeScheduleResult) {
         guard selection != 1, !weekPaging, courseEditorPresentation == nil else { return }
         let direction = selection == 2 ? 1 : -1
-        guard let target = adjacentWeekValue(direction, result: result) else {
+        let jump = weekJump?.direction == direction ? weekJump : nil
+        guard let target = jump?.value ?? adjacentWeekValue(direction, result: result) else {
             resetPagerSelections()
             return
         }
@@ -3153,7 +4321,7 @@ struct NativeScheduleView: View {
         weekTransitionToken &+= 1
         let token = weekTransitionToken
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            try? await Task.sleep(nanoseconds: jump == nil ? 300_000_000 : 360_000_000)
             guard !Task.isCancelled, token == weekTransitionToken else { return }
             store.commitWeekSelection(target)
             var transaction = Transaction()
@@ -3161,14 +4329,42 @@ struct NativeScheduleView: View {
             withTransaction(transaction) {
                 weekPageSelection = 1
                 weekPaging = false
+                weekJump = nil
             }
         }
+    }
+
+    /// A jump over several weeks (回到本周, the week picker) slides like a page
+    /// turn, 0.35 s, from the side the week lies on: the page beside the one
+    /// on screen becomes the destination for the length of the slide. The
+    /// vertical position is the page's own and stays. False where there is no
+    /// week grid to slide, and the caller loads the week as before.
+    private func slideToWeek(_ target: String, result: NativeScheduleResult, after delay: Duration = .milliseconds(30)) -> Bool {
+        guard viewMode == .week, coupleLayer == nil || mergesOverlay, !reduceMotion, !weekPaging, weekJump == nil,
+              target != store.selectedWeek, weekNumber(target) != nil,
+              let currentIndex = result.weeks.firstIndex(where: { $0.value == store.selectedWeek }),
+              let targetIndex = result.weeks.firstIndex(where: { $0.value == target }) else { return false }
+        let jump = NativeScheduleWeekJump(value: target, direction: targetIndex > currentIndex ? 1 : -1)
+        weekJump = jump
+        Task { @MainActor in
+            // The destination has to be in the pager before it starts to move.
+            try? await Task.sleep(for: delay)
+            guard weekJump == jump, !weekPaging, viewMode == .week else {
+                if weekJump == jump { weekJump = nil }
+                return
+            }
+            withAnimation(.easeInOut(duration: 0.35)) {
+                weekPageSelection = jump.direction > 0 ? 2 : 0
+            }
+        }
+        return true
     }
 
     private func handleDayPageSelection(_ selection: Int, result: NativeScheduleResult) {
         guard selection != 1, !dayPaging, courseEditorPresentation == nil else { return }
         let direction = selection == 2 ? 1 : -1
-        guard let target = adjacentDayPage(direction, result: result) else {
+        let jump = dayJump?.direction == direction ? dayJump : nil
+        guard let target = jump?.page ?? adjacentDayPage(direction, result: result) else {
             resetPagerSelections()
             return
         }
@@ -3176,7 +4372,7 @@ struct NativeScheduleView: View {
         dayTransitionToken &+= 1
         let token = dayTransitionToken
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            try? await Task.sleep(nanoseconds: jump?.isAdjacent == false ? 360_000_000 : 300_000_000)
             guard !Task.isCancelled, token == dayTransitionToken else { return }
             if let week = target.week, week != store.selectedWeek {
                 store.commitWeekSelection(week)
@@ -3191,8 +4387,48 @@ struct NativeScheduleView: View {
                 }
                 dayPageSelection = 1
                 dayPaging = false
+                dayJump = nil
+                // The day that came in was shown from its top; it stays there.
+                scrollResetToken &+= 1
             }
         }
+    }
+
+    /// A day picked without a swipe (a date in the strip, 今) slides in like
+    /// a page turn, from the side it lies on: the page beside the one on
+    /// screen becomes the destination for the length of the slide, so a jump
+    /// over several days does not pass through the ones between. 0.3 s to
+    /// the next day and 0.35 s for a jump, as in NapTable. False where there
+    /// is no slide (another view, Reduce Motion, a page already moving), and
+    /// the caller changes the day at once.
+    private func slideToDay(_ target: NativeScheduleDayPage, result: NativeScheduleResult) -> Bool {
+        guard viewMode == .day, !reduceMotion, !dayPaging, dayJump == nil, dayPageSelection == 1,
+              courseEditorPresentation == nil,
+              let currentIndex = result.weeks.firstIndex(where: { $0.value == store.selectedWeek }),
+              let targetIndex = result.weeks.firstIndex(where: { $0.value == target.week ?? store.selectedWeek })
+        else { return false }
+        let direction = targetIndex != currentIndex
+            ? (targetIndex > currentIndex ? 1 : -1)
+            : (target.day - selectedDay).signum()
+        guard direction != 0 else { return false }
+        let page = NativeScheduleDayPage(week: result.weeks[targetIndex].value, day: target.day)
+        let jump = NativeScheduleDayJump(page: page, direction: direction,
+                                         isAdjacent: adjacentDayPage(direction, result: result) == page)
+        // The strip marks the day now; the page follows.
+        withAnimation(.snappy(duration: 0.2)) { dayJump = jump }
+        Task { @MainActor in
+            // The destination has to be in the pager before it starts to move.
+            try? await Task.sleep(for: .milliseconds(30))
+            guard dayJump == jump, !dayPaging, dayPageSelection == 1, viewMode == .day,
+                  courseEditorPresentation == nil else {
+                if dayJump == jump { dayJump = nil }
+                return
+            }
+            withAnimation(.easeInOut(duration: jump.isAdjacent ? 0.3 : 0.35)) {
+                dayPageSelection = direction > 0 ? 2 : 0
+            }
+        }
+        return true
     }
 
     private func resetPagerSelections() {
@@ -3201,6 +4437,8 @@ struct NativeScheduleView: View {
         withTransaction(transaction) {
             weekPageSelection = 1
             dayPageSelection = 1
+            weekJump = nil
+            dayJump = nil
         }
     }
 
@@ -3266,9 +4504,9 @@ struct NativeScheduleView: View {
         }
         .overlay(alignment: .topLeading) {
             if let todayIndex {
-                // The current time: a capsule on the period axis and a line
-                // across today's column, refreshed each minute.
-                TimelineView(.everyMinute) { context in
+                // The current time, refreshed each minute: a line across today's
+                // column. The axis keeps to the periods' own times.
+                ScheduleMinuteTimeline { context in
                     let minutes = ScheduleStyleTime.minutes(context.date)
                     let headerHeight = showsDateHeader ? NativeScheduleDayColumn.dateHeaderHeight : 0
                     if let y = ScheduleStyledWeekRows.nowOffset(minutes, rows: ScheduleSlot.all, rowHeight: rowHeight) {
@@ -3280,10 +4518,11 @@ struct NativeScheduleView: View {
                                     .offset(x: Self.slotAxisWidth + Self.columnGap
                                                 + CGFloat(todayIndex) * (columnWidth + Self.columnGap),
                                             y: headerHeight + y)
+                            } else {
+                                ScheduleNowBadge(minutes: minutes)
+                                    .frame(width: Self.slotAxisWidth)
+                                    .offset(y: headerHeight + y - ScheduleNowBadge.height / 2)
                             }
-                            ScheduleNowBadge(minutes: minutes)
-                                .frame(width: Self.slotAxisWidth)
-                                .offset(y: headerHeight + y - ScheduleNowBadge.height / 2)
                         }
                     }
                 }
@@ -3339,22 +4578,6 @@ struct NativeScheduleView: View {
                 NativeScheduleBackgroundSurface()
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func errorBanner(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(Color.orange.opacity(0.1))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
@@ -3443,8 +4666,9 @@ struct NativeScheduleView: View {
         NavigationStack {
             ScrollView {
                 if let result = store.result, !result.weeks.isEmpty {
+                    // NapTable's adaptive columns: as many 54pt weeks as fit.
                     LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
+                        columns: [GridItem(.adaptive(minimum: weekChoiceWidth), spacing: 8)],
                         spacing: 8
                     ) {
                         ForEach(result.weeks, id: \.value) { week in
@@ -3452,20 +4676,35 @@ struct NativeScheduleView: View {
                             let isCurrent = Int(week.value) == store.calendar?.currentWeek
                             Button {
                                 weekPickerPresented = false
-                                Task { await store.selectWeek(week.value) }
+                                // The sheet leaves first, then the week slides in.
+                                if !slideToWeek(week.value, result: result, after: .milliseconds(260)) {
+                                    Task { await store.selectWeek(week.value) }
+                                }
                             } label: {
+                                // The palette's theme colour marks the picked and
+                                // the current week, as in NapTable.
                                 Text(week.value)
                                     .font(.subheadline.weight(.medium))
-                                    .frame(maxWidth: .infinity, minHeight: 40)
-                                .foregroundStyle(isSelected ? Color.white : (isCurrent ? Color.cpuBrand : .primary))
+                                    .padding(.vertical, 6)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .foregroundStyle(isSelected ? AnyShapeStyle(.themeOnFill)
+                                                     : (isCurrent ? AnyShapeStyle(.themeText) : AnyShapeStyle(.primary)))
                                     .background {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(isSelected ? Color.cpuBrand : Color(uiColor: .secondarySystemGroupedBackground))
+                                        if isSelected {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.themeFill)
+                                        } else {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                                        }
                                     }
                                     .overlay {
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .stroke(isCurrent && !isSelected ? Color.cpuBrand : Color(uiColor: .separator).opacity(0.35), lineWidth: 1)
+                                        if isCurrent && !isSelected {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .strokeBorder(.themeText, lineWidth: 1)
+                                                .opacity(0.6)
+                                        }
                                     }
+                                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .buttonStyle(.plain)
                             .disabled(isLoading)
@@ -3482,21 +4721,32 @@ struct NativeScheduleView: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .environment(\.scheduleThemeBrand, ScheduleStyle.themeBrand(palette: preferences.palette))
             .navigationTitle("选择周次")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let result = store.result, !isViewingCurrentPosition(result) {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("回到本周") {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
                             weekPickerPresented = false
                             jumpToCurrentWeek(result)
+                        } label: {
+                            Label {
+                                Text("回到本周")
+                            } icon: {
+                                Text("今")
+                                    .font(.system(size: 16, weight: .semibold))
+                            }
                         }
+                        .tint(ThemePalette.of(ScheduleStyle.themeBrand(palette: preferences.palette))
+                            .text(dark: colorScheme == .dark))
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", systemImage: "xmark") {
                         weekPickerPresented = false
                     }
+                    .scheduleDismissButtonStyle()
                 }
             }
         }
@@ -3563,21 +4813,36 @@ struct NativeScheduleView: View {
     private func exportScheduleImage(_ result: NativeScheduleResult) {
         let week = Int(store.selectedWeek) ?? Int(result.currentWeek) ?? 1
         let isDayView = false
-        // Sharing always exports the complete week, even when the user is
-        // currently looking at the compact day view. This matches the Web
-        // action and produces a useful image instead of a one-column crop.
-        let canvasWidth: CGFloat = 980
-        let gridWidth = canvasWidth - 48
-        let columnWidth = max(72, (gridWidth - Self.slotAxisWidth - CGFloat(6) * Self.columnGap) / 7)
+        // The days the week view shows (a hidden weekend stays hidden), on a
+        // phone-shaped canvas as NapTable draws it: 520pt wide with a 32pt
+        // inset, the rows stretched until the picture is about 5:9, never
+        // shorter than 46pt.
+        let days = weekColumns(week: week, result: result)
+        let canvasWidth: CGFloat = 520
+        let inset: CGFloat = 32
+        // The title block and the space under it.
+        let headerHeight: CGFloat = 76
+        let canvasHeight = canvasWidth * 9 / 5
+        let gridWidth = canvasWidth - 2 * inset
+        func gridHeight(_ row: CGFloat) -> CGFloat {
+            style == .classic
+                ? Self.scheduleGridHeight(rowHeight: row, includesDateHeader: preferences.showDateHeader) + 4
+                : ScheduleStyledWeekRows.height(rowHeight: row, slotCount: ScheduleSlot.all.count,
+                                                showsDateHeader: true, style: style)
+        }
+        let fixed = gridHeight(0)
+        let rowHeight = max(46, ((canvasHeight - 2 * inset - headerHeight - fixed) / max(1, gridHeight(1) - fixed)).rounded(.down))
+        let columnWidth = max(36, (gridWidth - Self.slotAxisWidth - CGFloat(max(0, days.count - 1)) * Self.columnGap)
+            / CGFloat(max(1, days.count)))
         let grid = style == .classic
             ? AnyView(
                 scheduleRows(
                     result: result,
                     week: week,
-                    days: Array(1...7),
+                    days: days,
                     columnWidth: columnWidth,
                     compactCards: false,
-                    rowHeight: baseWeekRowHeight,
+                    rowHeight: rowHeight,
                     showsDateHeader: preferences.showDateHeader,
                     showsNow: false
                 )
@@ -3586,9 +4851,9 @@ struct NativeScheduleView: View {
             // and is drawn static: no today, no "now", so the picture reads the
             // same whenever it is opened.
             : AnyView(
-                styledWeekRows(result: result, week: week, days: Array(1...7),
-                               columnWidth: ScheduleStyledWeekRows.columnWidth(contentWidth: gridWidth, dayCount: 7, style: style),
-                               isStatic: true)
+                styledWeekRows(result: result, week: week, days: days,
+                               columnWidth: ScheduleStyledWeekRows.columnWidth(contentWidth: gridWidth, dayCount: days.count, style: style),
+                               isStatic: true, staticRowHeight: rowHeight)
             )
 
         let content = VStack(alignment: .leading, spacing: 18) {
@@ -3614,9 +4879,12 @@ struct NativeScheduleView: View {
             }
             grid
         }
-        .padding(24)
+        .padding(inset)
         .frame(width: canvasWidth, alignment: .leading)
+        .frame(minHeight: canvasHeight, alignment: .top)
         .background(styleCanvas ?? Color(uiColor: .systemGroupedBackground))
+        // The picture looks the same whatever text size the phone uses.
+        .dynamicTypeSize(.medium)
         // ImageRenderer starts from a fresh environment.
         .environment(\.scheduleStyle, style)
         .environment(\.schedulePalette, preferences.palette)
@@ -3627,11 +4895,29 @@ struct NativeScheduleView: View {
         let renderer = ImageRenderer(content: content)
         renderer.scale = displayScale
         guard let image = renderer.uiImage else { return }
-        guard let url = NativeScheduleSharePresenter.writeImage(image, fileName: "药大拾间-第\(week)周-周课表.png") else { return }
-        Task { @MainActor in
+        shareImage(image, fileName: "药大拾间-第\(week)周-周课表.png")
+    }
+
+    /// Encodes and writes a rendered picture off the main thread, then opens
+    /// the share sheet. Only the drawing needs the main actor; a newer export
+    /// or leaving the timetable cancels this one.
+    private func shareImage(_ image: UIImage, fileName: String) {
+        shareExport?.cancel()
+        shareExport = Task { @MainActor in
+            let worker = Task.detached(priority: .userInitiated) { () throws -> URL in
+                guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
+                try Task.checkCancellation()
+                return try NativeShareFiles.write(data, fileName: fileName)
+            }
             // Let the More sheet finish its dismissal before asking SwiftUI
             // to present the system share controller.
             try? await Task.sleep(for: .milliseconds(350))
+            guard let url = try? await withTaskCancellationHandler(operation: { try await worker.value },
+                                                                   onCancel: { worker.cancel() }) else { return }
+            guard !Task.isCancelled else {
+                NativeShareFiles.remove([url])
+                return
+            }
             sharePayload = NativeScheduleSharePayload(items: [url])
         }
     }
@@ -3675,12 +4961,8 @@ struct NativeScheduleView: View {
         .environment(\.colorScheme, .light)
         let renderer = ImageRenderer(content: card)
         renderer.scale = displayScale
-        guard let image = renderer.uiImage,
-              let url = NativeScheduleSharePresenter.writeImage(image, fileName: "药大拾间-\(date)-日课表.png") else { return }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            sharePayload = NativeScheduleSharePayload(items: [url])
-        }
+        guard let image = renderer.uiImage else { return }
+        shareImage(image, fileName: "药大拾间-\(date)-日课表.png")
     }
 
     /// An empty period tapped (or 添加课程). With the day's `date` on the user's own timetable it asks
@@ -3782,6 +5064,7 @@ struct NativeScheduleView: View {
             }
             return
         }
+        if store.selectedSemester == semester, slideToWeek(String(calendar.currentWeek), result: result) { return }
         Task {
             await store.load(semester: semester, week: String(calendar.currentWeek), force: false)
         }
@@ -3814,6 +5097,14 @@ struct NativeScheduleView: View {
         let targetWeek = String(calendar.currentWeek)
         let sameWeek = store.selectedSemester == semester && store.selectedWeek == targetWeek
 
+        // Today slides in from the side it lies on, from another week of the
+        // term as well: the week and the day land together when it arrives.
+        if store.selectedSemester == semester,
+           slideToDay(NativeScheduleDayPage(week: targetWeek, day: targetDay), result: result) {
+            didInitializeDay = true
+            return
+        }
+
         guard sameWeek else {
             selectedDay = targetDay
             didInitializeDay = true
@@ -3823,10 +5114,10 @@ struct NativeScheduleView: View {
 
         guard selectedDay != targetDay else { return }
         didInitializeDay = true
-        // "返回今日" is a position reset, not a day swipe. Reusing the swipe
-        // track here made a same-week jump animate in the wrong direction and
-        // briefly exposed the neighbouring day. Commit every related state in
-        // one animation-free transaction.
+        // Without a slide (Reduce Motion, a page already moving) this is a
+        // position reset: animating the pager's selection here would pass
+        // through the neighbouring day, in the wrong direction as often as
+        // not. Commit every related state in one animation-free transaction.
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -3864,6 +5155,21 @@ struct NativeScheduleView: View {
             ?? store.selectedSemester
             .nilIfEmpty
             ?? "选择学期"
+    }
+
+    /// The term as the heading shows it. "2026-2027 学年第一学期" does not fit
+    /// a title beside the view switch, so the years close up: "2026–27 第一学期".
+    /// The menu and VoiceOver keep the full name.
+    private func semesterHeadingTitle(_ result: NativeScheduleResult) -> String {
+        let full = semesterTitle(result)
+        if let match = full.wholeMatch(of: #/\s*(\d{4})\s*(?:[-–—－至]|\s)\s*(\d{4})\s*学年\s*(.+?)\s*/#) {
+            return "\(match.1)–\(match.2.suffix(2)) \(match.3)"
+        }
+        if let match = full.wholeMatch(of: #/\s*(\d{4})-(\d{4})-([1-3])\s*/#) {
+            let term = ["1": "第一学期", "2": "第二学期", "3": "第三学期"][String(match.3)] ?? ""
+            return "\(match.1)–\(match.2.suffix(2)) \(term)"
+        }
+        return full
     }
 
     private func weekTitle(_ result: NativeScheduleResult) -> String {
@@ -3971,10 +5277,9 @@ struct NativeScheduleView: View {
     /// 课表怎么用, once per device: when the user's own timetable first has something
     /// to show and nothing else is up. A read-only shared timetable never raises it.
     private func presentGuideIfNeeded() {
+
         guard guideSeen < ScheduleGuideSheet.version, !isBackgroundPreview, !isReadOnly, store.result != nil,
-              overlapNotice == nil, !guidePresented,
-              courseEditorPresentation == nil, !weekPickerPresented, !scheduleToolsPresented, !backgroundEditorPresented,
-              !stylePickerPresented, !sharingPresented, !couplePresented, !unscheduledPresented else { return }
+              !isPresentingAnything else { return }
 #if DEBUG
         // The sample timetable is for screenshots: the guide comes only when asked for
         // (`CPU_DEBUG_SCHEDULE_ACTION=guide`).
@@ -3984,11 +5289,28 @@ struct NativeScheduleView: View {
         guidePresented = true
     }
 
+    /// Any sheet, cover, dialog or alert of the timetable, up or on its way.
+    /// The guide and the overlap notice wait for all of them: SwiftUI drops or
+    /// queues a second presentation raised over one already showing.
+    private var isPresentingAnything: Bool {
+#if DEBUG
+        // The preview sheet the debug actions raise exists in Debug builds only.
+        if debugPreviewBlock != nil { return true }
+#endif
+        return courseEditorPresentation != nil || occurrenceEditor != nil || occurrenceError != nil || addChoice != nil
+            || overlapNotice != nil || guidePresented || pendingCourseNotice != nil
+            || weekPickerPresented || scheduleToolsPresented || backgroundEditorPresented || stylePickerPresented
+            || unscheduledPresented || occurrenceHistoryPresented || deletedCoursesPresented
+            || sharingPresented || couplePresented || calendarPresented || overlayPickerPresented
+            || commonFreePresented || shareChoicePresented || monthDayDetails != nil
+            || sharePayload != nil || viewedShare != nil || store.scheduleChangeNotice != nil
+            || dormService.presentation != nil || agendaService.presentation != nil
+    }
+
     private func checkOverlapNotice() {
-        guard !isBackgroundPreview, !isReadOnly, overlapNotice == nil, let result = store.result,
+        guard !isBackgroundPreview, !isReadOnly, let result = store.result,
               let week = weekNumber(store.selectedWeek),
-              courseEditorPresentation == nil, !weekPickerPresented, !scheduleToolsPresented, !backgroundEditorPresented,
-              !stylePickerPresented, !sharingPresented, !couplePresented else { return }
+              !isPresentingAnything else { return }
         // A meeting the user moved or cancelled is their own doing, not the academic system's.
         let pieces = (1...7).flatMap { day in
             blocks(for: day, week: week, result: result)
@@ -4020,7 +5342,8 @@ struct NativeScheduleView: View {
         let date = rawDayDate(day, week: week, result: result)
         let cancelled = isReadOnly ? [] : (store.occurrenceChanges ?? []).filter { $0.isCancelled && $0.date == date }
         return Self.dayBlocks(day: day, week: week, result: result, calendar: store.calendar,
-                              priorities: store.displayPriorities, cancelled: cancelled)
+                              priorities: store.displayPriorities, cancelled: cancelled,
+                              restoring: isReadOnly ? [] : store.restoringOccurrences)
             .map { block in
                 var dated = block
                 dated.date = date
@@ -4037,7 +5360,9 @@ struct NativeScheduleView: View {
     private static func dayBlocks(day: Int, week: Int?, result: NativeScheduleResult, calendar: NativeScheduleCalendar?,
                                   priorities: [String: Int], idPrefix: String = "",
                                   slotCount: Int? = nil,
-                                  cancelled: [NativeScheduleOccurrenceChange] = []) -> [NativeScheduleCourseBlock] {
+                                  cancelled: [NativeScheduleOccurrenceChange] = [],
+                                  restoring: Set<String> = [],
+                                  cancelledBehind: Bool = true) -> [NativeScheduleCourseBlock] {
         let slotCount = slotCount ?? ScheduleSlot.all.count
         var sourceDay = day
         var sourceWeek = week
@@ -4061,6 +5386,14 @@ struct NativeScheduleView: View {
                 cell.courses.enumerated().compactMap { index, course -> NativeScheduleCourseBlockRecord? in
                     let courseWeeks = nativeCourseWeekList(course)
                     if let sourceWeek, !courseWeeks.isEmpty, !courseWeeks.contains(sourceWeek) {
+                        return nil
+                    }
+                    // A meeting just cancelled, before the reloaded timetable
+                    // takes its week out: only the grey ghost below is drawn.
+                    if course.occurrenceFrom == nil, cancelled.contains(where: { change in
+                        course.editKeys.contains(change.key)
+                            || nativeCourseEditKey(day: cell.day, bigSlot: cell.bigSlot, course: course) == change.key
+                    }) {
                         return nil
                     }
                     let fallbackStart = cell.bigSlot * 2 - 1
@@ -4109,9 +5442,11 @@ struct NativeScheduleView: View {
 
         // A course set to show first covers the periods it shares with the
         // others; without any priority this is the plain side-by-side layout.
+        // A cancelled meeting is behind every course held at that time.
         return NativeSchedulePriority.place(
             NativeScheduleCourseBlockMerger.merge(rawBlocks) + ghostRecords,
-            priorities: priorities
+            priorities: priorities,
+            behind: cancelledBehind ? Set(ghostRecords.map(\.id)) : []
         ).map { placed in
             var block = NativeScheduleCourseBlock(
                 id: placed.id,
@@ -4123,7 +5458,8 @@ struct NativeScheduleView: View {
                 courseStartSlot: placed.block.startSlot,
                 courseEndSlot: placed.block.endSlot
             )
-            block.cancelledOccurrence = ghosts[placed.id]
+            // One being put back is drawn as held while that is saved.
+            block.cancelledOccurrence = ghosts[placed.id].flatMap { restoring.contains("\($0.key)@\($0.date)") ? nil : $0 }
             return block
         }
     }
@@ -4200,6 +5536,12 @@ struct NativeScheduleView: View {
 
     /// Horizontal page margin of the scrolling content.
     private static let contentInset: CGFloat = 16
+    /// The scrolling content's coordinate space.
+    private static let contentSpace = "schedule-content"
+    /// The week title's row, and the inset that lines its text up with the
+    /// term title above it.
+    private static let navigatorHeight: CGFloat = 36
+    private static let navigatorTitleInset: CGFloat = 8
     /// The scrolling content's padding above and below.
     private static let scrollPadding: CGFloat = 16
     private static let slotAxisWidth: CGFloat = 38
@@ -4211,9 +5553,8 @@ struct NativeScheduleView: View {
     /// Room above the week grid inside the pager, so a date header's border is
     /// not drawn on the page's clipping edge.
     private static let weekGridTopInset: CGFloat = 2
-    /// Room above and below a styled day page, so the pager does not clip a
-    /// card's shadow or the first row's rule.
-    private static let styledDayInset: CGFloat = 12
+    /// Under the last card of a styled day page, on top of `styledDayInset`.
+    private static let styledDayBottomInset: CGFloat = 8
 
     private static func scheduleGridHeight(
         rowHeight: CGFloat = NativeScheduleDayColumn.slotHeight,
@@ -4235,10 +5576,14 @@ struct NativeScheduleView: View {
         return formatter.string(from: .now)
     }
 
-    private static var chinaWeekday: Int {
+    private static let chinaCalendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
-        let weekday = calendar.component(.weekday, from: .now)
+        return calendar
+    }()
+
+    private static var chinaWeekday: Int {
+        let weekday = chinaCalendar.component(.weekday, from: .now)
         return weekday == 1 ? 7 : weekday - 1
     }
 }
@@ -4255,7 +5600,7 @@ private enum ScheduleViewMode: String, Hashable {
     case month
 }
 
-struct NativeScheduleCourseBlock: Identifiable {
+struct NativeScheduleCourseBlock: Identifiable, Equatable {
     let id: String
     let course: NativeScheduleCourse
     let bigSlot: Int
@@ -4269,6 +5614,10 @@ struct NativeScheduleCourseBlock: Identifiable {
     /// `.partner` for a course of somebody else's timetable laid over the
     /// user's: drawn hollow and read-only.
     var owner: CoupleOwner? = nil
+    /// A course from another school's bells, in rows (a row and its gap): how
+    /// far its card sits off the user's period by its real start time, at most
+    /// a third of a row either way, so a 10:10 class reads apart from a 10:00 one.
+    var clockShift: CGFloat = 0
     /// The couple timetable: a class of the partner's the user attends too.
     var together = false
     /// The merged week view: this course of the user's meets one of the
@@ -4400,6 +5749,34 @@ private struct SelectedCourse: Identifiable {
     var date: String? = nil
     var startTime: String? = nil
     var endTime: String? = nil
+    /// 「原定 …，仅本次调整」 for a single meeting moved here, which is not edited
+    /// as a whole course; 「… 停课」 for a cancelled one.
+    var occurrenceNote: String? = nil
+    /// A cancelled meeting: what 恢复原安排 puts back.
+    var cancelled: CancelledMeeting? = nil
+    /// A course of the partner's: nothing of the user's own term is counted for it.
+    var partner = false
+    /// The courses this one is shown in front of, or that share its card in
+    /// the overlay strip (+N).
+    var hidden: [ScheduleHiddenCourse] = []
+    /// Set when `hidden` are covered by priority on the user's own timetable:
+    /// the course drawn in front, which 优先显示 puts one of them above.
+    var covering: String? = nil
+    /// The courses meeting a given course at any time of the term, read when
+    /// 优先显示 is tapped (see `NativeScheduleStore.preferCourse`).
+    var meetingInTerm: ((String) -> Set<String>)? = nil
+    /// The partner's whole term, for 本学期课时 of a course of theirs.
+    var partnerSnapshot: NativeScheduleSnapshot? = nil
+    /// 「共享课表只读」 at the foot of a course of a timetable that is not the user's.
+    var readOnlyNotice: String? = nil
+    /// For a single meeting moved here, the course it was moved from, which
+    /// 编辑 opens. An array only because a struct cannot hold one of itself.
+    var wholeCourse: [SelectedCourse] = []
+
+    struct CancelledMeeting {
+        let keys: [String]
+        let date: String
+    }
 }
 
 private struct AddCourseContext: Identifiable {
@@ -4438,12 +5815,29 @@ private enum CourseEditorPresentation: Identifiable {
     }
 }
 
+/// A jump over several weeks, while it slides: the week it lands on and the
+/// side it comes in from (1 from the trailing edge, -1 from the leading one).
+private struct NativeScheduleWeekJump: Equatable {
+    let value: String
+    let direction: Int
+}
+
 private struct NativeScheduleDayPage: Equatable {
     let week: String?
     let day: Int
 }
 
-struct ScheduleSlot {
+/// A day reached without a swipe (a date tapped in the strip, 今), while it
+/// slides in: the page it lands on, the side it comes in from (1 from the
+/// trailing edge, -1 from the leading one), and whether it is simply the
+/// next page on that side.
+private struct NativeScheduleDayJump: Equatable {
+    let page: NativeScheduleDayPage
+    let direction: Int
+    let isAdjacent: Bool
+}
+
+struct ScheduleSlot: Equatable {
     let number: Int
     let start: String
     let end: String
@@ -4606,6 +6000,9 @@ private struct NativeScheduleDayColumn: View {
         return max(1, active.map { laneCount(for: $0) }.max() ?? 1)
     }
 
+    /// The 日程 cell whose several items are listed in a popover.
+    @State private var agendaExpanded: String?
+
     private var agendaChips: [NativeAgendaChip] {
         agenda?.chips(date: agendaDate, rowHeight: rowHeight, gap: Self.slotGap, blocks: blocks) ?? []
     }
@@ -4724,7 +6121,7 @@ private struct NativeScheduleDayColumn: View {
                             .frame(width: cardWidth, height: cardHeight)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ScheduleCoursePressStyle())
                     // Fix the button's layout and hit rectangle at the same
                     // size as the visible card. This matters for long
                     // rowspan courses whose GeometryReader otherwise leaves
@@ -4733,15 +6130,18 @@ private struct NativeScheduleDayColumn: View {
                     .overlay(alignment: .bottomTrailing) { ScheduleOverlapBadge(count: block.hiddenOverlaps) }
                     .contentShape(Rectangle())
                     .scheduleCourseInteractions(block)
+                    .scheduleCourseHint(block)
                     .zIndex(10)
                     .offset(
                         x: 1 + CGFloat(block.lane) * laneWidth,
-                        y: CGFloat(block.startSlot - 1) * (rowHeight + Self.slotGap) + 1
+                        y: (CGFloat(block.startSlot - 1) + block.clockShift) * (rowHeight + Self.slotGap) + 1
                     )
                 }
-                ScheduleAgendaChipLayer(chips: chips, columnWidth: columnWidth)
+                ScheduleAgendaChipLayer(chips: chips, columnWidth: columnWidth, expanded: $agendaExpanded)
                     .zIndex(20)
             }
+            // The 日程 during a class are counted on its card.
+            .environment(\.scheduleAgendaAttached, agenda?.attached(date: agendaDate, rowHeight: rowHeight, gap: Self.slotGap, blocks: blocks) ?? [:])
             .frame(
                 width: columnWidth,
                 height: CGFloat(ScheduleSlot.all.count) * rowHeight
@@ -4754,7 +6154,7 @@ private struct NativeScheduleDayColumn: View {
             .highPriorityGesture(
                 SpatialTapGesture().onEnded { value in
                     if let chip = chips.last(where: { $0.frame(columnWidth: columnWidth).contains(value.location) }) {
-                        agenda?.open(chip.entry)
+                        ScheduleAgendaChipLayer.tap(chip, agenda: agenda, expanded: &agendaExpanded)
                     } else if let block = block(at: value.location) {
                         onCourseSelected(block)
                     } else if let slot = slot(at: value.location) {
@@ -4781,7 +6181,7 @@ private struct NativeScheduleDayColumn: View {
             )
             let rect = CGRect(
                 x: 1 + CGFloat(block.lane) * laneWidth,
-                y: CGFloat(block.startSlot - 1) * (rowHeight + Self.slotGap) + 1,
+                y: (CGFloat(block.startSlot - 1) + block.clockShift) * (rowHeight + Self.slotGap) + 1,
                 width: width,
                 height: height
             )
@@ -5041,8 +6441,9 @@ private struct NativeScheduleCourseCard: View {
     }
 }
 
-/// The course sheet opened by a tap: the quick look at its content height,
-/// then the editor at full height once "编辑" is pressed.
+/// The course sheet opened by a tap: the quick look at its content height.
+/// "编辑" opens the editor as a sheet of its own over it, and closing the
+/// editor closes both.
 @available(iOS 17.0, *)
 private struct NativeCourseQuickLookSheet: View {
     let selection: SelectedCourse
@@ -5064,48 +6465,101 @@ private struct NativeCourseQuickLookSheet: View {
         }
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Every open homework of this course, on any day; not for the partner's courses.
+    private var homework: [NativeAgendaOccurrence] {
+        guard !store.isReadOnly, !selection.partner else { return [] }
+        return NativeAgendaRules.homework(agenda.items, course: selection.course.name)
+            .map { NativeAgendaOccurrence(item: $0, date: $0.date, done: false) }
+    }
+
+    /// The homework of this course already ticked off, for the folded 「已完成 · N」.
+    private var finishedHomework: [NativeAgendaOccurrence] {
+        guard !store.isReadOnly, !selection.partner else { return [] }
+        return NativeAgendaRules.finishedHomework(agenda.items, course: selection.course.name)
+            .map { NativeAgendaOccurrence(item: $0, date: $0.date, done: true) }
+    }
+
     @State private var editing = false
-    @State private var detent: PresentationDetent = .height(280)
-    @State private var previewHeight: CGFloat = 280
+    @State private var progress: ScheduleCourseTermProgress?
 
     var body: some View {
-        Group {
-            if editing {
-                NativeCourseEditorSheet(selection: selection, store: store)
-            } else {
-                ScheduleCourseQuickLook(
-                    course: selection.course,
-                    schedule: selection.schedule,
-                    ownerTitle: selection.ownerTitle,
-                    related: relatedAgenda,
-                    onOpenAgenda: { entry in
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { agenda.open(entry) }
-                    },
-                    onToggleAgenda: { agenda.toggle($0) },
-                    onAddAgenda: agenda.available && selection.date != nil && !store.isReadOnly ? {
-                        let date = selection.date, start = selection.startTime
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { agenda.openNew(date: date, start: start) }
-                    } : nil,
-                    onEdit: store.isReadOnly || selection.ownerTitle != nil ? nil : {
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
-                            detent = .large
-                            editing = true
-                        }
-                    },
-                    onHeightChange: { height in
-                        let height = min(560, max(180, ceil(height)))
-                        guard abs(height - previewHeight) > 1 else { return }
-                        previewHeight = height
-                        if !editing && detent != .large { detent = .height(height) }
-                    }
-                )
+        ScheduleCourseQuickLook(
+            course: selection.course,
+            schedule: selection.schedule,
+            ownerTitle: selection.ownerTitle,
+            related: relatedAgenda,
+            homework: homework,
+            finishedHomework: finishedHomework,
+            onOpenAgenda: { entry in
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { agenda.open(entry) }
+            },
+            onToggleAgenda: { agenda.toggle($0) },
+            onAddAgenda: agenda.available && selection.date != nil && !store.isReadOnly ? {
+                let date = selection.date, start = selection.startTime
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { agenda.openNew(date: date, start: start) }
+            } : nil,
+            occurrenceNote: selection.occurrenceNote,
+            progress: progress,
+            hidden: selection.hidden,
+            // Only a course covered by priority on the user's own timetable can be
+            // brought forward; the partner's and the strip's +N are only listed.
+            onPrefer: store.isReadOnly ? nil : selection.covering.map { covering in
+                { item in
+                    try await store.preferCourse(
+                        named: item.name, over: covering,
+                        here: Set(selection.hidden.filter { $0.restoreDate == nil }.map(\.name) + [covering]),
+                        elsewhere: selection.meetingInTerm?(item.name) ?? []
+                    )
+                    dismiss()
+                }
+            },
+            cancelled: selection.cancelled != nil,
+            onRestore: store.isReadOnly ? nil : selection.cancelled.map { meeting in
+                {
+                    try await store.changeOccurrence(keys: meeting.keys, date: meeting.date, to: nil)
+                    dismiss()
+                }
+            },
+            onRestoreHidden: store.isReadOnly ? nil : { item in
+                guard let date = item.restoreDate else { return }
+                try await store.changeOccurrence(keys: item.restoreKeys, date: date, to: nil)
+                dismiss()
+            },
+            onEdit: store.isReadOnly || selection.ownerTitle != nil
+                || (selection.cancelled == nil && selection.occurrenceNote != nil
+                    && selection.wholeCourse.isEmpty) ? nil : { editing = true },
+            readOnlyNotice: selection.readOnlyNotice
+        )
+        .sheet(isPresented: $editing, onDismiss: { dismiss() }) {
+            NativeCourseEditorSheet(selection: selection.wholeCourse.first ?? selection, store: store)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .padPageSheet()
+        }
+        .task(id: selection.id) {
+            // 本学期课时 is counted from the whole term; a snapshot of one week cannot tell.
+            // The partner's saved timetable already holds their whole term on the device.
+            let source = selection.partner ? selection.partnerSnapshot : store.latestSnapshot
+            guard let snapshot = source, snapshot.completeSemester else {
+                progress = nil
+                return
+            }
+            progress = .loading
+            let name = selection.course.name
+            let timeline = await Task.detached(priority: .userInitiated) {
+                ScheduleCoursePeriodTimeline(course: name, in: NativeScheduleOccurrences.make(snapshot))
+            }.value
+            // A period counts from its own bell: the card waits for the next
+            // one and counts again for as long as it stays open.
+            while !Task.isCancelled {
+                let now = Date()
+                progress = .of(timeline, at: now)
+                guard let next = timeline.nextEnd(after: now) else { return }
+                do { try await Task.sleep(for: .seconds(next.timeIntervalSince(now) + 0.1)) } catch { return }
             }
         }
-        // Short content hugs its height and can be pulled to full; the editor is full height only.
-        .presentationDetents(editing ? [.large] : [.height(previewHeight), .large], selection: $detent)
     }
 }
 
@@ -5119,16 +6573,39 @@ private struct NativeCourseEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var teacher: String
-    @State private var location: String
     @State private var note: String
     /// The "when it meets" groups. The first is the block being edited; more
     /// can be added, and each may pick periods that are not consecutive.
     @State private var arrangements: [ArrangementDraft]
     /// Show this course in front of the ones it overlaps.
     @State private var preferred: Bool
+    /// Stays on while a saved sheet slides away, so 保存 does not light up again under it.
     @State private var saving = false
+    /// A save that failed, shown in 课程未能保存.
     @State private var errorMessage: String?
-    @State private var hiddenCourses: [(String, String)] = []
+    /// Academic courses deleted this term, listed under 已删除的课程.
+    @State private var deletedCount = 0
+    @State private var confirmingDelete = false
+    @FocusState private var focusedField: EditorField?
+    @ScaledMetric(relativeTo: .caption) private var weekChipWidth: CGFloat = 44
+    @ScaledMetric(relativeTo: .caption) private var slotChipWidth: CGFloat = 54
+    @ScaledMetric(relativeTo: .body) private var noteHeight: CGFloat = 120
+    /// The form as it opened. Once it differs, a swipe down no longer closes
+    /// the sheet and 取消 asks before the edits are thrown away.
+    private let initialForm: FormSnapshot
+    /// The arrangement of the block that was opened: the only one whose weeks
+    /// can hold a moved meeting.
+    private let editedArrangementID: UUID
+
+    private enum EditorField: Hashable { case name, teacher, note }
+
+    private struct FormSnapshot: Equatable {
+        let name: String
+        let teacher: String
+        let note: String
+        let preferred: Bool
+        let arrangements: [ArrangementDraft]
+    }
 
     init(selection: SelectedCourse?, store: NativeScheduleStore, defaultDay: Int = 1, defaultWeek: Int = 1, defaultStartSlot: Int = 1) {
         self.selection = selection
@@ -5139,7 +6616,6 @@ private struct NativeCourseEditorSheet: View {
         let course = selection?.course
         _name = State(initialValue: course?.name ?? "")
         _teacher = State(initialValue: course?.teacher ?? "")
-        _location = State(initialValue: course?.location ?? "")
         // The card shows the period label of a merged block; the field holds only what was written.
         _note = State(initialValue: course?.editableNote ?? "")
         _preferred = State(initialValue: course.map {
@@ -5147,32 +6623,55 @@ private struct NativeCourseEditorSheet: View {
         } ?? false)
         let start = selection?.startSlot ?? defaultStartSlot
         let end = max(start, selection?.endSlot ?? min(defaultStartSlot + 1, ScheduleSlot.all.count))
+        // A course added from an empty period starts on the week on screen only.
         let list = course?.weekList ?? [defaultWeek]
         let ownTime = course.flatMap { NativeCourseTime(start: $0.customStartTime, end: $0.customEndTime) }
-        _arrangements = State(initialValue: [ArrangementDraft(
+        let firstArrangement = ArrangementDraft(
             day: selection?.day ?? defaultDay,
             slots: Set(start...end),
-            weekMode: list.isEmpty ? "all" : (list == [defaultWeek] ? "current" : "custom"),
-            selectedWeeks: Set(list.isEmpty ? [defaultWeek] : list),
+            weeks: NativeCourseWeekPattern.detect(list, weekCount: Self.weekCount(store: store, defaultWeek: defaultWeek, course: course)),
+            location: course?.location ?? "",
             timeMode: ownTime != nil,
             startMinutes: ownTime?.startMinutes,
             endMinutes: ownTime?.endMinutes
-        )])
+        )
+        _arrangements = State(initialValue: [firstArrangement])
+        editedArrangementID = firstArrangement.id
+        initialForm = FormSnapshot(
+            name: course?.name ?? "", teacher: course?.teacher ?? "",
+            note: course?.editableNote ?? "",
+            preferred: course.map { NativeSchedulePriority.value(of: $0.name, in: store.displayPriorities) > 0 } ?? false,
+            arrangements: [firstArrangement])
     }
 
-    private struct ArrangementDraft: Identifiable {
+    private var hasChanges: Bool {
+        FormSnapshot(name: name, teacher: teacher, note: note,
+                     preferred: preferred, arrangements: arrangements) != initialForm
+    }
+
+    /// 保存 lights up once something changed and the form is complete.
+    private var canSave: Bool { hasChanges && problem == nil }
+
+    private struct ArrangementDraft: Identifiable, Equatable {
         let id = UUID()
         var day: Int
         var slots: Set<Int>
-        /// "current", "all" or "custom".
-        var weekMode: String
-        var selectedWeeks: Set<Int>
+        var weeks: NativeCourseWeekPattern
+        /// The room of this arrangement; a lecture and its lab meet in different rooms.
+        var location: String
         /// Meets at its own time instead of on the periods (a lecture, a lab);
         /// `slots` are then kept only for switching back.
         var timeMode = false
         /// Minutes since midnight.
         var startMinutes: Int?
         var endMinutes: Int?
+
+        /// Same contents; the id only tells rows apart in the list.
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.day == rhs.day && lhs.slots == rhs.slots && lhs.weeks == rhs.weeks && lhs.location == rhs.location
+                && lhs.timeMode == rhs.timeMode
+                && lhs.startMinutes == rhs.startMinutes && lhs.endMinutes == rhs.endMinutes
+        }
     }
 
     /// The bell schedule the editor's period chips show.
@@ -5186,72 +6685,41 @@ private struct NativeCourseEditorSheet: View {
                         editorCard { courseStatusCard(selection.course) }
                     }
 
-                    Text("课程信息")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-                    editorCard {
-                        editorFieldRow("课程") {
-                            TextField("课程名称", text: $name)
-                                .multilineTextAlignment(.trailing)
-                        }
-                        editorFieldRow("老师") {
-                            TextField("选填", text: $teacher)
-                                .multilineTextAlignment(.trailing)
-                        }
-                        editorFieldRow("地点") {
-                            TextField("选填", text: $location)
-                                .multilineTextAlignment(.trailing)
-                        }
-                        editorFieldRow("备注") {
-                            TextField("选填", text: $note)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text("时间段")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        if canRestoreOriginalCourse, let sourceKey = selection?.course.sourceKey {
-                            Button("使用教务安排") { restoreOriginal(sourceKey: sourceKey) }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.cpuBrand)
-                                .disabled(saving)
-                        }
-                        if selection != nil {
-                            Button("删除", role: .destructive) { deleteCourse() }
-                                .font(.caption.weight(.semibold))
-                                .disabled(saving)
-                        }
-                    }
-                    .padding(.horizontal, 4)
+                    editorSectionTitle("课程")
+                    editorCard { identityFields }
 
                     ForEach($arrangements) { $arrangement in
                         arrangementCard($arrangement)
                     }
 
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            let last = arrangements.last
-                            arrangements.append(ArrangementDraft(
-                                day: last?.day ?? defaultDay,
-                                slots: [],
-                                weekMode: last?.weekMode ?? "all",
-                                selectedWeeks: last?.selectedWeeks ?? [defaultWeek]
-                            ))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                // Ready to save as it is: periods 1–2, and the weeks and room of the one above.
+                                let last = arrangements.last
+                                arrangements.append(ArrangementDraft(
+                                    day: last?.day ?? defaultDay,
+                                    slots: Set([1, 2].filter { $0 <= ScheduleSlot.all.count }),
+                                    weeks: last?.weeks ?? NativeCourseWeekPattern(),
+                                    location: last?.location ?? ""
+                                ))
+                            }
+                        } label: {
+                            Label("再加一个上课时间", systemImage: "plus")
+                                .font(.body.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
-                    } label: {
-                        Label("添加上课时间", systemImage: "plus.circle")
-                            .font(.body.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.cpuBrand)
+                        .disabled(saving)
+                        Text("一周上几次就加几个，教室和周次可分别设置。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.cpuBrand)
-                    .disabled(saving)
 
                     let overlapping = overlappingNames
                     if !overlapping.isEmpty || preferred {
@@ -5269,46 +6737,175 @@ private struct NativeCourseEditorSheet: View {
                             }
                             .tint(.cpuBrand)
                             .disabled(saving)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
                         }
                     }
 
-                    if !hiddenCourses.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("已编辑课程")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            editorCard {
-                                ForEach(hiddenCourses, id: \.0) { item in
-                                    Button("恢复：\(item.1)") { restoreHiddenCourse(item.0) }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .disabled(saving)
+                    editorSectionTitle("备注")
+                    editorCard { noteField }
+
+                    if deletedCount > 0 {
+                        editorCard {
+                            NavigationLink {
+                                ScheduleDeletedCoursesView(store: store)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text("已删除的课程")
+                                        .foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    Text("\(deletedCount) 门")
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.right")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
                                 }
+                                .frame(minHeight: 48)
+                                .padding(.horizontal, 14)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .disabled(saving)
                         }
-                    }
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
             .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(selection == nil ? "添加课程" : "编辑课程")
             .navigationBarTitleDisplayMode(.inline)
-            .task { await loadHiddenCourses() }
+            .task { await loadDeletedCount() }
+            .interactiveDismissDisabled(saving || hasChanges)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { cancelButton }
+                if let course = selection?.course {
+                    ToolbarItem(placement: .primaryAction) { deleteButton(course) }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "保存中" : "保存") { saveCourse() }
-                        .disabled(saving)
+                    // The checkmark stays while saving, only disabled, so the
+                    // toolbar does not change under the closing sheet.
+                    Button { saveCourse() } label: { Label("保存", systemImage: "checkmark") }
+                        .scheduleSaveButtonStyle()
+                        .disabled(saving || !canSave)
                 }
             }
+            .alert("课程未能保存", isPresented: Binding(
+                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("知道了", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
         }
+    }
+
+    private func editorSectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+    }
+
+    /// 课程名称 and 教师, each labelled above its own box; return moves from one to the next.
+    private var identityFields: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            identityInput("课程名称", requirement: "必填", text: $name, field: .name)
+            identityInput("教师", requirement: "选填", text: $teacher, field: .teacher)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 16)
+    }
+
+    private func identityInput(_ title: String, requirement: String, text: Binding<String>, field: EditorField) -> some View {
+        let focused = focusedField == field
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(requirement)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityHidden(true)
+            TextField(title, text: text, prompt: Text(""))
+                .textFieldStyle(.plain)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .focused($focusedField, equals: field)
+                .submitLabel(field == .name ? .next : .done)
+                .onSubmit { focusedField = field == .name ? .teacher : nil }
+                .padding(12)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(focused ? Color.cpuBrand : Color(uiColor: .separator).opacity(0.55),
+                                      lineWidth: focused ? 1.5 : 1)
+                        .allowsHitTesting(false)
+                }
+                .disabled(saving)
+                .accessibilityLabel("\(title)，\(requirement)")
+        }
+    }
+
+    /// 备注 over several lines, so a longer note can be read while it is typed.
+    private var noteField: some View {
+        TextEditor(text: $note)
+            .font(.body)
+            .frame(height: noteHeight)
+            .scrollContentBackground(.hidden)
+            .focused($focusedField, equals: .note)
+            .overlay(alignment: .topLeading) {
+                if note.isEmpty {
+                    Text("记录作业、考试安排或课堂提醒…")
+                        .font(.body)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 8)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .disabled(saving)
+            .accessibilityLabel("备注（选填）")
+    }
+
+    /// An xmark that closes; once something was edited, a menu whose one
+    /// item throws the edits away, so they are never lost to a stray tap.
+    @ViewBuilder
+    private var cancelButton: some View {
+        if hasChanges {
+            Menu {
+                Button(role: .destructive) { dismiss() } label: { Label("放弃修改", systemImage: "trash") }
+            } label: {
+                Label("取消", systemImage: "xmark")
+            }
+            .scheduleDismissButtonStyle()
+            .disabled(saving)
+        } else {
+            Button { dismiss() } label: { Label("取消", systemImage: "xmark") }
+                .scheduleDismissButtonStyle()
+                .disabled(saving)
+        }
+    }
+
+    /// A red trash that asks first: one tap used to delete the course at once.
+    private func deleteButton(_ course: NativeScheduleCourse) -> some View {
+        Button(role: .destructive) { confirmingDelete = true } label: { Label("删除", systemImage: "trash") }
+            .tint(.red)
+            .disabled(saving)
+            .confirmationDialog("删除「\(course.name)」？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("删除", role: .destructive) { deleteCourse() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("会删除它在这个时间的全部上课安排。")
+            }
     }
 
     private var canRestoreOriginalCourse: Bool {
@@ -5342,22 +6939,6 @@ private struct NativeCourseEditorSheet: View {
         }
     }
 
-    private func editorStepperRow(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        HStack(spacing: 12) {
-            Text(title)
-                .font(.body)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 8)
-            Stepper("", value: value, in: range)
-                .labelsHidden()
-        }
-        .frame(minHeight: 48)
-        .padding(.horizontal, 14)
-        .overlay(alignment: .bottom) {
-            Divider().padding(.horizontal, 14)
-        }
-    }
-
     @ViewBuilder
     private func courseStatusCard(_ course: NativeScheduleCourse) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -5373,7 +6954,7 @@ private struct NativeCourseEditorSheet: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("保留为自定义课程") { saveCourse(keepAsCustom: true) }
-                    .disabled(saving)
+                    .disabled(saving || problem != nil)
             }
         }
         .padding(.vertical, 4)
@@ -5398,25 +6979,42 @@ private struct NativeCourseEditorSheet: View {
         return "这是来自教务系统的课程安排。"
     }
 
+    // MARK: Checking the form
+
+    /// The first thing keeping the form from being saved, nil when it can be.
+    private var problem: String? {
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "请填写课程名称" }
+        if arrangements.isEmpty { return "请至少添加一组上课安排" }
+        for index in arrangements.indices {
+            if let problem = arrangementProblem(index) { return problem }
+        }
+        return nil
+    }
+
+    /// What one arrangement still lacks: 「第 2 组安排：请至少选择一节」.
+    private func arrangementProblem(_ index: Int) -> String? {
+        guard arrangements.indices.contains(index) else { return nil }
+        let draft = arrangements[index]
+        let prefix = arrangements.count > 1 ? "第 \(index + 1) 组安排：" : ""
+        if draft.timeMode, draftTime(draft) == nil { return prefix + "结束时间要晚于开始时间" }
+        if drawnSlots(draft).filter({ (1...ScheduleSlot.all.count).contains($0) }).isEmpty { return prefix + "请至少选择一节" }
+        if draft.weeks.weeks(weekCount: weekCount).isEmpty { return prefix + "请至少选择一周" }
+        return nil
+    }
+
+    // MARK: Saving
+
     private func saveCourse(keepAsCustom: Bool = false) {
+        guard problem == nil, !saving else { return }
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { errorMessage = "请填写课程名称"; return }
-        var resolved: [NativeCourseArrangement] = []
-        for (index, draft) in arrangements.enumerated() {
-            let title = arrangements.count > 1 ? "上课时间 \(index + 1)：" : ""
-            let time = draftTime(draft)
-            if draft.timeMode, time == nil { errorMessage = "\(title)结束时间要晚于开始时间"; return }
-            let slots = drawnSlots(draft).filter { (1...ScheduleSlot.all.count).contains($0) }
-            guard !slots.isEmpty else { errorMessage = "\(title)请选择至少一节"; return }
-            let weekList: [Int]
-            switch draft.weekMode {
-            case "all": weekList = []
-            case "current": weekList = [defaultWeek]
-            default:
-                weekList = draft.selectedWeeks.sorted()
-                guard !weekList.isEmpty else { errorMessage = "\(title)请选择至少一个周次"; return }
-            }
-            resolved.append(NativeCourseArrangement(day: draft.day, slots: slots, weekList: weekList, time: time))
+        let resolved = arrangements.map { draft in
+            NativeCourseArrangement(
+                day: draft.day,
+                slots: drawnSlots(draft).filter { (1...ScheduleSlot.all.count).contains($0) },
+                weekList: draft.weeks.weekList(weekCount: weekCount),
+                time: draftTime(draft),
+                location: draft.location.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
         }
         guard let first = resolved.first, let firstRun = first.runs.first else { return }
         let source = selection?.course
@@ -5433,65 +7031,57 @@ private struct NativeCourseEditorSheet: View {
         // The first block keeps the identity of the course being edited; every
         // further block is saved as a plain custom item of the same course.
         let items = NativeCourseArrangement.customItems(
-            details: .init(name: trimmedName, teacher: teacher, location: location, note: note),
+            details: .init(name: trimmedName, teacher: teacher, location: first.location ?? "", note: note),
             arrangements: resolved,
             primaryID: source?.customId ?? "custom-\(UUID().uuidString.lowercased())",
             primarySourceKey: savedSourceKey,
             makeID: { "custom-\(UUID().uuidString.lowercased())" }
         )
+        focusedField = nil
         saving = true
         Task { @MainActor in
             do {
-                var edits = try await store.loadScheduleEdits()
-                if let source {
-                    if let customId = source.customId {
-                        edits.custom.removeAll { $0.id == customId }
-                    } else {
-                        if !keepAsCustom, let key = editingSourceKey, !key.isEmpty && !edits.hidden.contains(key) {
-                            edits.hidden.append(key)
-                        }
-                        if let editingSourceKey {
-                            edits.custom.removeAll { $0.sourceKey == editingSourceKey }
+                try await store.updateScheduleEdits { edits in
+                    if let source {
+                        if let customId = source.customId {
+                            edits.custom.removeAll { $0.id == customId }
+                        } else {
+                            if !keepAsCustom, let key = editingSourceKey, !key.isEmpty && !edits.hidden.contains(key) {
+                                edits.hidden.append(key)
+                            }
+                            if let editingSourceKey {
+                                edits.custom.removeAll { $0.sourceKey == editingSourceKey }
+                            }
                         }
                     }
+                    let ids = Set(items.map(\.id))
+                    edits.custom.removeAll { ids.contains($0.id) }
+                    edits.custom.append(contentsOf: items)
+                    let priorityKey = NativeSchedulePriority.key(trimmedName)
+                    if !preferred {
+                        edits.priority[priorityKey] = nil
+                    } else if (edits.priority[priorityKey] ?? 0) <= 0
+                                || edits.priority.contains(where: { $0.key != priorityKey && $0.value >= edits.priority[priorityKey] ?? 0 }) {
+                        // In front of every course that already has a priority.
+                        edits.priority[priorityKey] = NativeSchedulePriority.top(in: edits.priority)
+                    }
                 }
-                let ids = Set(items.map(\.id))
-                edits.custom.removeAll { ids.contains($0.id) }
-                edits.custom.append(contentsOf: items)
-                let priorityKey = NativeSchedulePriority.key(trimmedName)
-                if !preferred {
-                    edits.priority[priorityKey] = nil
-                } else if (edits.priority[priorityKey] ?? 0) <= 0
-                            || edits.priority.contains(where: { $0.key != priorityKey && $0.value >= edits.priority[priorityKey] ?? 0 }) {
-                    // In front of every course that already has a priority.
-                    edits.priority[priorityKey] = NativeSchedulePriority.top(in: edits.priority)
-                }
-                try await store.saveScheduleEdits(edits)
+                // `saving` stays on while the sheet goes away.
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
+                saving = false
             }
-            saving = false
         }
     }
 
-    private func loadHiddenCourses() async {
-        guard selection == nil || selection?.course.customId == nil else { return }
-        guard let result = store.result else { return }
+    /// How many academic courses were deleted and not replaced by an edited copy.
+    private func loadDeletedCount() async {
+        guard !store.isReadOnly else { return }
         do {
-            let edits = try await store.loadScheduleEdits()
-            var values: [(String, String)] = []
-            for cell in result.cells {
-            for course in cell.courses {
-                    let key = nativeCourseEditKey(day: cell.day, bigSlot: cell.bigSlot, course: course)
-                    if edits.hidden.contains(key) {
-                        values.append((key, course.name))
-                    }
-                }
-            }
-            hiddenCourses = values
+            deletedCount = ScheduleDeletedCoursesView.deletedKeys(in: try await store.loadScheduleEdits()).count
         } catch {
-            hiddenCourses = []
+            deletedCount = 0
         }
     }
 
@@ -5500,37 +7090,21 @@ private struct NativeCourseEditorSheet: View {
         saving = true
         Task { @MainActor in
             do {
-                var edits = try await store.loadScheduleEdits()
-                if let customId = source.customId {
-                    edits.custom.removeAll { $0.id == customId }
-                } else {
-                    let key = nativeCourseEditKey(day: selection?.day ?? 1, bigSlot: selection?.bigSlot ?? 1, course: source)
-                    if !key.isEmpty && !edits.hidden.contains(key) { edits.hidden.append(key) }
-                    edits.custom.removeAll { $0.sourceKey == key }
+                let key = nativeCourseEditKey(day: selection?.day ?? 1, bigSlot: selection?.bigSlot ?? 1, course: source)
+                try await store.updateScheduleEdits { edits in
+                    if let customId = source.customId {
+                        edits.custom.removeAll { $0.id == customId }
+                    } else {
+                        if !key.isEmpty && !edits.hidden.contains(key) { edits.hidden.append(key) }
+                        edits.custom.removeAll { $0.sourceKey == key }
+                    }
                 }
-                try await store.saveScheduleEdits(edits)
+                // `saving` stays on while the sheet goes away.
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
+                saving = false
             }
-            saving = false
-        }
-    }
-
-    private func restoreHiddenCourse(_ key: String) {
-        saving = true
-        Task { @MainActor in
-            do {
-                var edits = try await store.loadScheduleEdits()
-                edits.hidden.removeAll { $0 == key }
-                // The edited copy goes too; left behind, it sat beside the restored original.
-                edits.custom.removeAll { $0.sourceKey == key }
-                try await store.saveScheduleEdits(edits)
-                hiddenCourses.removeAll { $0.0 == key }
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-            saving = false
         }
     }
 
@@ -5538,15 +7112,16 @@ private struct NativeCourseEditorSheet: View {
         saving = true
         Task { @MainActor in
             do {
-                var edits = try await store.loadScheduleEdits()
-                edits.hidden.removeAll { $0 == sourceKey }
-                edits.custom.removeAll { $0.sourceKey == sourceKey }
-                try await store.saveScheduleEdits(edits)
+                try await store.updateScheduleEdits { edits in
+                    edits.hidden.removeAll { $0 == sourceKey }
+                    edits.custom.removeAll { $0.sourceKey == sourceKey }
+                }
+                // `saving` stays on while the sheet goes away.
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
+                saving = false
             }
-            saving = false
         }
     }
 
@@ -5555,75 +7130,187 @@ private struct NativeCourseEditorSheet: View {
             ? ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][value - 1] : "周\(value)"
     }
 
-    private var weekNumberOptions: [Int] {
+    // MARK: Weeks
+
+    /// The last week of the term, from the weeks the site lists; never before
+    /// the last week the course already meets in, so saving keeps that week.
+    private static func weekCount(store: NativeScheduleStore, defaultWeek: Int, course: NativeScheduleCourse?) -> Int {
         let values = (store.result?.weeks ?? []).compactMap { Int($0.value) }.filter { $0 > 0 }
-        if !values.isEmpty { return Array(Set(values)).sorted() }
-        let maxWeek = max(defaultWeek, 20)
-        return Array(1...maxWeek)
+        return max(values.max() ?? 20, defaultWeek, course?.weekList.max() ?? 0, 1)
     }
 
-    /// One "when it meets" group: weeks, weekday and any set of periods.
+    private var weekCount: Int { Self.weekCount(store: store, defaultWeek: defaultWeek, course: selection?.course) }
+
+    /// The weeks in which a meeting of this course has been moved. The site has
+    /// already taken that week out of the course and shows the moved meeting on
+    /// its own, so the week is left as it is until the meeting is put back.
+    private var lockedWeeks: Set<Int> {
+        guard let course = selection?.course, let weeks = store.calendar?.weeks else { return [] }
+        let keys = Set(course.editKeys)
+        guard !keys.isEmpty else { return [] }
+        let moved = (store.occurrenceChanges ?? []).filter { !$0.isCancelled && keys.contains($0.key) }
+        return Set(moved.compactMap { change in
+            weeks.first { $0.days.contains(change.date) || ($0.monday <= change.date && change.date <= $0.sunday && !$0.monday.isEmpty) }?.week
+        })
+    }
+
+    /// The locked weeks of an arrangement, and those of them it meets in as it opened.
+    private func locks(_ draft: ArrangementDraft) -> (locked: Set<Int>, held: Set<Int>) {
+        guard draft.id == editedArrangementID else { return ([], []) }
+        let locked = lockedWeeks
+        guard !locked.isEmpty, let opened = initialForm.arrangements.first else { return ([], []) }
+        return (locked, locked.intersection(opened.weeks.weeks(weekCount: weekCount)))
+    }
+
+    private func lockedWeeksText(_ weeks: Set<Int>) -> String {
+        "第 " + weeks.sorted().map(String.init).joined(separator: "、") + " 周"
+    }
+
+    /// Every change of weeks passes here: a pattern that would add or drop a
+    /// locked week becomes 自选 with that week left as it was.
+    private func weekBinding(_ arrangement: Binding<ArrangementDraft>) -> Binding<NativeCourseWeekPattern> {
+        let (locked, held) = locks(arrangement.wrappedValue)
+        let count = weekCount
+        return Binding(
+            get: { arrangement.wrappedValue.weeks },
+            set: { pattern in
+                var next = pattern
+                if !locked.isEmpty {
+                    let selected = Set(next.weeks(weekCount: count))
+                    let kept = selected.subtracting(locked).union(held)
+                    if kept != selected { next = NativeCourseWeekPattern(kind: .custom, custom: kept) }
+                }
+                arrangement.wrappedValue.weeks = next
+            }
+        )
+    }
+
+    /// 每周 / 单周 / 双周 / 自选; 自选 starts from the weeks the pattern gave.
+    private func weekKindBinding(_ weeks: Binding<NativeCourseWeekPattern>) -> Binding<NativeCourseWeekPattern.Kind> {
+        let count = weekCount
+        return Binding(
+            get: { weeks.wrappedValue.kind },
+            set: { kind in
+                var pattern = weeks.wrappedValue
+                if kind == .custom, pattern.kind != .custom {
+                    pattern.custom = Set(pattern.weeks(weekCount: count))
+                }
+                pattern.kind = kind
+                weeks.wrappedValue = pattern
+            }
+        )
+    }
+
+    /// The weeks control of one arrangement: the pattern, then 从 and 到 or the week chips.
+    @ViewBuilder
+    private func weekFields(_ arrangement: Binding<ArrangementDraft>) -> some View {
+        let weeks = weekBinding(arrangement)
+        let pattern = weeks.wrappedValue
+        let (locked, held) = locks(arrangement.wrappedValue)
+        let count = weekCount
+        VStack(alignment: .leading, spacing: 10) {
+            Text("周次")
+                .font(.body)
+                .foregroundStyle(.primary)
+                .accessibilityHidden(true)
+            Picker("周次", selection: weekKindBinding(weeks).animation(.snappy(duration: 0.2))) {
+                Text("每周").tag(NativeCourseWeekPattern.Kind.every)
+                Text("单周").tag(NativeCourseWeekPattern.Kind.odd)
+                Text("双周").tag(NativeCourseWeekPattern.Kind.even)
+                Text("自选").tag(NativeCourseWeekPattern.Kind.custom)
+            }
+            .pickerStyle(.segmented)
+            .disabled(saving)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        if pattern.kind == .custom {
+            weekChipPicker(weeks, locked: locked, held: held)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+        } else {
+            editorFieldRow("从") {
+                Picker("从", selection: Binding(
+                    get: { min(max(1, pattern.first), count) },
+                    set: { first in
+                        var next = weeks.wrappedValue
+                        next.first = first
+                        if let last = next.last, last < first { next.last = first }
+                        weeks.wrappedValue = next
+                    }
+                )) {
+                    ForEach(1...count, id: \.self) { week in
+                        // A held week stays inside the range.
+                        Text("第 \(week) 周").tag(week).disabled(week > (held.min() ?? count))
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .disabled(saving)
+            }
+            editorFieldRow("到") {
+                Picker("到", selection: Binding(
+                    get: { pattern.resolvedLast(weekCount: count) },
+                    set: { last in
+                        var next = weeks.wrappedValue
+                        // The last week is saved as open-ended, so a longer term still includes it.
+                        next.last = last >= count ? nil : last
+                        weeks.wrappedValue = next
+                    }
+                )) {
+                    ForEach(min(max(1, pattern.first), count)...count, id: \.self) { week in
+                        Text(week == count ? "第 \(week) 周（最后一周）" : "第 \(week) 周").tag(week)
+                            .disabled(week < (held.max() ?? 1))
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .disabled(saving)
+            }
+        }
+        if !locked.isEmpty {
+            Text("\(lockedWeeksText(locked))有调课，恢复原安排后可取消勾选。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+        }
+    }
+
+    // MARK: One arrangement
+
+    /// One "when it meets" group: weekday, periods or a time, weeks and room.
     private func arrangementCard(_ arrangement: Binding<ArrangementDraft>) -> some View {
         let draft = arrangement.wrappedValue
         let index = arrangements.firstIndex { $0.id == draft.id } ?? 0
-        let conflicts = conflictNames(draft)
+        // Times filled in for a new course are only a start: no overlap until it has a name.
+        let overlaps = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : conflictOverlaps(draft)
+        let issue = arrangementProblem(index)
+        let weeks = draft.weeks.weeks(weekCount: weekCount)
         return VStack(alignment: .leading, spacing: 6) {
-            if arrangements.count > 1 {
-                HStack {
-                    Text("上课时间 \(index + 1)")
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(arrangements.count > 1 ? "上课安排 \(index + 1)" : "上课安排")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                if index == 0, canRestoreOriginalCourse, let sourceKey = selection?.course.sourceKey {
+                    Button("使用教务安排") { restoreOriginal(sourceKey: sourceKey) }
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    if index > 0 {
-                        Button("移除", role: .destructive) {
-                            withAnimation(.snappy(duration: 0.2)) {
-                                arrangements.removeAll { $0.id == draft.id }
-                            }
-                        }
-                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.cpuBrand)
                         .disabled(saving)
-                    }
                 }
-                .padding(.horizontal, 4)
             }
+            .padding(.horizontal, 4)
             editorCard {
-                editorFieldRow("周数") {
-                    Picker("周次范围", selection: Binding(
-                        get: { draft.weekMode },
-                        set: { mode in
-                            arrangement.wrappedValue.weekMode = mode
-                            if mode == "all" {
-                                arrangement.wrappedValue.selectedWeeks = Set(weekNumberOptions)
-                            } else if mode == "current" {
-                                arrangement.wrappedValue.selectedWeeks = [defaultWeek]
-                            }
-                        }
-                    )) {
-                        Text("本周").tag("current")
-                        Text("全部周").tag("all")
-                        Text("指定周次").tag("custom")
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-                if draft.weekMode == "custom" {
-                    weekChipPicker(arrangement.selectedWeeks)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                } else {
-                    Text(draft.weekMode == "all" ? "这门课会显示在全部周次" : "第 \(defaultWeek) 周")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 10)
-                }
                 editorFieldRow("星期") {
                     Picker("星期", selection: arrangement.day) {
                         ForEach(1...7, id: \.self) { Text(dayLabel($0)).tag($0) }
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
+                    .disabled(saving)
                 }
                 // Lectures, labs and the like do not follow the periods: they take a start and an end instead.
                 editorFieldRow("方式") {
@@ -5636,10 +7323,19 @@ private struct NativeCourseEditorSheet: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
+                    .disabled(saving)
                 }
                 if draft.timeMode {
-                    editorFieldRow("开始") { timePicker(arrangement.startMinutes, label: "开始时间") }
-                    editorFieldRow("结束") { timePicker(arrangement.endMinutes, label: "结束时间") }
+                    editorFieldRow("开始") {
+                        timePicker(arrangement.startMinutes, label: "开始时间",
+                                   range: CourseClockPicker.selectableRange(
+                                       earliest: 0, latest: draft.endMinutes.map { $0 - 1 } ?? CourseClockPicker.lastMinuteOfDay))
+                    }
+                    editorFieldRow("结束") {
+                        timePicker(arrangement.endMinutes, label: "结束时间",
+                                   range: CourseClockPicker.selectableRange(
+                                       earliest: draft.startMinutes.map { $0 + 1 } ?? 0, latest: CourseClockPicker.lastMinuteOfDay))
+                    }
                     Text(timeSummary(draft))
                         .font(.caption)
                         .monospacedDigit()
@@ -5652,11 +7348,41 @@ private struct NativeCourseEditorSheet: View {
                     slotChipPicker(arrangement.slots)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) { Divider().padding(.horizontal, 14) }
+                }
+                weekFields(arrangement)
+                editorFieldRow("教室") {
+                    TextField("教室", text: arrangement.location, prompt: Text("选填"))
+                        .multilineTextAlignment(.trailing)
+                        .disabled(saving)
+                        .accessibilityLabel("教室，选填")
+                }
+                if arrangements.count > 1 {
+                    ArrangementRemoveButton {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            guard arrangements.count > 1 else { return }
+                            arrangements.removeAll { $0.id == draft.id }
+                        }
+                    }
+                    .disabled(saving)
                 }
             }
-            if !conflicts.isEmpty {
+            Group {
+                if let issue {
+                    Text(issue)
+                        .foregroundStyle(.red)
+                } else if !weeks.isEmpty {
+                    Text("\(NativeCourseArrangement.weekSummary(weeks))，共 \(weeks.count) 次")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+            ForEach(overlaps, id: \.name) { overlap in
                 // A hint only: overlapping courses can still be saved.
-                Label("与「\(conflicts.joined(separator: "」「"))」时间重叠", systemImage: "exclamationmark.triangle")
+                Label("与「\(overlap.name)」\(overlapText(overlap, day: draft.day))重叠", systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 4)
@@ -5665,29 +7391,52 @@ private struct NativeCourseEditorSheet: View {
         }
     }
 
-    /// Courses already on the timetable that this group would overlap, other
-    /// than the course being edited.
+    /// 「周三 第 3–4 节、第 1-16 周」.
+    private func overlapText(_ overlap: NativeCourseArrangement.Overlap, day: Int) -> String {
+        let slots = overlap.startSlot == overlap.endSlot
+            ? "第 \(overlap.startSlot) 节" : "第 \(overlap.startSlot)–\(overlap.endSlot) 节"
+        let weeks = overlap.weeks.isEmpty ? Array(1...weekCount) : overlap.weeks
+        return "\(dayLabel(day)) \(slots)、\(NativeCourseArrangement.weekSummary(weeks))"
+    }
+
+    /// 移除这组安排 at the foot of a group, which asks first.
+    private struct ArrangementRemoveButton: View {
+        let onRemove: () -> Void
+        @State private var confirming = false
+
+        var body: some View {
+            Button("移除这组安排", role: .destructive) { confirming = true }
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .padding(.horizontal, 14)
+                .confirmationDialog("移除这组上课安排？", isPresented: $confirming, titleVisibility: .visible) {
+                    Button("移除", role: .destructive, action: onRemove)
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("其他安排保留，保存后生效。")
+                }
+        }
+    }
+
     /// Every course some arrangement of this one sits on top of.
     private var overlappingNames: [String] {
         var names: [String] = []
         let own = name.trimmingCharacters(in: .whitespacesAndNewlines)
         for draft in arrangements {
             // A priority is per course name, so it cannot rank a course against itself.
-            for name in conflictNames(draft) where !names.contains(name) && name != own { names.append(name) }
+            for overlap in conflictOverlaps(draft) where !names.contains(overlap.name) && overlap.name != own {
+                names.append(overlap.name)
+            }
         }
         return names
     }
 
-    private func conflictNames(_ draft: ArrangementDraft) -> [String] {
+    /// Courses already on the timetable that this group would overlap, other
+    /// than the course being edited.
+    private func conflictOverlaps(_ draft: ArrangementDraft) -> [NativeCourseArrangement.Overlap] {
         guard let result = store.result else { return [] }
-        let weekList: [Int]
-        switch draft.weekMode {
-        case "all": weekList = []
-        case "current": weekList = [defaultWeek]
-        default: weekList = draft.selectedWeeks.sorted()
-        }
-        return NativeCourseArrangement(day: draft.day, slots: drawnSlots(draft), weekList: weekList, time: draftTime(draft))
-            .conflicts(in: result.cells, ignoring: Set([selection?.course.id].compactMap { $0 }), clock: { slot in
+        return NativeCourseArrangement(day: draft.day, slots: drawnSlots(draft),
+                                       weekList: draft.weeks.weekList(weekCount: weekCount), time: draftTime(draft))
+            .overlaps(in: result.cells, ignoring: Set([selection?.course.id].compactMap { $0 }), clock: { slot in
                 ScheduleSlot.all.first { $0.number == slot }.map { (start: $0.start, end: $0.end) }
             })
     }
@@ -5733,20 +7482,12 @@ private struct NativeCourseEditorSheet: View {
         arrangement.wrappedValue = draft
     }
 
-    /// A start or end time on the clock.
-    private func timePicker(_ minutes: Binding<Int?>, label: String) -> some View {
-        DatePicker(label, selection: Binding(
-            get: {
-                let value = minutes.wrappedValue ?? 8 * 60
-                return Calendar.current.date(bySettingHour: value / 60, minute: value % 60, second: 0, of: Date()) ?? Date()
-            },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                minutes.wrappedValue = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            }
-        ), displayedComponents: .hourAndMinute)
-        .labelsHidden()
-        .disabled(saving)
+    /// A start or end time on the clock, in NapTable's five-minute steps and
+    /// kept on the right side of the other end.
+    private func timePicker(_ minutes: Binding<Int?>, label: String, range: ClosedRange<Int>?) -> some View {
+        CourseClockPicker(minutes: minutes, range: range, label: label)
+            .fixedSize()
+            .disabled(saving)
     }
 
     /// "第 1–2、5 节 · 08:00–09:40、13:30–14:15"
@@ -5762,18 +7503,20 @@ private struct NativeCourseEditorSheet: View {
         return "第 \(numbers.joined(separator: "、")) 节 · \(times.joined(separator: "、"))"
     }
 
+    /// One chip per period of the bell schedule, each with its start time.
     private func slotChipPicker(_ slots: Binding<Set<Int>>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("节次")
                 .font(.body)
                 .foregroundStyle(.primary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 30), spacing: 6), count: 6), spacing: 6) {
+                .accessibilityHidden(true)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(44, slotChipWidth)), spacing: 6)], spacing: 8) {
                 ForEach(ScheduleSlot.all, id: \.number) { slot in
                     let selected = slots.wrappedValue.contains(slot.number)
                     Button {
                         if selected { slots.wrappedValue.remove(slot.number) } else { slots.wrappedValue.insert(slot.number) }
                     } label: {
-                        editorChip("\(slot.number)", selected: selected)
+                        editorChip("\(slot.number)", subtitle: slot.start.isEmpty ? nil : slot.start, selected: selected)
                     }
                     .buttonStyle(.plain)
                     .disabled(saving)
@@ -5789,63 +7532,152 @@ private struct NativeCourseEditorSheet: View {
         }
     }
 
-    private func editorChip(_ title: String, selected: Bool) -> some View {
-        Text(title)
-            .font(.caption.weight(.medium))
-            .frame(maxWidth: .infinity, minHeight: 30)
-            .foregroundStyle(selected ? Color.cpuBrand : .secondary)
-            .background {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(selected ? Color.cpuBrand.opacity(0.14) : Color(uiColor: .secondarySystemGroupedBackground))
+    private func editorChip(_ title: String, subtitle: String? = nil, selected: Bool) -> some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .font(.caption.weight(.medium).monospacedDigit())
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption2.monospacedDigit())
+                    .opacity(0.8)
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(selected ? Color.cpuBrand : Color(uiColor: .separator).opacity(0.45), lineWidth: 1)
-            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .foregroundStyle(selected ? Color.cpuBrand : .secondary)
+        .background {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(selected ? Color.cpuBrand.opacity(0.14) : Color(uiColor: .secondarySystemGroupedBackground))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(selected ? Color.cpuBrand : Color(uiColor: .separator).opacity(0.45), lineWidth: 1)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
-    private func weekChipPicker(_ selectedWeeks: Binding<Set<Int>>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("指定周")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 4)
-                // Shortcuts for the common patterns; the chips below still toggle one week at a time.
-                ForEach([("全部", 0), ("单周", 1), ("双周", 2), ("清空", 3)], id: \.1) { title, kind in
-                    Button(title) {
-                        switch kind {
-                        case 0: selectedWeeks.wrappedValue = Set(weekNumberOptions)
-                        case 1: selectedWeeks.wrappedValue = Set(weekNumberOptions.filter { $0 % 2 == 1 })
-                        case 2: selectedWeeks.wrappedValue = Set(weekNumberOptions.filter { $0 % 2 == 0 })
-                        default: selectedWeeks.wrappedValue = []
-                        }
+    /// 自选: every week of the term as a chip, at full height, with shortcuts above.
+    private func weekChipPicker(_ weeks: Binding<NativeCourseWeekPattern>, locked: Set<Int>, held: Set<Int>) -> some View {
+        let count = weekCount
+        let selection = weeks.wrappedValue.custom
+        func select(_ value: Set<Int>) {
+            var next = weeks.wrappedValue
+            next.custom = value
+            weeks.wrappedValue = next
+        }
+        // 本周 is 药大拾间's own: a course added for this week only.
+        let shortcuts: [(String, () -> Void)] = [
+            ("全选", { select(Set(1...count)) }),
+            ("单周", { select(Set((1...count).filter { $0 % 2 == 1 })) }),
+            ("双周", { select(Set((1...count).filter { $0 % 2 == 0 })) }),
+            ("本周", { select([min(max(1, defaultWeek), count)]) }),
+            ("清空", { select([]) }),
+        ]
+        return VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(shortcuts.indices, id: \.self) { weekShortcut(shortcuts[$0].0, action: shortcuts[$0].1) }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 8) {
+                    ForEach(shortcuts.indices, id: \.self) { weekShortcut(shortcuts[$0].0, action: shortcuts[$0].1) }
+                }
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(44, weekChipWidth)), spacing: 6)], spacing: 6) {
+                ForEach(1...count, id: \.self) { week in
+                    let selected = selection.contains(week)
+                    Button {
+                        var value = selection
+                        if selected { value.remove(week) } else { value.insert(week) }
+                        select(value)
+                    } label: {
+                        editorChip("\(week)", selected: selected)
                     }
-                    .font(.caption.weight(.semibold))
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.cpuBrand)
-                    .disabled(saving)
+                    // A week with a moved meeting cannot be changed here.
+                    .disabled(saving || locked.contains(week))
+                    .opacity(locked.contains(week) ? 0.55 : 1)
+                    .accessibilityLabel("第 \(week) 周")
+                    .accessibilityValue(locked.contains(week) ? "有调课，恢复原安排后可取消勾选" : "")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+        }
+    }
 
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 30), spacing: 6), count: 6), spacing: 6) {
-                    ForEach(weekNumberOptions, id: \.self) { week in
-                        let selected = selectedWeeks.wrappedValue.contains(week)
-                        Button {
-                            if selected { selectedWeeks.wrappedValue.remove(week) } else { selectedWeeks.wrappedValue.insert(week) }
-                        } label: {
-                            editorChip("\(week)", selected: selected)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(saving)
-                        .accessibilityLabel("第 \(week) 周")
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .frame(maxHeight: 132)
+    private func weekShortcut(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(.cpuBrand)
+            .disabled(saving)
+    }
+}
+
+/// The course editor's clock: a compact UIDatePicker, because SwiftUI's
+/// DatePicker has no minute interval. NapTable's class-time picker steps by
+/// five minutes and only offers times on the right side of the other end; a
+/// time already saved off the five-minute grid stays as it is until changed.
+@available(iOS 17.0, *)
+private struct CourseClockPicker: UIViewRepresentable {
+    static let minuteInterval = 5
+    static let lastMinuteOfDay = 23 * 60 + 59
+
+    @Binding var minutes: Int?
+    let range: ClosedRange<Int>?
+    let label: String
+
+    /// NapTable's `selectableRange`: both ends rounded inwards to the step.
+    static func selectableRange(earliest: Int, latest: Int) -> ClosedRange<Int>? {
+        guard earliest <= latest else { return nil }
+        let lower = (earliest + minuteInterval - 1) / minuteInterval * minuteInterval
+        let upper = latest / minuteInterval * minuteInterval
+        return lower <= upper ? lower...upper : nil
+    }
+
+    private static var midnight: Date { Calendar.current.startOfDay(for: Date()) }
+
+    private static func date(at minutes: Int) -> Date {
+        Calendar.current.date(byAdding: .minute, value: minutes, to: midnight) ?? midnight
+    }
+
+    func makeUIView(context: Context) -> UIDatePicker {
+        let picker = UIDatePicker()
+        picker.datePickerMode = .time
+        picker.preferredDatePickerStyle = .compact
+        picker.minuteInterval = Self.minuteInterval
+        picker.accessibilityLabel = label
+        picker.setContentHuggingPriority(.required, for: .horizontal)
+        picker.setContentCompressionResistancePriority(.required, for: .horizontal)
+        picker.addAction(UIAction { [weak picker] _ in
+            guard let picker else { return }
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: picker.date)
+            var chosen = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+            if let range = context.coordinator.range { chosen = min(max(chosen, range.lowerBound), range.upperBound) }
+            context.coordinator.minutes.wrappedValue = chosen
+        }, for: .valueChanged)
+        return picker
+    }
+
+    func updateUIView(_ picker: UIDatePicker, context: Context) {
+        context.coordinator.minutes = $minutes
+        context.coordinator.range = range
+        picker.minimumDate = range.map { Self.date(at: $0.lowerBound) }
+        picker.maximumDate = range.map { Self.date(at: $0.upperBound) }
+        let date = Self.date(at: minutes ?? 8 * 60)
+        if picker.date != date { picker.setDate(date, animated: false) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(minutes: $minutes, range: range) }
+
+    final class Coordinator {
+        var minutes: Binding<Int?>
+        var range: ClosedRange<Int>?
+        init(minutes: Binding<Int?>, range: ClosedRange<Int>?) {
+            self.minutes = minutes
+            self.range = range
         }
     }
 }
@@ -5958,20 +7790,6 @@ private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
-@MainActor
-private enum NativeScheduleSharePresenter {
-    static func writeImage(_ image: UIImage, fileName: String) -> URL? {
-        guard let data = image.pngData() else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        do {
-            try data.write(to: url, options: .atomic)
-            return url
-        } catch {
-            return nil
-        }
-    }
-}
-
 private struct NativeScheduleSharePayload: Identifiable {
     let id = UUID()
     let items: [Any]
@@ -5987,16 +7805,6 @@ private struct NativeScheduleToolPressStyle: ButtonStyle {
             .scaleEffect(!highlight && configuration.isPressed ? 0.95 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
-}
-
-private struct NativeActivityView: UIViewControllerRepresentable {
-    let activityItems: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 #Preview {

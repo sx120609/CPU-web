@@ -40,7 +40,7 @@ enum NativeSchedulePalette {
     }
 
     static func tone(name: String, palette: String, dark: Bool) -> Tone {
-        if let simple = simple[palette] {
+        if let simple = simpleTheme(palette) {
             let background = dark ? simple.bg.mixed(with: RGBA(0x101c19), weight: 0.32) : simple.bg
             return Tone(top: background, bottom: background,
                         border: dark ? simple.border.mixed(with: RGBA(0xffffff), weight: 0.72) : simple.border,
@@ -74,7 +74,40 @@ enum NativeSchedulePalette {
     ]
 
     /// The accent of a single-color palette; nil for the per-course palette.
-    static func brand(for palette: String) -> RGBA? { simple[palette]?.border }
+    static func brand(for palette: String) -> RGBA? { simpleTheme(palette)?.border }
+
+    // MARK: Custom colour
+
+    /// A colour the user picked is carried in the palette key itself,
+    /// `custom-RRGGBB`, so everything that already follows the key (the
+    /// timetable, the Watch sync, the share picture) follows the colour too.
+    /// Only this device knows the key; it is never sent to Web or the server.
+    static let customPrefix = "custom-"
+    /// The first custom colour offered: the app's own teal.
+    static let defaultCustomColor: UInt32 = 0x0F8F7F
+
+    static func customPalette(_ hex: UInt32) -> String {
+        customPrefix + String(format: "%06X", hex & 0xFFFFFF)
+    }
+
+    static func customColor(in palette: String) -> UInt32? {
+        guard palette.hasPrefix(customPrefix) else { return nil }
+        let digits = palette.dropFirst(customPrefix.count)
+        guard digits.count == 6 else { return nil }
+        return UInt32(digits, radix: 16)
+    }
+
+    static func isCustom(_ palette: String) -> Bool { customColor(in: palette) != nil }
+
+    /// The Web single-colour themes, and a custom colour built the same way:
+    /// a near-white page tint, the colour itself as the border and accent, and
+    /// a deep shade of it for text.
+    private static func simpleTheme(_ palette: String) -> (bg: RGBA, border: RGBA, text: RGBA)? {
+        if let theme = simple[palette] { return theme }
+        guard let hex = customColor(in: palette) else { return nil }
+        let brand = RGBA(hex)
+        return (RGBA(0xffffff).mixed(with: brand, weight: 0.96), brand, brand.mixed(with: RGBA(0x000000), weight: 0.62))
+    }
 
     static func hsl(_ hue: Double, _ saturation: Double, _ lightness: Double, _ alpha: Double = 1) -> RGBA {
         let s = saturation / 100, l = lightness / 100

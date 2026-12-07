@@ -104,24 +104,41 @@ struct NativeAgendaOccurrence: Equatable, Identifiable {
     }
 }
 
-/// A timed item's place in a week column, in points down the column's periods.
+/// A timed item's place in a week column, in points down the column's periods. Items in free
+/// time that cover each other too much share one cell (`entries`, earliest first).
 struct NativeAgendaChip: Equatable, Identifiable {
-    let entry: NativeAgendaOccurrence
+    let entries: [NativeAgendaOccurrence]
     let y: CGFloat
     let height: CGFloat
-    /// It meets a class: drawn as a thin bar on the class's right border, with no text, so
-    /// the class's name stays readable. Only items in free time carry their title on the grid.
+    /// It starts during a class: no card of its own, but a count on that class's card, so the
+    /// class's name stays readable. Only items in free time carry their title on the grid.
     let beside: Bool
+    /// The index in `courses` of the class an item `beside` belongs to.
+    let course: Int?
+    /// Where each of `entries` really starts down the column, before its card was lifted or
+    /// merged: a merged cell marks each one there with a dot.
+    let marks: [CGFloat]
 
+    init(entries: [NativeAgendaOccurrence], y: CGFloat, height: CGFloat, beside: Bool, course: Int? = nil,
+         marks: [CGFloat]? = nil) {
+        self.entries = entries
+        self.y = y
+        self.height = height
+        self.beside = beside
+        self.course = course
+        self.marks = marks ?? entries.map { _ in y }
+    }
+
+    init(entry: NativeAgendaOccurrence, y: CGFloat, height: CGFloat, beside: Bool, course: Int? = nil, mark: CGFloat? = nil) {
+        self.init(entries: [entry], y: y, height: height, beside: beside, course: course, marks: [mark ?? y])
+    }
+
+    /// The item the cell shows on its face.
+    var entry: NativeAgendaOccurrence { entries[0] }
     var id: String { entry.id }
 
-    /// Width of the bar an item beside a class is drawn as.
-    static let besideWidth: CGFloat = 4
-
     func frame(columnWidth: CGFloat) -> CGRect {
-        let width = beside ? Self.besideWidth : max(12, columnWidth - 2)
-        // Beside a class the bar sits on the class's right border, clear of its text.
-        return CGRect(x: beside ? columnWidth - width - 0.5 : 1, y: y, width: width, height: height)
+        CGRect(x: 1, y: y, width: max(12, columnWidth - 2), height: height)
     }
 }
 
@@ -131,13 +148,13 @@ struct NativeAgendaReminder: Equatable {
     let at: Date
     let title: String
     let text: String
+    /// Tells apart two reminders of one occurrence (an exam's day-ahead and 30-minute ones).
+    var slot = ""
 }
 
 enum NativeAgendaRules {
     private static let dayMilliseconds: Double = 86_400_000
     private static let chinaOffset: Double = 8 * 3_600_000
-    /// An item without an end takes this long on the grid, so it can be read and tapped.
-    private static let untimedSpan = 45
 
     /// Days since 1970-01-01 for a valid "yyyy-MM-dd".
     static func dayNumber(_ date: String) -> Int? {
@@ -190,11 +207,15 @@ enum NativeAgendaRules {
     }
 
     /// What is still to do: past to-dos left unticked (oldest first), then the ones without a day,
-    /// in the order they were added (Web `agendaOpen`).
+    /// in the order they were added (Web `agendaOpen`). A to-do is owed until it is ticked, its
+    /// time or not, as NapTable keeps an overdue deadline listed; homework is given the time of
+    /// the class it is due at, and would otherwise drop out the day after. An event of a day
+    /// gone by is over unless it had no time.
     static func openTodos(_ items: [NativeAgendaItem], today: String) -> [NativeAgendaItem] {
         let candidates = items.filter { !$0.repeats && !$0.done }
         let base = dayNumber(today) ?? 0
-        let overdue = candidates.filter { $0.start.isEmpty && (dayNumber($0.date).map { $0 < base } ?? false) }.sorted { $0.date < $1.date }
+        let overdue = candidates.filter { ($0.start.isEmpty || $0.kind == "todo") && (dayNumber($0.date).map { $0 < base } ?? false) }
+            .sorted { ($0.date, $0.start) < ($1.date, $1.start) }
         return overdue + candidates.filter { $0.date.isEmpty }.sorted { $0.createdAt < $1.createdAt }
     }
 
@@ -207,10 +228,23 @@ enum NativeAgendaRules {
     static func homework(_ items: [NativeAgendaItem], course: String) -> [NativeAgendaItem] {
         let name = course.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return [] }
-        return items.filter { item in
-            item.kind == "todo" && !item.done && !item.repeats && (item.title.hasPrefix(name + "：") || item.title.hasPrefix(name + ":"))
-        }
+        return items.filter { item in !item.done && !item.repeats && isHomework(item, course: name) }
         .sorted { ($0.date.isEmpty ? "9999" : $0.date, $0.createdAt) < ($1.date.isEmpty ? "9999" : $1.date, $1.createdAt) }
+    }
+
+    /// The homework of `course` already ticked off, newest due date first, undated last: the
+    /// course sheet keeps them under a folded 「已完成 · N」.
+    static func finishedHomework(_ items: [NativeAgendaItem], course: String) -> [NativeAgendaItem] {
+        let name = course.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return [] }
+        return items.filter { item in item.done && !item.repeats && isHomework(item, course: name) }
+            .sorted { ($0.date.isEmpty ? "0000" : $0.date, $0.start, $0.createdAt) > ($1.date.isEmpty ? "0000" : $1.date, $1.start, $1.createdAt) }
+    }
+
+    /// Whether `item` is a to-do written for `course`, open or not.
+    static func isHomework(_ item: NativeAgendaItem, course: String) -> Bool {
+        let name = course.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && item.kind == "todo" && (item.title.hasPrefix(name + "：") || item.title.hasPrefix(name + ":"))
     }
 
     /// A new piece of homework for `course`, due when the course next meets (`due`, at `start`)
@@ -228,6 +262,90 @@ enum NativeAgendaRules {
 
     /// Today in China time.
     static func today(_ now: Date = Date()) -> String { chinaParts(now).date }
+
+    /// `clock` ("HH:mm", or the start of the day when empty) on `date`, China time.
+    static func moment(_ date: String, _ clock: String = "") -> Date? {
+        guard let day = dayNumber(date) else { return nil }
+        let minute = minutes(clock) ?? 0
+        return Date(timeIntervalSince1970: (Double(day) * dayMilliseconds + Double(minute) * 60_000 - chinaOffset) / 1000)
+    }
+
+    private static func weekdayName(_ date: String) -> String {
+        weekday(date).map { ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][$0 - 1] } ?? ""
+    }
+
+    /// The day of one item, as NapTable writes a deadline: 「今天 18:00」, 「明天 18:00」,
+    /// 「10 月 23 日 周五 18:00」 this year and 「2027 年 1 月 5 日 18:00」 in another. Without
+    /// a time the clock is left off. Section titles keep `AgendaText.dayTitle`.
+    static func deadlineText(date: String, start: String = "", now: Date = Date()) -> String {
+        guard let day = dayNumber(date), let base = dayNumber(today(now)) else { return "" }
+        let clock = minutes(start) != nil ? " " + start : ""
+        let parts = date.split(separator: "-").compactMap { Int($0) }
+        switch day - base {
+        case 0: return "今天" + clock
+        case 1: return "明天" + clock
+        default:
+            if date.prefix(4) == today(now).prefix(4) { return "\(parts[1]) 月 \(parts[2]) 日 \(weekdayName(date))" + clock }
+            return "\(parts[0]) 年 \(parts[1]) 月 \(parts[2]) 日" + clock
+        }
+    }
+
+    /// An open to-do past its due: its time, or the whole day when it has none. Events are never
+    /// overdue; their time has only passed.
+    static func isOverdue(_ item: NativeAgendaItem, on date: String, now: Date) -> Bool {
+        guard item.kind == "todo", let day = dayNumber(date), let base = dayNumber(today(now)) else { return false }
+        if minutes(item.start) != nil, let due = moment(date, item.start) { return due < now }
+        return day < base
+    }
+
+    /// How long an open to-do has been overdue, one wording for the list, the course sheet and
+    /// the widget. With a time it is NapTable's elapsed rule: 「逾期不足 1 小时」, then whole hours,
+    /// then whole 24-hour days; without one, calendar days. Nil when it is not overdue.
+    static func overdueText(_ item: NativeAgendaItem, on date: String, now: Date) -> String? {
+        guard isOverdue(item, on: date, now: now) else { return nil }
+        if minutes(item.start) != nil, let due = moment(date, item.start) {
+            let elapsed = now.timeIntervalSince(due)
+            if elapsed < 3_600 { return "逾期不足 1 小时" }
+            if elapsed < 86_400 { return "逾期 \(Int(elapsed / 3_600)) 小时" }
+            return "逾期 \(Int(elapsed / 86_400)) 天"
+        }
+        let days = (dayNumber(today(now)) ?? 0) - (dayNumber(date) ?? 0)
+        return "逾期 \(max(1, days)) 天"
+    }
+
+    /// How far off an item's time is (NapTable's `remaining`): a later day counts calendar days,
+    /// 「还有 N 天」; the same day whole hours or minutes (at least 1). A time gone by reads
+    /// `overdueText` for a to-do and 「时间已过 N 分钟/小时/天」 for an event. Nil for an undated
+    /// item, and for an all-day one on its day or after it.
+    static func remainingText(_ item: NativeAgendaItem, on date: String, now: Date) -> String? {
+        if let overdue = overdueText(item, on: date, now: now) { return overdue }
+        guard let day = dayNumber(date), let base = dayNumber(today(now)) else { return nil }
+        guard minutes(item.start) != nil, let at = moment(date, item.start) else {
+            return day > base ? "还有 \(day - base) 天" : nil
+        }
+        let seconds = at.timeIntervalSince(now)
+        if seconds >= 0, day > base { return "还有 \(day - base) 天" }
+        let magnitude = abs(seconds)
+        let amount = seconds <= -86_400 ? "\(Int(magnitude / 86_400)) 天"
+            : magnitude >= 3_600 ? "\(Int(magnitude / 3_600)) 小时" : "\(max(1, Int(magnitude / 60))) 分钟"
+        return (seconds >= 0 ? "还有 " : "时间已过 ") + amount
+    }
+
+    /// The time line of a row in the course sheet, NapTable's: 「截止 · 今天 18:00」 (「开始」 for
+    /// an event, 「全天」 for one without a time, 「考试」 for an exam), 「结束 · …」 while an event is on, 「 · 已逾期」 once an open
+    /// to-do is past due, and 「未设日期」 without a day. `overdue` draws it in red.
+    static func dueLine(_ entry: NativeAgendaOccurrence, now: Date) -> (text: String, overdue: Bool) {
+        let item = entry.item
+        guard dayNumber(entry.date) != nil else { return ("未设日期", false) }
+        if item.kind != "todo", !entry.done, let start = moment(entry.date, item.start), minutes(item.start) != nil,
+           minutes(item.end) != nil, let end = moment(entry.date, item.end), start <= now, now < end {
+            return ("结束 · " + deadlineText(date: entry.date, start: item.end, now: now), false)
+        }
+        // 教务's exams (`NativeExamRules.isExam`); an event without a time has no start to name.
+        let label = item.kind == "todo" ? "截止" : item.id.hasPrefix("exam:") ? "考试" : item.start.isEmpty ? "全天" : "开始"
+        let overdue = !entry.done && isOverdue(item, on: entry.date, now: now)
+        return (label + " · " + deadlineText(date: entry.date, start: item.start, now: now) + (overdue ? " · 已逾期" : ""), overdue)
+    }
 
     static func occurs(_ item: NativeAgendaItem, on date: String) -> Bool {
         guard let first = dayNumber(item.date), let day = dayNumber(date), day >= first else { return false }
@@ -257,6 +375,20 @@ enum NativeAgendaRules {
             .map { NativeAgendaOccurrence(item: $0, date: date, done: isDone($0, on: date)) }
     }
 
+    /// The timed items of a day, shared out among the day timeline's class groups so the day
+    /// reads in clock order. `starts` holds each group's first bell in minutes, in the order
+    /// the groups are drawn; bucket `n` goes above group `n`, and the last one under them all.
+    /// An item at the minute a class starts goes above it. Items without a time are left out.
+    static func timelineBuckets(_ entries: [NativeAgendaOccurrence], before starts: [Int?]) -> [[NativeAgendaOccurrence]] {
+        var buckets = Array(repeating: [NativeAgendaOccurrence](), count: starts.count + 1)
+        for entry in entries {
+            guard let minute = minutes(entry.item.start) else { continue }
+            let index = starts.firstIndex { start in start.map { minute <= $0 } ?? false } ?? starts.count
+            buckets[index].append(entry)
+        }
+        return buckets
+    }
+
     /// A day with all-day items or to-dos still open: a dot in the week header.
     static func headerDot(_ items: [NativeAgendaItem], date: String) -> Bool {
         on(items, date: date).contains { $0.item.start.isEmpty && !$0.done }
@@ -284,23 +416,113 @@ enum NativeAgendaRules {
     }
 
     /// The timed items of a day for a week column. `courses` are the periods its classes take.
+    /// NapTable's placement: an item whose start falls on a class (one before the first
+    /// period is pinned onto period 1) belongs to that class. Any other gets a card whose top
+    /// is its time, at least a period tall (its length when it has an end), stopped at the
+    /// next class and the foot of the column. Squeezed under min(half a period, 22pt), or past
+    /// the last period, the card is lifted instead, never over the class above it. One that
+    /// still cannot get that much (a short break) counts with the nearer class instead.
+    /// A finished item leaves the grid, as NapTable's completed notes do; the day list and the
+    /// month keep it, struck through, so the tick can be undone there.
     static func chips(_ items: [NativeAgendaItem], date: String, rows: [NativeSchedulePeriod], rowHeight: CGFloat,
                       gap: CGFloat, courses: [ClosedRange<Int>]) -> [NativeAgendaChip] {
-        let bottom = max(0, CGFloat(rows.count) * (rowHeight + gap) - gap)
-        return on(items, date: date).compactMap { entry in
-            guard let start = minutes(entry.item.start) else { return nil }
-            let end = minutes(entry.item.end).flatMap { $0 > start ? $0 : nil } ?? start + untimedSpan
-            let y = min(gridOffset(start, rows: rows, rowHeight: rowHeight, gap: gap), max(0, bottom - 20))
-            let height = max(20, min(gridOffset(end, rows: rows, rowHeight: rowHeight, gap: gap) - y, max(20, bottom - y)))
-            // Where each course is drawn, as the Web grid decides: an item pinned onto a class (one
-            // before the first period, say) keeps beside it too.
-            let step = rowHeight + gap
-            let beside = courses.contains { range in
-                CGFloat(range.lowerBound - 1) * step < y + height && y < CGFloat(range.upperBound) * step - gap
+        let step = rowHeight + gap
+        let height = max(0, CGFloat(rows.count) * step - gap)
+        guard rowHeight > 0, height > 0 else { return [] }
+        let obstacles = courses.map { CGFloat($0.lowerBound - 1) * step...max(CGFloat($0.lowerBound - 1) * step, CGFloat($0.upperBound) * step - gap) }
+        let minimum = min(rowHeight / 2, 22)
+        let placed: [NativeAgendaChip] = on(items, date: date).compactMap { entry in
+            guard !entry.done, let start = minutes(entry.item.start) else { return nil }
+            let offset = gridOffset(start, rows: rows, rowHeight: rowHeight, gap: gap)
+            let y = min(max(0, offset), height)
+            let length = minutes(entry.item.end).flatMap { $0 > start ? gridOffset($0, rows: rows, rowHeight: rowHeight, gap: gap) - offset : nil } ?? 0
+            if let index = obstacles.firstIndex(where: { $0.contains(y) }) {
+                return NativeAgendaChip(entry: entry, y: y, height: max(0, length), beside: true, course: index)
             }
-            return NativeAgendaChip(entry: entry, y: y, height: height, beside: beside)
+            var top = y
+            let desired = max(length, rowHeight)
+            let above = obstacles.filter { $0.upperBound <= top }.map(\.upperBound).max() ?? 0
+            if top + desired > height { top = max(above, height - desired) }
+            let below = obstacles.filter { $0.lowerBound > top }.map(\.lowerBound).min() ?? height
+            let bottom = min(top + desired, below, height)
+            if bottom - top < minimum { top = max(above, bottom - minimum) }
+            // NapTable has no rule for a break too short to hold a card (a 日程 at 09:45
+            // between two classes): its card would be a sliver nobody can tap. It goes with
+            // the class it is nearer to instead, the earlier one on a tie, as a count on
+            // that card, like an item that starts during a class.
+            if bottom - top < minimum {
+                let before = obstacles.indices.filter { obstacles[$0].upperBound <= y }.max { obstacles[$0].upperBound < obstacles[$1].upperBound }
+                let after = obstacles.indices.filter { obstacles[$0].lowerBound > y }.min { obstacles[$0].lowerBound < obstacles[$1].lowerBound }
+                let nearer = switch (before, after) {
+                case let (before?, after?): y - obstacles[before].upperBound <= obstacles[after].lowerBound - y ? before : after
+                case let (before, after): before ?? after
+                }
+                if let nearer { return NativeAgendaChip(entry: entry, y: y, height: 0, beside: true, course: nearer) }
+            }
+            return NativeAgendaChip(entry: entry, y: top, height: bottom - top, beside: false, mark: y)
         }
+        return placed.filter(\.beside) + clusters(placed.filter { !$0.beside })
     }
+
+    /// The items each class carries, by its index in `courses`, in the order they start.
+    static func attached(_ chips: [NativeAgendaChip]) -> [Int: [NativeAgendaOccurrence]] {
+        var result: [Int: [NativeAgendaOccurrence]] = [:]
+        for chip in chips where chip.beside {
+            if let course = chip.course { result[course, default: []].append(contentsOf: chip.entries) }
+        }
+        return result
+    }
+
+    /// NapTable's cells for notes in free time: in order down the column (then by time, then
+    /// id), an item joins the cell above when they overlap by more than min(8pt, a fifth of
+    /// either); the cell then spans both. A slight overlap keeps two cells, the later one
+    /// covering the earlier one's bottom edge.
+    static func clusters(_ chips: [NativeAgendaChip]) -> [NativeAgendaChip] {
+        let ordered = chips.sorted { a, b in
+            if a.y != b.y { return a.y < b.y }
+            if a.entry.item.start != b.entry.item.start { return a.entry.item.start < b.entry.item.start }
+            return a.entry.id < b.entry.id
+        }
+        var cells: [NativeAgendaChip] = []
+        var group: [NativeAgendaOccurrence] = []
+        var marks: [CGFloat] = []
+        var top: CGFloat = 0
+        var bottom: CGFloat = 0
+        func flush() {
+            if !group.isEmpty { cells.append(NativeAgendaChip(entries: group, y: top, height: bottom - top, beside: false, marks: marks)) }
+        }
+        for chip in ordered {
+            let overlap = min(bottom, chip.y + chip.height) - max(top, chip.y)
+            let allowance = min(8, (bottom - top) / 5, chip.height / 5)
+            if !group.isEmpty, overlap > allowance {
+                group.append(chip.entry)
+                marks.append(chip.marks.first ?? chip.y)
+                top = min(top, chip.y)
+                bottom = max(bottom, chip.y + chip.height)
+            } else {
+                flush()
+                group = [chip.entry]
+                marks = [chip.marks.first ?? chip.y]
+                top = chip.y
+                bottom = chip.y + chip.height
+            }
+        }
+        flush()
+        return cells
+    }
+
+    /// The time on a week cell: 「课前 」 or 「课后 」 when it falls outside the periods, then
+    /// the start, then 「 截止」 for a to-do (NapTable's caption).
+    static func chipCaption(_ entry: NativeAgendaOccurrence, rows: [NativeSchedulePeriod]) -> String {
+        let minute = minutes(entry.item.start) ?? 0
+        let first = rows.first.flatMap { minutes($0.startTime) } ?? 0
+        let last = rows.last.flatMap { minutes($0.endTime) } ?? 1440
+        let edge = minute < first ? "课前 " : minute > last ? "课后 " : ""
+        return edge + entry.item.start + (entry.item.kind == "todo" ? " 截止" : "")
+    }
+
+    /// 「截止」 for a to-do and 「定时」 for an event, as a popover row or long-press preview says.
+    static func timeKind(_ item: NativeAgendaItem) -> String { item.kind == "todo" ? "截止" : "定时" }
 
     private static func chinaParts(_ date: Date) -> (date: String, minutes: Int) {
         let shifted = date.timeIntervalSince1970 * 1000 + chinaOffset
@@ -344,6 +566,8 @@ enum NativeAgendaRules {
     }
 
     /// The reminders due in (from, until], earliest first; an occurrence already ticked off is skipped.
+    /// 教务's exams are also reminded of 30 minutes before they start, as NapTable reminds of
+    /// anything one has to attend; the two stay apart by `slot`.
     static func reminders(_ items: [NativeAgendaItem], from: Date, until: Date, limit: Int) -> [NativeAgendaReminder] {
         guard let today = dayNumber(chinaParts(from).date),
               let lastDay = dayNumber(chinaParts(until.addingTimeInterval(7 * 86_400)).date) else { return [] }
@@ -354,18 +578,18 @@ enum NativeAgendaRules {
             while day <= lastDay {
                 let date = Self.date(ofDay: day)
                 if occurs(item, on: date), !isDone(item, on: date) {
+                    func moment(_ minute: Int) -> Date {
+                        Date(timeIntervalSince1970: (Double(day) * dayMilliseconds + Double(minute) * 60_000 - chinaOffset) / 1000)
+                    }
                     let clock = minutes(item.start).map { $0 - item.remind } ?? 8 * 60 - (item.remind >= 1440 ? 1440 : 0)
-                    let at = Date(timeIntervalSince1970: (Double(day) * dayMilliseconds + Double(clock) * 60_000 - chinaOffset) / 1000)
-                    if at > from, at <= until {
-                        var when: [String] = []
-                        if day != today {
-                            when.append(day == today + 1 ? "明天" : "\(Int(date.dropFirst(5).prefix(2)) ?? 0)月\(Int(date.suffix(2)) ?? 0)日")
-                        }
-                        if !item.start.isEmpty { when.append(item.end.isEmpty ? item.start : "\(item.start)–\(item.end)") }
-                        if !item.location.isEmpty { when.append(item.location) }
-                        result.append(NativeAgendaReminder(id: item.id, date: date, at: at,
-                                                           title: String("日程提醒 · \(item.title)".prefix(60)),
-                                                           text: when.joined(separator: " · ")))
+                    var points = [(at: moment(clock), lead: item.remind, slot: "")]
+                    if item.id.hasPrefix("exam:"), let start = minutes(item.start), item.remind != 30 {
+                        points.append((at: moment(start - 30), lead: 30, slot: "30"))
+                    }
+                    for point in points where point.at > from && point.at <= until {
+                        let words = reminderWords(item, date: date, lead: point.lead, at: point.at)
+                        result.append(NativeAgendaReminder(id: item.id, date: date, at: point.at, title: String(words.title.prefix(60)),
+                                                           text: words.body, slot: point.slot))
                     }
                 }
                 if !item.repeats { break }
@@ -373,6 +597,37 @@ enum NativeAgendaRules {
             }
         }
         return Array(result.sorted { $0.at < $1.at }.prefix(limit))
+    }
+
+    /// NapTable's notification wording, by kind and lead: 「明天截止：X」 「还有 2 小时截止：X」
+    /// 「还有 30 分钟开始：X」 「开始时间到了：X」 (考试 for an exam), the body 「明天 18:00 截止。」,
+    /// 「14:00 开始，请提前做好准备。」 or 「14:00 开始，请准时参加。」, then the place.
+    private static func reminderWords(_ item: NativeAgendaItem, date: String, lead: Int, at: Date) -> (title: String, body: String) {
+        let exam = item.id.hasPrefix("exam:")
+        // An exam's title already starts with 考试; the verb says it.
+        let name = exam && item.title.hasPrefix("考试 · ") ? String(item.title.dropFirst(5)) : item.title
+        let verb = item.kind == "todo" ? "截止" : exam ? "考试" : "开始"
+        let sameDay = chinaParts(at).date == date
+        let day = sameDay ? "今天" : "明天"
+        let title: String
+        var body: String
+        if item.start.isEmpty {
+            // A whole day has no time to count down to.
+            title = item.kind == "todo" ? "\(day)截止：\(name)" : "\(day)：\(name)"
+            body = item.kind == "todo" ? "\(day)截止。" : "\(day)全天。"
+        } else {
+            let time = sameDay ? item.start : "明天 " + item.start
+            if lead == 0 {
+                title = "\(verb)时间到了：\(name)"
+                body = item.kind == "todo" ? "\(time) 截止。" : "\(time) \(verb)，请准时参加。"
+            } else {
+                title = !sameDay ? "明天\(verb)：\(name)"
+                    : lead % 60 == 0 ? "还有 \(lead / 60) 小时\(verb)：\(name)" : "还有 \(lead) 分钟\(verb)：\(name)"
+                body = item.kind == "todo" ? "\(time) 截止。" : "\(time) \(verb)，请提前做好准备。"
+            }
+        }
+        if !item.location.isEmpty { body += "地点：\(item.location)" }
+        return (title, body)
     }
 }
 

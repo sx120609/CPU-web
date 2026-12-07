@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 // 日程 over the timetable: the editor for one item and 日程与待办 (a line to jot one down, the
-// open to-dos, the next seven days and 微信和 QQ 也提醒). Every change goes through the page
+// open to-dos, the next seven days and 微信也提醒). Every change goes through the page
 // (NativeAgendaService), the same records as the Web timetable, Android, HarmonyOS and 药大拾间 NEXT.
 
 /// The sheet `NativeAgendaService.presentation` asks for.
@@ -65,6 +65,12 @@ enum AgendaText {
         }
     }
 
+    /// One item's day and time, as NapTable writes a deadline (`NativeAgendaRules.deadlineText`):
+    /// 「今天 18:00」, 「10 月 23 日 周五 18:00」, the year when it is another.
+    static func deadline(date: String, start: String = "", now: Date = Date()) -> String {
+        NativeAgendaRules.deadlineText(date: date, start: start, now: now)
+    }
+
     static func dayTitle(_ date: String) -> String {
         let weekday = NativeAgendaRules.weekday(date).map { weekdays[$0 - 1] } ?? ""
         return "\(shortDay(date)) · \(weekday)"
@@ -91,7 +97,7 @@ enum AgendaText {
     }
 
     static func summary(_ draft: NativeAgendaDraft) -> String {
-        var parts = [draft.date.isEmpty ? "不设日期" : shortDay(draft.date)]
+        var parts = [draft.date.isEmpty ? "不设日期" : deadline(date: draft.date)]
         if !draft.start.isEmpty { parts.append(draft.end.isEmpty ? draft.start : "\(draft.start)–\(draft.end)") }
         if let label = repeatChoices.first(where: { $0.0 == draft.repeatRule && $0.0 != "none" })?.1 { parts.append(label) }
         if draft.remind >= 0 { parts.append("提醒") }
@@ -291,16 +297,15 @@ struct NativeAgendaEditor: View {
         .toolbar {
             if onDone == nil {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button { dismiss() } label: { Label("取消", systemImage: "xmark") }
+                        .scheduleDismissButtonStyle()
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
-                if saving {
-                    ProgressView()
-                } else {
-                    Button(isNew ? "添加" : "保存", action: save)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
+                // The checkmark stays in place while saving, only disabled.
+                Button(action: save) { Label(isNew ? "添加" : "保存", systemImage: "checkmark") }
+                    .scheduleSaveButtonStyle()
+                    .disabled(saving || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .confirmationDialog("删除「\(original.title)」？", isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -529,7 +534,7 @@ struct NativeAgendaEditor: View {
 }
 
 /// 日程与待办, from the timetable's tools: a line to jot one down, the to-dos still open, the
-/// next seven days and the 微信和 QQ 也提醒 switch. A day's items are on the timetable itself.
+/// next seven days and the 微信也提醒 switch. A day's items are on the timetable itself.
 @available(iOS 17.0, *)
 struct NativeAgendaListView: View {
     @ObservedObject private var service = NativeAgendaService.shared
@@ -579,8 +584,13 @@ struct NativeAgendaListView: View {
                         let todos = NativeAgendaRules.openTodos(service.items, today: NativeAgendaRules.today())
                         if todos.isEmpty { Text("没有待办").foregroundStyle(.secondary) }
                         ForEach(todos) { item in
-                            row(time: AgendaText.shortDay(item.date), late: !item.date.isEmpty, done: false, title: item.title,
-                                detail: item.date.isEmpty ? "" : "已过日期，还没完成",
+                            // 「逾期 3 天」 under an overdue one, in red: the app's one overdue wording.
+                            row(time: AgendaText.deadline(date: item.date, start: item.start), done: false, title: item.title,
+                                status: { now in
+                                    let overdue = NativeAgendaRules.overdueText(item, on: item.date, now: now)
+                                        ?? (item.date.isEmpty ? nil : "已过日期，还没完成")
+                                    return (overdue ?? "", overdue != nil)
+                                },
                                 toggle: {
                                     service.toggle(NativeAgendaOccurrence(item: item, date: item.date.isEmpty ? NativeAgendaRules.today() : item.date,
                                                                           done: false))
@@ -594,8 +604,9 @@ struct NativeAgendaListView: View {
                     ForEach(upcoming, id: \.date) { day in
                         Section(AgendaText.dayTitle(day.date)) {
                             ForEach(day.entries) { entry in
-                                row(time: entry.timeText, late: false, done: entry.done, title: entry.item.title,
-                                    detail: detail(entry.item), toggle: { service.toggle(entry) }, open: { editing = entry.item })
+                                row(time: entry.timeText, done: entry.done, title: entry.item.title,
+                                    status: { now in status(entry, now: now) },
+                                    toggle: { service.toggle(entry) }, open: { editing = entry.item })
                             }
                         }
                     }
@@ -608,8 +619,8 @@ struct NativeAgendaListView: View {
                     Section {
                         Toggle(isOn: Binding(get: { service.relay }, set: { service.setRelay($0) })) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("微信和 QQ 也提醒")
-                                Text("设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信和 QQ；这台设备也会在通知栏提醒。")
+                                Text("微信也提醒")
+                                Text("设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信服务号；这台设备也会在通知栏提醒。")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -623,7 +634,10 @@ struct NativeAgendaListView: View {
             .navigationTitle("日程与待办")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭", systemImage: "xmark") { dismiss() }
+                        .scheduleDismissButtonStyle()
+                }
             }
             .navigationDestination(item: $editing) { item in
                 // An exam among the days is 教务's: shown, not edited.
@@ -675,18 +689,35 @@ struct NativeAgendaListView: View {
         }.filter { !$0.entries.isEmpty }
     }
 
-    private func detail(_ item: NativeAgendaItem) -> String {
+    /// The line under a day's item: for an open to-do how far off its due is (「还有 2 天」, or
+    /// 「逾期 3 小时」 in red once past), then the place and how it repeats.
+    private func status(_ entry: NativeAgendaOccurrence, now: Date) -> (detail: String, late: Bool) {
+        let item = entry.item
         let repeatLabel = AgendaText.repeatChoices.first { $0.0 == item.repeatRule && $0.0 != "none" }?.1 ?? ""
-        return [item.location, repeatLabel].filter { !$0.isEmpty }.joined(separator: " · ")
+        let remaining = item.kind == "todo" && !entry.done ? NativeAgendaRules.remainingText(item, on: entry.date, now: now) : nil
+        let late = !entry.done && NativeAgendaRules.isOverdue(item, on: entry.date, now: now)
+        return ([remaining ?? "", item.location, repeatLabel].filter { !$0.isEmpty }.joined(separator: " · "), late)
     }
 
-    private func row(time: String, late: Bool, done: Bool, title: String, detail: String,
+    /// One row; `status` is read again each minute, so 「还有 N 小时」 and 「逾期」 keep up.
+    private func row(time: String, done: Bool, title: String, status: @escaping (Date) -> (detail: String, late: Bool),
                      toggle: @escaping () -> Void, open: @escaping () -> Void) -> some View {
+        ScheduleMinuteTimeline { context in
+            let state = status(context.date)
+            rowContent(time: time, late: state.late, done: done, title: title, detail: state.detail, toggle: toggle, open: open)
+        }
+    }
+
+    private func rowContent(time: String, late: Bool, done: Bool, title: String, detail: String,
+                            toggle: @escaping () -> Void, open: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
+            // A date in another year or with its weekday takes two lines rather than being cut.
             Text(time)
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(late ? Color.red : Color.primary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 84, alignment: .leading)
             Button(action: toggle) {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
@@ -721,7 +752,7 @@ struct NativeAgendaListView: View {
             if let error {
                 message = error
             } else {
-                message = draft.date.isEmpty ? "已添加到待办" : "已添加到\(AgendaText.shortDay(draft.date))"
+                message = draft.date.isEmpty ? "已添加到待办" : "已添加到\(AgendaText.deadline(date: draft.date, start: draft.start))"
                 quick = ""
                 quickDraft = nil
             }

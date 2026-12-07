@@ -101,6 +101,8 @@ public struct ScheduleLiveActivityAttributes: ActivityAttributes, Equatable {
         public var companions: [Companion]?
         /// A 日程, not a class: the activity counts to its start and its end in those words. Nil for a class.
         public var agenda: Bool?
+        /// The partner's name when this is a class of theirs alone (情侣课表). Nil for the user's own.
+        public var person: String?
         public let dateKey: String
         public let period: Int
         public let name: String
@@ -179,6 +181,21 @@ public struct ScheduleLiveActivityAttributes: ActivityAttributes, Equatable {
         /// A 日程, not a class. Optional and filled on the device, like `companion`.
         public var agenda: Bool? = nil
         public var isAgenda: Bool { agenda == true }
+        /// Whose class this is when it is the partner's alone (情侣课表): the
+        /// island names them on its left. Optional and filled on the device,
+        /// like `companion`; nil for the user's own class.
+        public var person: String? = nil
+        /// The person's name, nil when blank.
+        public var personLabel: String? {
+            guard let value = person?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+            return value
+        }
+        /// When the countdown to `startDate` began: the reminder instant
+        /// before a class, the end of the period before during a break. A
+        /// stored instant, so the ring on the island drains from the same
+        /// point at every render. Optional and filled on the device, like
+        /// `companion`; nil while a class is on.
+        public var countdownOrigin: Date? = nil
 
         // Missing only when enumerating retired activities for cleanup. New content always encodes 2.
         public let protocolVersion: Int?
@@ -283,6 +300,12 @@ public struct ScheduleLiveActivityAttributes: ActivityAttributes, Equatable {
         /// timetable. Broadcast payloads intentionally carry no course text.
         public func resolvedForBroadcast(attributes: ScheduleLiveActivityAttributes? = nil, now: Date = .now, cachedCourses: [ScheduleLiveActivityAttributes.LocalCourse]? = nil) -> Self {
             guard let attributes, attributes.semester != "__preview__" else { return self }
+            // A boundary push can be drawn a moment before this device's clock
+            // reaches the boundary. Resolved at the clock's time it would keep
+            // the period that just ended, its timer at zero, until the next
+            // render: the boundary the push names counts as reached.
+            var now = now
+            if broadcastDateKey == attributes.dateKey, let boundary = broadcastTimestamp, boundary > now { now = boundary }
             let group = ((Bundle.main.object(forInfoDictionaryKey: "CPUAppGroupIdentifier") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? "group.cn.cputime.mobile"
             let defaults = UserDefaults(suiteName: group)
             let courses = cachedCourses ?? defaults?.data(forKey: ScheduleLiveActivityAttributes.broadcastCoursesKey)
@@ -308,6 +331,12 @@ public struct ScheduleLiveActivityAttributes: ActivityAttributes, Equatable {
                 adjustmentNote: course.adjustmentNote, updatedAt: now)
             resolved.companion = ScheduleLiveActivityAttributes.resolveCompanion(course.companions, mode: course.mode ?? .whole, now: now)
             resolved.agenda = course.agenda
+            resolved.person = course.person
+            if phase == .intermission {
+                resolved.countdownOrigin = timeline.start
+            } else if phase == .upcoming, let reminder = attributes.reminderDate, reminder < timeline.target {
+                resolved.countdownOrigin = reminder
+            }
             return resolved
 
         }
@@ -357,11 +386,33 @@ public struct ScheduleLiveActivityAttributes: ActivityAttributes, Equatable {
 extension ScheduleLiveActivityAttributes {
     /// The longest text a countdown over `interval` shows, in zeros: "00:00"
     /// below 100 minutes, "000:00" from there (a two-period class starts at
-    /// "100:00", a four-period afternoon at about "215:00"). The widgets lay
-    /// the timer over this text: a timer takes all the width it is offered,
-    /// and the fixed widths it had cut the longer values short.
-    public static func countdownTemplate(_ interval: ClosedRange<Date>) -> String {
-        let minutes = max(0, Int(interval.upperBound.timeIntervalSince(interval.lowerBound) / 60))
-        return String(repeating: "0", count: max(2, String(minutes).count)) + ":00"
+    /// "100:00"). With an hours field, "0:00:00" from an hour up. The widgets
+    /// lay the timer over this text: a timer takes all the width it is
+    /// offered, and the fixed widths it had cut the longer values short.
+    public static func countdownTemplate(_ interval: ClosedRange<Date>, showsHours: Bool = false) -> String {
+        let seconds = max(0, interval.upperBound.timeIntervalSince(interval.lowerBound))
+        if showsHours, seconds >= 3600 {
+            return String(repeating: "0", count: String(Int(seconds / 3600)).count) + ":00:00"
+        }
+        return String(repeating: "0", count: max(2, String(Int(seconds / 60)).count)) + ":00"
+    }
+
+    /// A countdown of an hour or more reads with an hours field: three
+    /// periods timed as one class are "2:15:00", not "135:00". The compact
+    /// island has no room for the field and stays in minutes.
+    public static func countdownShowsHours(_ interval: ClosedRange<Date>) -> Bool {
+        interval.upperBound.timeIntervalSince(interval.lowerBound) >= 3600
+    }
+
+    /// When what an activity shows next changes after `now`: the class
+    /// starting, a period or a break ending, and the same for the partner's
+    /// courses beside it. Nil once nothing is left to change. Timed as one
+    /// class, the periods in between change nothing.
+    public static func nextChange(_ segments: [Segment], companions: [Companion]? = nil, mode: TimingMode, after now: Date) -> Date? {
+        func boundaries(_ segments: [Segment]) -> [Date] {
+            guard let first = segments.first, let last = segments.last else { return [] }
+            return mode == .whole ? [first.startAt, last.endAt] : segments.flatMap { [$0.startAt, $0.endAt] }
+        }
+        return (boundaries(segments) + (companions ?? []).flatMap { boundaries($0.segments) }).filter { $0 > now }.min()
     }
 }

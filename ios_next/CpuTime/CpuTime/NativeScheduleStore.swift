@@ -257,7 +257,7 @@ public struct NativeScheduleCourse: Codable, Identifiable, Equatable, Sendable {
     /// The note a person wrote, without the period labels the academic system
     /// and a save with an empty note generate (「06-07节」, 「第 6-7 节」). The
     /// same rule as `noteFromCourse` on the Web.
-    public var editableNote: String? {
+    public nonisolated var editableNote: String? {
         guard let note = (sourceNote ?? slotNote)?.trimmedNonEmpty else { return nil }
         let generated = note.range(
             of: #"^(?:第\s*\d+\s*(?:-\s*\d+)?\s*节|\d{1,2}(?:-\d{1,2})?节)$"#,
@@ -363,7 +363,7 @@ public struct NativeSchedulePeriod: Codable, Equatable, Sendable {
 
     /// Compatibility table for a deployed web bridge that predates the
     /// `periods` field. Keep this aligned with the web schedule slots.
-    public static let bundledTimetable = [
+    public nonisolated static let bundledTimetable = [
         NativeSchedulePeriod(number: 1, startTime: "08:00", endTime: "08:45"),
         NativeSchedulePeriod(number: 2, startTime: "08:55", endTime: "09:40"),
         NativeSchedulePeriod(number: 3, startTime: "09:55", endTime: "10:40"),
@@ -380,7 +380,7 @@ public struct NativeSchedulePeriod: Codable, Equatable, Sendable {
 
     /// Clamp imported course ranges to the available timetable before
     /// native or Watch code looks up times.
-    static func normalizedRange(
+    nonisolated static func normalizedRange(
         bigSlot: Int,
         startSlot: Int?,
         endSlot: Int?,
@@ -1144,12 +1144,17 @@ public enum NativeSchedulePriority {
     /// priority, which includes every course when none is set, sit side by
     /// side in lanes exactly as before. Nothing is removed from the timetable
     /// itself: `block` is always the whole original.
+    ///
+    /// `behind` names blocks that rank below every other one whatever their
+    /// priority: a cancelled meeting, which the course actually held at that
+    /// time (one moved onto it, say) covers instead of sharing its width.
     public static func place(
         _ blocks: [NativeScheduleCourseBlockRecord],
-        priorities: [String: Int]
+        priorities: [String: Int],
+        behind: Set<String> = []
     ) -> [Placed] {
         func priority(_ block: NativeScheduleCourseBlockRecord) -> Int {
-            value(of: block.course.name, in: priorities)
+            behind.contains(block.id) ? -1 : value(of: block.course.name, in: priorities)
         }
         var pieces: [Placed] = []
         for block in blocks {
@@ -1347,16 +1352,80 @@ public final class NativeScheduleStore: ObservableObject {
 
     /// Cancels or moves one meeting of the course with these edit keys (one
     /// per row the site merged into it), or with `nil` puts it back as planned.
+    ///
+    /// 这次停课 and putting a cancelled meeting back show at once: the card
+    /// greys out (or regains its colour) before the request, and a failure
+    /// rolls it back before the error is thrown. A second action on a meeting
+    /// that is still saving is ignored.
     public func changeOccurrence(keys: [String], date: String,
                                  to change: ((String) -> NativeScheduleOccurrenceChange)?) async throws {
         let keys = Set(keys)
         guard !keys.isEmpty else { return }
-        var edits = try await loadScheduleEdits()
-        var list = edits.occurrences ?? occurrenceChanges ?? []
-        list.removeAll { keys.contains($0.key) && $0.date == date }
-        if let change { list.append(contentsOf: keys.sorted().map(change)) }
-        edits.occurrences = list
-        try await saveScheduleEdits(edits)
+        let ids = Set(keys.map { "\($0)@\(date)" })
+        guard savingOccurrences.isDisjoint(with: ids) else { return }
+        savingOccurrences.formUnion(ids)
+        defer { savingOccurrences.subtract(ids) }
+
+        let matches: (NativeScheduleOccurrenceChange) -> Bool = { keys.contains($0.key) && $0.date == date }
+        let planned = change.map { keys.sorted().map($0) } ?? []
+        let before = occurrenceChanges
+        let cancelling = !planned.isEmpty && planned.allSatisfy(\.isCancelled)
+        let uncancelling = planned.isEmpty && (before ?? []).contains { matches($0) && $0.isCancelled }
+        if before != nil, cancelling {
+            occurrenceChanges = (before ?? []).filter { !matches($0) } + planned
+        } else if uncancelling {
+            // The ghost stays until the reloaded timetable has the meeting
+            // back, drawn as held, so the slot never flashes empty.
+            restoringOccurrences.formUnion(ids)
+        }
+        defer { restoringOccurrences.subtract(ids) }
+
+        do {
+            try await serializedEdit {
+                var edits = try await self.loadScheduleEdits()
+                var list = edits.occurrences ?? self.occurrenceChanges ?? []
+                list.removeAll(where: matches)
+                list.append(contentsOf: planned)
+                edits.occurrences = list
+                try await self.saveScheduleEdits(edits)
+            }
+        } catch {
+            if cancelling, occurrenceChanges != nil {
+                occurrenceChanges = (occurrenceChanges ?? []).filter { !matches($0) } + (before ?? []).filter(matches)
+            }
+            throw error
+        }
+    }
+
+    /// Meetings ("key@date") with a change still being saved.
+    private var savingOccurrences: Set<String> = []
+    /// Cancelled meetings ("key@date") being put back: drawn as held while
+    /// the save is under way.
+    @Published public private(set) var restoringOccurrences: Set<String> = []
+    /// The last load-modify-save of the schedule edits. Each one waits for the
+    /// one before, so two quick actions cannot read the same state and have
+    /// the later save undo the earlier one.
+    private var editQueue: Task<Void, Error>?
+
+    /// The course editor's load-modify-save, queued behind 这次停课 and the
+    /// other quick actions: `change` is handed the edits as they are once those
+    /// have saved, so it cannot write back an older list and undo one of them.
+    public func updateScheduleEdits(_ change: @escaping @MainActor (inout NativeScheduleEditState) throws -> Void) async throws {
+        try await serializedEdit {
+            var edits = try await self.loadScheduleEdits()
+            try change(&edits)
+            try await self.saveScheduleEdits(edits)
+        }
+    }
+
+    private func serializedEdit(_ work: @escaping @MainActor () async throws -> Void) async throws {
+        let previous = editQueue
+        let task = Task { @MainActor in
+            _ = await previous?.result
+            try await work()
+        }
+        editQueue = task
+        try await task.value
     }
     public var onWatchSnapshot: ((NativeScheduleSnapshot) -> Void)?
     /// 最新快照变了（包括退出登录时清空成 `nil`）。小组件的本地课表跟着它写。
@@ -1625,6 +1694,37 @@ public final class NativeScheduleStore: ObservableObject {
         let semester = selectedSemester.trimmedNonEmpty ?? result?.currentSemester.trimmedNonEmpty ?? ""
         guard !semester.isEmpty else { return NativeScheduleEditState() }
         return try await webViewLoader.loadEdits(semester: semester)
+    }
+
+    /// Shows the course called `name` in front of `covering`, the course drawn
+    /// over it at one time (优先显示). Only that order turns round: the course
+    /// goes one above `covering` instead of above everything, so choices made
+    /// at other times stay. `here` names the courses meeting at this time,
+    /// which may all end up behind it; `elsewhere` those it meets at other
+    /// times. When one of those is in front of it now and would end up behind,
+    /// nothing is saved and the error says to sort it out in the editor.
+    public func preferCourse(named name: String, over covering: String,
+                             here: Set<String> = [], elsewhere: Set<String> = []) async throws {
+        try await serializedEdit {
+            try await self.savePreference(named: name, over: covering, here: here, elsewhere: elsewhere)
+        }
+    }
+
+    private func savePreference(named name: String, over covering: String,
+                                here: Set<String>, elsewhere: Set<String>) async throws {
+        var edits = try await loadScheduleEdits()
+        let own = NativeSchedulePriority.value(of: name, in: edits.priority)
+        let target = NativeSchedulePriority.value(of: covering, in: edits.priority) + 1
+        guard own < target else { return }
+        let hereKeys = Set(here.map(NativeSchedulePriority.key))
+        let turned = elsewhere.contains { other in
+            guard !hereKeys.contains(NativeSchedulePriority.key(other)) else { return false }
+            let value = NativeSchedulePriority.value(of: other, in: edits.priority)
+            return value > own && value < target
+        }
+        if turned { throw NativeScheduleStoreError.server("这样会和其他时段排好的先后矛盾，请在编辑页调整。") }
+        edits.priority[NativeSchedulePriority.key(name)] = target
+        try await saveScheduleEdits(edits)
     }
 
     public func saveScheduleEdits(_ edits: NativeScheduleEditState) async throws {
@@ -2811,7 +2911,7 @@ public struct NativeScheduleAPIError: LocalizedError, Equatable, Sendable {
 // MARK: - Codable compatibility helpers
 
 extension String {
-    var trimmedNonEmpty: String? {
+    nonisolated var trimmedNonEmpty: String? {
         let value = trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
     }
@@ -2885,5 +2985,43 @@ private extension JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return encoder
+    }
+}
+
+/// 调休 for one date: `nil` on a day off, the day being made up on a make-up
+/// day, the date's own weekday and week otherwise. The week of the day being
+/// made up comes from the calendar's own week rows, so the timetable, the
+/// widgets, Live Activities and the Watch snapshot never disagree about it.
+/// Lives beside the calendar because the Watch package compiles this file too.
+enum ScheduleMakeupRules {
+    static func resolvedDay(
+        date: String,
+        day: Int,
+        week: Int,
+        calendar: NativeScheduleCalendar
+    ) -> (day: Int, week: Int)? {
+        guard let adjustment = calendar.adjustments.first(where: { $0.date == date }) else { return (day, week) }
+        if adjustment.kind == "off" { return nil }
+        if adjustment.kind == "swap" {
+            guard let source = adjustment.source,
+                  let sourceWeek = calendar.weeks.first(where: { $0.days.contains(source) }),
+                  let sourceDay = weekday(of: source) else { return nil }
+            return (sourceDay, sourceWeek.week)
+        }
+        return (day, week)
+    }
+
+    /// Monday is 1, Sunday is 7.
+    private static func weekday(of date: String) -> Int? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let value = formatter.date(from: date), formatter.string(from: value) == date else { return nil }
+        let weekday = calendar.component(.weekday, from: value)
+        return weekday == 1 ? 7 : weekday - 1
     }
 }

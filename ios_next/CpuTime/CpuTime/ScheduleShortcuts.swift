@@ -69,14 +69,11 @@ enum ScheduleShortcutReader {
         meetings.first { $0.start <= minute && minute < $0.end }
     }
 
-    /// The next class from `minute` on this date or, looking up to two weeks
-    /// ahead, a later one.
+    /// The next class from `minute` on this date or on any later date of the saved term.
     static func next(after minute: Int, on date: String, in record: NativeWidgetLocalSchedule.Record) -> Meeting? {
         if let found = meetings(on: date, in: record)?.first(where: { $0.start > minute }) { return found }
-        var day = date
-        for _ in 0..<14 {
-            guard let following = self.date(byAdding: 1, to: day) else { return nil }
-            day = following
+        // Dates are yyyy-MM-dd, so string order is date order.
+        for day in Set(record.days.map(\.date).filter { $0 > date }).sorted() {
             if let first = meetings(on: day, in: record)?.first { return first }
         }
         return nil
@@ -91,6 +88,34 @@ enum ScheduleShortcutReader {
     }
 
     static let missing = "还没有课表。打开药大拾间登录并刷新一次课表后再试。"
+
+    /// The saved timetable, or an error when there is none: an automation such
+    /// as "in class → silent mode" must stop rather than read "no class".
+    static func requireRecord() throws -> NativeWidgetLocalSchedule.Record {
+        guard let record = record() else { throw ScheduleShortcutError.missing }
+        return record
+    }
+
+    /// Every dated meeting of the saved term, as courses Shortcuts can read, in time order.
+    @available(iOS 17.0, *)
+    static func occurrences(in record: NativeWidgetLocalSchedule.Record) -> [ScheduleCourseEntity] {
+        NativeScheduleSpotlight.arrangements(in: record)
+            .flatMap { arrangement in arrangement.meetings.map { ScheduleCourseEntity(arrangement, meeting: $0) } }
+            .sorted { ($0.startDate, $0.id) < ($1.startDate, $1.id) }
+    }
+}
+
+/// Why a Shortcuts action could not answer.
+enum ScheduleShortcutError: Error, LocalizedError {
+    case missing
+    case invalidDateRange
+
+    var errorDescription: String? {
+        switch self {
+        case .missing: ScheduleShortcutReader.missing
+        case .invalidDateRange: "请选择先后顺序正确、最多 31 天的日期范围。"
+        }
+    }
 }
 
 @available(iOS 17.0, *)
@@ -99,7 +124,7 @@ struct ScheduleNowIntent: AppIntent {
     static let description = IntentDescription("看看现在有没有课：在上的课和几点下课，或者下一节课。")
 
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        guard let record = ScheduleShortcutReader.record() else { return .result(value: false, dialog: "\(ScheduleShortcutReader.missing)") }
+        let record = try ScheduleShortcutReader.requireRecord()
         let now = ScheduleShortcutReader.today()
         let today = ScheduleShortcutReader.meetings(on: now.date, in: record) ?? []
         if let current = ScheduleShortcutReader.current(today, minute: now.minute) {
@@ -109,7 +134,7 @@ struct ScheduleNowIntent: AppIntent {
         if let next = ScheduleShortcutReader.next(after: now.minute, on: now.date, in: record) {
             return .result(value: false, dialog: "现在没有课。下一节是\(ScheduleShortcutReader.dayText(next.date, today: now.date)) \(ScheduleShortcutReader.clock(next.start))「\(next.name)」\(next.place)。")
         }
-        return .result(value: false, dialog: "现在没有课，近两周也没有安排。")
+        return .result(value: false, dialog: "现在没有课，这学期之后也没有课了。")
     }
 }
 
@@ -119,10 +144,10 @@ struct ScheduleNextCourseIntent: AppIntent {
     static let description = IntentDescription("下一节课的名称、时间和教室。")
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        guard let record = ScheduleShortcutReader.record() else { return .result(value: "", dialog: "\(ScheduleShortcutReader.missing)") }
+        let record = try ScheduleShortcutReader.requireRecord()
         let now = ScheduleShortcutReader.today()
         guard let next = ScheduleShortcutReader.next(after: now.minute, on: now.date, in: record) else {
-            return .result(value: "", dialog: "近两周没有课。")
+            return .result(value: "", dialog: "这学期之后没有课了。")
         }
         let text = "\(ScheduleShortcutReader.dayText(next.date, today: now.date)) \(next.timeText)「\(next.name)」\(next.place)"
         return .result(value: text, dialog: "\(text)")
@@ -135,9 +160,10 @@ struct ScheduleTodayEndIntent: AppIntent {
     static let description = IntentDescription("今天最后一节课的下课时间。")
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        guard let record = ScheduleShortcutReader.record() else { return .result(value: "", dialog: "\(ScheduleShortcutReader.missing)") }
+        let record = try ScheduleShortcutReader.requireRecord()
         let now = ScheduleShortcutReader.today()
-        guard let last = ScheduleShortcutReader.meetings(on: now.date, in: record)?.last else {
+        // The latest end, not the latest start: a long lab can start earlier and end later.
+        guard let last = ScheduleShortcutReader.meetings(on: now.date, in: record)?.max(by: { $0.end < $1.end }) else {
             return .result(value: "", dialog: "今天没有课。")
         }
         let end = ScheduleShortcutReader.clock(last.end)
@@ -153,7 +179,7 @@ struct ScheduleTomorrowFirstIntent: AppIntent {
     static let description = IntentDescription("明天几点上第一节课，好定闹钟。")
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        guard let record = ScheduleShortcutReader.record() else { return .result(value: "", dialog: "\(ScheduleShortcutReader.missing)") }
+        let record = try ScheduleShortcutReader.requireRecord()
         let now = ScheduleShortcutReader.today()
         guard let tomorrow = ScheduleShortcutReader.date(byAdding: 1, to: now.date) else { return .result(value: "", dialog: "暂时算不出明天的日期。") }
         guard let first = ScheduleShortcutReader.meetings(on: tomorrow, in: record)?.first else {
@@ -190,12 +216,181 @@ struct ScheduleAddAgendaIntent: AppIntent {
     }
 }
 
+/// A course Shortcuts can pass on: later actions read its name, room,
+/// teacher and times. One meeting's id is its arrangement's search identifier
+/// plus `@date`; a course picked from search or the list has the bare
+/// identifier and the times of its next meeting.
+@available(iOS 17.0, *)
+struct ScheduleCourseEntity: AppEntity {
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "课程")
+    static let defaultQuery = ScheduleCourseEntityQuery()
+
+    var id: String
+    @Property(title: "课程名称") var name: String
+    @Property(title: "教室") var classroom: String
+    @Property(title: "教师") var teacher: String?
+    @Property(title: "上课时间") var startDate: Date
+    @Property(title: "下课时间") var endDate: Date
+    var schedule: String = ""
+
+    var displayRepresentation: DisplayRepresentation {
+        let subtitle = [classroom, schedule].filter { !$0.isEmpty }.joined(separator: " · ")
+        return DisplayRepresentation(title: "\(name)", subtitle: "\(subtitle)")
+    }
+
+    init(_ arrangement: NativeScheduleSpotlight.Arrangement, meeting: NativeScheduleSpotlight.Arrangement.Meeting) {
+        id = arrangement.itemIdentifier + "@" + meeting.date
+        name = arrangement.name
+        classroom = arrangement.classroom
+        teacher = arrangement.teacher
+        startDate = meeting.start
+        endDate = meeting.end
+        schedule = arrangement.summary
+    }
+
+    init(_ entry: NativeScheduleSpotlight.Entry) {
+        id = entry.itemIdentifier
+        name = entry.name
+        classroom = entry.classroom
+        teacher = entry.teacher
+        startDate = entry.startDate
+        endDate = entry.endDate
+        schedule = entry.schedule
+    }
+}
+
+@available(iOS 17.0, *)
+struct ScheduleCourseEntityQuery: EntityStringQuery {
+    @MainActor
+    func entities(for identifiers: [String]) async throws -> [ScheduleCourseEntity] {
+        let record = try ScheduleShortcutReader.requireRecord()
+        let arrangements = NativeScheduleSpotlight.arrangements(in: record)
+        let entities = NativeScheduleSpotlight.entries(arrangements).map(ScheduleCourseEntity.init)
+            + ScheduleShortcutReader.occurrences(in: record)
+        let byID = Dictionary(entities.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return identifiers.compactMap { byID[$0] }
+    }
+
+    @MainActor
+    func suggestedEntities() async throws -> [ScheduleCourseEntity] {
+        Array(try searchEntries().prefix(20)).map(ScheduleCourseEntity.init)
+    }
+
+    @MainActor
+    func entities(matching string: String) async throws -> [ScheduleCourseEntity] {
+        let query = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Array(try searchEntries().filter {
+            query.isEmpty || $0.name.localizedStandardContains(query) || $0.classroom.localizedStandardContains(query)
+        }.prefix(50)).map(ScheduleCourseEntity.init)
+    }
+
+    @MainActor
+    private func searchEntries() throws -> [NativeScheduleSpotlight.Entry] {
+        NativeScheduleSpotlight.entries(NativeScheduleSpotlight.arrangements(in: try ScheduleShortcutReader.requireRecord()))
+    }
+}
+
+@available(iOS 18.0, *)
+extension ScheduleCourseEntity: IndexedEntity {}
+
+@available(iOS 17.0, *)
+struct ScheduleCurrentCourseIntent: AppIntent {
+    static let title: LocalizedStringResource = "获取当前课程"
+    static let description = IntentDescription("返回正在进行的课程，可继续读取课程名称、教室、上课时间及下课时间。没有正在进行的课程时返回空值。")
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<ScheduleCourseEntity?> {
+        let record = try ScheduleShortcutReader.requireRecord()
+        let now = Date.now
+        return .result(value: ScheduleShortcutReader.occurrences(in: record).first { $0.startDate <= now && now < $0.endDate })
+    }
+}
+
+@available(iOS 17.0, *)
+struct ScheduleNextCourseEntityIntent: AppIntent {
+    static let title: LocalizedStringResource = "获取下一节课"
+    static let description = IntentDescription("返回自己当前课表中尚未开始的下一节课，可读取名称、教室和起止时间；本学期没有后续课程时返回空值。")
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<ScheduleCourseEntity?> {
+        let record = try ScheduleShortcutReader.requireRecord()
+        let now = Date.now
+        return .result(value: ScheduleShortcutReader.occurrences(in: record).first { $0.startDate > now })
+    }
+}
+
+@available(iOS 17.0, *)
+struct ScheduleCoursesInRangeIntent: AppIntent {
+    static let title: LocalizedStringResource = "查询课程安排"
+    static let description = IntentDescription("查询自己当前课表在所选日期内的课程，包含开始日和结束日，最多 31 天。返回课程名称、教室与实际上课时间。")
+    static let openAppWhenRun = false
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @Parameter(title: "开始日期", kind: .date) var startDate: Date
+    @Parameter(title: "结束日期", kind: .date) var endDate: Date
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<[ScheduleCourseEntity]> {
+        let record = try ScheduleShortcutReader.requireRecord()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = ScheduleShortcutReader.zone
+        let from = calendar.startOfDay(for: startDate)
+        let through = calendar.startOfDay(for: endDate)
+        guard through >= from,
+              let maximum = calendar.date(byAdding: .day, value: 31, to: from), through < maximum,
+              let until = calendar.date(byAdding: .day, value: 1, to: through) else {
+            throw ScheduleShortcutError.invalidDateRange
+        }
+        return .result(value: ScheduleShortcutReader.occurrences(in: record).filter { $0.startDate >= from && $0.startDate < until })
+    }
+}
+
+@available(iOS 17.0, *)
+struct ScheduleOpenCourseIntent: OpenIntent {
+    static let title: LocalizedStringResource = "打开课程"
+    static let openAppWhenRun = true
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "课程") var target: ScheduleCourseEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let router = ScheduleShortcutRouter.shared
+        router.pending = .schedule
+        // The timetable takes it once it has its data.
+        router.openCourse(identifier: target.id)
+        return .result()
+    }
+}
+
 /// What a shortcut that opens the app asked for, picked up by the shell.
 @MainActor
 final class ScheduleShortcutRouter: ObservableObject {
     enum Action: Equatable { case schedule, agenda }
     static let shared = ScheduleShortcutRouter()
     @Published var pending: Action?
+    /// A course to open in the timetable, from system search or 打开课程. It
+    /// stays here until the timetable has its data and takes it, so a cold
+    /// launch or a timetable not yet on screen cannot lose it.
+    @Published var pendingCourse: NativeScheduleSpotlight.Target?
+    /// Said instead when the course asked for is no longer in the timetable.
+    @Published var pendingCourseFailure: String?
+
+    /// Queues the course a search entry names, or the reason it cannot be opened.
+    func openCourse(identifier: String) {
+        if let target = NativeScheduleSpotlight.target(forIdentifier: identifier) {
+            pendingCourse = target
+        } else {
+            // The newest request wins, so an older course must not open in its place.
+            pendingCourse = nil
+            pendingCourseFailure = NativeScheduleSpotlight.notFoundMessage
+        }
+    }
 
     /// The date and start time a new 日程 from a shortcut gets: the class on
     /// now, else the next one today, else now.
@@ -223,6 +418,9 @@ struct ScheduleShortcuts: AppShortcutsProvider {
         AppShortcut(intent: ScheduleTomorrowFirstIntent(), phrases: [
             "\(.applicationName) 明天第一节课", "\(.applicationName) 明天几点上课",
         ], shortTitle: "明天第一节课", systemImageName: "alarm")
+        AppShortcut(intent: ScheduleCoursesInRangeIntent(), phrases: [
+            "查询 \(.applicationName) 的课程安排",
+        ], shortTitle: "查询课程安排", systemImageName: "calendar")
         AppShortcut(intent: ScheduleAddAgendaIntent(), phrases: [
             "\(.applicationName) 记作业", "\(.applicationName) 给这节课记一笔",
         ], shortTitle: "记一笔", systemImageName: "square.and.pencil")

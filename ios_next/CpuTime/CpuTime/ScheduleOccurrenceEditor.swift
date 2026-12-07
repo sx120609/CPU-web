@@ -67,6 +67,7 @@ struct NativeOccurrenceEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.schedulePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var target: Date
     @State private var start: Int
     @State private var end: Int
@@ -75,7 +76,14 @@ struct NativeOccurrenceEditorSheet: View {
     @State private var location: String
     @State private var note: String
     @State private var saving = false
+    @State private var confirmingClash = false
+    @State private var showingClashes = false
     @State private var error: String?
+    /// What the sheet opened with. 保存 stays off until something differs from
+    /// it, so reopening a moved meeting does not resave the same change.
+    private let initialDate: String
+    private let initialLocation: String
+    private let initialNote: String
 
     init(context: NativeOccurrenceEditorContext, calendar: NativeScheduleCalendar?, slots: [ScheduleSlot],
          coursesOn: @escaping (String) -> [NativeScheduleCourseBlock],
@@ -91,8 +99,13 @@ struct NativeOccurrenceEditorSheet: View {
         _target = State(initialValue: NativeOccurrenceText.parse(existing?.toDate ?? context.date) ?? .now)
         _start = State(initialValue: context.startSlot)
         _end = State(initialValue: context.endSlot)
-        _location = State(initialValue: existing?.location ?? context.course.location ?? "")
-        _note = State(initialValue: existing?.note ?? "")
+        let location = existing?.location ?? context.course.location ?? ""
+        let note = existing?.note ?? ""
+        _location = State(initialValue: location)
+        _note = State(initialValue: note)
+        initialDate = existing?.toDate ?? context.date
+        initialLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        initialNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var targetDate: String { NativeOccurrenceText.string(target) }
@@ -125,16 +138,20 @@ struct NativeOccurrenceEditorSheet: View {
     private var trimmedLocation: String { location.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var changed: Bool {
-        targetDate != context.date || (start, end) != original
-            || trimmedLocation != (context.course.location ?? "") || !note.trimmingCharacters(in: .whitespaces).isEmpty
+        targetDate != initialDate || (start, end) != (context.startSlot, context.endSlot)
+            || trimmedLocation != initialLocation || note.trimmingCharacters(in: .whitespacesAndNewlines) != initialNote
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section { header }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                Section {
+                    header
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                } footer: {
+                    Text("只改这一次，其他周照常上课。")
+                }
 
                 Section {
                     Group {
@@ -152,18 +169,12 @@ struct NativeOccurrenceEditorSheet: View {
                             .foregroundStyle(.orange)
                     }
                 } header: {
-                    Text("改到")
+                    destinationHeader
                 }
 
                 Section {
                     slotPicker
                         .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
-                    if !clashes.isEmpty {
-                        Label("和「\(clashes.joined(separator: "」「"))」时间重叠，仍然可以保存",
-                              systemImage: "exclamationmark.circle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                    }
                 } header: {
                     HStack {
                         Text("节次")
@@ -183,8 +194,6 @@ struct NativeOccurrenceEditorSheet: View {
                         .lineLimit(1...3)
                 } header: {
                     Text("备注")
-                } footer: {
-                    Text("只改这一次，其他周照常上课。")
                 }
 
                 if let restore {
@@ -196,33 +205,86 @@ struct NativeOccurrenceEditorSheet: View {
                         }
                     }
                 }
-
-                if let error {
-                    Section {
-                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                    }
-                }
             }
+            // Nothing in the form reacts while a save is under way.
+            .allowsHitTesting(!saving)
             .navigationTitle("调整这一次")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button { dismiss() } label: { Label("取消", systemImage: "xmark") }
+                        .scheduleDismissButtonStyle()
+                        .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if saving {
-                        ProgressView()
-                    } else {
-                        Button("保存") { saveChange() }
-                            .fontWeight(.semibold)
-                            .disabled(!changed || dateProblem != nil)
+                    // The checkmark stays in place while saving, only disabled,
+                    // so the toolbar does not change under the closing sheet.
+                    Button {
+                        // A clash is allowed (two half-term courses do share
+                        // a period), but only on a second, deliberate tap.
+                        if clashes.isEmpty { saveChange() } else { confirmingClash = true }
+                    } label: {
+                        Label("保存", systemImage: "checkmark")
                     }
+                    .scheduleSaveButtonStyle()
+                    .disabled(saving || !changed || dateProblem != nil)
                 }
             }
             .interactiveDismissDisabled(saving)
+            .confirmationDialog("与其他课程时间重叠", isPresented: $confirmingClash, titleVisibility: .visible) {
+                Button("仍然保存") { saveChange() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("这个时间还有「\(clashes.joined(separator: "」「"))」。")
+            }
+            // A failure is an alert rather than a row added at the foot of the
+            // form, which may be below the fold.
+            .alert("未能保存", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("好", role: .cancel) { error = nil }
+            } message: {
+                Text(error ?? "")
+            }
         }
         .tint(.cpuBrand)
     }
+
+    /// 「改到」 with the clash status at its trailing edge. The status is always
+    /// laid out and only hidden when nothing clashes, so the form keeps its
+    /// height while periods are tapped; a tap lists the courses.
+    private var destinationHeader: some View {
+        let clashes = clashes
+        let status = Label("与 \(clashes.count) 门课重叠", systemImage: "exclamationmark.triangle")
+            .textCase(nil)
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(Self.clashColor)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("改到")
+            Spacer(minLength: 0)
+            // The header is as tall as its text; the button's 44pt target hangs over it.
+            status.hidden().accessibilityHidden(true)
+                .overlay {
+                    if !clashes.isEmpty {
+                        Button { showingClashes = true } label: {
+                            status.frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("查看重叠课程")
+                    }
+                }
+        }
+        .alert("与其他课程时间重叠", isPresented: $showingClashes) {
+            Button("关闭", role: .cancel) {}
+        } message: {
+            Text(clashes.joined(separator: "\n"))
+        }
+    }
+
+    /// A dark amber that reads on the grouped background, lighter in dark mode.
+    private static let clashColor = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0xFF / 255, green: 0xC1 / 255, blue: 0x76 / 255, alpha: 1)
+            : UIColor(red: 0x91 / 255, green: 0x53 / 255, blue: 0x08 / 255, alpha: 1)
+    })
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -235,9 +297,10 @@ struct NativeOccurrenceEditorSheet: View {
             HStack(spacing: 6) {
                 Image(systemName: "calendar")
                 Text("原定 \(NativeOccurrenceText.date(context.date)) · \(NativeOccurrenceText.slots(original.0, original.1))"
+                     + (clockText(original.0, original.1).map { " · \($0)" } ?? "")
                      + (context.course.location?.trimmedNonEmpty.map { " · \(ScheduleClassroom.only($0))" } ?? ""))
             }
-            .font(.subheadline)
+            .font(.subheadline.monospacedDigit())
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -246,10 +309,13 @@ struct NativeOccurrenceEditorSheet: View {
         .padding(.horizontal, 4)
     }
 
-    private var timeText: String {
+    private var timeText: String { clockText(start, end) ?? "" }
+
+    /// "08:00–09:50" from the start of the first period to the end of the last.
+    private func clockText(_ start: Int, _ end: Int) -> String? {
         let first = slots.first { $0.number == start }?.start ?? ""
         let last = slots.first { $0.number == end }?.end ?? ""
-        return first.isEmpty || last.isEmpty ? "" : "\(first)–\(last)"
+        return first.isEmpty || last.isEmpty ? nil : "\(first)–\(last)"
     }
 
     private var slotPicker: some View {
@@ -285,8 +351,8 @@ struct NativeOccurrenceEditorSheet: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .animation(.snappy(duration: 0.18), value: start)
-        .animation(.snappy(duration: 0.18), value: end)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: start)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: end)
     }
 
     private func pick(_ number: Int) {
@@ -323,11 +389,13 @@ struct NativeOccurrenceEditorSheet: View {
         Task { @MainActor in
             do {
                 try await work()
+                // `saving` stays on: the sheet is going away, and turning it
+                // off would flash the form back to life during the dismissal.
                 dismiss()
             } catch {
                 self.error = error.localizedDescription
+                saving = false
             }
-            saving = false
         }
     }
 }

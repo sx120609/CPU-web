@@ -51,9 +51,12 @@ struct ScheduleOverlayStrip<Axis: View, Column: View>: View {
     typealias Side = ScheduleOverlayStripSide
     typealias Metrics = ScheduleOverlayStripMetrics
 
-    /// A phone held upright shows three days; a wider window up to seven.
+    /// A phone held upright shows three days, a wider phone window up to seven.
+    /// An iPad keeps to three or four: seven double columns there are too narrow to read.
     static func dayCount(width: CGFloat, axisWidth: CGFloat) -> Int {
-        min(7, max(3, Int((width - axisWidth) / 96)))
+        let fit = Int((width - axisWidth) / 96)
+        if UIDevice.current.userInterfaceIdiom == .pad { return min(4, max(3, fit)) }
+        return min(7, max(3, fit))
     }
 
     /// The leftmost day for a selected date: that date, or the first shown
@@ -181,7 +184,7 @@ struct ScheduleOverlayStrip<Axis: View, Column: View>: View {
         .padding(metrics.panelPadding)
         .background {
             if style != .classic {
-                ScheduleSurface(cornerRadius: 20, isPanel: true, showsBorder: style.framesPanel)
+                ScheduleSurface(cornerRadius: style.weekPanelCornerRadius, isPanel: true, showsBorder: style.framesPanel)
             }
         }
         .padding(.bottom, 4)
@@ -307,18 +310,6 @@ struct ScheduleOverlayStrip<Axis: View, Column: View>: View {
             }
             .background(alignment: .topLeading) {
                 if style == .table { tableRules(value) }
-            }
-            .overlay(alignment: .topLeading) {
-                if value.isToday, showsNow {
-                    TimelineView(.everyMinute) { context in
-                        if let y = nowOffset(context.date) {
-                            ScheduleNowLine(width: 2 * columnWidth + metrics.columnGap)
-                                .offset(y: y)
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
             }
         }
         .padding(.horizontal, metrics.dayGap / 2)
@@ -484,24 +475,16 @@ struct ScheduleOverlayStrip<Axis: View, Column: View>: View {
                                          rowHeight: metrics.rowHeight)
     }
 
-    /// Fixed outside the scrolling days: the time on the axis and a faint line
-    /// across every day on screen, so it stays in view while the days slide.
-    /// Today's own line, inside its day, is drawn at full strength.
+    /// One line, fixed outside the scrolling days: its mark sits on the period
+    /// axis and the line crosses every day on screen, so the time stays in view
+    /// while the days slide and today scrolls away.
     @ViewBuilder
     private var nowIndicator: some View {
         if showsNow, let today, pages.contains(where: { $0.date == today }) {
-            TimelineView(.everyMinute) { context in
+            ScheduleMinuteTimeline { context in
                 if let y = nowOffset(context.date) {
-                    ZStack(alignment: .topLeading) {
-                        Rectangle()
-                            .fill(.themeText)
-                            .opacity(0.28)
-                            .frame(width: innerWidth - metrics.axisWidth, height: 1)
-                            .offset(x: metrics.axisWidth, y: metrics.headerHeight + y - 0.5)
-                        ScheduleNowBadge(minutes: ScheduleStyleTime.minutes(context.date))
-                            .frame(width: metrics.axisWidth)
-                            .offset(y: metrics.headerHeight + y - ScheduleNowBadge.height / 2)
-                    }
+                    ScheduleNowLine(width: innerWidth - metrics.axisWidth, cap: style == .grid ? .bar : .leadingDot)
+                        .offset(x: metrics.axisWidth, y: metrics.headerHeight + y)
                 }
             }
             .allowsHitTesting(false)
@@ -695,6 +678,8 @@ final class ScheduleOverlayStripMemo {
         let calendar: NativeScheduleCalendar?
         let layer: NativeCoupleLayer
         let occurrenceChanges: [NativeScheduleOccurrenceChange]?
+        /// Cancelled meetings being put back, drawn as held meanwhile.
+        var restoring: Set<String> = []
         let priorities: [String: Int]
         let today: String?
         /// The weekend settings, which decide the dates the strip pages through.

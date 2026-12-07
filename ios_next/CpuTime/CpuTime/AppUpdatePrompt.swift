@@ -127,7 +127,7 @@ final class AppUpdatePrompt {
     }
 
     /// The controller on top of the active window, unless another alert is already up.
-    private static func topViewController() -> UIViewController? {
+    static func topViewController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) else { return nil }
         let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first

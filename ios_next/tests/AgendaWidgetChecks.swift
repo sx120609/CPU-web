@@ -66,13 +66,13 @@ struct AgendaWidgetChecks {
             let entry = snapshot.items.first { $0.itemID == id && (date == nil || $0.date == date) }!
             return AgendaWidgetRules.label(for: entry, now: at(time))
         }
-        precondition(label("late00000001", "09:00") == .init(text: "逾期 2 天", overdue: true))
-        precondition(label("meeting00001", "10:00") == .init(text: "14:00–15:30"))
+        precondition(label("late00000001", "09:00") == .init(prefix: "逾期 ", time: "2 天", overdue: true))
+        precondition(label("meeting00001", "10:00") == .init(time: "14:00–15:30"))
         precondition(label("meeting00001", "13:30")?.countdownTo == at("14:00"))
-        precondition(label("meeting00001", "14:30") == .init(text: "进行中 · 至 15:30", inProgress: true))
-        precondition(label("tomorrow0001", "09:00") == .init(text: "明天 14:00"))
-        precondition(label("weekly000001", "09:00", date: "2026-11-16") == .init(text: "周一 19:00"))
-        precondition(label("weekly000001", "09:00", date: "2026-11-23") == .init(text: "11月23日 19:00"))
+        precondition(label("meeting00001", "14:30") == .init(prefix: "进行中 · 至 ", time: "15:30", inProgress: true))
+        precondition(label("tomorrow0001", "09:00") == .init(time: "明天 14:00"))
+        precondition(label("weekly000001", "09:00", date: "2026-11-16") == .init(time: "周一 19:00"))
+        precondition(label("weekly000001", "09:00", date: "2026-11-23") == .init(time: "11月23日 19:00"))
         precondition(label("undated00001", "09:00") == nil)
         // After 15:30 the meeting is gone; an all-day item stays all day.
         let evening = AgendaWidgetRules.entries(snapshot, pending: [], now: at("16:00"))
@@ -92,6 +92,17 @@ struct AgendaWidgetChecks {
         precondition(dates.contains(at("00:00", day: "2026-11-12").addingTimeInterval(1)))
         precondition(dates == dates.sorted() && dates.count <= 60)
         precondition(dates.allSatisfy { $0 <= at("09:00").addingTimeInterval(48 * 3600) })
+
+        // Homework due at a class stays owed after it, in the app's overdue words.
+        let homework = [item("homework0001", "药理学：习题", kind: "todo", date: "2026-11-10", start: "10:00"),
+                        item("homework0002", "药理学：报告", kind: "todo", date: "2026-11-11", start: "08:30")]
+        let owed = NativeAgendaWidgetProjection.snapshot(homework, now: at("09:00"))
+        precondition(owed.items.map(\.itemID) == ["homework0001", "homework0002"])
+        let owedEntries = AgendaWidgetRules.entries(owed, pending: [], now: at("09:00"))
+        precondition(owedEntries.map(\.group) == [.overdue, .today])
+        precondition(AgendaWidgetRules.label(for: owed.items[0], now: at("09:00")) == .init(prefix: "逾期 ", time: "23 小时", overdue: true))
+        precondition(AgendaWidgetRules.label(for: owed.items[1], now: at("09:00")) == .init(prefix: "逾期不足 ", time: "1 小时", overdue: true))
+        precondition(AgendaWidgetRules.timelineDates(owed, pending: [], now: at("09:00")).contains(at("09:30").addingTimeInterval(1)))
 
         print("agenda widget checks passed")
     }

@@ -209,6 +209,12 @@ struct GallerySheet: View, Identifiable {
                 cell("暑假 · 小号", .systemSmall) { schedule(.upcoming, .systemSmall, now: GallerySample.summer) }
                 cell("课表过期 · 小号", .systemSmall) { schedule(.today, .systemSmall, now: GallerySample.stale) }
             }
+            HStack(alignment: .top, spacing: 12) {
+                cell("课上完了 · 只看今天 · 小号", .systemSmall) { schedule(.upcoming, .systemSmall, now: GallerySample.evening, afterClass: .todayOnly) }
+                cell("周六没课 · 只看今天 · 小号", .systemSmall) { schedule(.upcoming, .systemSmall, now: GallerySample.saturday, afterClass: .todayOnly) }
+            }
+            cell("周六没课 · 只看今天 · 中号", .systemMedium) { schedule(.upcoming, .systemMedium, now: GallerySample.saturday, afterClass: .todayOnly) }
+            cell("周六没课 · 只看今天 · 今日课表大号", .systemLarge) { schedule(.today, .systemLarge, now: GallerySample.saturday, afterClass: .todayOnly) }
             cell("国庆 · 两日课表大号", .systemLarge) { schedule(.twoDay, .systemLarge, now: GallerySample.holiday) }
             cell("今日课表中号 · 晚上（明天的课）", .systemMedium) { schedule(.today, .systemMedium, now: GallerySample.evening) }
             cell("今日课表大号 · 列表", .systemLarge) { schedule(.today, .systemLarge, now: now, layout: .list) }
@@ -260,11 +266,12 @@ struct GallerySheet: View, Identifiable {
                           layout: ScheduleWidgetLayoutStyle = .timeline, count: Int = 2,
                           size: ScheduleWidgetTextSize? = nil,
                           weekend: ScheduleWidgetWeekendStyle = .whenNeeded,
+                          afterClass: ScheduleWidgetAfterClassStyle = .nextCourseDay,
                           adjust: (inout ScheduleWidgetDisplayOptions) -> Void = { _ in }) -> some View {
         let entry = ScheduleEntry(
             date: now,
             state: GallerySample.state(at: now),
-            configuration: ScheduleWidgetConfiguration(upcomingCourseCount: count, layout: layout, textSize: size, weekend: weekend)
+            configuration: ScheduleWidgetConfiguration(afterClass: afterClass, upcomingCourseCount: count, layout: layout, textSize: size, weekend: weekend)
         )
         var options = ScheduleWidgetDisplayOptions.default
         adjust(&options)
@@ -367,6 +374,7 @@ enum GallerySample {
     static let fridayClass = at("2026-11-13", "14:30")
     static let evening = at("2026-11-11", "21:40")
     static let fridayEvening = at("2026-11-13", "19:30")
+    static let saturday = at("2026-11-14", "10:00")
     static let holiday = at("2026-10-02", "10:00")
     static let summer = at("2026-08-25", "09:00")
     /// A Wednesday in the term the sample leaves out, as an app not opened for weeks would.

@@ -2,7 +2,9 @@ import BackgroundTasks
 import Foundation
 
 /// Best-effort work while the app is suspended: dismissing an expired Activity (APNs remains
-/// the precise path), asking 教务 whether the timetable changed, and arranging the next 课前提醒.
+/// the precise path), sending the timing plan a sync could not send while the phone was offline,
+/// asking 教务 whether the timetable changed, arranging the next 课前提醒, and topping the
+/// class alarms up to seven days ahead.
 /// iOS decides when this task runs, and whether it runs at all.
 @available(iOS 17.0, *)
 @MainActor
@@ -24,6 +26,18 @@ final class LiveActivityBackgroundRefresh {
         NativeLiveActivityController.shared.scheduleBackgroundWakeup = { [weak self] date in
             self?.schedule(at: date)
         }
+        // 上课闹钟 asks to be woken after midnight, when its seven days gain one, and plans
+        // again when an alarm is stopped on the lock screen with the app not running.
+        NativeRoutineAlarms.shared.scheduleBackgroundWakeup = { [weak self] date in
+            self?.schedule(at: date)
+        }
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            CPUStopRoutineAlarmIntent.refreshReservations = {
+                await NativeRoutineAlarms.shared.refreshInBackground()
+            }
+        }
+        #endif
         registered = BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.identifier, using: .main, launchHandler: Self.handle
         )
@@ -34,10 +48,15 @@ final class LiveActivityBackgroundRefresh {
     nonisolated private static func handle(_ task: BGTask) {
         let completion = Completion(task: task)
         let work = Task { @MainActor in
-            await NativeLiveActivityController.shared.reconcileInBackground()
-            await shared.timetableWork?()
-            // Ask for the next one before finishing: a refresh request is used up when it runs.
+            // A refresh request is used up when it runs. The Activity work asks for the next
+            // one itself, at the end of the next activity; the one below is kept only if earlier.
             shared.pending = nil
+            await NativeLiveActivityController.shared.reconcileInBackground()
+            // A sync that failed left its retry to this wake-up (`LiveActivityPushService`).
+            if #available(iOS 17.2, *) { await LiveActivityPushService.shared.retryInBackground() }
+            await shared.timetableWork?()
+            // After the timetable check, so the alarms follow what it found.
+            await NativeRoutineAlarms.shared.refreshInBackground()
             shared.schedule(at: Date().addingTimeInterval(interval))
             completion.finish(success: !Task.isCancelled)
         }
@@ -56,9 +75,11 @@ final class LiveActivityBackgroundRefresh {
         schedule(at: target)
     }
 
+    /// One request serves every caller: an earlier one already asked for stands, and its run
+    /// asks again for what remains.
     func schedule(at date: Date) {
         let earliest = max(date, Date().addingTimeInterval(60))
-        if let pending, abs(pending.timeIntervalSince(earliest)) < 30 { return }
+        if let pending, pending > Date(), pending < earliest.addingTimeInterval(30) { return }
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
         let request = BGAppRefreshTaskRequest(identifier: Self.identifier)
         request.earliestBeginDate = earliest

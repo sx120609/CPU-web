@@ -74,12 +74,16 @@ struct NativeCourseArrangement: Equatable, Sendable {
     var weekList: [Int]
     /// A course that does not follow the periods; `slots` are then the periods it is drawn on.
     var time: NativeCourseTime?
+    /// The room of this arrangement: a lecture and its lab meet in different
+    /// rooms. Nil takes the course's own `Details.location`.
+    var location: String?
 
-    init(day: Int, slots: Set<Int>, weekList: [Int] = [], time: NativeCourseTime? = nil) {
+    init(day: Int, slots: Set<Int>, weekList: [Int] = [], time: NativeCourseTime? = nil, location: String? = nil) {
         self.day = day
         self.slots = slots
         self.weekList = weekList
         self.time = time
+        self.location = location
     }
 
     /// The runs of consecutive periods, in order: [1, 2, 5, 6, 9] → 1...2, 5...6, 9...9.
@@ -145,7 +149,7 @@ struct NativeCourseArrangement: Equatable, Sendable {
                         teacher: details.teacher,
                         weeks: weeks,
                         weekList: weekList,
-                        location: details.location,
+                        location: arrangement.location ?? details.location,
                         slotNote: details.note.isEmpty ? "第 \(run.lowerBound)-\(run.upperBound) 节" : details.note,
                         startSlot: run.lowerBound,
                         endSlot: run.upperBound,
@@ -159,19 +163,43 @@ struct NativeCourseArrangement: Equatable, Sendable {
         return items
     }
 
-    /// Names of the courses this arrangement would sit on top of: same weekday,
-    /// intersecting periods and at least one week in common. Courses that only
-    /// alternate weeks in the same periods do not count.
-    ///
-    /// `ignoring` holds the identifiers of the course being edited, so it does
-    /// not collide with itself. A course without a week list meets every week.
-    /// When either side keeps its own time and `clock` gives the bell times of
-    /// a period, the two are compared by the minute instead of by period.
+    /// Where this arrangement sits on top of another course: its name, the
+    /// periods both take and the weeks both meet in.
+    struct Overlap: Equatable, Sendable {
+        let name: String
+        let startSlot: Int
+        let endSlot: Int
+        /// Empty when both meet every week.
+        let weeks: [Int]
+    }
+
+    /// Names of the courses this arrangement would sit on top of.
     func conflicts(
         in cells: [NativeScheduleCell],
         ignoring: Set<String> = [],
         clock: ((Int) -> (start: String, end: String)?)? = nil
     ) -> [String] {
+        var names: [String] = []
+        for overlap in overlaps(in: cells, ignoring: ignoring, clock: clock) where !names.contains(overlap.name) {
+            names.append(overlap.name)
+        }
+        return names
+    }
+
+    /// The courses this arrangement would sit on top of: same weekday,
+    /// intersecting periods and at least one week in common. Courses that only
+    /// alternate weeks in the same periods do not count. One entry per course,
+    /// in timetable order.
+    ///
+    /// `ignoring` holds the identifiers of the course being edited, so it does
+    /// not collide with itself. A course without a week list meets every week.
+    /// When either side keeps its own time and `clock` gives the bell times of
+    /// a period, the two are compared by the minute instead of by period.
+    func overlaps(
+        in cells: [NativeScheduleCell],
+        ignoring: Set<String> = [],
+        clock: ((Int) -> (start: String, end: String)?)? = nil
+    ) -> [Overlap] {
         guard !slots.isEmpty else { return [] }
         let weeks = Set(weekList)
         func runMinutes(_ run: ClosedRange<Int>) -> (start: Int, end: Int)? {
@@ -185,7 +213,7 @@ struct NativeCourseArrangement: Equatable, Sendable {
         } else {
             own = runs.compactMap { runMinutes($0) }
         }
-        var names: [String] = []
+        var found: [Overlap] = []
         for cell in cells where cell.day == day {
             for course in cell.courses where !ignoring.contains(course.id) {
                 let start = course.startSlot ?? cell.bigSlot * 2 - 1
@@ -206,9 +234,133 @@ struct NativeCourseArrangement: Equatable, Sendable {
                 guard overlaps else { continue }
                 let courseWeeks = Set(course.weekList)
                 guard weeks.isEmpty || courseWeeks.isEmpty || !weeks.isDisjoint(with: courseWeeks) else { continue }
-                if !names.contains(course.name) { names.append(course.name) }
+                guard !found.contains(where: { $0.name == course.name }) else { continue }
+                // The periods both take; by the minute they may share none, then the other course's own.
+                let shared = slots.filter { (start...end).contains($0) }
+                let shownWeeks = weeks.isEmpty ? courseWeeks : courseWeeks.isEmpty ? weeks : weeks.intersection(courseWeeks)
+                found.append(Overlap(name: course.name,
+                                     startSlot: shared.min() ?? start, endSlot: shared.max() ?? end,
+                                     weeks: shownWeeks.sorted()))
             }
         }
-        return names
+        return found
+    }
+
+    /// 「第 1-16 周」, 「第 1,3,5 周」; ranges of consecutive weeks joined.
+    static func weekSummary(_ weeks: [Int]) -> String {
+        let sorted = Set(weeks).sorted()
+        guard var start = sorted.first else { return "全部周" }
+        var previous = start
+        var ranges: [String] = []
+        for value in sorted.dropFirst() {
+            if value == previous + 1 {
+                previous = value
+                continue
+            }
+            ranges.append(start == previous ? "\(start)" : "\(start)-\(previous)")
+            start = value
+            previous = value
+        }
+        ranges.append(start == previous ? "\(start)" : "\(start)-\(previous)")
+        return "第 " + ranges.joined(separator: ",") + " 周"
+    }
+}
+
+/// The weeks of one arrangement as the editor offers them: 每周 / 单周 / 双周
+/// from one week to another, or 自选 one week at a time.
+struct NativeCourseWeekPattern: Equatable, Sendable {
+    enum Kind: Equatable, Sendable { case every, odd, even, custom }
+
+    var kind: Kind = .every
+    var first = 1
+    /// Nil runs to the last week of the term.
+    var last: Int?
+    var custom: Set<Int> = []
+
+    func resolvedLast(weekCount: Int) -> Int { min(last ?? weekCount, weekCount) }
+
+    func weeks(weekCount: Int) -> [Int] {
+        let count = max(1, weekCount)
+        switch kind {
+        case .custom: return custom.filter { (1...count).contains($0) }.sorted()
+        case .every, .odd, .even:
+            let from = max(1, first)
+            let to = resolvedLast(weekCount: count)
+            guard from <= to else { return [] }
+            return (from...to).filter { kind == .every || ($0 % 2 == 1) == (kind == .odd) }
+        }
+    }
+
+    /// The saved week list: empty for every week of the term, which is how
+    /// 药大拾间 has always saved 全部周, so a longer term still includes it.
+    func weekList(weekCount: Int) -> [Int] {
+        kind == .every && first <= 1 && last == nil ? [] : weeks(weekCount: weekCount)
+    }
+
+    /// A saved week list shown as the pattern it was made from, when it is one;
+    /// otherwise the weeks one by one. Empty is every week.
+    static func detect(_ weekList: [Int], weekCount: Int) -> Self {
+        let weeks = Set(weekList.filter { $0 > 0 })
+        let sorted = weeks.sorted()
+        guard let low = sorted.first, let high = sorted.last else { return Self() }
+        for kind in [Kind.every, .odd, .even] {
+            for (first, last) in [(1, weekCount), (low, weekCount), (1, high), (low, high)] where first <= last {
+                let candidate = Self(kind: kind, first: first, last: last >= weekCount ? nil : last)
+                if Set(candidate.weeks(weekCount: weekCount)) == weeks { return candidate }
+            }
+        }
+        return Self(kind: .custom, custom: weeks)
+    }
+}
+
+/// A course hidden from the academic timetable, read back from its saved key
+/// `jwxt|day|bigSlot|start|end|name|teacher|location|weeks` alone: the
+/// timetable the app receives has already left it out.
+struct NativeHiddenCourseKey: Equatable, Sendable, Identifiable {
+    let key: String
+    let name: String
+    let day: Int?
+    let startSlot: Int?
+    let endSlot: Int?
+    let teacher: String
+    let location: String
+    let weeks: String
+
+    var id: String { key }
+
+    init(_ key: String) {
+        self.key = key
+        let parts = key.components(separatedBy: "|")
+        func part(_ index: Int) -> String {
+            parts.indices.contains(index) ? parts[index].trimmingCharacters(in: .whitespaces) : ""
+        }
+        guard parts.count >= 9, part(0) == "jwxt" else {
+            name = key
+            day = nil
+            startSlot = nil
+            endSlot = nil
+            teacher = ""
+            location = ""
+            weeks = ""
+            return
+        }
+        let bigSlot = Int(part(2))
+        name = part(5).isEmpty ? "未命名课程" : part(5)
+        day = Int(part(1)).flatMap { (1...7).contains($0) ? $0 : nil }
+        startSlot = Int(part(3)) ?? bigSlot.map { $0 * 2 - 1 }
+        endSlot = Int(part(4)) ?? bigSlot.map { $0 * 2 }
+        teacher = part(6)
+        location = part(7)
+        // A name or room may hold "|" itself; the weeks are always last.
+        weeks = parts.count == 9 ? part(8) : parts.last?.trimmingCharacters(in: .whitespaces) ?? ""
+    }
+
+    /// 「周三 第3-4节」.
+    var slotText: String {
+        let dayText = day.map { ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][$0 - 1] } ?? ""
+        guard let startSlot else { return dayText }
+        let end = endSlot ?? startSlot
+        let slots = end == startSlot ? "第\(startSlot)节" : "第\(startSlot)-\(end)节"
+        return dayText.isEmpty ? slots : "\(dayText) \(slots)"
     }
 }

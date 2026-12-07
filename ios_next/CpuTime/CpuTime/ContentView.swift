@@ -56,6 +56,10 @@ final class CpuTimeAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         ClientDiagnosticsCollector.shared.start()
         // Newer App Store versions are announced over the native timetable.
         AppUpdatePrompt.shared.start()
+        // So is the question that follows a Live Activity being swiped away.
+        if #available(iOS 17.0, *) { LiveActivityDismissalPrompt.shared.start() }
+        // Timetable pictures and calendar files a closed share sheet missed.
+        Task.detached(priority: .utility) { NativeShareFiles.removeAbandonedFiles() }
         return true
     }
 
@@ -88,13 +92,18 @@ struct ContentView: View {
     @StateObject private var watchSchedule = PhoneWatchScheduleStore()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("CPUHasSeenWelcomeV3") private var hasSeenWelcome = false
+    /// A course was picked in system search while signed out.
+    @State private var spotlightNeedsLogin = false
     private let debugMockSchedule: Bool
     private let debugAssistant: Bool
+    private let debugAssistantMenu: Bool
 
     init() {
 #if DEBUG
         self.debugAssistant = ProcessInfo.processInfo.environment["CPU_DEBUG_ASSISTANT"] == "1"
+        self.debugAssistantMenu = ProcessInfo.processInfo.environment["CPU_DEBUG_ASSISTANT"] == "menu"
         let useMockSchedule = ProcessInfo.processInfo.environment["CPU_DEBUG_MOCK_SCHEDULE"] == "1"
         self.debugMockSchedule = useMockSchedule
         if useMockSchedule {
@@ -107,6 +116,7 @@ struct ContentView: View {
         }
 #else
         self.debugAssistant = false
+        self.debugAssistantMenu = false
         self.debugMockSchedule = false
         _scheduleStore = StateObject(wrappedValue: NativeScheduleStore())
 #endif
@@ -122,8 +132,17 @@ struct ContentView: View {
 #endif
     }
 
+    /// Past the launch wait: the session has answered or a saved timetable
+    /// can be shown.
+    private var launchSettled: Bool {
+        shell.isAuthResolved || scheduleStore.result != nil
+    }
+
     var body: some View {
         rootView
+            // NapTable's launch: the first real screen fades in over 0.24s
+            // instead of cutting in; with Reduce Motion it simply appears.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: launchSettled)
             .onOpenURL { url in
                 // A deep link can arrive before the first SwiftUI frame. Keep
                 // WebKit startup on the next run-loop turn so it cannot block
@@ -178,7 +197,17 @@ struct ContentView: View {
                 ScheduleShortcutRouter.shared.pending = nil
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(300))
-                    guard !shell.requiresLogin else { return }
+                    guard !shell.requiresLogin else {
+                        // A course 打开课程 queued cannot be shown signed out; left queued it
+                        // would pop up on its own after a later sign-in.
+                        let router = ScheduleShortcutRouter.shared
+                        if router.pendingCourse != nil || router.pendingCourseFailure != nil {
+                            router.pendingCourse = nil
+                            router.pendingCourseFailure = nil
+                            spotlightNeedsLogin = true
+                        }
+                        return
+                    }
                     shell.userSelected(.schedule)
                     if action == .agenda {
                         let target = ScheduleShortcutRouter.agendaTarget()
@@ -188,15 +217,17 @@ struct ContentView: View {
                 }
             }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                guard let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-                      let name = NativeScheduleSpotlight.courseName(fromIdentifier: identifier) else { return }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(300))
-                    guard !shell.requiresLogin else { return }
-                    shell.userSelected(.schedule)
-                    try? await Task.sleep(for: .milliseconds(500))
-                    NotificationCenter.default.post(name: NativeScheduleSpotlight.openNotification, object: name)
+                guard let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+                guard !shell.requiresLogin else {
+                    spotlightNeedsLogin = true
+                    return
                 }
+                // The timetable takes the request once it has its data, so no delay is needed here.
+                shell.userSelected(.schedule)
+                ScheduleShortcutRouter.shared.openCourse(identifier: identifier)
+            }
+            .alert(NativeScheduleSpotlight.loginMessage, isPresented: $spotlightNeedsLogin) {
+                Button("好", role: .cancel) {}
             }
             .onAppear {
                 // Text stops growing at the largest standard size, sheets included.
@@ -213,6 +244,18 @@ struct ContentView: View {
                         await webSession.debugDump("t+120ms")
                         try? await Task.sleep(for: .seconds(3))
                         await webSession.debugDump("settled")
+                    }
+                }
+                if env["CPU_DEBUG_WEB_PROBE"] == "1" {
+                    Task { @MainActor in
+                        for tick in 0..<45 {
+                            try? await Task.sleep(for: .seconds(1))
+                            // `CPU_DEBUG_WEB_EVAL` runs once, at tick `CPU_DEBUG_WEB_EVAL_AT` (default 3).
+                            if tick == Int(env["CPU_DEBUG_WEB_EVAL_AT"] ?? "") ?? 3, let script = env["CPU_DEBUG_WEB_EVAL"] {
+                                await webSession.debugEvaluate(script)
+                            }
+                            await webSession.debugProbe("t\(tick)")
+                        }
                     }
                 }
                 // `CPU_DEBUG_OPEN_PATH=/announcements` opens a web page in the home tab.
@@ -285,6 +328,7 @@ struct ContentView: View {
                     Task { await scheduleStore.refreshForChanges() }
                     if #available(iOS 17.2, *) { LiveActivityPushService.shared.activate() }
                 } else if phase == .background {
+                    NativeLiveActivityController.shared.leaveForeground()
                     LiveActivityBackgroundRefresh.shared.enteredBackground()
                 }
             }
@@ -320,6 +364,7 @@ struct ContentView: View {
     }
 
     @State private var debugDeviceSettingsPresented = false
+    @State private var debugAssistantSheetPresented = false
 
     /// The sample timetable on its own, or with `CPU_DEBUG_MOCK_TABS=1` inside
     /// the same tab bar as the signed-in shell, so a screenshot of it looks
@@ -355,6 +400,24 @@ struct ContentView: View {
                 NativeDeviceSettingsView(session: webSession, watchStore: watchSchedule, scheduleStore: scheduleStore)
                     .padPageSheet()
             }
+            // `CPU_DEBUG_ASSISTANT=sheet`: 拾间 AI in the sheet the shell presents it in.
+            .sheet(isPresented: $debugAssistantSheetPresented) {
+                NativeAssistantView(session: webSession) { _ in debugAssistantSheetPresented = false }
+                    .modifier(NativeAssistantSheetChrome(scheme: webSession.pageColorScheme))
+            }
+            .onAppear {
+                guard ProcessInfo.processInfo.environment["CPU_DEBUG_ASSISTANT"] == "sheet" else { return }
+                // `CPU_DEBUG_ASSISTANT_MESSAGES=12`: a conversation that long, to scroll.
+                let count = Int(ProcessInfo.processInfo.environment["CPU_DEBUG_ASSISTANT_MESSAGES"] ?? "") ?? 0
+                if count > 0, webSession.assistantModel.messages.isEmpty {
+                    webSession.assistantModel.messages = (1...count).map { index in
+                        index.isMultiple(of: 2)
+                            ? NativeAssistantMessage(id: index, role: .assistant, content: "第 \(index) 条：电费在「服务 → 宿舍电费」里查，绑定宿舍之后会显示余额和最近的用电记录。余额不足时可以直接在页面里充值，到账一般需要几分钟。")
+                            : NativeAssistantMessage(id: index, role: .user, content: "第 \(index) 条：宿舍电费在哪里查？")
+                    }
+                }
+                debugAssistantSheetPresented = true
+            }
         } else {
             NativeScheduleView(store: scheduleStore)
         }
@@ -370,7 +433,11 @@ struct ContentView: View {
     /// surface keeps the tab bar from flashing first.
     @ViewBuilder
     private var rootView: some View {
-        if debugAssistant {
+        if debugAssistantMenu {
+            // The real shell with its quick entry drawer open: 拾间 AI is
+            // reached from there, in the drawer's own sheet.
+            NativeShellView(webSession: webSession, scheduleStore: scheduleStore, shell: shell, watchSchedule: watchSchedule)
+        } else if debugAssistant {
             NativeAssistantView(session: webSession) { _ in }
                 .task {
                     _ = webSession.makeWebView()
@@ -392,8 +459,9 @@ struct ContentView: View {
             }
         } else if shell.requiresLogin || debugLoginGate {
             LoginGateView(webSession: webSession)
-        } else if !shell.isAuthResolved && scheduleStore.result == nil {
+        } else if !launchSettled {
             LaunchWaitingView()
+                .transition(.opacity)
         } else {
             NativeShellView(
                 webSession: webSession,
@@ -401,6 +469,7 @@ struct ContentView: View {
                 shell: shell,
                 watchSchedule: watchSchedule
             )
+            .transition(.opacity)
         }
     }
 }
@@ -685,6 +754,7 @@ private struct WelcomeView: View {
 @available(iOS 17.0, *)
 private struct LaunchWaitingView: View {
     @State private var appeared = false
+    @State private var showsProgress = false
 
     var body: some View {
         ZStack {
@@ -707,14 +777,18 @@ private struct LaunchWaitingView: View {
                         .foregroundStyle(.secondary)
                 }
                 .opacity(appeared ? 1 : 0)
+                // Only a wait that runs long gets a spinner: a quick launch
+                // fades straight into the app, as NapTable's does.
                 ProgressView()
                     .controlSize(.small)
                     .tint(Color(red: 15 / 255, green: 143 / 255, blue: 127 / 255))
-                    .opacity(appeared ? 1 : 0)
+                    .opacity(showsProgress ? 1 : 0)
             }
         }
         .task {
             withAnimation(.easeOut(duration: 0.45)) { appeared = true }
+            try? await Task.sleep(for: .seconds(1))
+            withAnimation(.easeOut(duration: 0.24)) { showsProgress = true }
         }
     }
 }
@@ -1538,6 +1612,8 @@ struct NativeShellView: View {
                 onLogin: { shell.openWeb(path: "/login", tab: .profile) },
                 onDeviceSettings: { deviceSettingsPresented = true }
             )
+            // 放到手边: the timetable and 日程 widget tips, only while the timetable is in front.
+            .homePlacementTips([.widget, .agendaWidget], isActive: shell.selectedTab == .schedule, horizontalInset: 28)
             .toolbar(padChrome ? .hidden : .visible, for: .tabBar)
             .tabItem {
                 Label(ShellTab.schedule.label, systemImage: ShellTab.schedule.systemImage)
@@ -1572,16 +1648,7 @@ struct NativeShellView: View {
                     guard path != "/search" else { return }
                     shell.openWeb(path: path, tab: .home)
                 }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
-                .presentationCornerRadius(28)
-                .padPageSheet()
-                // Keep the AI surface opaque while WebKit is restoring its
-                // route. A translucent sheet briefly revealed the underlying
-                // page during streaming and looked like a flash.
-                .presentationBackground(Color(uiColor: .systemBackground))
-                .tint(.cpuBrand)
-                .preferredColorScheme(webSession.pageColorScheme)
+                .modifier(NativeAssistantSheetChrome(scheme: webSession.pageColorScheme))
             }
         }
         .tint(.cpuBrand)
@@ -1589,15 +1656,25 @@ struct NativeShellView: View {
         // the whole shell, including the native timetable and the tab bar.
         .preferredColorScheme(webSession.pageColorScheme)
         .onAppear {
+            // Web links and older Web bundles still ask for the native
+            // assistant; send them to the Web 拾间AI instead.
             webSession.onAssistantRequested = {
-                nativeOverlayMode = .assistant
+                nativeOverlayPresented = false
+                shell.openWeb(path: Self.webAssistantPath, tab: .home)
+            }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["CPU_DEBUG_ASSISTANT"] == "menu" {
+                nativeOverlayMode = .quickEntry
                 nativeOverlayPresented = true
             }
+            #endif
         }
         .onDisappear {
             webSession.onAssistantRequested = nil
         }
     }
+
+    private static let webAssistantPath = "/search/ai"
 
     private var selection: Binding<ShellTab> {
         Binding(
@@ -1610,10 +1687,11 @@ struct NativeShellView: View {
     private func quickEntrySheetContent() -> some View {
         let quickEntry = NativeQuickEntryView(session: webSession) { path, tab in
             if path == "/search" {
-                // Keep one presentation controller alive and swap its native
-                // content. Changing a sheet item's identity can make UIKit
-                // dismiss the menu instead of replacing its content.
-                nativeOverlayMode = .assistant
+                // 拾间AI uses the Web page for now (tasks and proactive check-ins
+                // live there). `/search/ai` is the same page under a path the
+                // route guard below does not treat as the native assistant.
+                nativeOverlayPresented = false
+                shell.openWeb(path: Self.webAssistantPath, tab: .home)
                 return
             }
             nativeOverlayPresented = false
@@ -1643,6 +1721,26 @@ struct NativeShellView: View {
         let fallback: CGFloat = webSession.isLoggedIn ? 520 : 440
         let measured = quickEntryContentHeight > 0 ? quickEntryContentHeight + 68 : fallback
         return min(max(measured, 360), WindowGeometry.size.height * 0.86)
+    }
+}
+
+/// How the sheet that holds 拾间 AI is presented.
+@available(iOS 17.0, *)
+struct NativeAssistantSheetChrome: ViewModifier {
+    let scheme: ColorScheme?
+
+    func body(content: Content) -> some View {
+        content
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(28)
+            .padPageSheet()
+            // Keep the AI surface opaque while WebKit is restoring its
+            // route. A translucent sheet briefly revealed the underlying
+            // page during streaming and looked like a flash.
+            .presentationBackground(Color(uiColor: .systemBackground))
+            .tint(.cpuBrand)
+            .preferredColorScheme(scheme)
     }
 }
 

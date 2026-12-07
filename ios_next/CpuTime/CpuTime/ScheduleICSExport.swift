@@ -3,13 +3,16 @@ import Foundation
 /// Builds an `.ics` document from the meetings `NativeScheduleOccurrences`
 /// resolved, so the file follows days off, make-up days and a course's own
 /// clock times exactly as the timetable and the Apple Calendar import do.
-enum NativeScheduleICSExporter {
+/// Nonisolated: a whole semester is built off the main thread and gives up
+/// as soon as the export it belongs to is cancelled.
+nonisolated enum NativeScheduleICSExporter {
     static func make(
         occurrences: [NativeScheduleOccurrence],
         calendarName: String,
         stamp: Date = .now,
         timeZone: TimeZone = NativeScheduleOccurrences.timeZone
-    ) -> String {
+    ) throws -> String {
+        try Task.checkCancellation()
         var lines = [
             "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CPUTime//Schedule//CN",
             "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
@@ -18,6 +21,7 @@ enum NativeScheduleICSExporter {
         ]
         let utc = TimeZone(identifier: "UTC") ?? timeZone
         for occurrence in occurrences {
+            try Task.checkCancellation()
             let course = occurrence.course
             let uid = occurrence.key.unicodeScalars
                 .map { $0.value < 128 ? String($0) : String(format: "%02X", $0.value) }
@@ -32,10 +36,11 @@ enum NativeScheduleICSExporter {
                 lines.append("LOCATION:\(escape(ScheduleClassroom.only(location)))")
             }
             var details = ["第 \(occurrence.week) 周"]
-            if let teacher = course.teacher?.trimmedNonEmpty { details.append(teacher) }
-            if let note = course.editableNote { details.append(note) }
+            // One labelled line each, so a calendar app shows who teaches and what was noted.
+            if let teacher = course.teacher?.trimmedNonEmpty { details.append("教师：\(teacher)") }
+            if let note = course.editableNote { details.append("备注：\(note)") }
             if let source = occurrence.sourceDate { details.append("调休补 \(source) 的课") }
-            lines.append("DESCRIPTION:\(escape(details.joined(separator: " · ")))")
+            lines.append("DESCRIPTION:\(escape(details.joined(separator: "\n")))")
             lines.append("END:VEVENT")
         }
         lines.append("END:VCALENDAR")
@@ -77,6 +82,10 @@ enum NativeScheduleICSExporter {
         value.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: ";", with: "\\;")
             .replacingOccurrences(of: ",", with: "\\,")
+            // Pasted text may carry CRLF or a lone CR; a raw CR would end the
+            // content line early, so every line break becomes one escaped \n.
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "\n", with: "\\n")
     }
 }

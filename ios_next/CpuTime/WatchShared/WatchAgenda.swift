@@ -21,6 +21,32 @@ nonisolated struct WatchAgenda: Codable, Equatable, Sendable {
         /// 教务's exam arrangements are shown but are not the user's to tick off.
         var tickable: Bool { !itemID.hasPrefix("exam:") }
         var timeText: String { start.isEmpty ? "" : end.isEmpty ? start : "\(start)–\(end)" }
+        /// 「11月17日」, or empty for a to-do without a day.
+        var dayText: String {
+            let parts = date.split(separator: "-").compactMap { Int($0) }
+            return parts.count == 3 ? "\(parts[1])月\(parts[2])日" : ""
+        }
+
+        /// Whether the item was written for `course`: 作业 and other 日程 are tied to a class
+        /// by a title that begins with its name and a colon (`NativeAgendaRules.homework` on
+        /// the phone), and 教务's exam of the course is titled after it.
+        func belongs(toCourse course: String) -> Bool {
+            let name = course.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return false }
+            return title.hasPrefix(name + "：") || title.hasPrefix(name + ":") || (!tickable && title == "考试 · " + name)
+        }
+
+        /// The title as a list that is already about `course` shows it: without the name in front.
+        func title(inCourse course: String) -> String {
+            let name = course.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return title }
+            if !tickable, title == "考试 · " + name { return "考试" }
+            for prefix in [name + "：", name + ":"] where title.hasPrefix(prefix) {
+                let rest = title.dropFirst(prefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
+                return rest.isEmpty ? title : rest
+            }
+            return title
+        }
     }
 
     static let days = 7
@@ -56,6 +82,16 @@ nonisolated struct WatchAgenda: Codable, Equatable, Sendable {
         return ticks.filter { state[$0.key] != nil && state[$0.key] != $0.value }
     }
 
+    /// What a course's detail lists: the items written for it that the 日程 list itself would
+    /// show from `today` on, due soonest first and those without a day last.
+    func items(forCourse course: String, today: String) -> [Item] {
+        items.filter { item in
+            item.belongs(toCourse: course)
+                && (item.date.isEmpty || item.date >= today || (item.todo && !item.done))
+        }
+        .sorted { ($0.date.isEmpty ? "9999" : $0.date, $0.start) < ($1.date.isEmpty ? "9999" : $1.date, $1.start) }
+    }
+
     struct Section: Equatable, Identifiable, Sendable {
         let title: String
         let items: [Item]
@@ -69,7 +105,7 @@ nonisolated struct WatchAgenda: Codable, Equatable, Sendable {
             .sorted { ($0.date, $0.start.isEmpty ? "00:00" : $0.start) < ($1.date, $1.start.isEmpty ? "00:00" : $1.start) }
         let overdue = items.filter { !$0.date.isEmpty && $0.date < today && !$0.done && $0.todo }
         return [
-            Section(title: "已过日期", items: overdue),
+            Section(title: "已逾期", items: overdue),
             Section(title: "今天", items: dated.filter { $0.date == today }),
             Section(title: "明天", items: dated.filter { $0.date == tomorrow }),
             Section(title: "之后", items: dated.filter { $0.date > tomorrow }),

@@ -89,7 +89,14 @@ test('the Duo’s upright Dynamic Island gets a countdown that fits it', async (
   const widgets = await read('ios_next/CpuTime/CPUWebWidgets/ScheduleWidgets.swift');
   assert.match(widgets, /compactTrailing: \{\s*ScheduleLiveActivityCompactTimer\(state: state\)/);
   assert.match(widgets, /@Environment\(\\\.isDynamicIslandLimitedInWidth\) private var limited/);
-  // No fixed width is left on a countdown; each is laid over its longest value.
+  // There the countdown is a single field ("5分", then "40秒") scaled into its
+  // 28 points, and the left and the minimal island are laid out 28 points across.
+  assert.match(widgets, /SystemFormatStyle\.Timer\(\s*countingDownIn: [^\n]*\n\s*showsHours: false,\s*maxFieldCount: 1/);
+  assert.match(widgets, /ScheduleLiveActivityMinimal\(state: state, diameter: limited \? 28 : 34\)/);
+  assert.match(widgets, /ScheduleLiveActivityMinimal\(state: state, diameter: 28\)/);
+  // No fixed width is left on a full countdown; each is laid over its longest value.
   assert.doesNotMatch(widgets, /Text\(timerInterval:[^\n]*\n[^\n]*\n?[^\n]*\.frame\(width: \d+/);
-  assert.match(widgets, /countdownTemplate\(interval\)\)\s*\.hidden\(\)/);
+  // With an hour or more to go it has an hours field; the compact island stays in minutes.
+  assert.match(widgets, /countdownTemplate\(interval, showsHours: showsHours\)\)\s*\.hidden\(\)/);
+  assert.match(widgets, /ScheduleLiveActivityTimer\(state: state, allowsHours: false\)\s*\.font\(\.system\(size: 15/);
 });

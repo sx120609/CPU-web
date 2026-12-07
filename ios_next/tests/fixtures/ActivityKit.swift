@@ -10,9 +10,11 @@ public protocol ActivityAttributes: Codable {
 public struct ActivityContent<State> {
     public let state: State
     public let staleDate: Date?
-    public init(state: State, staleDate: Date?) {
+    public let relevanceScore: Double
+    public init(state: State, staleDate: Date?, relevanceScore: Double = 0) {
         self.state = state
         self.staleDate = staleDate
+        self.relevanceScore = relevanceScore
     }
 }
 
@@ -43,11 +45,14 @@ public enum PushType {
     case channel(String)
 }
 
+// The controller reads the registry and makes its requests off the main actor,
+// as it does with the actual API, so the registry is guarded by a lock.
 public enum TestActivityKit {
     public static var activitiesEnabled = true
     public static var failNextRequest = false
     public static var maximumActivities = Int.max
     public static var events: [String] = []
+    fileprivate static let lock = NSRecursiveLock()
     fileprivate static var activities: [AnyObject] = []
 }
 
@@ -64,12 +69,29 @@ public final class Activity<Attributes: ActivityAttributes> {
     public private(set) var scheduledStart: Date?
     public private(set) var scheduledAlert: AlertConfiguration?
     public private(set) var requestedPushType: PushType?
+    private var observers: [AsyncStream<ActivityState>.Continuation] = []
 
     public static var pushToStartToken: Data? { Data(repeating: 0xab, count: 32) }
     public static var pushToStartTokenUpdates: AsyncStream<Data> { AsyncStream { $0.finish() } }
 
     public static var activities: [Activity<Attributes>] {
-        TestActivityKit.activities.compactMap { $0 as? Activity<Attributes> }
+        TestActivityKit.lock.lock(); defer { TestActivityKit.lock.unlock() }
+        return TestActivityKit.activities.compactMap { $0 as? Activity<Attributes> }
+    }
+
+    /// The state when the observation starts, then each change.
+    public var activityStateUpdates: AsyncStream<ActivityState> {
+        AsyncStream { continuation in
+            TestActivityKit.lock.lock(); defer { TestActivityKit.lock.unlock() }
+            continuation.yield(activityState)
+            observers.append(continuation)
+        }
+    }
+
+    private func set(_ state: ActivityState) {
+        TestActivityKit.lock.lock(); defer { TestActivityKit.lock.unlock() }
+        activityState = state
+        for observer in observers { observer.yield(state) }
     }
 
     private init(attributes: Attributes, content: ActivityContent<Attributes.ContentState>) {
@@ -82,6 +104,7 @@ public final class Activity<Attributes: ActivityAttributes> {
         content: ActivityContent<Attributes.ContentState>,
         pushType: PushType?
     ) throws -> Activity<Attributes> {
+        TestActivityKit.lock.lock(); defer { TestActivityKit.lock.unlock() }
         if activities.filter({ $0.activityState != .ended && $0.activityState != .dismissed }).count >= TestActivityKit.maximumActivities {
             throw NSError(domain: "ActivityKit.capacity", code: 1)
         }
@@ -104,6 +127,7 @@ public final class Activity<Attributes: ActivityAttributes> {
         alertConfiguration: AlertConfiguration,
         start: Date
     ) throws -> Activity<Attributes> {
+        TestActivityKit.lock.lock(); defer { TestActivityKit.lock.unlock() }
         let activity = try request(attributes: attributes, content: content, pushType: pushType)
         activity.activityState = .pending
         activity.scheduledStart = start
@@ -111,11 +135,20 @@ public final class Activity<Attributes: ActivityAttributes> {
         return activity
     }
 
-    public func testSetState(_ state: ActivityState) { activityState = state }
+    public func testSetState(_ state: ActivityState) { set(state) }
+
+    /// Swiped away while the app was not looking: dismissed, and no longer listed.
+    public func testSwipeAway() {
+        TestActivityKit.lock.lock(); defer { TestActivityKit.lock.unlock() }
+        set(.dismissed)
+        TestActivityKit.activities.removeAll { $0 === self }
+    }
 
     public func update(_ content: ActivityContent<Attributes.ContentState>) async {
-        self.content = content
-        TestActivityKit.events.append("update")
+        TestActivityKit.lock.withLock {
+            self.content = content
+            TestActivityKit.events.append("update")
+        }
     }
 
     public func update(_ content: ActivityContent<Attributes.ContentState>, timestamp: Date) async {
@@ -123,9 +156,11 @@ public final class Activity<Attributes: ActivityAttributes> {
     }
 
     public func end(_ content: ActivityContent<Attributes.ContentState>?, dismissalPolicy: ActivityUIDismissalPolicy) async {
-        if let content { self.content = content }
-        activityState = .ended
-        TestActivityKit.events.append("end")
+        TestActivityKit.lock.withLock {
+            if let content { self.content = content }
+            set(.ended)
+            TestActivityKit.events.append("end")
+        }
     }
 
     public func end(_ content: ActivityContent<Attributes.ContentState>?, dismissalPolicy: ActivityUIDismissalPolicy, timestamp: Date) async {

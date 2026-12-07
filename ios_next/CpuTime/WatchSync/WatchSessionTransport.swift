@@ -1,4 +1,5 @@
 #if canImport(WatchConnectivity)
+import CryptoKit
 import Foundation
 import WatchConnectivity
 
@@ -6,6 +7,8 @@ import WatchConnectivity
 final class WatchSessionTransport: NSObject, ScheduleTransport, WCSessionDelegate {
     private let session: WCSession?
     private var receiptDeduplicator = ScheduleReceiptDeduplicator()
+    nonisolated let pendingOperations = SchedulePendingOperations()
+    var retainedSnapshotID: (() -> String?)?
     var onConnectionChange: (() -> Void)?
     var onSnapshot: ((Data) throws -> ScheduleEnvelope)?
     var onRefreshRequest: (() -> Void)?
@@ -46,24 +49,76 @@ final class WatchSessionTransport: NSObject, ScheduleTransport, WCSessionDelegat
         guard connection.paired else { throw ScheduleFailure.notPaired }
         guard connection.installed else { throw ScheduleFailure.notInstalled }
         guard data.count <= ScheduleEnvelope.maximumBytes else { throw ScheduleFailure.invalidData }
-        do {
-            try session.updateApplicationContext([
-                ScheduleWireProtocol.Key.schemaVersion: ScheduleWireProtocol.schemaVersion,
-                ScheduleWireProtocol.Key.schedule: data,
-            ])
-        }
-        catch { throw ScheduleFailure.syncFailed }
+        try send(snapshot: data, status: nil, through: session)
     }
 
     func updateStatus(_ failure: ScheduleFailure, snapshot: Data?) throws {
         guard let session, connection.activated else { throw ScheduleFailure.notActivated }
-        var context: [String: Any] = [
-            ScheduleWireProtocol.Key.schemaVersion: ScheduleWireProtocol.schemaVersion,
-            ScheduleWireProtocol.Key.status: failure.rawValue,
-        ]
-        if let snapshot { context[ScheduleWireProtocol.Key.schedule] = snapshot }
-        do { try session.updateApplicationContext(context) }
+        try send(snapshot: snapshot, status: failure, through: session)
+    }
+
+    /// A snapshot that fits rides in the application context, which the system
+    /// keeps for a Watch that is away. A larger one is announced there by
+    /// fingerprint and follows as a file.
+    private func send(snapshot: Data?, status: ScheduleFailure?, through session: WCSession) throws {
+        var context: [String: Any] = [ScheduleWireProtocol.Key.schemaVersion: ScheduleWireProtocol.schemaVersion]
+        if let status { context[ScheduleWireProtocol.Key.status] = status.rawValue }
+        var fileID: String?
+        if let snapshot, snapshot.count <= ScheduleEnvelope.contextBytes {
+            context[ScheduleWireProtocol.Key.schedule] = snapshot
+        } else if let snapshot {
+            let id = SHA256.hash(data: snapshot).map { String(format: "%02x", $0) }.joined()
+            context[ScheduleWireProtocol.Key.snapshotID] = id
+            // A Watch app from before file transfers reads only the context:
+            // it gets the weekly pattern, as it always has, when that fits.
+            if let legacy = try? ScheduleEnvelope.decode(snapshot).legacy().encoded(),
+               legacy.count <= ScheduleEnvelope.legacyMaximumBytes {
+                context[ScheduleWireProtocol.Key.schedule] = legacy
+            }
+            fileID = id
+        }
+        do {
+            try session.updateApplicationContext(context)
+            try transferFile(snapshot, id: fileID, through: session)
+        }
         catch { throw ScheduleFailure.syncFailed }
+    }
+
+    private func transferFile(_ snapshot: Data?, id: String?, through session: WCSession) throws {
+        #if os(iOS)
+        // A file still queued for an older snapshot would only be thrown away on arrival.
+        for transfer in session.outstandingFileTransfers
+        where transfer.file.metadata?[ScheduleWireProtocol.Key.snapshotID] as? String != id {
+            transfer.cancel()
+            try? FileManager.default.removeItem(at: transfer.file.fileURL)
+        }
+        fileSnapshotID = id
+        guard let snapshot, let id, !session.outstandingFileTransfers.contains(where: {
+            $0.file.metadata?[ScheduleWireProtocol.Key.snapshotID] as? String == id
+        }) else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("watch-schedule-\(UUID().uuidString).json")
+        try snapshot.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        session.transferFile(url, metadata: [
+            ScheduleWireProtocol.Key.schemaVersion: ScheduleWireProtocol.schemaVersion,
+            ScheduleWireProtocol.Key.snapshotID: id,
+        ])
+        #endif
+    }
+
+    #if os(iOS)
+    /// The snapshot last sent as a file; only its transfer failing is worth reporting.
+    private var fileSnapshotID: String?
+    #endif
+
+    /// Hands a delegate callback's work to the main actor, counted from before
+    /// the hop until it is done, so a background wake is not ended in between.
+    nonisolated private func enqueue(_ work: @escaping @MainActor (WatchSessionTransport) -> Void) {
+        pendingOperations.enter()
+        Task { @MainActor [weak self, pendingOperations] in
+            defer { pendingOperations.leave() }
+            guard let self else { return }
+            work(self)
+        }
     }
 
     func requestRefresh(completion: @escaping (Result<Void, ScheduleFailure>) -> Void) {
@@ -131,7 +186,7 @@ final class WatchSessionTransport: NSObject, ScheduleTransport, WCSessionDelegat
         let itemID = userInfo[ScheduleWireProtocol.Key.itemID] as? String
         let date = userInfo[ScheduleWireProtocol.Key.date] as? String
         let done = userInfo[ScheduleWireProtocol.Key.done] as? Bool
-        Task { @MainActor [weak self] in
+        enqueue { transport in
             var info: [String: Any] = [:]
             info[ScheduleWireProtocol.Key.messageType] = type
             info[ScheduleWireProtocol.Key.schemaVersion] = version
@@ -139,7 +194,7 @@ final class WatchSessionTransport: NSObject, ScheduleTransport, WCSessionDelegat
             info[ScheduleWireProtocol.Key.itemID] = itemID
             info[ScheduleWireProtocol.Key.date] = date
             info[ScheduleWireProtocol.Key.done] = done
-            self?.receiveUserInfo(info)
+            transport.receiveUserInfo(info)
         }
     }
 
@@ -151,28 +206,25 @@ final class WatchSessionTransport: NSObject, ScheduleTransport, WCSessionDelegat
             return
         }
         let status = (context[ScheduleWireProtocol.Key.status] as? String).flatMap(ScheduleFailure.init(rawValue:))
+        if let expected = context[ScheduleWireProtocol.Key.snapshotID] as? String {
+            // The whole snapshot travels as a file; what the context holds
+            // beside its fingerprint is the copy for older Watch apps. Use
+            // that copy only to have something to show before the file lands.
+            let retained = retainedSnapshotID?()
+            if retained == expected {
+                do { try sendReceipt(expected) } catch { onError?(.syncFailed); return }
+            }
+            if retained != nil || context[ScheduleWireProtocol.Key.schedule] == nil {
+                if let status { onError?(status) }
+                return
+            }
+        }
         guard let data = context[ScheduleWireProtocol.Key.schedule] as? Data else {
             if status == .loginRequired { onClear?() }
             onError?(status ?? .invalidData)
             return
         }
-        do {
-            // Never acknowledge a delayed payload as retained if the repository
-            // has already kept a newer snapshot.
-            let snapshot = try onSnapshot?(data) ?? ScheduleEnvelope.decode(data)
-            let fingerprint = try snapshot.fingerprint()
-            if receiptDeduplicator.shouldSend(fingerprint) {
-                // The reverse application context persists the receipt while the phone is offline.
-                try session?.updateApplicationContext([
-                    ScheduleWireProtocol.Key.schemaVersion: ScheduleWireProtocol.schemaVersion,
-                    ScheduleWireProtocol.Key.messageType: ScheduleWireProtocol.MessageType.receipt,
-                    ScheduleWireProtocol.Key.snapshotID: fingerprint,
-                    ScheduleWireProtocol.Key.receivedAt: Date.now.timeIntervalSince1970,
-                ])
-                receiptDeduplicator.markSent(fingerprint)
-            }
-            if let status { onError?(status) }
-        } catch { onError?(error as? ScheduleFailure ?? .syncFailed) }
+        receiveSnapshot(data, status: status)
         #else
         guard context[ScheduleWireProtocol.Key.schemaVersion] as? Int == ScheduleWireProtocol.schemaVersion,
               context[ScheduleWireProtocol.Key.messageType] as? String == ScheduleWireProtocol.MessageType.receipt,
@@ -182,18 +234,60 @@ final class WatchSessionTransport: NSObject, ScheduleTransport, WCSessionDelegat
         #endif
     }
 
+    #if os(watchOS)
+    /// Validates and saves a snapshot, from the context or from a file, then
+    /// tells the phone which one this Watch now holds.
+    private func receiveSnapshot(_ data: Data, status: ScheduleFailure?) {
+        do {
+            // Never acknowledge a delayed payload as retained if the repository
+            // has already kept a newer snapshot.
+            let snapshot = try onSnapshot?(data) ?? ScheduleEnvelope.decode(data)
+            try sendReceipt(try snapshot.fingerprint())
+            if let status { onError?(status) }
+        } catch { onError?(error as? ScheduleFailure ?? .syncFailed) }
+    }
+
+    private func sendReceipt(_ fingerprint: String) throws {
+        guard receiptDeduplicator.shouldSend(fingerprint) else { return }
+        // The reverse application context persists the receipt while the phone is offline.
+        try session?.updateApplicationContext([
+            ScheduleWireProtocol.Key.schemaVersion: ScheduleWireProtocol.schemaVersion,
+            ScheduleWireProtocol.Key.messageType: ScheduleWireProtocol.MessageType.receipt,
+            ScheduleWireProtocol.Key.snapshotID: fingerprint,
+            ScheduleWireProtocol.Key.receivedAt: Date.now.timeIntervalSince1970,
+        ])
+        receiptDeduplicator.markSent(fingerprint)
+    }
+    #endif
+
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let failed = error != nil
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if failed { self.onError?(.syncFailed) }
-            else { self.receive(self.session?.receivedApplicationContext ?? [:]) }
-            self.onConnectionChange?()
+        enqueue { transport in
+            if failed { transport.onError?(.syncFailed) }
+            else { transport.receive(transport.session?.receivedApplicationContext ?? [:]) }
+            transport.onConnectionChange?()
         }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        Task { @MainActor [weak self] in self?.receive(applicationContext) }
+        enqueue { transport in transport.receive(applicationContext) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        #if os(watchOS)
+        guard file.metadata?[ScheduleWireProtocol.Key.schemaVersion] as? Int == ScheduleWireProtocol.schemaVersion else {
+            enqueue { transport in transport.onError?(.unsupportedVersion) }
+            return
+        }
+        // WCSession deletes its temporary file as soon as this returns, so it is read here.
+        guard let size = try? file.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size <= ScheduleEnvelope.maximumBytes,
+              let data = try? Data(contentsOf: file.fileURL) else {
+            enqueue { transport in transport.onError?(.invalidData) }
+            return
+        }
+        enqueue { transport in transport.receiveSnapshot(data, status: nil) }
+        #endif
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -212,6 +306,17 @@ final class WatchSessionTransport: NSObject, ScheduleTransport, WCSessionDelegat
     }
 
     #if os(iOS)
+    nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        let url = fileTransfer.file.fileURL
+        let id = fileTransfer.file.metadata?[ScheduleWireProtocol.Key.snapshotID] as? String
+        let failed = error != nil
+        enqueue { transport in
+            try? FileManager.default.removeItem(at: url)
+            // A transfer cancelled for a newer snapshot ends with an error too.
+            if failed, id == transport.fileSnapshotID { transport.onError?(.syncFailed) }
+        }
+    }
+
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
         Task { @MainActor [weak self] in self?.onConnectionChange?() }
     }

@@ -68,7 +68,7 @@ final class NativeAgendaService: ObservableObject {
     @Published private(set) var items: [NativeAgendaItem]
     /// The site answered for a signed-in account.
     @Published private(set) var available = false
-    /// 微信和 QQ 也提醒, as the site last said.
+    /// 微信也提醒, as the site last said.
     @Published private(set) var relay = false
     /// The sheet the timetable shows over itself.
     @Published var presentation: NativeAgendaPresentation?
@@ -264,7 +264,10 @@ final class NativeAgendaService: ObservableObject {
         if item.id.isEmpty { payload.removeValue(forKey: "id") }
         if let origin { payload["origin"] = origin }
         guard let reply = await request(["action": "save", "data": payload]) else { return Self.unreachable }
-        return reply.saved?.value?.sanitized == nil ? (reply.error ?? Self.unreachable) : nil
+        guard reply.saved?.value?.sanitized != nil else { return reply.error ?? Self.unreachable }
+        // A new one counts toward the 日程 widget tip (kept on this device only).
+        if item.id.isEmpty { HomePlacementTips.recordAgendaCreated() }
+        return nil
     }
 
     /// Deletes an item (every day of a repeating one). Returns nil once it is gone, else why not.
@@ -280,7 +283,7 @@ final class NativeAgendaService: ObservableObject {
         return items.contains { $0.id == id } ? (reply.error ?? Self.unreachable) : nil
     }
 
-    /// 微信和 QQ 也提醒: shown at once, then saved through the page.
+    /// 微信也提醒: shown at once, then saved through the page.
     func setRelay(_ on: Bool) {
         relay = on
         Task { _ = await request(["action": "relay", "on": on]) }
@@ -525,7 +528,9 @@ enum NativeAgendaReminders {
             content.threadIdentifier = "agenda"
             content.userInfo = [itemKey: reminder.id, dateKey: reminder.date]
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, reminder.at.timeIntervalSinceNow), repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: prefix + reminder.id + "." + reminder.date,
+            // An exam's 30-minute reminder carries its slot, so both stay pending.
+            let slot = reminder.slot.isEmpty ? "" : "." + reminder.slot
+            try? await center.add(UNNotificationRequest(identifier: prefix + reminder.id + "." + reminder.date + slot,
                                                         content: content, trigger: trigger))
         }
     }
