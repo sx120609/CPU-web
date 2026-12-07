@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -468,7 +470,10 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
         CompositionLocalProvider(
             LocalScheduleGlass provides glass, LocalScheduleStyle provides styleScope, LocalScheduleCouple provides layer,
         ) {
-        Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 4.dp)) {
+        // The user's own timetable is drawn under the status bar, its controls below it;
+        // a shared one sits under its own header.
+        Column(Modifier.fillMaxSize().then(if (onOpenShared != null) Modifier.statusBarsPadding() else Modifier)
+            .padding(start = 10.dp, end = 10.dp, top = 4.dp)) {
             // A term that failed to load has no weeks, but its picker must stay
             // reachable so another term can be chosen.
             if (store.weekOptions().isNotEmpty() || store.semesterOptions().isNotEmpty()) {
@@ -1235,7 +1240,7 @@ private fun ScheduleBody(store: ScheduleStore, week: String, data: ScheduleResul
                         } else {
                             StyledWeekGrid(
                                 days = days, periods = periods,
-                                rowHeight = (styledWeekRowHeight(height.value, scope.style, periods.size) * context.rowScale).dp,
+                                rowHeight = (styledWeekRowHeight((height - agendaAllDayHeight(days.map { it.date })).value, scope.style, periods.size) * context.rowScale).dp,
                                 now = context.now, canAdd = store.canEdit,
                                 onCourse = { day, block -> context.onCourse(block, day.week) }, onAddSlot = context.onAddSlot,
                                 onDay = openDay, onOffWeek = context.onOffWeek,
@@ -1264,6 +1269,8 @@ private fun DayHeaderCell(
     store: ScheduleStore, day: Int, week: String, highlighted: Boolean, modifier: Modifier,
     /** `yyyy-MM-dd` of a column outside the term's weeks (the Sunday before week 1). */
     fallbackDate: String = "",
+    /** The day strip marks a day with all-day items; the week grid lists them in its 全天 row instead. */
+    agendaDot: Boolean = true,
 ) {
     val colors = LocalScheduleColors.current
     val date = if (week.isEmpty()) fallbackDate.drop(5) else store.dayDate(day, week)
@@ -1287,7 +1294,7 @@ private fun DayHeaderCell(
                     modifier = Modifier.padding(start = 1.dp),
                 )
             }
-            AgendaHeaderDot(fullDate, Modifier.padding(start = 2.dp))
+            if (agendaDot) AgendaHeaderDot(fullDate, Modifier.padding(start = 2.dp))
         }
         Text(if (date.isEmpty()) "—" else date.replace('-', '.'), fontSize = 9.sp, lineHeight = 12.sp, letterSpacing = 0.sp, color = colors.secondary)
     }
@@ -1350,7 +1357,10 @@ private fun WeekGrid(
 ) {
     val colors = LocalScheduleColors.current
     val display = context.display
-    val stride = (compactWeekRowHeight(height.value, store.slotCount) * context.rowScale).dp
+    // All-day items and to-dos without a time get a row of their own under the dates.
+    val allDay = agendaAllDayHeight(days.map { it.date })
+    val allDaySpace = if (allDay > 0.dp) allDay + 4.dp else 0.dp
+    val stride = (compactWeekRowHeight((height - allDaySpace).value, store.slotCount) * context.rowScale).dp
     val cellColor = if (context.translucent) colors.cell.copy(alpha = if (colors.dark) 0.52f else 0.36f) else colors.cell
     val periods = (1..store.slotCount).map(store::periodTime)
     val nowY = if (days.any { it.today }) context.now?.let { nowPosition(it, periods, stride.value - 4f, 4f)?.first } else null
@@ -1369,7 +1379,14 @@ private fun WeekGrid(
                         contentDescription = WEEKDAY_LABELS[day.day - 1] + note + "，查看当天课程"
                     },
                     fallbackDate = day.date,
+                    agendaDot = false,
                 )
+            }
+        }
+        if (allDay > 0.dp) {
+            Row(Modifier.fillMaxWidth().height(allDay), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AgendaAllDayAxis(Modifier.width(38.dp).fillMaxHeight(), colors.secondary)
+                days.forEach { day -> AgendaAllDayCell(day.date, Modifier.weight(1f).fillMaxHeight()) { onDay(day.day) } }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

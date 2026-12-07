@@ -1,6 +1,7 @@
 import { NativeCourseBlock, NativeScheduleStore } from './NativeScheduleStore';
 import { promptAction } from '@kit.ArkUI';
-import { agendaChips, agendaDayNumber, agendaHeaderDot, agendaOn, NativeAgendaChip, NativeAgendaOccurrence } from './NativeAgenda';
+import { AGENDA_ALL_DAY_CHIP, AGENDA_ALL_DAY_GAP, AGENDA_ALL_DAY_MORE, agendaAllDay, agendaAllDayHeight, agendaAllDayShown, agendaChips,
+  agendaDayNumber, agendaHeaderDot, agendaOn, NativeAgendaChip, NativeAgendaOccurrence } from './NativeAgenda';
 import { scheduleCardTone } from './ScheduleVisuals';
 import { scheduleAccent, scheduleCell, scheduleCellBorder, scheduleGridMetrics, ScheduleGridMetrics,
   scheduleSecondaryText, scheduleSurface, scheduleText, scheduleTint } from './ScheduleLayout';
@@ -125,7 +126,7 @@ export struct NativeScheduleBody {
   }
 
   @Builder
-  private calendarDay(day: number, selected: boolean) {
+  private calendarDay(day: number, selected: boolean, dot: boolean) {
     Stack({ alignContent: Alignment.TopEnd }) {
       Column({ space: 1 }) {
         Text(DAYS[day - 1]).fontSize(11).fontWeight(600).fontColor(selected ? this.accentColor() : this.textColor()).maxLines(1)
@@ -134,7 +135,7 @@ export struct NativeScheduleBody {
         .backgroundColor(selected ? scheduleTint(this.accentColor(), 0.12) : (this.store.backgroundPath ? this.surfaceColor() : Color.Transparent))
         .border({ width: selected ? 0.8 : 0, color: scheduleTint(this.accentColor(), 0.3), radius: 10 })
       this.adjustmentBadge(day, 12)
-      this.agendaDot(day)
+      if (dot) this.agendaDot(day)
     }.width('100%').height(this.metrics().header)
   }
 
@@ -142,7 +143,7 @@ export struct NativeScheduleBody {
   private dayStrip() {
     Row({ space: 2 }) {
       ForEach([1,2,3,4,5,6,7], (day: number) => {
-        Button() { this.calendarDay(day, day === this.view.selectedDay) }
+        Button() { this.calendarDay(day, day === this.view.selectedDay, true) }
           .type(ButtonType.Normal).height(this.metrics().header).layoutWeight(1).padding(0).borderRadius(10).backgroundColor(Color.Transparent)
           .accessibilityText(DAYS[day - 1] + ' ' + this.dateLabel(day)).accessibilitySelected(day === this.view.selectedDay)
           .onClick(() => this.store.selectDay(day))
@@ -157,7 +158,7 @@ export struct NativeScheduleBody {
         Text('节次').fontSize(10).fontColor(this.secondaryColor()).width(this.metrics().axis).height(this.metrics().header).textAlign(TextAlign.Center)
           .borderRadius(10).backgroundColor(this.store.backgroundPath ? this.surfaceColor() : Color.Transparent)
         ForEach(this.view.weekColumns(), (day: number) => {
-          Button() { this.calendarDay(day, this.view.shownIsToday(day)) }
+          Button() { this.calendarDay(day, this.view.shownIsToday(day), false) }
             .type(ButtonType.Normal).height(this.metrics().header).layoutWeight(1).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
             .responseRegion({ x: 0, y: -4, width: '100%', height: 44 })
             .accessibilitySelected(this.view.shownIsToday(day))
@@ -165,6 +166,14 @@ export struct NativeScheduleBody {
             .onClick(() => this.openDay(day))
         }, (day: number) => String(day))
       }.width('100%')
+      if (this.allDayHeight() > 0) {
+        Row({ space: this.metrics().gap }) {
+          this.allDayAxis(this.metrics().axis, this.secondaryColor())
+          ForEach(this.view.weekColumns(), (day: number) => {
+            Column() { this.allDayCell(day) }.layoutWeight(1).height(this.allDayHeight())
+          }, (day: number) => String(day))
+        }.width('100%')
+      }
       Row({ space: this.metrics().gap }) {
         Stack({ alignContent: Alignment.TopStart }) {
           Column() { ForEach(this.view.slots(), (slot: number) => { this.slotAxis(slot, false) }) }.width('100%')
@@ -304,6 +313,50 @@ export struct NativeScheduleBody {
 
   // ---- 日程 ----
 
+  @Builder
+  private allDayAxis(width: number, color: string) {
+    Text('全天').fontSize(10).fontWeight(600).fontColor(color).width(width).height(this.allDayHeight())
+      .textAlign(TextAlign.Center).accessibilityLevel('no')
+  }
+
+  // One day of the 全天 row: dashed chips like the timed items, and "+N" opening the day view.
+  @Builder
+  private allDayCell(day: number) {
+    Column({ space: AGENDA_ALL_DAY_GAP }) {
+      ForEach(this.allDayShownFor(day), (entry: NativeAgendaOccurrence) => {
+        Button() {
+          Text((entry.done ? '✓ ' : '') + entry.item.title).fontSize(9).fontWeight(600).fontColor(this.agendaInk())
+            .fontFamily(scheduleStyleTextFont(this.store.visualStyle))
+            .textAlign(scheduleStyleLayout(this.store.visualStyle).centered ? TextAlign.Center : TextAlign.Start)
+            .lineHeight(11).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+            .decoration({ type: entry.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+            .padding({ left: 3, right: 3 })
+        }.type(ButtonType.Normal).padding(0).clip(true).width('100%').height(AGENDA_ALL_DAY_CHIP)
+          .borderRadius(this.agendaRadius()).backgroundColor(this.agendaFill())
+          .border({ width: 1, color: scheduleAlpha(this.agendaInk(), 0.6), radius: this.agendaRadius(), style: BorderStyle.Dashed })
+          .opacity(entry.done ? 0.55 : 1)
+          .accessibilityText('全天日程，' + entry.item.title + (entry.done ? '，已完成' : ''))
+          .onClick(() => this.store.agendaOpen?.(entry.item.id, entry.date))
+      }, (entry: NativeAgendaOccurrence) => entry.item.id + ':' + entry.date + ':' + (entry.done ? 1 : 0))
+      if (this.allDayMore(day) > 0) {
+        Text('+' + this.allDayMore(day)).fontSize(10).fontWeight(600).fontColor(scheduleMetaText(this.store.dark))
+          .width('100%').height(AGENDA_ALL_DAY_MORE).textAlign(TextAlign.Center).borderRadius(5)
+          .accessibilityText('还有 ' + this.allDayMore(day) + ' 项全天日程，查看当天')
+          .onClick(() => this.openDay(day))
+      }
+    }.width('100%').padding({ top: AGENDA_ALL_DAY_GAP, bottom: AGENDA_ALL_DAY_GAP })
+  }
+
+  private allDayShownFor(day: number): NativeAgendaOccurrence[] {
+    const entries = agendaAllDay(this.store.agendaItems, this.view.shownRawDate(day));
+    return entries.slice(0, agendaAllDayShown(entries.length));
+  }
+
+  private allDayMore(day: number): number {
+    const count = agendaAllDay(this.store.agendaItems, this.view.shownRawDate(day)).length;
+    return count - agendaAllDayShown(count);
+  }
+
   // A dot on a day with all-day items or to-dos still open.
   @Builder
   private agendaDot(day: number) {
@@ -434,7 +487,7 @@ export struct NativeScheduleBody {
     if (grid === 'day') return this.dayNowY(this.metrics().dayRow, this.metrics().dayGap);
     if (grid === 'styledWeek') {
       const y = this.weekNowY(this.styledRow(), STYLED_SLOT_GAP);
-      return y < 0 ? -1 : STYLED_HEADER + y;
+      return y < 0 ? -1 : this.styledHead() + y;
     }
     if (grid === 'styledDay') return this.dayNowY(this.cellRow(true), STYLED_SLOT_GAP);
     return this.columnNowY(day, grid === 'dayColumn');
@@ -499,7 +552,7 @@ export struct NativeScheduleBody {
             Column().height(0.4).backgroundColor(scheduleStyleCellBorder(this.store.dark))
               .width(Math.max(0, this.bodyWidth() - 2 * this.panelPad() - this.styledAxis() - 2))
               .position({ x: this.styledAxis() + 2,
-                y: slot === 1 && this.view.slotCount() > 1 ? STYLED_HEADER - 0.5 : STYLED_HEADER + slot * this.styledStride() - STYLED_SLOT_GAP / 2 })
+                y: slot === 1 && this.view.slotCount() > 1 ? this.styledHead() - 0.5 : this.styledHead() + slot * this.styledStride() - STYLED_SLOT_GAP / 2 })
               .hitTestBehavior(HitTestMode.None)
           }
         })
@@ -510,6 +563,7 @@ export struct NativeScheduleBody {
           Text(this.monthLabel()).fontSize(11).fontWeight(FontWeight.Bold).fontColor(scheduleMetaText(this.store.dark))
             .fontFamily(scheduleStyleFont(this.store.visualStyle))
             .width('100%').height(STYLED_HEADER).textAlign(TextAlign.Center)
+          if (this.allDayHeight() > 0) this.allDayAxis(this.styledAxis(), scheduleMetaText(this.store.dark))
           ForEach(this.view.slots(), (slot: number) => {
             Column() { this.styledSlotLabel(slot) }.width('100%').height(this.styledRow())
               .justifyContent(FlexAlign.Center).margin({ bottom: slot < this.view.slotCount() ? STYLED_SLOT_GAP : 0 })
@@ -527,9 +581,13 @@ export struct NativeScheduleBody {
   @Builder
   private styledSlotLabel(slot: number) {
     if (this.store.visualStyle === 'minimal') {
-      Text(String(slot)).fontSize(14).fontWeight(FontWeight.Bold).fontColor(this.ink())
+      // Start and end under the number, as the other styles; a short row sets them a size down.
+      Text(String(slot)).fontSize(this.styledRow() >= 42 ? 14 : 13).fontWeight(FontWeight.Bold).fontColor(this.ink())
       if (this.store.showSlotTime) {
-        Text(this.view.slotStart(slot) || '—').fontSize(10).fontWeight(600).fontColor(scheduleMetaText(this.store.dark)).margin({ top: 3 })
+        Text(this.view.slotStart(slot) || '—').fontSize(this.styledRow() >= 42 ? 10 : 9).fontWeight(600)
+          .fontColor(scheduleMetaText(this.store.dark)).margin({ top: this.styledRow() >= 42 ? 3 : 0 })
+        Text(this.view.slotEnd(slot) || '—').fontSize(this.styledRow() >= 42 ? 10 : 9).fontWeight(500)
+          .fontColor(scheduleMetaText(this.store.dark)).opacity(0.75)
       }
     } else if (this.store.visualStyle === 'board') {
       // The board's axis leads with the time; without times it reads 第N节 alone.
@@ -560,7 +618,6 @@ export struct NativeScheduleBody {
       if (!dayRow) {
         Stack({ alignContent: Alignment.TopEnd }) {
           this.styledDateHeader(day)
-          this.agendaDot(day)
           if (this.store.visualStyle === 'minimal' && this.view.shownAdjustment(day)) {
             Column() { this.adjustmentBadge(day, 12) }.margin({ right: 2 })
           }
@@ -568,6 +625,9 @@ export struct NativeScheduleBody {
           .accessibilityGroup(true)
           .accessibilityText(scheduleWeekday(day) + ' ' + this.dateLabel(day) + this.adjustmentSpoken(day) + '，查看当天课程')
           .onClick(() => this.openDay(day))
+        if (this.allDayHeight() > 0) {
+          Column() { this.allDayCell(day) }.width('100%').height(this.allDayHeight()).padding({ left: 2, right: 2 })
+        }
       }
       Stack({ alignContent: Alignment.TopStart }) {
         Column() {
@@ -1556,8 +1616,17 @@ export struct NativeScheduleBody {
   // ---- Geometry ----
 
   private metrics(): ScheduleGridMetrics {
-    return scheduleGridMetrics(this.pageWidth, this.contentHeight, this.view.slotCount(), this.store.rowScale());
+    // The classic week's 全天 row (and the gap under it) comes out of the height the periods share.
+    const allDay = this.allDayHeight();
+    return scheduleGridMetrics(this.pageWidth, this.contentHeight - (allDay > 0 ? allDay + 4 : 0), this.view.slotCount(), this.store.rowScale());
   }
+  // A week's row of all-day items and to-dos without a time, under the dates; 0 without any.
+  private allDayHeight(): number {
+    if (this.view.viewMode !== 'week' || !this.store.agendaItems.length) return 0;
+    return agendaAllDayHeight(this.store.agendaItems, this.view.weekColumns().map((day: number) => this.view.shownRawDate(day)));
+  }
+  // The styled week's dates and 全天 row together, above its first period.
+  private styledHead(): number { return STYLED_HEADER + this.allDayHeight(); }
   private weekStride(): number { return this.metrics().weekRow + this.metrics().gap; }
   private dayStride(): number { return this.metrics().dayRow + this.metrics().dayGap; }
   private bodyWidth(): number { return Math.max(0, Math.min(this.pageWidth, 720) - 2 * this.metrics().inset); }
@@ -1574,7 +1643,7 @@ export struct NativeScheduleBody {
   private styledRow(): number {
     const count = Math.max(1, this.view.slotCount());
     // A whole day fits above the tab bar on a phone, as in the classic grid.
-    return Math.max(34, (this.contentHeight - STYLED_HEADER - 2 * this.panelPad() - (count - 1) * STYLED_SLOT_GAP - 18) / count)
+    return Math.max(34, (this.contentHeight - this.styledHead() - 2 * this.panelPad() - (count - 1) * STYLED_SLOT_GAP - 18) / count)
       * this.store.rowScale();
   }
   private cardHeight(): number { return this.pageWidth <= 390 ? 96 : 108; }

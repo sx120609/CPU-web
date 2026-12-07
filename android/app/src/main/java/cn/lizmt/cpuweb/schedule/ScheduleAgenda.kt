@@ -1,6 +1,7 @@
 package cn.lizmt.cpuweb.schedule
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -106,7 +107,6 @@ internal fun AgendaColumnChips(date: String, blocks: List<PlacedBlock>, periods:
     val items = timed(layer.on(date))
     if (items.isEmpty()) return
     val scope = LocalScheduleStyle.current
-    val colors = LocalScheduleColors.current
     // Where each course is drawn, as the Web grid decides: an item pinned onto a class
     // (one before the first period, say) keeps beside it too.
     val courses = blocks.map { (it.startSlot - 1) * (rowHeight + gap) to it.endSlot * (rowHeight + gap) - gap }
@@ -135,27 +135,9 @@ internal fun AgendaColumnChips(date: String, blocks: List<PlacedBlock>, periods:
         // The style's typeface, corners, ink and alignment, as its classes have; the dashed
         // outline tells an item from a class.
         val style = scope.style
-        val radius = min(style.cornerRadius, 6f).dp
-        val shape = RoundedCornerShape(radius)
         val ink = if (style == ScheduleVisualStyle.Paper || style == ScheduleVisualStyle.Board) scope.ink else scope.themeText
         Box(
-            Modifier.offset(x = x, y = top.dp).width(width).height(height.dp)
-                .alpha(if (occurrence.done) 0.55f else 1f)
-                .clip(shape).background(scope.canvas ?: colors.surface)
-                // The board's classes have no fill, and paper's only a faint wash.
-                .background(when (style.course) {
-                    StyleCourse.Departure -> Color.Transparent
-                    StyleCourse.Ink -> scope.themeTint(if (scope.dark) 0.16f else 0.09f)
-                    else -> scope.themeTint(if (scope.dark) 0.32f else 0.18f)
-                })
-                .drawBehind {
-                    val stroke = 1.dp.toPx()
-                    drawRoundRect(
-                        ink.copy(alpha = 0.6f), topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke),
-                        cornerRadius = CornerRadius((radius.toPx() - stroke / 2).coerceAtLeast(0f)),
-                        style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
-                    )
-                }
+            Modifier.offset(x = x, y = top.dp).width(width).height(height.dp).agendaChip(occurrence.done)
                 .clickable { layer.onOpen(item) }
                 .semantics { contentDescription = "日程，${item.title}，${item.start}" + (if (item.end.isNotEmpty()) " 至 ${item.end}" else "") + (if (occurrence.done) "，已完成" else "") }
                 .padding(horizontal = 3.dp, vertical = 2.dp),
@@ -193,7 +175,117 @@ object AgendaCourseRules {
     }
 }
 
-/** A dot for a day that has all-day items or to-dos without a time, for a week column's header. */
+/** All-day items shown in a week column before the rest fold into "+N". */
+private const val ALL_DAY_VISIBLE = 2
+private val AllDayChipHeight = 28.dp
+private val AllDayMoreHeight = 16.dp
+private val AllDayGap = 3.dp
+
+/** A day's all-day items and to-dos without a time, open ones first. */
+private fun ScheduleAgendaLayer.allDay(date: String) = on(date).filter { !it.item.timed }.sortedBy { it.done }
+
+/** How many of [count] items a column draws as chips: all of up to three, else two and "+N". */
+private fun allDayShown(count: Int) = if (count <= ALL_DAY_VISIBLE + 1) count else ALL_DAY_VISIBLE
+
+/**
+ * The height of a week's 全天 row, under the date headers, as tall as its
+ * fullest day; nothing when no day has an all-day item.
+ */
+@Composable
+internal fun agendaAllDayHeight(dates: List<String>): Dp {
+    val layer = LocalScheduleAgenda.current ?: return 0.dp
+    val tallest = dates.maxOfOrNull { date ->
+        val count = layer.allDay(date).size
+        val shown = allDayShown(count)
+        val chips = AllDayChipHeight * shown + AllDayGap * (shown - 1).coerceAtLeast(0)
+        if (count > shown) chips + AllDayGap + AllDayMoreHeight else chips
+    } ?: 0.dp
+    return if (tallest > 0.dp) tallest + AllDayGap * 2 else 0.dp
+}
+
+/** One day of the 全天 row: dashed chips like the timed items, and "+N" opening the day view. */
+@Composable
+internal fun AgendaAllDayCell(date: String, modifier: Modifier, onMore: () -> Unit) {
+    val layer = LocalScheduleAgenda.current
+    val items = layer?.allDay(date).orEmpty()
+    if (layer == null || items.isEmpty()) {
+        Box(modifier)
+        return
+    }
+    val scope = LocalScheduleStyle.current
+    val style = scope.style
+    val ink = if (style == ScheduleVisualStyle.Paper || style == ScheduleVisualStyle.Board) scope.ink else scope.themeText
+    val shown = items.take(allDayShown(items.size))
+    Column(modifier.padding(vertical = AllDayGap), verticalArrangement = Arrangement.spacedBy(AllDayGap)) {
+        shown.forEach { occurrence ->
+            val item = occurrence.item
+            Box(
+                Modifier.fillMaxWidth().height(AllDayChipHeight).agendaChip(occurrence.done)
+                    .clickable { layer.onOpen(item) }
+                    .semantics { contentDescription = "全天日程，${item.title}" + (if (occurrence.done) "，已完成" else "") }
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                contentAlignment = if (style.centered) Alignment.Center else Alignment.CenterStart,
+            ) {
+                Text(
+                    (if (occurrence.done) "✓ " else "") + item.title,
+                    fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, fontFamily = scope.textFamily,
+                    color = ink, textAlign = if (style.centered) TextAlign.Center else TextAlign.Start,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (occurrence.done) TextDecoration.LineThrough else null,
+                )
+            }
+        }
+        if (shown.size < items.size) {
+            Box(
+                Modifier.fillMaxWidth().height(AllDayMoreHeight).clip(RoundedCornerShape(5.dp)).clickable(onClick = onMore)
+                    .semantics { contentDescription = "还有 ${items.size - shown.size} 项全天日程，查看当天" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("+${items.size - shown.size}", fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp,
+                    fontWeight = FontWeight.SemiBold, color = scope.meta, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** The 全天 label on a week grid's period axis. */
+@Composable
+internal fun AgendaAllDayAxis(modifier: Modifier, color: Color) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Text("全天", fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+    }
+}
+
+/**
+ * An item's chip in the style's corners and wash, with the dashed outline that
+ * tells it from a class; faded when done.
+ */
+@Composable
+private fun Modifier.agendaChip(done: Boolean): Modifier {
+    val scope = LocalScheduleStyle.current
+    val colors = LocalScheduleColors.current
+    val style = scope.style
+    val radius = min(style.cornerRadius, 6f).dp
+    val ink = if (style == ScheduleVisualStyle.Paper || style == ScheduleVisualStyle.Board) scope.ink else scope.themeText
+    return alpha(if (done) 0.55f else 1f)
+        .clip(RoundedCornerShape(radius)).background(scope.canvas ?: colors.surface)
+        // The board's classes have no fill, and paper's only a faint wash.
+        .background(when (style.course) {
+            StyleCourse.Departure -> Color.Transparent
+            StyleCourse.Ink -> scope.themeTint(if (scope.dark) 0.16f else 0.09f)
+            else -> scope.themeTint(if (scope.dark) 0.32f else 0.18f)
+        })
+        .drawBehind {
+            val stroke = 1.dp.toPx()
+            drawRoundRect(
+                ink.copy(alpha = 0.6f), topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = CornerRadius((radius.toPx() - stroke / 2).coerceAtLeast(0f)),
+                style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
+            )
+        }
+}
+
+/** A dot for a day that has all-day items or to-dos without a time, for a day strip's header. */
 @Composable
 internal fun AgendaHeaderDot(date: String, modifier: Modifier) {
     val layer = LocalScheduleAgenda.current ?: return

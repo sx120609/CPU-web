@@ -82,6 +82,7 @@
       <template v-if="visualStyle === 'minimal'">
         <b>{{ slot.no }}</b>
         <span>{{ slot.start }}</span>
+        <span class="ss-slot-end">{{ slot.end }}</span>
       </template>
       <template v-else-if="visualStyle === 'board'">
         <small v-if="sessionStarts[row]">{{ slotSession(slot.start) }}</small>
@@ -766,6 +767,13 @@ const nowPlacement = computed(() => {
   color: var(--ss-meta);
   font-size: 10px;
   font-weight: 600;
+  line-height: 12px;
+}
+// 下课时间紧贴上课时间，淡一档。
+.ss-minimal .ss-slot-label .ss-slot-end {
+  margin-top: -2px;
+  font-weight: 500;
+  opacity: 0.75;
 }
 .ss-paper .ss-slot-label b {
   font-size: 12px;

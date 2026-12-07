@@ -397,6 +397,10 @@ internal fun StyledSlotLabel(period: SchedulePeriod, startsSession: Boolean, row
             ScheduleVisualStyle.Minimal -> {
                 Text(period.number.toString(), fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = scope.primary, maxLines = 1)
                 if (times) Text(period.startTime, fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, color = scope.meta, maxLines = 1)
+                if (times && roomy) {
+                    Text(period.endTime, fontSize = 10.sp, lineHeight = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium,
+                        color = scope.meta.copy(alpha = scope.meta.alpha * 0.75f), maxLines = 1)
+                }
             }
             ScheduleVisualStyle.Board -> {
                 // The board's axis leads with the time; without times it reads 第N节 alone.
@@ -678,7 +682,10 @@ internal fun StyledWeekGrid(
     val style = scope.style
     val pad = styledPanelPadding(style)
     val gap = style.columnGap.dp
-    val header = if (showsHeader) StyledHeaderHeight else 0.dp
+    val dateHeader = if (showsHeader) StyledHeaderHeight else 0.dp
+    // All-day items and to-dos without a time get a row of their own under the dates.
+    val allDay = if (interactive) agendaAllDayHeight(days.map { it.date }) else 0.dp
+    val header = dateHeader + allDay
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val count = days.size.coerceAtLeast(1)
         val columnWidth = ((maxWidth - pad * 2 - StyledAxisWidth - gap * count) / count).coerceAtLeast(24.dp)
@@ -689,6 +696,7 @@ internal fun StyledWeekGrid(
                 Modifier.drawBehind {
                     val rule = scope.cellBorder
                     val headerPx = header.toPx()
+                    val dateHeaderPx = dateHeader.toPx()
                     val step = (rowHeight + StyledSlotGap).toPx()
                     val axis = StyledAxisWidth.toPx()
                     val column = columnWidth.toPx()
@@ -704,6 +712,7 @@ internal fun StyledWeekGrid(
                         // would cross a course spanning several periods is left out.
                         val width = 0.6.dp.toPx()
                         drawRect(rule, topLeft = Offset(width / 2, width / 2), size = Size(size.width - width, size.height - width), style = Stroke(width))
+                        if (allDay > 0.dp && dateHeaderPx > 0) drawLine(rule, Offset(0f, dateHeaderPx), Offset(size.width, dateHeaderPx), width)
                         for (index in days.indices) {
                             val x = axis + index * column
                             drawLine(rule, Offset(x, 0f), Offset(x, size.height), width)
@@ -733,6 +742,7 @@ internal fun StyledWeekGrid(
                                 fontWeight = FontWeight.Bold, fontFamily = scope.fontFamily, color = scope.meta, maxLines = 1)
                         }
                     }
+                    if (allDay > 0.dp) AgendaAllDayAxis(Modifier.width(StyledAxisWidth).height(allDay), scope.meta)
                     Column(verticalArrangement = Arrangement.spacedBy(StyledSlotGap)) {
                         periods.forEachIndexed { index, period ->
                             StyledSlotLabel(
@@ -759,8 +769,10 @@ internal fun StyledWeekGrid(
                                         contentDescription = WEEKDAY_LABELS[day.day - 1] + " " + day.date +
                                             (day.adjustmentKind?.let { if (it == "off") "，休息" else "，补班" } ?: "") + "，查看当天课程"
                                     },
-                                fullDate = day.date,
                             )
+                        }
+                        if (allDay > 0.dp) {
+                            AgendaAllDayCell(day.date, Modifier.width(columnWidth).height(allDay).padding(horizontal = 2.dp)) { onDay?.invoke(day.day) }
                         }
                         StyledDayColumn(
                             day = day.day, blocks = day.blocks, periods = periods, columnWidth = columnWidth, rowHeight = rowHeight,
