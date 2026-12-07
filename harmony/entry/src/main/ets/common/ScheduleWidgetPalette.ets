@@ -1,5 +1,5 @@
-// 课表卡片的配色，照 iOS ScheduleWidgets.swift 的 WidgetPalette 移植，数值一致：
-// 同一门课在两个平台上是同一种颜色。
+// 课表卡片的配色，照 iOS ScheduleWidgetStyle.swift 的 WidgetPalette 移植：单色主题的数值与 iOS 一致。
+// 多彩主题和卡片底色是 iOS 4.22 之前的那一套（iOS 之后改为按 App 课表的规则给每门课取色相）。
 //
 // 这里只有纯计算，卡片和 App 都能引用。深色模式的底色（强调色叠 18% 透明度）
 // 写在 resources/dark/element/color.json 的 widget_tint_* 里，由系统按深浅色自动切换。

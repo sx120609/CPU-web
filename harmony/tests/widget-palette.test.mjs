@@ -38,19 +38,23 @@ function iosIndex(name) {
 }
 
 test('widget palette values are the ones in the iOS WidgetPalette', () => {
-  assert.deepEqual([...palette.COLOR_GLASS_ACCENTS], swiftTriples(section('colorGlassAccents: ', '\n    ]')));
-  assert.deepEqual([...palette.COLOR_GLASS_TINTS], swiftColors(section('colorGlassTints', '\n    ]')));
+  // 多彩主题：iOS 4.22 起每门课的色相跟 App 课表同一条规则（WidgetPalette.Swatch），不再是六种固定色；
+  // 鸿蒙卡片仍用下面这六种，只核对两张表没有走样。单色主题两边照旧逐个对齐。
+  assert.equal(swiftTriples(section('colorGlassAccents: ', '\n    ]')).length, 0);
+  assert.equal(palette.COLOR_GLASS_ACCENTS.length, 6);
+  assert.equal(palette.COLOR_GLASS_TINTS.length, palette.COLOR_GLASS_ACCENTS.length);
   const accents = section('static func accent(for theme', 'static func accent(for course');
   const accentThemes = themeOrder(accents);
   assert.deepEqual([...accentThemes].sort(), [...palette.WIDGET_THEMES].sort());
   assert.equal(swiftLightTriples(accents).length, accentThemes.length);
   swiftLightTriples(accents).forEach((color, index) => assert.equal(palette.widgetThemeAccent(accentThemes[index]), color, accentThemes[index]));
-  const tints = section('guard theme != .colorGlass', 'private static func index');
+  const tints = section('if colorScheme == .dark { return accent(for: course', 'case .colorGlass:');
   const tintThemes = themeOrder(tints).filter(theme => theme !== 'color-glass');
   swiftColors(tints).forEach((color, index) => assert.equal(palette.widgetThemeTint(tintThemes[index]), color, tintThemes[index]));
-  const [dark, light] = swiftColors(section('static func background', 'static func tint'));
-  assert.equal(resources('base').widget_surface, light);
-  assert.equal(resources('dark').widget_surface, dark);
+  assert.equal(swiftColors(tints).length, tintThemes.length);
+  // 卡片底色：iOS 改成了中性灰，鸿蒙卡片保留原来的底色。
+  assert.equal(resources('base').widget_surface, '#F8FBFF');
+  assert.equal(resources('dark').widget_surface, '#0E1420');
 });
 
 test('course colour index is the iOS hash, including names outside the BMP', () => {
