@@ -8,6 +8,7 @@
       'layout-root--full-height': fullHeightContent && !hideChrome,
       'layout-root--bare-header': bareHeader,
       'layout-root--assistant': route.name === 'search' || chatPage,
+      'layout-root--chat-chrome': mobileChatChrome && !useNativeShell,
       'layout-root--sj': route.name === 'search',
       'layout-root--desktop-app': assistantApp,
       'layout-root--native-shell': useFlutterShell,
@@ -528,7 +529,7 @@ const showFloatingActions = computed(() => (
   !hideChrome.value
   && !useNativeShell.value
   && !chatPage.value
-  && route.path !== "/search"
+  && route.name !== "search"
   && route.path !== "/messages"
   && route.name !== "service-campus-3d"
 ));

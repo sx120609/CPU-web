@@ -275,3 +275,7 @@
 @media (max-width: 380px) {
   .sj-mode span { display: none; }
 }
+
+
+/* 返回键只在手机浏览器里没有站点顶栏时露出来，见 sjTheme.css 末尾 */
+.sj-exit { display: none; }

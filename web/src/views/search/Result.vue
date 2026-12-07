@@ -71,6 +71,7 @@
     <section v-show="!tasksOpen" class="sj-main">
       <header class="sj-head">
         <template v-if="!historyDocked">
+          <button v-if="!embedded" type="button" class="sj-icon-btn sj-exit" aria-label="返回" title="返回" @click="leavePage"><SjIcon name="back" /></button>
           <button type="button" class="sj-icon-btn" aria-label="查看历史对话" :disabled="!auth.isLoggedIn" @click="historyOpen = true"><SjIcon name="menu" /></button>
           <h1 class="sj-brand"><SparkMark /><b>拾间AI</b></h1>
         </template>
@@ -801,6 +802,12 @@ function dropImage(event: DragEvent) {
 async function openFullPage() {
   await router.push({ name: "search" });
   emit("close");
+}
+
+/** 手机上没有站点顶栏和底栏时的返回：有上一页就回去，直接打开的就回首页。 */
+function leavePage() {
+  if (window.history.state?.back) router.back();
+  else void router.push({ name: "home" });
 }
 
 async function runQuery(keyword: string, options: TurnOptions = {}) {

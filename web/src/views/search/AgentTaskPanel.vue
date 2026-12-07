@@ -81,8 +81,8 @@
           <div v-if="options.key || options.platform" class="at-proactive" :class="{ 'is-on': proactive?.enabled }">
             <span class="at-proactive-copy">
               <b>主动找我</b>
-              <small v-if="proactive?.enabled">每天 {{ proactive.timeOfDay }} 帮你把接下来的课、考试、成绩、电费、借阅和消息看一遍，有要紧的才发你一条{{ proactive.lastError ? ` · ${proactive.lastError}` : "" }}</small>
-              <small v-else>每天到点帮你看一眼接下来的课、考试、成绩、电费、借阅和消息，有要紧的才发你一条，没事不打扰。每次用你的中转站额度跑一小会儿。</small>
+              <small v-if="proactive?.enabled">新成绩、考试、电费、借阅有情况随时告诉你；每天 {{ proactive.timeOfDay }} 再把第二天看一遍{{ proactive.lastError ? ` · ${proactive.lastError}` : "" }}</small>
+              <small v-else>出了新成绩、明天有考试、电费快没了、书快到期，随时告诉你；每天到点再把第二天看一遍，没事不打扰。随时提醒不花额度，每天那一遍用你的中转站额度。</small>
             </span>
             <label class="at-time"><input v-model="proactiveTime" type="time" aria-label="每天几点" :disabled="busy" @change="changeProactiveTime" /></label>
             <button type="button" class="at-btn" :class="{ 'is-quiet': proactive?.enabled }" :disabled="busy" @click="toggleProactive">{{ proactive?.enabled ? "关闭" : "打开" }}</button>

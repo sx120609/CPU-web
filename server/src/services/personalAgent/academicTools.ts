@@ -291,6 +291,19 @@ const recordsLookupSchema = z.object({
   keyword: z.string().trim().max(30).optional().describe("timetable-search 的检索词（至少两个字）"),
 });
 
+/** 本人全部成绩的原始行（与成绩工具同一份缓存），给“主动找我”比对新出的成绩用。 */
+export function readAllGradeRows(ctx: PersonalAgentToolContext) {
+  return runWithJwxtSession(ctx, async (token) => {
+    const grades = await withCache(
+      "jwxt-grades",
+      [JWXT_SOURCE_CACHE_REVISION, jwxtCacheId(token), "_"],
+      GRADES_TTL_MS,
+      () => getGrades(token, { semester: "" }),
+    );
+    return grades.list;
+  });
+}
+
 export const academicTools: PersonalAgentToolDefinition<any>[] = [
   {
     name: "academic_grades_analysis",

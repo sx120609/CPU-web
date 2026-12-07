@@ -63,6 +63,8 @@ export function preloadEducationViews() {
 }
 
 const CACHE_FIRST_EDUCATION_ROUTES = new Set(["jwxt", "schedule"]);
+/** iOS 原生壳（CpuTime）的 UA 标记；安卓 NEXT 也有原生拾间AI，但仍走原生 */
+const IOS_SHELL_UA = /\bCPUWebIOSApp\//i;
 const FORUM_LIST_ROUTES = new Set(["forum", "forum-hot", "forum-latest", "market", "board"]);
 const HOME_ROUTES = new Set(["home", "native-restricted-home"]);
 
@@ -287,8 +289,11 @@ export const router = createRouter({
         {
           path: "search",
           name: "search",
+          // iOS 壳只把 /search 当成原生 AI 拦下来；/search/ai 是同一个网页版拾间AI，给 iOS 用
+          alias: "search/ai",
           component: () => import("@/views/search/Result.vue"),
-          meta: { title: "拾间AI", public: true, fullHeightContent: true },
+          // 手机上像聊天页一样：不叠站点顶栏和底部标签栏，只留拾间AI 自己那一条
+          meta: { title: "拾间AI", public: true, fullHeightContent: true, chatPage: true },
         },
         {
           path: "search/results",
@@ -421,6 +426,8 @@ router.beforeEach(async (to, from) => {
     return { name: "services", replace: true };
   }
   if (to.path === "/search" && isNativeScheduleShell() && typeof nativeShell?.openAssistant === "function") {
+    // iOS 先用网页版拾间AI（任务、主动找我、个人模式都在网页上），不交给原生界面
+    if (IOS_SHELL_UA.test(navigator.userAgent)) return { path: "/search/ai", query: to.query, hash: to.hash, replace: true };
     nativeShell.openAssistant();
     return false;
   }

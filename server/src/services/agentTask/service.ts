@@ -27,9 +27,10 @@ import {
   onPersonalNodeChange,
   waitForPersonalNode,
 } from "../personalNode/hub";
-import { scheduleWidgetSessions } from "../scheduleWidgetSession";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
 import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
+import { buildAgentPersonalContext } from "./personalContext";
+import { startProactiveWatch } from "./watch";
 import { AgentTaskModelError, classifyUpstreamError, taskTokensUsed } from "./billing";
 import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
@@ -643,6 +644,8 @@ export async function setAgentTaskProactive(actor: AgentTaskActor, input: { enab
   const existing = await findProactiveSchedule(actor.userId);
   if (existing) {
     if (input.enabled) await requireAgentTaskEnabled(actor);
+    // 关掉就不再盯着：见过的成绩和发过的提醒一并清掉，下次打开重新只记不发
+    else await prisma.agentTaskSchedule.update({ where: { id: existing.id }, data: { watchState: "", watchedAt: null } });
     return updateAgentTaskSchedule(actor.userId, existing.id, {
       enabled: input.enabled,
       ...(input.timeOfDay ? { timeOfDay: input.timeOfDay } : {}),
@@ -662,15 +665,9 @@ export async function setAgentTaskProactive(actor: AgentTaskActor, input: { enab
 }
 
 async function buildToolContext(task: AgentTaskRecord, signal: AbortSignal, addArtifact: (file: { name: string; bytes: number }) => void) {
-  const [user, permissions, session] = await Promise.all([
-    prisma.user.findUnique({ where: { id: task.userId }, select: { username: true, nickname: true, studentSso: true, role: true, schoolId: true } }),
-    personalAgentStore.getPermissions(task.userId),
-    scheduleWidgetSessions.latest(task.userId).catch(() => null),
-  ]);
-  if (!user) throw new Error("账号不存在或已注销");
-  // 任务是用户本人发起、为自己办事的：本人的站内数据都能读，不再按个人模式的分项授权拦着
-  const effective = { ...permissions, ...Object.fromEntries(PERSONAL_AGENT_SCOPE_KEYS.map((key) => [key, true])), memory: true };
-  const schoolId = user.schoolId || task.schoolId;
+  const built = await buildAgentPersonalContext(task.userId, task.schoolId, signal);
+  if (!built) throw new Error("账号不存在或已注销");
+  const { user, schoolId, personal } = built;
   const actor: AgentTaskActor = { userId: task.userId, schoolId, isAdmin: task.keySource === "platform" || isPlatformAdmin(user) };
   return {
     userId: task.userId,
@@ -689,23 +686,7 @@ async function buildToolContext(task: AgentTaskRecord, signal: AbortSignal, addA
       ...(task.keySource === "own" && task.model ? { model: task.model } : {}),
     }),
     proactiveRun: await isProactiveSchedule(task.userId, task.scheduleId),
-    personal: {
-      userId: task.userId,
-      username: user.username,
-      nickname: user.nickname,
-      studentSso: user.studentSso,
-      role: user.role,
-      schoolId,
-      forumAccessEnabled: await resolveForumAccess(task.userId, user.role),
-      permissions: effective as typeof permissions,
-      jwxtToken: session?.token || null,
-      // 后台任务没法弹窗恢复教务登录，当作已经重试过
-      retriedAfterRecover: true,
-      blockedScopes: new Set<PersonalAgentScopeKey>(),
-      needsManualJwxtReauth: false,
-      signal,
-      now: new Date(),
-    },
+    personal,
   };
 }
 
@@ -822,6 +803,8 @@ export function startAgentTaskRunner() {
   schedules.unref?.();
   const cleanup = setInterval(() => void cleanupOldAgentTasks(), 6 * 60 * 60_000);
   cleanup.unref?.();
+  // “主动找我”的事件检查：成绩、考试、电费、借阅有新情况就当场提醒，不等每天那一次
+  startProactiveWatch(() => shuttingDown);
   // 电脑连上了：把等着它的任务接着跑
   onPersonalNodeChange((userId, online) => {
     if (!online) return;

@@ -414,6 +414,9 @@ model AgentTaskSchedule {
   lastError  String    @default("")
   /// “主动找我”：到点替用户把要紧的事看一遍，有事才发消息。每人最多一条。
   proactive  Boolean   @default(false)
+  /// “主动找我”的事件检查：上次查的时间，和见过的成绩、发过的提醒（JSON）
+  watchedAt  DateTime?
+  watchState String    @default("")
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 

@@ -1589,15 +1589,19 @@ struct NativeShellView: View {
         // the whole shell, including the native timetable and the tab bar.
         .preferredColorScheme(webSession.pageColorScheme)
         .onAppear {
+            // Web links and older Web bundles still ask for the native
+            // assistant; send them to the Web 拾间AI instead.
             webSession.onAssistantRequested = {
-                nativeOverlayMode = .assistant
-                nativeOverlayPresented = true
+                nativeOverlayPresented = false
+                shell.openWeb(path: Self.webAssistantPath, tab: .home)
             }
         }
         .onDisappear {
             webSession.onAssistantRequested = nil
         }
     }
+
+    private static let webAssistantPath = "/search/ai"
 
     private var selection: Binding<ShellTab> {
         Binding(
@@ -1610,10 +1614,11 @@ struct NativeShellView: View {
     private func quickEntrySheetContent() -> some View {
         let quickEntry = NativeQuickEntryView(session: webSession) { path, tab in
             if path == "/search" {
-                // Keep one presentation controller alive and swap its native
-                // content. Changing a sheet item's identity can make UIKit
-                // dismiss the menu instead of replacing its content.
-                nativeOverlayMode = .assistant
+                // 拾间AI uses the Web page for now (tasks and proactive check-ins
+                // live there). `/search/ai` is the same page under a path the
+                // route guard below does not treat as the native assistant.
+                nativeOverlayPresented = false
+                shell.openWeb(path: Self.webAssistantPath, tab: .home)
                 return
             }
             nativeOverlayPresented = false

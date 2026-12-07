@@ -46,3 +46,16 @@ html[data-theme="dark"] .sj-theme {
   --sj-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
   --sj-composer-shadow: none;
 }
+
+/* 手机浏览器里拾间AI 页不叠站点顶栏和底部标签栏（MainLayout 给根加 layout-root--chat-chrome）：
+   露出返回键，顶栏、输入框、侧栏自己让开刘海和底部横条。
+   写在这里（不带作用域）是因为要按页面根上的类来选，组件里的 :global() 会把后半截选择器丢掉。 */
+.layout-root--chat-chrome .sj .sj-exit { display: grid; }
+.layout-root--chat-chrome .sj .sj-head,
+.layout-root--chat-chrome .sj .at-head { box-sizing: border-box; height: calc(48px + var(--cpu-safe-area-inset-top, 0px)); padding-top: var(--cpu-safe-area-inset-top, 0px); }
+.layout-root--chat-chrome .sj .sj-dock,
+.layout-root--chat-chrome .sj .at-dock { padding-bottom: calc(6px + max(env(safe-area-inset-bottom, 0px), var(--cpu-ios-bottom-clearance, 0px), var(--cpu-harmony-bottom-clearance, 0px))); }
+.layout-root--chat-chrome.keyboard-open .sj .sj-dock,
+.layout-root--chat-chrome.keyboard-open .sj .at-dock { padding-bottom: 6px; }
+.layout-root--chat-chrome .sj .sj-side--overlay,
+.layout-root--chat-chrome .sj .at-side.is-overlay { padding-top: calc(14px + var(--cpu-safe-area-inset-top, 0px)); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
