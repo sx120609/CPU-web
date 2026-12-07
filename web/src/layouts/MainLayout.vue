@@ -437,6 +437,7 @@ import {
   type KeyboardViewportState,
   type ViewportSample,
   unfittedVisualScale,
+  viewportScrolledAway,
 } from "@/utils/keyboardViewport";
 import { isRegisteredMobileApp } from "../../../shared/appFiling";
 
@@ -471,6 +472,10 @@ const headerCollapsedViewport = ref(false);
 const isMobileViewport = computed(() => ff.value.compact || ff.value.touchPrimary);
 const KEYBOARD_FOCUS_GRACE_MS = 1200;
 const KEYBOARD_GEOMETRY_CLOSE_DELAY_MS = 240;
+// Long enough for the keyboard's own animation, which can push the page away more than once.
+const SHELL_SCROLL_WATCH_MS = 900;
+// The keyboard needs a handful of recoveries; a view that still has no height after this many is not on screen.
+const SHELL_SCROLL_RECOVERY_LIMIT = 40;
 const HEADER_COLLAPSED_QUERY = "(max-width: 960px)";
 const NICKNAME_REVIEW_POLL_MIN_MS = 5_000;
 const NICKNAME_REVIEW_POLL_MAX_MS = 60_000;
@@ -482,6 +487,10 @@ let keyboardBlurCloseTimer = 0;
 let nicknameReviewPollTimer = 0;
 let nicknameReviewPollDelay = NICKNAME_REVIEW_POLL_MIN_MS;
 let focusKeyboardGraceUntil = 0;
+let shellScrollWatchUntil = 0;
+let shellScrollWatchFrame = 0;
+let shellScrollRecoveries = 0;
+let shellScrollResync = false;
 let disposed = false;
 
 type VirtualKeyboardApi = EventTarget & {
@@ -841,6 +850,9 @@ onBeforeUnmount(() => {
   window.clearTimeout(focusKeyboardGraceTimer);
   window.clearTimeout(keyboardGeometryCloseTimer);
   window.clearTimeout(keyboardBlurCloseTimer);
+  if (shellScrollWatchFrame) cancelAnimationFrame(shellScrollWatchFrame);
+  shellScrollWatchFrame = 0;
+  shellScrollResync = false;
   stopNicknameReviewPoll();
   if (typeof document !== "undefined") {
     const root = document.documentElement;
@@ -894,6 +906,7 @@ watch(assistantEntryVisible, (visible) => {
 });
 
 function handleViewportMetricsChange() {
+  watchShellKeyboardScroll();
   syncViewportMetrics();
   updateKeyboardState();
 }
@@ -921,6 +934,7 @@ function handleFocusIn(event: FocusEvent) {
       updateKeyboardState();
     }, KEYBOARD_FOCUS_GRACE_MS + 50);
   }
+  if (editableFocused.value) watchShellKeyboardScroll();
   syncViewportMetrics();
   // Only phones can assume a keyboard before the viewport shrinks; tablets often use a hardware keyboard.
   if (fullHeightContent.value && editableFocused.value && ff.value.device === "phone") {
@@ -998,6 +1012,64 @@ function shellResizesForKeyboard() {
   return useIosNextShell.value;
 }
 
+/** Only WebKit in the iOS app displaces the page; the Android app carries the same shell token in its user agent. */
+function shellKeyboardDisplacesPage() {
+  return useIosNextShell.value && !isAndroidNativeApp();
+}
+
+function shellViewportScrolledAway() {
+  const root = document.documentElement;
+  return viewportScrolledAway({
+    innerHeight: window.innerHeight,
+    frameHeight: root.clientHeight,
+    scrollHeight: root.scrollHeight,
+    visualScale: unfittedVisualScale(window.visualViewport?.scale, Number(root.dataset.cpuViewportScale)),
+  }, { editableFocused: editableFocused.value });
+}
+
+/**
+ * Brings the page back when WebKit has scrolled it out of the iOS app's WebView (viewportScrolledAway).
+ * The document can still report scroll position 0 then, so scrollTo(0, 0) alone changes nothing; one
+ * pixel down and back makes WebKit lay the page out in the whole view again.
+ */
+function recoverShellKeyboardScroll() {
+  if (!shellKeyboardDisplacesPage()) return false;
+  if (!shellViewportScrolledAway()) {
+    if (window.innerHeight > 0) shellScrollRecoveries = 0;
+    return false;
+  }
+  if (shellScrollRecoveries >= SHELL_SCROLL_RECOVERY_LIMIT) return false;
+  shellScrollRecoveries += 1;
+  window.scrollTo(0, 1);
+  window.scrollTo(0, 0);
+  return true;
+}
+
+/**
+ * WebKit moves the page after the focus and viewport events that announce the keyboard, and again
+ * while the keyboard animates, so each of those events keeps checking every frame for a short while.
+ */
+function watchShellKeyboardScroll() {
+  if (!shellKeyboardDisplacesPage()) return;
+  if (recoverShellKeyboardScroll()) shellScrollResync = true;
+  shellScrollWatchUntil = performance.now() + SHELL_SCROLL_WATCH_MS;
+  if (shellScrollWatchFrame) return;
+  const step = () => {
+    shellScrollWatchFrame = 0;
+    if (disposed) return;
+    if (recoverShellKeyboardScroll()) {
+      shellScrollResync = true;
+    } else if (shellScrollResync) {
+      // The view has its height again; measure it now in case no viewport event follows.
+      shellScrollResync = false;
+      syncViewportMetrics();
+      updateKeyboardState();
+    }
+    if (shellScrollResync || performance.now() < shellScrollWatchUntil) shellScrollWatchFrame = requestAnimationFrame(step);
+  };
+  shellScrollWatchFrame = requestAnimationFrame(step);
+}
+
 function applyKeyboardViewport(next: KeyboardViewportState) {
   keyboardViewport = next;
   mobileViewportBaseHeight.value = next.baseHeight;
@@ -1020,6 +1092,8 @@ function keyboardAssumedFromFocus() {
 function syncViewportMetrics() {
   if (typeof window === "undefined") return;
   const sample = readViewportSample();
+  // A page scrolled out of the iOS app's WebView measures a sliver or nothing; keep the last real size until it is back.
+  if (shellKeyboardDisplacesPage() && shellViewportScrolledAway()) return;
   mobileViewportOffsetTop.value = shellResizesForKeyboard() ? 0 : Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
   mobileViewportHeight.value = Math.round(sample.visualHeight);
   virtualKeyboardInset.value = sample.keyboardInset ?? 0;

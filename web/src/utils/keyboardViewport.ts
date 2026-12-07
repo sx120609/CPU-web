@@ -136,6 +136,33 @@ export function closeKeyboardAfterBlur(state: KeyboardViewportState, sample: Vie
   return reduceKeyboardBaseline(closed, sample, { editableFocused: false, closePending: false });
 }
 
+/** What the page can read about the WebView it is shown in. */
+export type ShellViewportReading = {
+  /** window.innerHeight: the layout viewport WebKit has left for the page. */
+  innerHeight: number;
+  /** documentElement.clientHeight: the height of the WebView itself. */
+  frameHeight: number;
+  /** documentElement.scrollHeight. */
+  scrollHeight: number;
+  visualScale?: number;
+};
+
+/**
+ * The iOS app lifts its WebView above the keyboard. WebKit does not know that: it also reserves the
+ * keyboard's height at the bottom of the already shortened view and scrolls to show the focused field
+ * in what is left. A document that scrolls survives this. A page that fills the view exactly (拾间AI,
+ * chats) is left with a layout viewport of a few pixels, or none, and is scrolled out of sight.
+ * Pages whose document scrolls are never reported: their scroll position belongs to the reader.
+ */
+export function viewportScrolledAway(reading: ShellViewportReading, focus: { editableFocused: boolean }) {
+  if (!focus.editableFocused) return false;
+  if (reading.scrollHeight > reading.frameHeight + 1) return false;
+  if (!(reading.innerHeight > 0)) return true;
+  // Zoom shrinks innerHeight on WebKit as well; only an unzoomed page can be measured against its view.
+  if (Math.abs((reading.visualScale ?? 1) - 1) > SCALE_TOLERANCE) return false;
+  return reading.frameHeight - reading.innerHeight > KEYBOARD_INSET_THRESHOLD;
+}
+
 /**
  * Phones can be assumed to show a keyboard as soon as an editor is focused, before the viewport
  * shrinks. Tablets often use a hardware keyboard, so they wait for the measured geometry instead.

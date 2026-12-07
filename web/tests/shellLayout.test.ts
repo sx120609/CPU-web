@@ -177,3 +177,22 @@ test("the iOS app's keyboard is measured from the WebView it shrinks, not from v
   assert.match(layout, /\.layout-root--ios-next\.layout-root--full-height\.keyboard-geometry-open \{\s*height: var\(--layout-viewport-height, 100dvh\);/u);
   assert.match(layout, /\.layout-root--ios-next\.keyboard-open \.main\.main--assistant \{\s*padding-bottom: 0 !important;/u);
 });
+
+test("the iOS app's page is brought back when WebKit scrolls it out of the lifted WebView", () => {
+  // WebKit reserves the keyboard's height a second time inside the WebView the app already shortened:
+  // innerHeight reads 0 (or a few pixels) and the whole of 拾间AI leaves the screen. scrollTo(0, 0) alone changes nothing.
+  assert.match(script, /function recoverShellKeyboardScroll\(\) \{\s*if \(!shellKeyboardDisplacesPage\(\)\) return false;/u);
+  // The Android app sends the same shell token and has no such scroll: none of this runs there.
+  assert.match(script, /function shellKeyboardDisplacesPage\(\) \{\s*return useIosNextShell\.value && !isAndroidNativeApp\(\);\s*\}/u);
+  assert.match(script, /function watchShellKeyboardScroll\(\) \{\s*if \(!shellKeyboardDisplacesPage\(\)\) return;/u);
+  assert.match(script, /window\.scrollTo\(0, 1\);\s*window\.scrollTo\(0, 0\);/u);
+  // A WebView that stays without height is not on screen; it is not scrolled for ever.
+  assert.match(script, /if \(shellScrollRecoveries >= SHELL_SCROLL_RECOVERY_LIMIT\) return false;/u);
+  // Every viewport event and every focus on a field keeps watching while the keyboard animates.
+  assert.match(script, /function handleViewportMetricsChange\(\) \{\s*watchShellKeyboardScroll\(\);/u);
+  assert.match(script, /if \(editableFocused\.value\) watchShellKeyboardScroll\(\);/u);
+  // A page that is out of the view measures nothing and must not resize the layout to zero.
+  assert.match(script, /if \(shellKeyboardDisplacesPage\(\) && shellViewportScrolledAway\(\)\) return;/u);
+  // Measured against the WebView's own height, so the six pixels left of a full-screen page count too.
+  assert.match(script, /frameHeight: root\.clientHeight,\s*scrollHeight: root\.scrollHeight,/u);
+});
