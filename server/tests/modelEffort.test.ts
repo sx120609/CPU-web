@@ -14,7 +14,34 @@ test("每家模型给出自己认的推理强度档位，认不出的不给", ()
   assert.deepEqual(modelEffortLevels("gpt-5-mini"), ["minimal", "low", "medium", "high"]);
   assert.deepEqual(modelEffortLevels("gpt-5.1"), ["none", "low", "medium", "high"]);
   assert.deepEqual(modelEffortLevels("gpt-5.2"), ["none", "low", "medium", "high", "xhigh"]);
-  assert.deepEqual(modelEffortLevels("gpt-6-luna"), ["none", "low", "medium", "high", "xhigh"]);
+  assert.deepEqual(modelEffortLevels("gpt-6-luna"), ["none", "low", "medium", "high", "xhigh", "max"]);
+  // 木瓜上的 GPT：按 OpenAI 各模型页
+  assert.deepEqual(modelEffortLevels("gpt-5.6-sol"), ["none", "low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(modelEffortLevels("gpt-5.6-terra"), ["none", "low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(modelEffortLevels("gpt-6-sol"), ["none", "low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(modelEffortLevels("gpt-6-astra"), ["low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(modelEffortLevels("gpt-6.1-sol"), ["low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(modelEffortLevels("gpt-6.1-terra"), ["none", "low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(modelEffortLevels("gpt-6.2-sol"), ["low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(modelEffortLevels("gpt-6.2-astra"), ["low", "medium", "high", "xhigh", "max"]);
+  assert.equal(modelEffortLevels("gpt-image-2.6"), null);
+  // 其他家
+  assert.deepEqual(modelEffortLevels("deepseek-v4.1-flash"), ["none", "low", "high", "max"]);
+  assert.deepEqual(modelEffortLevels("deepseek-v4-flash-0731"), ["none", "low", "high", "max"]);
+  assert.deepEqual(modelEffortLevels("deepseek-v4-pro"), ["none", "high", "max"]);
+  assert.deepEqual(modelEffortLevels("deepseek-v4-pro-0813"), ["none", "low", "high", "max"]);
+  assert.deepEqual(modelEffortLevels("gemini-4-carbon"), ["low", "medium", "high"]);
+  assert.deepEqual(modelEffortLevels("gemini-4-neon"), ["low", "medium", "high", "xhigh"]);
+  assert.deepEqual(modelEffortLevels("gemini-4-hydrogen"), ["low", "medium", "high", "xhigh"]);
+  assert.deepEqual(modelEffortLevels("gemini-3.8-flash"), ["low", "medium", "high"]);
+  assert.deepEqual(modelEffortLevels("grok-4.7"), ["low", "medium", "high", "xhigh"]);
+  assert.deepEqual(modelEffortLevels("grok-4.5"), ["low", "medium", "high"]);
+  assert.equal(modelEffortLevels("grok-imagine-image"), null);
+  assert.deepEqual(modelEffortLevels("kimi-k3.1-pro"), ["low", "high", "max"]);
+  assert.deepEqual(modelEffortLevels("glm-5.4"), ["low", "high", "max"]);
+  assert.deepEqual(modelEffortLevels("mugua/glm-5.3-flash"), ["low", "high", "max"]);
+  assert.deepEqual(modelEffortLevels("qwen3.8-max"), ["none"]);
+  assert.equal(modelEffortLevels("minimax-m4"), null);
   assert.deepEqual(modelEffortLevels("gpt-5.1-codex"), ["low", "medium", "high"]);
   assert.deepEqual(modelEffortLevels("gpt-5.1-codex-max"), ["low", "medium", "high", "xhigh"]);
   assert.equal(modelEffortLevels("gpt-5-chat-latest"), null);
@@ -26,6 +53,7 @@ test("每家模型给出自己认的推理强度档位，认不出的不给", ()
   assert.deepEqual(modelEffortLevels("gemini-3-pro-preview"), ["low", "high"]);
   assert.deepEqual(modelEffortLevels("grok-3-mini"), ["low", "high"]);
   assert.equal(modelEffortLevels("deepseek-v3.2"), null);
+  assert.equal(modelEffortLevels("grok-4"), null);
   assert.equal(modelEffortLevels("qwen3-max"), null);
   assert.equal(modelEffortLevels(""), null);
 });
@@ -71,6 +99,33 @@ test("推理强度按接口换写法", async () => {
   assert.deepEqual(responses.bodies[0].reasoning, { effort: "high" });
   const messages = await capture("https://r3.example.com/v1/messages", "claude-opus-5-5", () => okJson({ content: [{ type: "text", text: "{}" }] }));
   assert.deepEqual(messages.bodies[0].output_config, { effort: "high" });
+});
+
+test("Claude 格式里选“关”就是关掉思考", async () => {
+  const originalFetch = globalThis.fetch;
+  const bodies: Array<Record<string, any>> = [];
+  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return bodies.length === 1
+      ? new Response(JSON.stringify({ error: { message: "thinking: unsupported parameter" } }), { status: 400 })
+      : okJson({ content: [{ type: "text", text: "{}" }] });
+  }) as typeof fetch;
+  try {
+    await sendAiJsonRequest({
+      endpoint: "https://r9.example.com/v1/messages",
+      apiKey: "sk",
+      model: "deepseek-v4.1-flash",
+      maxTransientRetries: 0,
+      reasoningEffort: "none",
+      messages: [{ role: "user", content: "测试" }],
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.deepEqual(bodies[0].thinking, { type: "disabled" });
+  assert.equal(bodies[0].output_config, undefined);
+  // 上游不认就去掉重发
+  assert.equal(bodies[1].thinking, undefined);
 });
 
 test("上游不认推理强度时去掉重发，之后不再带", async () => {

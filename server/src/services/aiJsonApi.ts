@@ -899,8 +899,11 @@ function buildAiJsonRequestBody(input: {
   const effort = String(input.reasoningEffort || "").trim();
   if (effort) {
     if (input.mode === "responses") body.reasoning = { effort };
-    else if (input.mode === "anthropic_messages") body.output_config = { effort };
-    else body.reasoning_effort = effort;
+    // Claude 格式里没有 none 这一档：DeepSeek、通义等在这里关思考用 thinking disabled
+    else if (input.mode === "anthropic_messages") {
+      if (effort === "none") body.thinking = { type: "disabled" };
+      else body.output_config = { effort };
+    } else body.reasoning_effort = effort;
   }
   if (Number.isFinite(input.maxTokens) && Number(input.maxTokens) > 0) {
     body[input.mode === "responses" ? "max_output_tokens" : "max_tokens"] = Math.floor(Number(input.maxTokens));
@@ -1437,14 +1440,19 @@ function isClaudeModelName(model: unknown) {
   return /(?:^|[\/:._-])claude(?:[._-]|$)/i.test(String(model || "").trim());
 }
 
+function thinkingDisabled(body: Record<string, unknown>) {
+  return (body.thinking as { type?: unknown } | undefined)?.type === "disabled";
+}
+
 function bodyHasReasoning(body: Record<string, unknown>) {
   const config = body.output_config as Record<string, unknown> | undefined;
-  return "reasoning" in body || "reasoning_effort" in body || Boolean(config && "effort" in config);
+  return "reasoning" in body || "reasoning_effort" in body || Boolean(config && "effort" in config) || thinkingDisabled(body);
 }
 
 function stripReasoning(body: Record<string, unknown>) {
   delete body.reasoning;
   delete body.reasoning_effort;
+  if (thinkingDisabled(body)) delete body.thinking;
   const config = body.output_config as Record<string, unknown> | undefined;
   if (config && "effort" in config) {
     const { effort: _effort, ...rest } = config;
@@ -1457,7 +1465,7 @@ function stripReasoning(body: Record<string, unknown>) {
 export function shouldDisableReasoning(status: number, responseText: string) {
   if (status !== 400 && status !== 422) return false;
   const text = String(responseText || "").toLowerCase();
-  return /reasoning|effort|output_config/u.test(text)
+  return /reasoning|effort|output_config|thinking/u.test(text)
     && /unsupported|not support|does not support|not allowed|unknown|unrecognized|extra inputs|invalid|unexpected|not available|must be one of/u.test(text);
 }
 
