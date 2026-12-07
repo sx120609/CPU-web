@@ -167,3 +167,13 @@ test("拾间AI owns the whole screen inside the native shells", () => {
   // The HarmonyOS clearance still counts the hidden tab bar: only the gesture bar is kept clear.
   assert.match(theme, /calc\(var\(--cpu-harmony-bottom-clearance, 72px\) - 72px\)/u);
 });
+
+test("the iOS app's keyboard is measured from the WebView it shrinks, not from visualViewport", () => {
+  // SwiftUI lifts the WebView above the keyboard and WebKit takes the keyboard off visualViewport again:
+  // sized to visualViewport, 拾间AI collapsed to a strip with its composer gone.
+  assert.match(script, /visualHeight: shellResizesForKeyboard\(\) \? window\.innerHeight : viewport\?\.height \?\? window\.innerHeight,/u);
+  assert.match(script, /function shellResizesForKeyboard\(\) \{\s*return useIosNextShell\.value;\s*\}/u);
+  assert.equal((script.match(/innerHeightIgnoresKeyboard: ff\.value\.appleTouch && !shellResizesForKeyboard\(\),/gu) ?? []).length, 2);
+  assert.match(layout, /\.layout-root--ios-next\.layout-root--full-height\.keyboard-geometry-open \{\s*height: var\(--layout-viewport-height, 100dvh\);/u);
+  assert.match(layout, /\.layout-root--ios-next\.keyboard-open \.main\.main--assistant \{\s*padding-bottom: 0 !important;/u);
+});

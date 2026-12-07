@@ -980,10 +980,20 @@ function readViewportSample(): ViewportSample {
   return {
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
-    visualHeight: viewport?.height ?? window.innerHeight,
+    visualHeight: shellResizesForKeyboard() ? window.innerHeight : viewport?.height ?? window.innerHeight,
     visualScale: unfittedVisualScale(viewport?.scale, Number(document.documentElement.dataset.cpuViewportScale)),
     keyboardInset: getVirtualKeyboardInset(),
   };
+}
+
+/**
+ * The iOS app lifts its WebView above the keyboard itself (SwiftUI keyboard avoidance), as the
+ * Android app does: the keyboard shrinks innerHeight. WebKit still takes the keyboard off the
+ * visual viewport as well, so there visualViewport reads about a keyboard too short and a page
+ * sized to it collapses to a strip. In that shell the WebView's own height is the visible area.
+ */
+function shellResizesForKeyboard() {
+  return useIosNextShell.value;
 }
 
 function applyKeyboardViewport(next: KeyboardViewportState) {
@@ -1008,14 +1018,14 @@ function keyboardAssumedFromFocus() {
 function syncViewportMetrics() {
   if (typeof window === "undefined") return;
   const sample = readViewportSample();
-  mobileViewportOffsetTop.value = Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
+  mobileViewportOffsetTop.value = shellResizesForKeyboard() ? 0 : Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
   mobileViewportHeight.value = Math.round(sample.visualHeight);
   virtualKeyboardInset.value = sample.keyboardInset ?? 0;
   headerCollapsedViewport.value = window.matchMedia?.(HEADER_COLLAPSED_QUERY).matches ?? window.innerWidth <= 960;
   applyKeyboardViewport(reduceKeyboardBaseline(keyboardViewport, sample, {
     editableFocused: editableFocused.value,
     closePending: keyboardClosePending(),
-    innerHeightIgnoresKeyboard: ff.value.appleTouch,
+    innerHeightIgnoresKeyboard: ff.value.appleTouch && !shellResizesForKeyboard(),
   }));
 }
 
@@ -1042,7 +1052,7 @@ function updateKeyboardState() {
     applyKeyboardViewport(reduceKeyboardBaseline(keyboardViewport, sample, {
       editableFocused: false,
       closePending: keyboardClosePending(),
-      innerHeightIgnoresKeyboard: ff.value.appleTouch,
+      innerHeightIgnoresKeyboard: ff.value.appleTouch && !shellResizesForKeyboard(),
     }));
   }
 }
@@ -1757,6 +1767,11 @@ html[data-theme="dark"] .assistant-widget {
 .layout-root--full-height.keyboard-geometry-open {
   height: var(--layout-viewport-base-height, var(--layout-viewport-height, 100dvh));
 }
+/* The iOS app already shrinks the WebView to the space above the keyboard (shellResizesForKeyboard):
+   the page fills that, not the height it had before. */
+.layout-root--ios-next.layout-root--full-height.keyboard-geometry-open {
+  height: var(--layout-viewport-height, 100dvh);
+}
 
 /* The assistant owns its own composer and conversation viewport. Keep the
    page tied to the visual viewport while the keyboard is open so WebKit does
@@ -1866,6 +1881,10 @@ html[data-theme="dark"] .layout-root--sj {
      its normal breathing room below that bar. The safe-area inset itself is
      already consumed by SwiftUI and is kept at zero on this shell. */
   padding-bottom: var(--cpu-ios-bottom-clearance, 96px) !important;
+}
+/* The tab bar is behind the keyboard while it is up: 拾间AI's composer sits right on the keyboard. */
+.layout-root--ios-next.keyboard-open .main.main--assistant {
+  padding-bottom: 0 !important;
 }
 .layout-root--ios-next:has(.main--bare) .main--bare {
   /* The shell sets the clearance to 0 only on routes where it hides its tab bar
