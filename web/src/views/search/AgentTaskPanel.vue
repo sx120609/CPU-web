@@ -6,6 +6,7 @@
         <div class="at-switch" role="tablist" aria-label="拾间AI">
           <button type="button" role="tab" aria-selected="false" @click="emit('close')">对话</button>
           <button type="button" role="tab" aria-selected="true" class="is-on">任务</button>
+          <button type="button" role="tab" aria-selected="false" @click="emit('xiaojian')">拾小间</button>
         </div>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="收起" @click="sideOpen = false"><SjIcon name="x" /></button>
       </div>
@@ -16,7 +17,7 @@
         <section v-if="options?.enabled">
           <h3>定时</h3>
           <div class="at-side-item is-sched" :class="{ 'is-off': !options.watch?.enabled }">
-            <RouterLink class="at-side-open" to="/xiaojian" title="打开拾小间">
+            <RouterLink class="at-side-open" to="/xiaojian" title="切到拾小间">
               <SjIcon name="bell" />
               <span class="at-sched-copy">
                 <b>拾小间</b>
@@ -382,6 +383,8 @@ const emit = defineEmits<{
   (event: "active", count: number): void;
   /** 打开统一的设置面板；section 是先滚到哪一节。 */
   (event: "settings", section: "" | "proactive" | "key"): void;
+  /** 切到拾小间。 */
+  (event: "xiaojian"): void;
 }>();
 
 type PlanEntry = { text: string; state: "todo" | "doing" | "done" };

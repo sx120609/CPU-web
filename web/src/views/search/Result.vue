@@ -9,7 +9,7 @@
     }"
   >
     <aside
-      v-if="auth.isLoggedIn && !tasksOpen && (historyDocked || historyOpen)"
+      v-if="auth.isLoggedIn && !tasksOpen && !xiaojianOpen && (historyDocked || historyOpen)"
       class="sj-side"
       :class="{ 'sj-side--overlay': !historyDocked }"
       :role="historyDocked ? undefined : 'dialog'"
@@ -22,6 +22,7 @@
       <div v-if="tasksAvailable" class="sj-switch" role="tablist" aria-label="拾间AI">
         <button type="button" role="tab" aria-selected="true" class="is-on">对话</button>
         <button type="button" role="tab" aria-selected="false" title="交给拾间AI 一件要做很多步的事" @click="openTasks">任务<em v-if="activeTaskCount">{{ activeTaskCount }}</em></button>
+        <button type="button" role="tab" aria-selected="false" title="全天候替你留意，有事主动找你" @click="openXiaojian">拾小间</button>
       </div>
       <button type="button" class="sj-side-new" @click="startNewConversation()"><SjIcon name="plus" />新对话</button>
       <label v-if="sessions.length > 4" class="sj-side-search">
@@ -59,7 +60,7 @@
       <p class="sj-side-caption"><i :class="`is-${cloudSyncState}`"></i>{{ historyCaption }}</p>
     </aside>
     <transition name="sj-fade">
-      <div v-if="auth.isLoggedIn && historyOpen && !historyDocked && !tasksOpen" class="sj-scrim" aria-hidden="true" @click="historyOpen = false"></div>
+      <div v-if="auth.isLoggedIn && historyOpen && !historyDocked && !tasksOpen && !xiaojianOpen" class="sj-scrim" aria-hidden="true" @click="historyOpen = false"></div>
     </transition>
 
     <AgentTaskPanel
@@ -71,13 +72,28 @@
       @close="tasksOpen = false"
       @active="activeTaskCount = $event"
       @settings="openSettings"
+      @xiaojian="openXiaojian"
     >
       <template #result="{ text }">
         <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
       </template>
     </AgentTaskPanel>
 
-    <section v-show="!tasksOpen" class="sj-main">
+    <XiaojianPanel
+      v-else-if="xiaojianOpen && auth.isLoggedIn"
+      :docked="historyDocked"
+      :tasks-available="tasksAvailable"
+      :settings-version="settingsVersion"
+      @close="closeXiaojian"
+      @tasks="openTasks"
+      @settings="openSettings"
+    >
+      <template #result="{ text }">
+        <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
+      </template>
+    </XiaojianPanel>
+
+    <section v-show="!tasksOpen && !xiaojianOpen" class="sj-main">
       <header class="sj-head">
         <template v-if="!historyDocked">
           <button v-if="!embedded" type="button" class="sj-icon-btn sj-exit" aria-label="返回" title="返回" @click="leavePage"><SjIcon name="back" /></button>
@@ -95,6 +111,7 @@
         >
           <SjIcon name="task" /><span>任务</span><em v-if="activeTaskCount">{{ activeTaskCount }}</em>
         </button>
+        <button v-if="tasksAvailable && !historyDocked" type="button" class="sj-icon-btn" aria-label="拾小间" title="拾小间：全天候替你留意" @click="openXiaojian"><SjIcon name="bell" /></button>
         <button v-if="auth.isLoggedIn" type="button" class="sj-icon-btn" aria-label="设置" title="设置" @click="openSettings()"><SjIcon name="gear" /></button>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="新建对话" title="新建对话" :disabled="!messages.length" @click="startNewConversation"><SjIcon name="plus" /></button>
         <button v-if="embedded" type="button" class="sj-icon-btn" aria-label="在完整页面打开拾间AI" title="完整页面" @click="openFullPage"><SjIcon name="full" /></button>
@@ -275,7 +292,7 @@
         <button v-for="prompt in welcomePrompts" :key="prompt" type="button" class="sj-prompt" :disabled="assistantQuotaExhausted" @click="sendPrompt(prompt)">{{ prompt }}</button>
       </div>
       <p v-if="auth.isLoggedIn && !messages.length" class="sj-privacy">
-        <template v-if="today?.watch.enabled">拾小间在替你留意（{{ watchLevelName }}）。<RouterLink to="/xiaojian">打开拾小间</RouterLink><br /></template>
+        <template v-if="today?.watch.enabled">拾小间在替你留意（{{ watchLevelName }}）。<button type="button" @click="openXiaojian">打开拾小间</button><br /></template>
         <template v-if="personalModeOn">只在你提问时读取你授权的 {{ enabledScopeCount }} 项数据。<button type="button" @click="permissionsOpen = true">管理授权</button></template>
         <template v-else-if="agentStateLoaded">个人模式已关，不会读取你的课表、成绩等个人数据。<button type="button" @click="openPersonalMode">开启个人模式</button></template>
         <a href="/privacy.html#ai" target="_blank" rel="noopener noreferrer">隐私说明</a>
@@ -286,6 +303,7 @@
       v-if="auth.isLoggedIn && settingsOpen"
       :section="settingsSection"
       :personal="{ on: personalModeOn, scopes: enabledScopeCount, memories: agentMemories.length }"
+      :in-xiaojian="xiaojianOpen"
       @close="settingsOpen = false"
       @changed="onSettingsChanged"
       @personal="onSettingsPersonal"
@@ -371,6 +389,7 @@ const ChemAnswer = defineAsyncComponent(() => import("@/views/search/chem/ChemAn
 const ChemRich = defineAsyncComponent(() => import("@/views/search/chem/ChemRich.vue"));
 const AgentTaskPanel = defineAsyncComponent(() => import("@/views/search/AgentTaskPanel.vue"));
 const AssistantSettings = defineAsyncComponent(() => import("@/views/search/AssistantSettings.vue"));
+const XiaojianPanel = defineAsyncComponent(() => import("@/views/search/XiaojianPanel.vue"));
 
 const { embedded = false } = defineProps<{
   embedded?: boolean;
@@ -464,6 +483,8 @@ const agentStateLoaded = ref(false);
 // 任务：只在完整页面里露出入口，悬浮窗太小放不下
 const tasksAvailable = ref(false);
 const tasksOpen = ref(false);
+/** 拾小间是拾间AI 里的第三个模式，地址是 /xiaojian（同一个页面组件）。 */
+const xiaojianOpen = computed(() => !embedded && route.name === "xiaojian");
 /** 从站内通知点进来要直接打开的任务。 */
 const initialTaskId = ref("");
 const activeTaskCount = ref(0);
@@ -1308,7 +1329,29 @@ async function loadTaskEntry() {
 function openTasks() {
   historyOpen.value = false;
   tasksOpen.value = true;
+  if (xiaojianOpen.value) void router.replace({ name: "search" });
 }
+
+function openXiaojian() {
+  historyOpen.value = false;
+  tasksOpen.value = false;
+  if (embedded) {
+    emit("close");
+    void router.push({ name: "xiaojian" });
+    return;
+  }
+  if (!xiaojianOpen.value) void router.push({ name: "xiaojian" });
+}
+
+function closeXiaojian() {
+  if (window.history.state?.back === "/search" || window.history.state?.back === "/search/ai") router.back();
+  else void router.replace({ name: "search" });
+}
+
+// 从任务面板里点了去 /xiaojian 的链接：收起任务面板
+watch(xiaojianOpen, (open) => {
+  if (open) tasksOpen.value = false;
+});
 
 /** 地址里带 ?task=：打开任务面板并定位到那个任务，然后把参数从地址里去掉。 */
 function openTaskFromRoute() {

@@ -7,9 +7,9 @@
       'layout-root--full-width': fullWidthContent && !hideChrome,
       'layout-root--full-height': fullHeightContent && !hideChrome,
       'layout-root--bare-header': bareHeader,
-      'layout-root--assistant': route.name === 'search' || chatPage,
+      'layout-root--assistant': assistantPage || chatPage,
       'layout-root--chat-chrome': mobileChatChrome && (!useNativeShell || shellHidesChatBars),
-      'layout-root--sj': route.name === 'search',
+      'layout-root--sj': assistantPage,
       'layout-root--desktop-app': assistantApp,
       'layout-root--native-shell': useFlutterShell,
       'layout-root--ios-next': useIosNextShell,
@@ -181,7 +181,7 @@
         'main--full-height': fullHeightContent && !hideChrome,
         'main--mobile-topic': mobileTopicChrome,
         'main--mobile-chat': mobileChatChrome,
-        'main--assistant': route.name === 'search',
+        'main--assistant': assistantPage,
       }"
     >
       <IosAppRecommendation v-if="route.name === 'home' && site.clientAppsAvailable" style="--ios-app-recommendation-max-width: 1120px" />
@@ -515,7 +515,9 @@ const immersivePage = computed(() => Boolean(route.meta?.immersive));
 // 桌面端常驻的“拾间AI”标签：页面按应用界面显示，没有站点顶栏、页脚、底栏和全站弹窗，
 // 这些都在旁边的主站标签里。
 const desktopAssistantSurface = isDesktopAssistantSurface();
-const assistantApp = computed(() => desktopAssistantSurface && route.name === "search");
+// 拾间AI 整页：/search（对话、任务）和 /xiaojian（拾小间）是同一个页面组件，外壳一样。
+const assistantPage = computed(() => route.name === "search" || route.name === "xiaojian");
+const assistantApp = computed(() => desktopAssistantSurface && assistantPage.value);
 const fullWidthContent = computed(() => Boolean(route.meta?.fullWidthContent));
 const fullHeightContent = computed(() => Boolean(route.meta?.fullHeightContent));
 // 聊天页（meta.chatPage）自带顶栏和输入框：手机上不显示站点顶栏和底部标签栏，悬浮按钮也不显示。
@@ -530,7 +532,7 @@ const showFloatingActions = computed(() => (
   !hideChrome.value
   && !useNativeShell.value
   && !chatPage.value
-  && route.name !== "search"
+  && !assistantPage.value
   && route.path !== "/messages"
   && route.name !== "service-campus-3d"
 ));

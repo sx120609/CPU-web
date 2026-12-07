@@ -283,11 +283,11 @@ export const router = createRouter({
         { path: "schedule/share/:code", name: "schedule-share", component: () => import("@/views/ScheduleShare.vue"), meta: { title: "共享课表", public: true } },
         // 使用教程：目录页只列章节，点进去才是那一章（views/guide/chapters.ts）。
         { path: "guide/:chapter?", name: "guide", component: () => import("@/views/guide/Page.vue"), meta: { title: "使用教程", public: true } },
-        // 拾小间：全天候的私人助理，主动找你的消息和跟它的对话都在这一页。
+        // 拾小间：拾间AI 里全天候替你留意的那个模式（与 /search 同一个页面组件，切换不重建）。
         {
           path: "xiaojian",
           name: "xiaojian",
-          component: () => import("@/views/xiaojian/Index.vue"),
+          component: () => import("@/views/search/Result.vue"),
           meta: { title: "拾小间", fullHeightContent: true, chatPage: true, nativeChrome: "page" },
         },
         { path: "changelog", name: "changelog", component: () => import("@/views/changelog/Index.vue"), meta: { title: "更新日志", public: true } },
@@ -336,7 +336,8 @@ export const router = createRouter({
 function routeForDesktopTabs(to: RouteLocationNormalized, from: RouteLocationNormalized): RouteLocationRaw | false | undefined {
   const initial = from.matched.length === 0;
   if (isDesktopAssistantSurface()) {
-    if (to.name === "search") return undefined;
+    // 拾小间是拾间AI 的一个模式（同一个页面组件），也留在这个标签里
+    if (to.name === "search" || to.name === "xiaojian") return undefined;
     // 拾间AI 页自己被后面的守卫改去了别处（本校没开、功能关着）：就在这个标签里显示那一页。
     // 再送回 /search 只会被同一条守卫再改走，来回转个不停。
     if (to.redirectedFrom?.name === "search") return undefined;
