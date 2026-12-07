@@ -327,17 +327,23 @@
           </template>
           <p v-if="!modelGroups.length" class="at-models-note">{{ modelsLoading ? "正在读取…" : modelsMessage || "没有找到" }}</p>
         </div>
-        <div v-if="shownEffortLevels.length && usingOwnKey" class="at-effort">
-          <p><b>推理强度</b><span>{{ shownModel }} 想得越久越准，也越慢、越费 token。每个模型分开记。</span></p>
-          <div class="at-seg" role="radiogroup" aria-label="推理强度">
+        <div v-if="usingOwnKey && shownModel && models.includes(shownModel)" class="at-effort" aria-live="polite">
+          <p><b>推理强度</b><span>{{ effortNote }}</span></p>
+          <div v-if="shownEffortLevels.length" class="at-seg" role="radiogroup" aria-label="推理强度">
             <button type="button" role="radio" :aria-checked="!shownEffort" :class="{ 'is-on': !shownEffort }" :disabled="effortSaving" @click="pickEffort('')">自动</button>
             <button v-for="level in shownEffortLevels" :key="level" type="button" role="radio" :aria-checked="shownEffort === level" :class="{ 'is-on': shownEffort === level }" :disabled="effortSaving" @click="pickEffort(level)">{{ EFFORT_LABELS[level] }}</button>
           </div>
+          <p v-else class="at-effort-empty">{{ effortDetecting.includes(shownModel) ? "正在检测这个模型认哪几档…" : "这个模型不能调推理强度，用它自己的默认。" }}</p>
+          <p v-if="effortProblems[shownModel]" class="at-effort-problem">{{ effortProblems[shownModel] }}</p>
         </div>
         <footer class="at-models-foot">
           <p v-if="modelsMessage && modelGroups.length" class="is-warn">{{ modelsMessage }}</p>
           <p v-else-if="modelPriceNote"><b>{{ modelPriceNote.head }}</b>{{ modelPriceNote.rest }}</p>
-          <button type="button" class="at-link-btn" :disabled="modelsLoading" @click="loadModels(true)"><SjIcon name="repeat" />{{ modelsLoading ? "正在读取…" : "重新读取模型列表" }}</button>
+          <div class="at-models-actions">
+            <button type="button" class="at-link-btn" :disabled="modelsLoading" title="重新读取模型列表，并重新检测当前模型的推理强度" @click="refreshModels"><SjIcon name="repeat" />{{ modelsLoading ? "正在读取…" : "重新读取模型列表" }}</button>
+            <span class="at-gap"></span>
+            <button type="button" class="at-btn" @click="menu = ''">完成</button>
+          </div>
         </footer>
       </section>
     </div>
@@ -934,10 +940,76 @@ function closeMenuOnOutside(event: PointerEvent) {
   menu.value = "";
 }
 
+// 选了模型面板不关：下面的推理强度马上换成这个模型的档位，接着选；点“完成”、X、遮罩或按 Esc 才关
 function pickModel(id: string) {
   if (current.value) resumeModel.value = id;
   else model.value = id;
+}
+
+function closeMenuOnEscape(event: KeyboardEvent) {
+  if (event.key !== "Escape" || !menu.value) return;
   menu.value = "";
+  event.stopPropagation();
+}
+
+// ------------------------------------------------------------------ 推理强度：档位从服务端来，没测过的模型现测
+const EFFORT_FRESH_MS = 30 * 86_400_000;
+const effortDetecting = ref<string[]>([]);
+const effortProblems = ref<Record<string, string>>({});
+const effortAsked = new Set<string>();
+
+function effortDue(id: string) {
+  const detail = modelDetails.value[id];
+  if (!detail || detail.effortSource === "admin") return false;
+  if (!detail.effortCheckedAt) return true;
+  return Date.now() - Date.parse(detail.effortCheckedAt) > EFFORT_FRESH_MS;
+}
+
+async function detectEffort(id: string, force = false) {
+  if (!id || !options.value?.key || !usingOwnKey.value || effortDetecting.value.includes(id)) return;
+  if (!force && (effortAsked.has(id) || !effortDue(id))) return;
+  effortAsked.add(id);
+  effortDetecting.value = [...effortDetecting.value, id];
+  try {
+    const result = await agentTaskApi.detectEffort(id, force, quiet);
+    const detail = modelDetails.value[id];
+    if (detail) {
+      modelDetails.value = {
+        ...modelDetails.value,
+        [id]: { ...detail, effortLevels: result.effortLevels, effortSource: result.effortSource, effortCheckedAt: result.effortCheckedAt },
+      };
+    }
+    effortProblems.value = { ...effortProblems.value, [id]: result.problem ? `这次没测成：${result.problem}` : "" };
+  } catch (error) {
+    effortProblems.value = { ...effortProblems.value, [id]: error instanceof Error && error.message ? error.message : "这次没测成，稍后再试" };
+  } finally {
+    effortDetecting.value = effortDetecting.value.filter((item) => item !== id);
+  }
+}
+
+const effortNote = computed(() => {
+  const id = shownModel.value;
+  const detail = modelDetails.value[id];
+  const head = `${id} 想得越久越准，也越慢、越费 token。每个模型分开记。`;
+  if (effortDetecting.value.includes(id) && detail?.effortLevels?.length) return `${head}正在重新检测档位…`;
+  if (detail?.effortSource === "admin") return `${head}档位由管理员设定。`;
+  if (detail?.effortSource === "probe" && detail.effortCheckedAt) {
+    const at = new Date(detail.effortCheckedAt);
+    return `${head}档位是 ${at.getMonth() + 1} 月 ${at.getDate()} 日实测的。`;
+  }
+  if (detail?.effortSource === "builtin") return `${head}档位按官方文档。`;
+  return head;
+});
+
+// 面板开着、换到一个没测过的模型时自动测一次（测过且没过期的不测）
+watch([() => menu.value, shownModel, () => models.value.length], ([open, id]) => {
+  if (open === "model" && id && models.value.includes(id)) void detectEffort(id);
+});
+
+/** “重新读取模型列表”：列表和当前模型的档位一起重新拿。 */
+async function refreshModels() {
+  await loadModels(true);
+  if (shownModel.value && models.value.includes(shownModel.value)) void detectEffort(shownModel.value, true);
 }
 
 function focusComposer() {
@@ -1523,6 +1595,7 @@ watch(() => current.value?.status, (status, previous) => {
 
 onMounted(async () => {
   document.addEventListener("pointerdown", closeMenuOnOutside, true);
+  document.addEventListener("keydown", closeMenuOnEscape);
   clockTimer = window.setInterval(() => {
     if (current.value && isActive(current.value.status)) now.value = Date.now();
   }, 1000);
@@ -1544,6 +1617,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", closeMenuOnOutside, true);
+  document.removeEventListener("keydown", closeMenuOnEscape);
   stopFollow();
   window.clearInterval(listTimer);
   window.clearInterval(clockTimer);

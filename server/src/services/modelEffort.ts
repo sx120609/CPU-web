@@ -77,8 +77,8 @@ function geminiLevels(name: string): ReasoningEffort[] | null {
   return null;
 }
 
-/** 这个模型认哪几档推理强度；不能调的返回 null。 */
-export function modelEffortLevels(model: string): ReasoningEffort[] | null {
+/** 代码里按官方文档写的默认表；新模型、档位变了靠实测和管理员覆盖（见下面的 runtime）。 */
+export function builtinEffortLevels(model: string): ReasoningEffort[] | null {
   const name = bare(model);
   if (!name) return null;
   if (name.startsWith("claude")) return claudeLevels(name);
@@ -110,6 +110,60 @@ function deepseekLevels(name: string): ReasoningEffort[] | null {
   if (!/^deepseek-v(?:[4-9])/u.test(name)) return null;
   if (/^deepseek-v4-pro$/u.test(name)) return ["none", "high", "max"];
   return ["none", "low", "high", "max"];
+}
+
+/** 实测时试的档位：全部都试，模型认哪几档以上游拒不拒为准。 */
+export const PROBE_EFFORTS: readonly ReasoningEffort[] = REASONING_EFFORTS;
+
+export interface RuntimeModelEffort {
+  /** 实测认的档位；null 是没测过或测不出来 */
+  probed: ReasoningEffort[] | null;
+  /** ok：结果可信；lenient：乱填的也收，测不出来 */
+  probeStatus: string;
+  probedAt: Date | null;
+  /** 管理员覆盖；null 是不覆盖，空数组是不能调 */
+  override: ReasoningEffort[] | null;
+}
+
+/** 数据库里的实测结果和管理员覆盖，按模型 id（小写）。由 modelEffortRegistry 定期从数据库读进来。 */
+const runtime = new Map<string, RuntimeModelEffort>();
+
+export function setRuntimeModelEfforts(entries: Iterable<[string, RuntimeModelEffort]>) {
+  runtime.clear();
+  for (const [model, entry] of entries) runtime.set(model.trim().toLowerCase(), entry);
+}
+
+export function runtimeModelEffort(model: string) {
+  return runtime.get(String(model || "").trim().toLowerCase()) ?? null;
+}
+
+function ordered(levels: Iterable<string>): ReasoningEffort[] {
+  const set = new Set(levels);
+  return REASONING_EFFORTS.filter((level) => set.has(level));
+}
+
+export type ModelEffortSource = "admin" | "probe" | "builtin" | "none";
+
+/**
+ * 这个模型认哪几档、依据是什么：管理员覆盖 → 实测 → 代码里的默认表。
+ * 实测时上游如果每一档都收（DeepSeek 这类会把不认的档位就近折算），说明它不挑，
+ * 这时默认表里有的就以默认表为准，免得列出一堆效果一样的档位。
+ */
+export function resolveModelEffort(model: string): { levels: ReasoningEffort[] | null; source: ModelEffortSource } {
+  const entry = runtimeModelEffort(model);
+  if (entry?.override) return { levels: entry.override.length ? ordered(entry.override) : null, source: "admin" };
+  const builtin = builtinEffortLevels(model);
+  if (entry?.probeStatus === "ok" && entry.probed) {
+    const acceptsAll = PROBE_EFFORTS.every((level) => entry.probed!.includes(level));
+    if (builtin && acceptsAll) return { levels: builtin, source: "builtin" };
+    return { levels: entry.probed.length ? ordered(entry.probed) : null, source: "probe" };
+  }
+  return builtin ? { levels: builtin, source: "builtin" } : { levels: null, source: "none" };
+}
+
+/** 这个模型认哪几档推理强度；不能调的返回 null。 */
+export function modelEffortLevels(model: string): ReasoningEffort[] | null {
+  return resolveModelEffort(model).levels;
 }
 
 export function isReasoningEffort(value: unknown): value is ReasoningEffort {

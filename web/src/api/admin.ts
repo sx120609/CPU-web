@@ -1,3 +1,4 @@
+import type { AgentTaskEffort, AgentTaskEffortSource } from "./agentTask";
 import { request, type RequestOptions } from "./request";
 import type { TopNavigationItem } from "./site";
 import type { ForumAdPlacement } from "./forumAds";
@@ -839,6 +840,21 @@ export interface AgentTaskAdminRow {
   finishedAt: string | null;
 }
 
+/** 推理强度档位：每个模型现在用哪几档、依据是什么。 */
+export interface ModelEffortAdminRow {
+  model: string;
+  levels: AgentTaskEffort[] | null;
+  source: AgentTaskEffortSource;
+  /** 代码里按官方文档写的默认表 */
+  builtin: AgentTaskEffort[] | null;
+  probed: AgentTaskEffort[] | null;
+  /** ok：实测可信；lenient：上游什么都收，测不出来；空：没测过 */
+  probeStatus: string;
+  probedAt: string | null;
+  override: AgentTaskEffort[] | null;
+}
+export interface ModelEffortAdminList { levels: AgentTaskEffort[]; rows: ModelEffortAdminRow[] }
+
 export interface AgentTaskAdminOverview {
   config: AgentTaskAdminConfig;
   setup: AgentTaskAdminSetup;
@@ -1476,6 +1492,9 @@ export const adminApi = {
   aiCost: () => request.get<AiCostOverview>("/admin/ai-cost", undefined, { cacheTtlMs: 0 }),
   saveAiCost: (config: AiCostConfig) => request.put<AiCostConfig>("/admin/ai-cost", config),
   aiAgentTasks: () => request.get<AgentTaskAdminOverview>("/admin/ai-agent-tasks", undefined, { cacheTtlMs: 0 }),
+  aiModelEfforts: () => request.get<ModelEffortAdminList>("/admin/ai-agent-tasks/model-efforts", undefined, { cacheTtlMs: 0 }),
+  saveAiModelEffort: (input: { model: string; override?: AgentTaskEffort[] | null; clearProbe?: boolean }) =>
+    request.put<{ levels: AgentTaskEffort[] | null; source: AgentTaskEffortSource }>("/admin/ai-agent-tasks/model-efforts", input),
   saveAiAgentTaskConfig: (config: AgentTaskAdminConfig) =>
     request.put<{ config: AgentTaskAdminConfig; setup: AgentTaskAdminSetup }>("/admin/ai-agent-tasks/config", config),
   harmonyLiveView: (options?: RequestOptions) => request.get<HarmonyLiveViewSettings>("/admin/harmony-live-view", undefined, options),

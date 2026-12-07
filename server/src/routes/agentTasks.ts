@@ -20,6 +20,7 @@ import {
   getAgentTask,
   getAgentTaskBalance,
   getAgentTaskModels,
+  detectAgentTaskModelEffort,
   getAgentTaskOptions,
   listAgentTasks,
   requireAgentTaskEnabled,
@@ -118,6 +119,20 @@ agentTaskRouter.get("/models", securityRateLimit("agent-task-models", 30, 60_000
     next(error);
   }
 });
+
+// 测一个模型认哪几档推理强度（用户自己的密钥，几次极小的请求）；测过且没过期的直接给结果
+agentTaskRouter.post(
+  "/models/effort",
+  securityRateLimit("agent-task-effort-probe", 12, 60_000),
+  validate(z.object({ model: modelSchema.min(1), force: z.boolean().optional() }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, await detectAgentTaskModelEffort(actorOf(req), req.body.model, req.body.force === true));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 agentTaskRouter.get("/balance", securityRateLimit("agent-task-models", 30, 60_000), async (req, res, next) => {
   try {

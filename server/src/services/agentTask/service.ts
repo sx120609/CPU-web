@@ -34,6 +34,7 @@ import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
 import { buildAgentPersonalContext } from "./personalContext";
 import { getAgentWatchSettings, setAgentWatch, setWakeRunner, startProactiveWatch, type AgentWatchSettings, type WakeDecision, type WakeInput, type WatchLevel } from "./watch";
 import { buildWakePrompt, parseWakeDecision } from "./wake";
+import { effortProbeDue, probeAndStoreModelEffort } from "./effortProbe";
 import { AgentTaskModelError, classifyUpstreamError, taskTokensUsed } from "./billing";
 import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
@@ -55,6 +56,7 @@ import {
   getUserRelayKey,
   getUserRelayKeyGroup,
   listUserRelayModels,
+  describeModelEffort,
   settleUserRelayModel,
   type RelayModelDetail,
 } from "./keys";
@@ -1088,6 +1090,28 @@ export async function getAgentTaskModels(actor: AgentTaskActor, fresh = false) {
     const problem = error instanceof AgentTaskModelError ? error.problem : "other";
     return { models: [] as string[], model: saved.model, details, problem, message: error instanceof Error ? error.message : "模型列表暂时取不到" };
   }
+}
+
+/**
+ * 测这个模型认哪几档推理强度（拿用户自己的密钥发几次极小的请求），结果全站共用。
+ * 没测过、测过超过 30 天、或者用户点了“重新读取”（force）时才真的测。
+ */
+export async function detectAgentTaskModelEffort(actor: AgentTaskActor, model: string, force = false) {
+  const config = await requireAgentTaskEnabled(actor);
+  const saved = await getUserRelayKey(actor.userId);
+  if (!saved) throw Errors.badRequest(`先保存${config.relay.name}的密钥`);
+  const wanted = model.trim();
+  const models = await listUserRelayModels(actor.userId);
+  if (!models.includes(wanted)) throw Errors.badRequest("这个密钥用不了这个模型");
+  if (!force && !effortProbeDue(wanted)) return { model: wanted, checked: false, problem: "", ...describeModelEffort(wanted) };
+  const catalog = await getRelayCatalog(config.relay);
+  const { outcome } = await probeAndStoreModelEffort({ relay: config.relay, key: saved.key, model: wanted, catalog });
+  return {
+    model: wanted,
+    checked: outcome.status !== "failed",
+    problem: outcome.status === "failed" ? outcome.reason : "",
+    ...describeModelEffort(wanted),
+  };
 }
 
 export async function getAgentTaskBalance(actor: AgentTaskActor) {

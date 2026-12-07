@@ -139,3 +139,55 @@ test("上游不认推理强度时去掉重发，之后不再带", async () => {
   const second = await capture("https://r4.example.com/v1/chat/completions", "gpt-5.2", () => okJson({ choices: [{ message: { content: "{}" } }] }));
   assert.equal("reasoning_effort" in second.bodies[0], false);
 });
+
+test("档位的来历：管理员覆盖优先，其次实测，最后默认表；上游什么都收时默认表有的以默认表为准", async () => {
+  const { resolveModelEffort, setRuntimeModelEfforts } = await import("../src/services/modelEffort");
+  const at = new Date();
+  setRuntimeModelEfforts([
+    ["brand-new-model", { probed: ["high", "low"], probeStatus: "ok", probedAt: at, override: null }],
+    ["deepseek-v4.1-flash", { probed: ["none", "minimal", "low", "medium", "high", "xhigh", "max"], probeStatus: "ok", probedAt: at, override: null }],
+    ["gpt-6.2-sol", { probed: ["none", "low", "medium", "high"], probeStatus: "ok", probedAt: at, override: null }],
+    ["minimax-m4", { probed: [], probeStatus: "ok", probedAt: at, override: null }],
+    ["kimi-k3", { probed: null, probeStatus: "lenient", probedAt: at, override: null }],
+    ["glm-5.4", { probed: ["low"], probeStatus: "ok", probedAt: at, override: ["max"] }],
+  ]);
+  try {
+    assert.deepEqual(resolveModelEffort("brand-new-model"), { levels: ["low", "high"], source: "probe" });
+    assert.deepEqual(resolveModelEffort("deepseek-v4.1-flash"), { levels: ["none", "low", "high", "max"], source: "builtin" });
+    assert.deepEqual(resolveModelEffort("gpt-6.2-sol"), { levels: ["none", "low", "medium", "high"], source: "probe" });
+    assert.deepEqual(resolveModelEffort("minimax-m4"), { levels: null, source: "probe" });
+    assert.deepEqual(resolveModelEffort("kimi-k3"), { levels: ["low", "high", "max"], source: "builtin" });
+    assert.deepEqual(resolveModelEffort("glm-5.4"), { levels: ["max"], source: "admin" });
+    assert.deepEqual(resolveModelEffort("never-seen"), { levels: null, source: "none" });
+  } finally {
+    setRuntimeModelEfforts([]);
+  }
+});
+
+test("实测：按上游拒不拒定档位，乱填也收的测不出来，模型本身不通的不记", async () => {
+  const { runEffortProbe } = await import("../src/services/agentTask/effortProbe");
+  const ok = { status: 200, text: "{}" };
+  const bad = { status: 400, text: "invalid reasoning effort" };
+  // 只认 low、high
+  const picky = await runEffortProbe(async ({ effort }) => (!effort || effort === "low" || effort === "high" ? ok : bad), "responses");
+  assert.deepEqual(picky, { status: "ok", levels: ["low", "high"] });
+  // 什么都收
+  assert.deepEqual(await runEffortProbe(async () => ok, "chat_completions"), { status: "lenient" });
+  // 模型本身不通
+  const down = await runEffortProbe(async () => ({ status: 401, text: "bad key" }), "responses");
+  assert.equal(down.status, "failed");
+  // 有一档限流：不记
+  const flaky = await runEffortProbe(async ({ effort }) => (effort === "max" ? { status: 429, text: "slow down" } : effort === "bogus-level" ? bad : ok), "responses");
+  assert.equal(flaky.status, "failed");
+  // Claude 格式：thinking 字段上游认，none 就是关思考
+  const sent: Array<Record<string, unknown>> = [];
+  const claudeLike = await runEffortProbe(async (options) => {
+    sent.push(options);
+    if (options.thinking) return (options.thinking as { type: string }).type === "bogus-type" ? bad : ok;
+    return !options.effort || ["none", "low", "high", "max"].includes(options.effort) ? ok : bad;
+  }, "anthropic_messages");
+  assert.deepEqual(claudeLike, { status: "ok", levels: ["none", "low", "high", "max"] });
+  // thinking 字段被无视时不试 none
+  const ignoresThinking = await runEffortProbe(async (options) => (options.thinking ? ok : !options.effort || options.effort === "high" ? ok : bad), "anthropic_messages");
+  assert.deepEqual(ignoresThinking, { status: "ok", levels: ["high"] });
+});

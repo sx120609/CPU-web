@@ -1,4 +1,5 @@
-import { effortForModel, modelEffortLevels, type ReasoningEffort } from "../modelEffort";
+import { effortForModel, resolveModelEffort, runtimeModelEffort, type ModelEffortSource, type ReasoningEffort } from "../modelEffort";
+import { ensureModelEffortRegistry } from "../modelEffortRegistry";
 import { prisma } from "../../prisma";
 import { Errors } from "../../utils/response";
 import { decryptJwxtSensitiveJson, encryptJwxtSensitiveJson } from "../jwxtSessionCrypto";
@@ -314,6 +315,8 @@ export function parseModelEfforts(raw: string | null | undefined): Record<string
 }
 
 export async function getUserRelayKey(userId: number): Promise<UserRelayKey | null> {
+  // 存着的档位要按模型现在认哪几档筛：先把实测结果和管理员覆盖读进来
+  await ensureModelEffortRegistry();
   const row = await prisma.userAiKey.findUnique({ where: { userId } });
   if (!row) return null;
   try {
@@ -396,6 +399,16 @@ export interface RelayModelDetail {
   image: boolean;
   /** 这个模型认的推理强度档位；不能调的是 null。 */
   effortLevels: ReasoningEffort[] | null;
+  /** 档位的来历：管理员定的、实测的、按官方文档的默认表，或者都没有。 */
+  effortSource: ModelEffortSource;
+  /** 最近一次实测的时间；没测过是 null。 */
+  effortCheckedAt: string | null;
+}
+
+export function describeModelEffort(model: string) {
+  const { levels, source } = resolveModelEffort(model);
+  const probedAt = runtimeModelEffort(model)?.probedAt;
+  return { effortLevels: levels, effortSource: source, effortCheckedAt: probedAt ? probedAt.toISOString() : null };
 }
 
 export function describeRelayModels(models: string[], catalog: RelayCatalog | null, hint?: RelayKeyGroupHint | null): Record<string, RelayModelDetail> {
@@ -409,7 +422,7 @@ export function describeRelayModels(models: string[], catalog: RelayCatalog | nu
       applied: relayAppliedGroup(catalog, id, hint?.keyGroup ?? null, hint?.recent ?? null),
       vendor: info?.vendor ?? "",
       image: Boolean(info?.endpoints.includes("image-generation")),
-      effortLevels: modelEffortLevels(id),
+      ...describeModelEffort(id),
     };
   }
   return details;
@@ -513,6 +526,7 @@ export async function setUserRelayModel(userId: number, model: string) {
 
 /** 记下某个模型用哪档推理强度；空字符串表示回到模型默认。 */
 export async function setUserRelayEffort(userId: number, model: string, effort: string) {
+  await ensureModelEffortRegistry();
   const row = await prisma.userAiKey.findUnique({ where: { userId }, select: { efforts: true } });
   if (!row) throw Errors.badRequest("先保存密钥");
   const wanted = model.trim();

@@ -112,6 +112,21 @@ export interface AgentTaskModelDetail {
   image?: boolean;
   /** 这个模型认的推理强度档位；不能调是 null。 */
   effortLevels?: AgentTaskEffort[] | null;
+  /** 档位的来历：admin 管理员定的，probe 实测的，builtin 按官方文档的默认表，none 都没有。 */
+  effortSource?: AgentTaskEffortSource;
+  /** 最近一次实测的时间；没测过是 null。 */
+  effortCheckedAt?: string | null;
+}
+export type AgentTaskEffortSource = "admin" | "probe" | "builtin" | "none";
+export interface AgentTaskEffortCheck {
+  model: string;
+  /** 这次真的测了（而不是直接用的已有结果） */
+  checked: boolean;
+  /** 没测成的原因；测成了是空的 */
+  problem: string;
+  effortLevels: AgentTaskEffort[] | null;
+  effortSource: AgentTaskEffortSource;
+  effortCheckedAt: string | null;
 }
 export interface AgentTaskModels { models: string[]; model: string; problem: string; message: string; details?: Record<string, AgentTaskModelDetail> }
 export interface AgentTaskBalance {
@@ -209,6 +224,9 @@ export const agentTaskApi = {
   setEffort: (model: string, effort: AgentTaskEffort | "", options?: RequestOptions) =>
     request.put<{ model: string; effort: AgentTaskEffort | ""; efforts: Record<string, AgentTaskEffort> }>(`${base}/key/effort`, { model, effort }, options),
   removeKey: (options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/key`, options),
+  /** 测这个模型认哪几档推理强度；测过且没过期的直接给结果，force 时重测。 */
+  detectEffort: (model: string, force = false, options?: RequestOptions) =>
+    request.post<AgentTaskEffortCheck>(`${base}/models/effort`, { model, force }, { timeout: 120_000, ...options }),
   models: (fresh = false, options?: RequestOptions) =>
     request.get<AgentTaskModels>(`${base}/models`, fresh ? { fresh: 1 } : undefined, { ...quiet, ...options }),
   balance: (options?: RequestOptions) => request.get<AgentTaskBalance>(`${base}/balance`, undefined, { ...quiet, ...options }),

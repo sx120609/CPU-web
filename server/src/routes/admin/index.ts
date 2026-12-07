@@ -1,6 +1,10 @@
 import { aiCostConfigSchema, getAiCostOverview, saveAiCostConfig } from "../../services/aiCost";
 import { agentTaskConfigSchema, getAgentTaskConfig, saveAgentTaskConfig } from "../../services/agentTask/config";
 import { describeAgentTaskSetup, listAgentTasksForAdmin } from "../../services/agentTask/service";
+import { listModelEffortsForAdmin, updateModelEffortForAdmin } from "../../services/agentTask/effortProbe";
+import { getRelayCatalog } from "../../services/agentTask/relayCatalog";
+import { isChatModelId } from "../../services/agentTask/keys";
+import { REASONING_EFFORTS } from "../../services/modelEffort";
 import { holidayPreviewSchema, previewRequestedHolidays } from "../../services/publicHolidayCalendar";
 import { ensureApnsChannels } from "../../services/apnsChannels";
 import { getApnsConfig, normalizeApnsConfig, saveApnsConfig } from "../../services/apnsConfig";
@@ -3599,6 +3603,32 @@ adminRouter.put("/ai-agent-tasks/config", adminOnly, validate(agentTaskConfigSch
     ok(res, { config, setup: await describeAgentTaskSetup() });
   } catch (e) { next(e); }
 });
+
+// 推理强度档位：中转站目录里每个模型现在用哪几档（管理员覆盖 / 实测 / 默认表），可以手动覆盖或清掉实测结果
+adminRouter.get("/ai-agent-tasks/model-efforts", adminOnly, async (_req, res, next) => {
+  try {
+    const catalog = await getRelayCatalog((await getAgentTaskConfig()).relay).catch(() => null);
+    const models = catalog ? [...catalog.models.entries()]
+      .filter(([id, info]) => isChatModelId(id) && !info.endpoints.includes("image-generation"))
+      .map(([id]) => id) : [];
+    ok(res, { levels: REASONING_EFFORTS, rows: await listModelEffortsForAdmin(models) });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put(
+  "/ai-agent-tasks/model-efforts",
+  adminOnly,
+  validate(z.object({
+    model: z.string().trim().min(1).max(200),
+    override: z.array(z.enum(REASONING_EFFORTS)).max(REASONING_EFFORTS.length).nullable().optional(),
+    clearProbe: z.boolean().optional(),
+  }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, await updateModelEffortForAdmin(req.body));
+    } catch (e) { next(e); }
+  },
+);
 
 adminRouter.get("/ai-cost", adminOnly, async (_req, res, next) => {
   try {

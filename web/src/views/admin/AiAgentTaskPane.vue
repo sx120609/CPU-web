@@ -92,6 +92,8 @@
         <div class="actions"><el-button type="primary" :loading="saving" @click="save">保存</el-button></div>
       </section>
 
+      <AiModelEffortSection />
+
       <section class="settings-card">
         <div class="section-head"><div><h3>最近的任务</h3><p>用户自带密钥的任务只有 token 数，钱由中转站和用户结算；站内线路的任务才有花费。</p></div></div>
         <div class="table-wrap">
@@ -119,6 +121,7 @@
 import { computed, onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { adminApi, type AgentTaskAdminConfig, type AgentTaskAdminOverview, type AgentTaskAdminRow } from "@/api/admin";
+import AiModelEffortSection from "./AiModelEffortSection.vue";
 
 const STATUS: Record<string, string> = { queued: "排队", running: "在做", paused: "停着", done: "做完", failed: "失败", stopped: "已停止" };
 const PAUSE: Record<string, string> = { limit: "到上限", key: "密钥失效", balance: "余额不够", model: "模型不可用", node: "等电脑", upstream: "模型没响应", restart: "等接上" };

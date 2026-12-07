@@ -963,6 +963,44 @@ function buildAiJsonRequestBody(input: {
   return body;
 }
 
+/**
+ * 试一次这个模型收不收某个推理强度：发一个极小的请求（最多 16 个输出 token），不自动去掉参数重发，
+ * 原样返回状态码和错误内容。effort 为空就是不带强度（先确认模型本身能用）；
+ * thinking 只在 Claude 格式里用，用来试上游认不认 thinking 这个字段。
+ */
+export async function sendAiEffortProbe(input: {
+  endpoint: string;
+  apiKey: string;
+  model: string;
+  effort?: string;
+  thinking?: Record<string, unknown>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}): Promise<{ status: number; text: string }> {
+  const mode = detectAiJsonApiMode(input.endpoint);
+  let body = buildAiJsonRequestBody({
+    mode,
+    model: input.model,
+    maxTokens: 16,
+    messages: [{ role: "user", content: 'Reply with the JSON object {"ok":1} and nothing else.' }],
+    responsesNative: true,
+    reasoningEffort: input.effort,
+  });
+  if (mode === "anthropic_messages") {
+    if (input.thinking) body.thinking = input.thinking;
+    body = toAnthropicMessagesBody(body);
+  }
+  const timeout = AbortSignal.timeout(input.timeoutMs ?? 30_000);
+  const response = await fetch(input.endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...buildAiUpstreamAuthHeaders(input.endpoint, input.apiKey, mode === "anthropic_messages") },
+    signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
+    body: JSON.stringify(body),
+  });
+  const text = await response.text().catch(() => "");
+  return { status: response.status, text: text.slice(0, 2_000) };
+}
+
 export function extractAiJsonWebSearchSources(payload: unknown): AiWebSearchSource[] {
   const sources: AiWebSearchSource[] = [];
   const seen = new Set<string>();

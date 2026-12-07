@@ -267,6 +267,9 @@ button.at-side-open { text-align: left; }
 .at-models-foot p b { display: block; color: var(--cpu-text-secondary); font-weight: 400; }
 .at-models-foot p.is-warn { color: var(--cpu-danger); }
 .at-models-foot .at-link-btn { display: inline-flex; align-items: center; gap: 6px; }
+.at-models-actions { display: flex; align-items: center; gap: 8px; width: 100%; }
+.at-effort-empty { color: var(--cpu-text-muted); font-size: 12px; }
+.at-effort-problem { color: var(--cpu-danger); font-size: 12px; line-height: 1.55; }
 
 /* 网格行要定高（minmax(0, 1fr)），面板的 max-height: 100% 才有参照，内容长了在 .at-sheet-body 里滚动，而不是撑出屏幕 */
 .at-sheet-scrim { position: absolute; z-index: 9; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); place-items: center; box-sizing: border-box; padding: 20px; background: var(--sj-scrim); }
