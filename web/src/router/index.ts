@@ -292,8 +292,10 @@ export const router = createRouter({
           // iOS 壳只把 /search 当成原生 AI 拦下来；/search/ai 是同一个网页版拾间AI，给 iOS 用
           alias: "search/ai",
           component: () => import("@/views/search/Result.vue"),
-          // 手机上像聊天页一样：不叠站点顶栏和底部标签栏，只留拾间AI 自己那一条
-          meta: { title: "拾间AI", public: true, fullHeightContent: true, chatPage: true },
+          // 手机上像聊天页一样：不叠站点顶栏和底部标签栏，只留拾间AI 自己那一条。
+          // nativeChrome: "page" 让安卓壳（含 NEXT）收起原生顶栏和底栏；鸿蒙壳看网页里没有站点顶栏也会收起；
+          // iOS 壳按路径前缀 /search/ai 收（ShellTab.swift）。
+          meta: { title: "拾间AI", public: true, fullHeightContent: true, chatPage: true, nativeChrome: "page" },
         },
         {
           path: "search/results",

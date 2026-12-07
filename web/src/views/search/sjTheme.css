@@ -50,12 +50,25 @@ html[data-theme="dark"] .sj-theme {
 /* 手机浏览器里拾间AI 页不叠站点顶栏和底部标签栏（MainLayout 给根加 layout-root--chat-chrome）：
    露出返回键，顶栏、输入框、侧栏自己让开刘海和底部横条。
    写在这里（不带作用域）是因为要按页面根上的类来选，组件里的 :global() 会把后半截选择器丢掉。 */
+/* 底部要让开的高度：浏览器看安全区；鸿蒙壳收起标签栏后 ArkWeb 不给安全区，壳的 --cpu-harmony-bottom-clearance
+   里还算着已经收起的标签栏，减掉 72 才是手势条（同 gameShell.css 的 --game-safe-bottom）。 */
+.layout-root--chat-chrome { --sj-chrome-bottom: max(env(safe-area-inset-bottom, 0px), var(--cpu-ios-bottom-clearance, 0px), calc(var(--cpu-harmony-bottom-clearance, 72px) - 72px)); }
+/* 鸿蒙壳给 .main 的底边距也按带标签栏算，输入框会被顶到半屏，这里清掉，由输入框自己让开手势条。 */
+html[data-cpu-harmony-native] .layout-root.layout-root--chat-chrome > .main.main--mobile-chat { padding-bottom: 0 !important; }
 .layout-root--chat-chrome .sj .sj-exit { display: grid; }
 .layout-root--chat-chrome .sj .sj-head,
 .layout-root--chat-chrome .sj .at-head { box-sizing: border-box; height: calc(48px + var(--cpu-safe-area-inset-top, 0px)); padding-top: var(--cpu-safe-area-inset-top, 0px); }
 .layout-root--chat-chrome .sj .sj-dock,
-.layout-root--chat-chrome .sj .at-dock { padding-bottom: calc(6px + max(env(safe-area-inset-bottom, 0px), var(--cpu-ios-bottom-clearance, 0px), var(--cpu-harmony-bottom-clearance, 0px))); }
+.layout-root--chat-chrome .sj .at-dock { padding-bottom: calc(6px + var(--sj-chrome-bottom)); }
 .layout-root--chat-chrome.keyboard-open .sj .sj-dock,
 .layout-root--chat-chrome.keyboard-open .sj .at-dock { padding-bottom: 6px; }
 .layout-root--chat-chrome .sj .sj-side--overlay,
-.layout-root--chat-chrome .sj .at-side.is-overlay { padding-top: calc(14px + var(--cpu-safe-area-inset-top, 0px)); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.layout-root--chat-chrome .sj .at-side.is-overlay { padding-top: calc(14px + var(--cpu-safe-area-inset-top, 0px)); padding-bottom: calc(12px + var(--sj-chrome-bottom)); }
+
+/* 原生壳收起自己的顶栏和底栏时（路由 meta.nativeChrome = "page"）：
+   安卓壳（含 NEXT）按这个标记收，MainLayout 照样给根加 layout-root--chat-chrome；壳注入的样式给 .main 留的上下边距在这里清掉
+   （安卓壳已经把状态栏和导航条让在 WebView 外面）。
+   iOS 壳按路径前缀 /search/ai 收，收起时在 html 上标 data-cpu-page-navigation：露出返回键，顶部不留空，底部仍按壳的规则让开横条。 */
+html[data-cpu-android-native] .layout-root.layout-root--chat-chrome > .main.main--mobile-chat:not(.main--bare) { padding-top: 0 !important; padding-bottom: 0 !important; }
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root.layout-root--assistant > .main.main--mobile-chat:not(.main--bare) { padding-top: 0 !important; }
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .sj-exit { display: grid; }

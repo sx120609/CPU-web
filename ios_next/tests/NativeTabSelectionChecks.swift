@@ -73,11 +73,11 @@ final class NativeScheduleStore {
 struct NativeTabSelectionChecks {
     @MainActor
     static func main() async {
-        for path in ["/forum/topic/42", "/post?board=general", "/post/42/edit", "/services/tools/yaoda-can-fly", "/services/tools/voicehub", "/voicehub/songs"] {
+        for path in ["/forum/topic/42", "/post?board=general", "/post/42/edit", "/services/tools/yaoda-can-fly", "/services/tools/voicehub", "/voicehub/songs", "/search/ai", "/search/ai?q=1"] {
             precondition(NativePageChrome.usesPageNavigation(path), "Detail/immersive routes must own both bars: \(path)")
             precondition(!NativePageChrome.showsPostButton(path), "Detail routes must not carry a floating compose button")
         }
-        for path in ["/forum", "/forum/hot", "/forum/latest", "/forum/b/general", "/services", "/profile"] {
+        for path in ["/forum", "/forum/hot", "/forum/latest", "/forum/b/general", "/services", "/profile", "/search", "/search/results"] {
             precondition(!NativePageChrome.usesPageNavigation(path), "Primary pages retain shell navigation")
             precondition(!NativePageChrome.showsPostButton(path), "Compose is exclusive to the home page")
         }

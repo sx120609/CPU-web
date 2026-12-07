@@ -8,7 +8,7 @@
       'layout-root--full-height': fullHeightContent && !hideChrome,
       'layout-root--bare-header': bareHeader,
       'layout-root--assistant': route.name === 'search' || chatPage,
-      'layout-root--chat-chrome': mobileChatChrome && !useNativeShell,
+      'layout-root--chat-chrome': mobileChatChrome && (!useNativeShell || shellHidesChatBars),
       'layout-root--sj': route.name === 'search',
       'layout-root--desktop-app': assistantApp,
       'layout-root--native-shell': useFlutterShell,
@@ -502,8 +502,9 @@ const messageAriaLabel = computed(() => {
 });
 
 /** 某些路由（如 /schedule）希望"裸壳"渲染，没有顶栏/免责声明/footer */
+// 聊天页（拾间AI）也标了 nativeChrome: "page"，但它要的是整页铺满的布局，不是裸壳。
 const hideChrome = computed(() => Boolean(route.meta?.hideChrome)
-  || (useIosNextShell.value && route.meta?.nativeChrome === "page"));
+  || (useIosNextShell.value && route.meta?.nativeChrome === "page" && !chatPage.value));
 // 课表这类裸壳页面在电脑上没有底部标签栏：仍显示站点顶栏，可以直接切到其他功能页面。
 const bareHeader = computed(() => hideChrome.value
   && Boolean(route.meta?.desktopHeader)
@@ -545,6 +546,9 @@ const mobileForumRouteNames = new Set(["home", ...desktopForumRouteNames]);
 const useMobileForumLayout = computed(() => ff.value.compact);
 const mobileTopicChrome = computed(() => useMobileForumLayout.value && route.name === "topic");
 const mobileChatChrome = computed(() => ff.value.compact && chatPage.value);
+// 安卓壳（正式版和 NEXT）按路由 meta.nativeChrome = "page" 收起自己的顶栏和底栏，聊天页这时要自己露出返回键。
+// iOS 壳按路径前缀收，网页这边看 html[data-cpu-page-navigation]（sjTheme.css）；鸿蒙壳不算 useNativeShell。
+const shellHidesChatBars = computed(() => isAndroidNativeApp() && route.meta?.nativeChrome === "page");
 const showWebTabbar = computed(() => ff.value.compact && !useNativeShell.value && !mobileTopicChrome.value && !mobileChatChrome.value);
 const showForumPostFab = computed(() => {
   const routeName = String(route.name || "");

@@ -151,3 +151,19 @@ test("the footer reserves the floating buttons only when they are shown", () => 
   assert.match(footer, /@include compact-layout \{/u);
   assert.equal(/@media \(max-width: 768px\)/u.test(footer), false);
 });
+
+test("拾间AI owns the whole screen inside the native shells", () => {
+  const router = readFileSync(new URL("../src/router/index.ts", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/views/search/sjTheme.css", import.meta.url), "utf8");
+  const iosChrome = readFileSync(new URL("../../ios_next/CpuTime/CpuTime/ShellTab.swift", import.meta.url), "utf8");
+  // Android (and NEXT) hide their bars on this meta flag; HarmonyOS hides them when the site top bar is not rendered.
+  assert.match(router, /name: "search",[\s\S]*?meta: \{[^}]*chatPage: true, nativeChrome: "page" \}/u);
+  assert.match(layout, /'layout-root--chat-chrome': mobileChatChrome && \(!useNativeShell \|\| shellHidesChatBars\)/u);
+  assert.match(script, /&& route\.meta\?\.nativeChrome === "page" && !chatPage\.value\)\);/u);
+  assert.match(layout, /!mobileChatChrome && !immersivePage/u);
+  // iOS decides by path prefix; the page shows its own back button when the shell marks page navigation.
+  assert.match(iosChrome, /"\/search\/ai",\s*\]/u);
+  assert.match(theme, /html\[data-cpu-ios-next\]\[data-cpu-page-navigation\] \.layout-root--assistant \.sj \.sj-exit \{ display: grid; \}/u);
+  // The HarmonyOS clearance still counts the hidden tab bar: only the gesture bar is kept clear.
+  assert.match(theme, /calc\(var\(--cpu-harmony-bottom-clearance, 72px\) - 72px\)/u);
+});
