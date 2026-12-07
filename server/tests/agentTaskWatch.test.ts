@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { GradeRow } from "../src/services/jwxtParser";
+import { buildWakePrompt, parseWakeDecision } from "../src/services/agentTask/wake";
 import {
   buildTodaySnapshot,
   composeNotice,
@@ -12,6 +13,8 @@ import {
   parseWatchState,
   pickUnsent,
   type WatchSources,
+  clampNextWake,
+  outOfQuietHours,
 } from "../src/services/agentTask/watch";
 
 const grade = (courseName: string, score: string, extra: Partial<GradeRow> = {}): GradeRow => ({
@@ -143,4 +146,58 @@ test("几件事合成一条消息；坏掉的状态当成空的", () => {
   assert.equal(notice.link, "/jwxt");
   assert.deepEqual(parseWatchState("{oops"), {});
   assert.deepEqual(parseWatchState(""), {});
+});
+
+test("主动找我：模型定的下次醒来夹在 15 分钟到 16 小时之间，落在夜里挪到早上 6:30", () => {
+  const now = new Date("2026-12-07T02:00:00Z"); // 北京时间 10:00
+  assert.equal(clampNextWake(new Date("2026-12-07T02:05:00Z"), now).toISOString(), "2026-12-07T02:15:00.000Z");
+  assert.equal(clampNextWake(new Date("2026-12-07T05:40:00Z"), now).toISOString(), "2026-12-07T05:40:00.000Z");
+  assert.equal(clampNextWake(null, now).toISOString(), "2026-12-07T05:00:00.000Z");
+  // 北京时间 23:30 → 第二天 06:30
+  assert.equal(clampNextWake(new Date("2026-12-07T15:30:00Z"), now).toISOString(), "2026-12-07T22:30:00.000Z");
+  // 北京时间凌晨 03:00 → 当天 06:30
+  assert.equal(outOfQuietHours(new Date("2026-12-07T19:00:00Z")).toISOString(), "2026-12-07T22:30:00.000Z");
+});
+
+test("主动找我：读模型回的决定，链接只收站内路径，读不出来是 null", () => {
+  const decision = parseWakeDecision('```json\n{"messages":[{"title":"20 分钟后药剂学","content":"在 E104","link":"/schedule"},{"title":"x","content":"y","link":"https://evil.example"}],"nextCheck":"2026-12-07 13:10","note":"下午课前再提醒"}\n```');
+  assert.ok(decision);
+  assert.equal(decision!.messages.length, 2);
+  assert.equal(decision!.messages[1].link, "/search/ai");
+  assert.equal(decision!.nextCheckAt?.toISOString(), "2026-12-07T05:10:00.000Z");
+  assert.equal(decision!.note, "下午课前再提醒");
+  assert.deepEqual(parseWakeDecision('{"messages":[],"nextCheck":"随便"}'), { messages: [], nextCheckAt: null, note: "" });
+  assert.equal(parseWakeDecision("不是 JSON"), null);
+});
+
+test("主动找我：给模型的提示带上主动程度、新情况和考试的具体日期", () => {
+  const prompt = buildWakePrompt({
+    now: new Date("2026-12-07T05:00:00Z"),
+    level: "low",
+    snapshot: {
+      at: Date.parse("2026-12-07T01:00:00Z"),
+      date: "2026-12-07",
+      days: [{ date: "2026-12-07", weekday: "周一", label: "今天", courses: [{ time: "13:30-15:10", name: "药剂学", location: "E104" }], agenda: [] }],
+      week: null,
+      todos: { total: 0, items: [] },
+      exams: [{ courseName: "药物化学", examTime: "09:00-11:00", location: "B311", seat: "12", daysUntil: 2 }],
+      electric: null,
+      loans: [],
+      notes: [],
+    },
+    pending: [{ key: "grade:x", kind: "grade", title: "成绩出了：药理学", content: "药理学：92", link: "/jwxt" }],
+    note: "",
+    sentToday: 1,
+    maxMessages: 3,
+    brandName: "药大拾间",
+    nickname: "小王",
+    memories: [],
+    recent: [],
+    voice: "",
+  });
+  assert.match(prompt.system, /只在真正要紧/u);
+  assert.match(prompt.system, /今天已经发了 1 条，最多 3 条/u);
+  assert.match(prompt.user, /成绩出了：药理学/u);
+  assert.match(prompt.user, /2026-12-09 09:00-11:00 药物化学/u);
+  assert.match(prompt.user, /13:30-15:10 药剂学 @E104/u);
 });

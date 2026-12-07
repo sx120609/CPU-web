@@ -299,7 +299,7 @@ export interface PersonalAgentStreamOptions {
   onDone?: (response: PersonalAgentResponse) => void;
 }
 
-/** 拾间AI 首页的“今天”。snapshot 只在打开了“帮我盯着”时有。 */
+/** 拾间AI 首页的“今天”。snapshot 只在打开了“主动找我”时有。 */
 export interface AssistantTodaySnapshot {
   at: number;
   date: string;
@@ -319,7 +319,7 @@ export interface AssistantTodaySnapshot {
 }
 
 export interface AssistantToday {
-  watch: { enabled: boolean; checkedAt: number | null; refreshing: boolean };
+  watch: { enabled: boolean; checkedAt: number | null; refreshing: boolean; level?: "low" | "normal" | "high"; useModel?: boolean };
   snapshot: AssistantTodaySnapshot | null;
   recent: Array<{ id: number; title: string; content: string; link: string | null; at: number; read: boolean }>;
 }

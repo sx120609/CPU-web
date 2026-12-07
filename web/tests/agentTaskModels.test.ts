@@ -30,10 +30,11 @@ test("同一系列排在一起，系列里新版本在前", () => {
   assert.deepEqual(sorted(["mugua/glm-5.3-flash", "glm-5.4", "glm-5.3-flash", "glm-5.3"]), ["glm-5.4", "glm-5.3", "glm-5.3-flash", "mugua/glm-5.3-flash"]);
 });
 
-test("按中转站标的厂商分组：模型多的组在前，没标厂商的进“其他”垫底，出图模型不列", () => {
+test("按中转站标的厂商分组：DeepSeek、OpenAI 在最前，其余模型多的组在前，没标厂商的进“其他”垫底，出图模型不列", () => {
   const groups = groupModels(ids, details);
-  assert.deepEqual(groups.map((group) => group.name), ["Anthropic", "OpenAI", "DeepSeek", "Google", "xAI", OTHER_MODEL_GROUP]);
-  assert.deepEqual(groups[0].models.slice(0, 4), ["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-haiku-5-5"]);
+  assert.deepEqual(groups.map((group) => group.name), ["DeepSeek", "OpenAI", "Anthropic", "Google", "xAI", OTHER_MODEL_GROUP]);
+  assert.deepEqual(groups[0].models, ["deepseek-v4.1-flash", "deepseek-v4-pro", "deepseek-v4-pro-0813"]);
+  assert.deepEqual(groups[2].models.slice(0, 4), ["claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-haiku-5-5"]);
   assert.deepEqual(groups[1].models, ["gpt-6.2-astra", "gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol"]);
   assert.deepEqual(groups.at(-1)?.models, ["mugua/step-5-preview"]);
   assert.equal(groups.flatMap((group) => group.models).length, ids.length - 1);
@@ -46,13 +47,13 @@ test("按中转站标的厂商分组：模型多的组在前，没标厂商的�
 test("搜索：匹配模型名或分组名，空的组不显示", () => {
   assert.deepEqual(groupModels(ids, details, { query: "sol" }), [{ name: "OpenAI", models: ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol"] }]);
   assert.deepEqual(groupModels(ids, details, { query: " Google " }), [{ name: "Google", models: ["gemini-4-carbon", "gemini-3.8-flash"] }]);
-  assert.deepEqual(groupModels(ids, details, { query: "4" }).map((group) => group.name), ["Anthropic", "DeepSeek", "Google", "xAI"]);
+  assert.deepEqual(groupModels(ids, details, { query: "4" }).map((group) => group.name), ["DeepSeek", "Anthropic", "Google", "xAI"]);
   assert.deepEqual(groupModels(ids, details, { query: "没有这个" }), []);
 });
 
 test("中转站没标厂商：按模型名开头归类，落单的并进“其他”；只有一组时不带组名", () => {
   const groups = groupModels(ids, {});
-  assert.deepEqual(groups.map((group) => group.name), ["claude", "gpt", "deepseek", "gemini", "grok", OTHER_MODEL_GROUP]);
+  assert.deepEqual(groups.map((group) => group.name), ["deepseek", "gpt", "claude", "gemini", "grok", OTHER_MODEL_GROUP]);
   assert.deepEqual(groups.at(-1)?.models, ["mugua/step-5-preview"]);
   // 没有详情时认不出出图模型，照常列出
   assert.ok(groups[1].models.includes("gpt-image-2.6"));

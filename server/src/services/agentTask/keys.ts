@@ -1,3 +1,4 @@
+import { effortForModel, modelEffortLevels, type ReasoningEffort } from "../modelEffort";
 import { prisma } from "../../prisma";
 import { Errors } from "../../utils/response";
 import { decryptJwxtSensitiveJson, encryptJwxtSensitiveJson } from "../jwxtSessionCrypto";
@@ -294,14 +295,30 @@ export async function fetchRelayKeyStatus(relay: AgentTaskRelay, key: string): P
   return describeRelayKeyStatus(usage, billing, catalog?.quotaPerUnit ?? DEFAULT_QUOTA_PER_UNIT);
 }
 
-export interface UserRelayKey { key: string; model: string; hint: string; updatedAt: Date }
+export interface UserRelayKey { key: string; model: string; hint: string; updatedAt: Date; efforts: Record<string, ReasoningEffort> }
+
+/** 存着的每个模型的推理强度；坏数据和这个模型不认的档位都丢掉。 */
+export function parseModelEfforts(raw: string | null | undefined): Record<string, ReasoningEffort> {
+  const result: Record<string, ReasoningEffort> = {};
+  try {
+    const value = JSON.parse(raw || "{}");
+    if (!value || typeof value !== "object" || Array.isArray(value)) return result;
+    for (const [model, effort] of Object.entries(value as Record<string, unknown>)) {
+      const usable = effortForModel(model, effort);
+      if (usable) result[model] = usable;
+    }
+  } catch {
+    // 读不出来就当没设
+  }
+  return result;
+}
 
 export async function getUserRelayKey(userId: number): Promise<UserRelayKey | null> {
   const row = await prisma.userAiKey.findUnique({ where: { userId } });
   if (!row) return null;
   try {
     const { value } = decryptJwxtSensitiveJson<{ key: string }>(PURPOSE, contextOf(userId), row.keyCipher);
-    return value?.key ? { key: value.key, model: row.model, hint: row.hint, updatedAt: row.updatedAt } : null;
+    return value?.key ? { key: value.key, model: row.model, hint: row.hint, updatedAt: row.updatedAt, efforts: parseModelEfforts(row.efforts) } : null;
   } catch {
     // 加密密钥轮换过、解不开：当作没存，让用户重新贴一次
     return null;
@@ -377,6 +394,8 @@ export interface RelayModelDetail {
   vendor: string;
   /** 中转站把它标成出图模型：做不了任务，选模型时不列。 */
   image: boolean;
+  /** 这个模型认的推理强度档位；不能调的是 null。 */
+  effortLevels: ReasoningEffort[] | null;
 }
 
 export function describeRelayModels(models: string[], catalog: RelayCatalog | null, hint?: RelayKeyGroupHint | null): Record<string, RelayModelDetail> {
@@ -390,6 +409,7 @@ export function describeRelayModels(models: string[], catalog: RelayCatalog | nu
       applied: relayAppliedGroup(catalog, id, hint?.keyGroup ?? null, hint?.recent ?? null),
       vendor: info?.vendor ?? "",
       image: Boolean(info?.endpoints.includes("image-generation")),
+      effortLevels: modelEffortLevels(id),
     };
   }
   return details;
@@ -489,6 +509,23 @@ export async function setUserRelayModel(userId: number, model: string) {
   if (!models.includes(wanted)) throw Errors.badRequest("这个密钥用不了这个模型，换一个");
   await prisma.userAiKey.update({ where: { userId }, data: { model: wanted } });
   return { model: wanted };
+}
+
+/** 记下某个模型用哪档推理强度；空字符串表示回到模型默认。 */
+export async function setUserRelayEffort(userId: number, model: string, effort: string) {
+  const row = await prisma.userAiKey.findUnique({ where: { userId }, select: { efforts: true } });
+  if (!row) throw Errors.badRequest("先保存密钥");
+  const wanted = model.trim();
+  const efforts = parseModelEfforts(row.efforts);
+  if (effort) {
+    const usable = effortForModel(wanted, effort);
+    if (!usable) throw Errors.badRequest("这个模型没有这一档推理强度");
+    efforts[wanted] = usable;
+  } else {
+    delete efforts[wanted];
+  }
+  await prisma.userAiKey.update({ where: { userId }, data: { efforts: JSON.stringify(efforts) } });
+  return { model: wanted, effort: efforts[wanted] ?? "", efforts };
 }
 
 export async function deleteUserRelayKey(userId: number) {

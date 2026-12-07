@@ -173,20 +173,33 @@ test("定时任务里不能再设定时任务；时间写错直接说", async ()
   assert.equal(badTime.errorCode, "INVALID_ARGS");
 });
 
-test("主动找我：到点那一次不能再设；时间写错直接说；能打开和关掉", async () => {
+test("主动找我：到点那一次不能再设；能打开、改主动程度和关掉", async () => {
   const tool = ASSISTANT_TASK_TOOLS.find((item) => item.name === "proactive_set")!;
   const base = { userId: 7, signal: new AbortController().signal, addArtifact: () => undefined, personal: {} as never };
   assert.equal((await tool.execute({ enabled: true }, { ...base, proactiveRun: true }) as any).errorCode, "NOT_HERE");
-  assert.equal((await tool.execute({ enabled: true, time: "晚上" }, { ...base, setProactive: async () => null }) as any).errorCode, "INVALID_ARGS");
   const calls: unknown[] = [];
-  const view = { id: "p1", enabled: true, when: "每天 07:30", nextRunAt: "x", timeOfDay: "07:30" } as never;
-  const on = await tool.execute({ enabled: true, time: "07:30" }, { ...base, setProactive: async (input) => { calls.push(input); return view; } }) as any;
+  const on = await tool.execute({ enabled: true, level: "high" }, {
+    ...base,
+    setProactive: async (input) => { calls.push(input); return { enabled: true, level: input.level ?? "normal", useModel: true }; },
+  }) as any;
   assert.equal(on.ok, true);
-  assert.equal(on.when, "每天 07:30");
-  assert.deepEqual(calls, [{ enabled: true, timeOfDay: "07:30" }]);
-  const off = await tool.execute({ enabled: false }, { ...base, setProactive: async () => null }) as any;
-  assert.deepEqual(off, { ok: true, enabled: false });
+  assert.equal(on.level, "多");
+  assert.match(on.hint, /不是固定时间/u);
+  assert.deepEqual(calls, [{ enabled: true, level: "high" }]);
+  const off = await tool.execute({ enabled: false }, { ...base, setProactive: async () => ({ enabled: false, level: "normal", useModel: true }) }) as any;
+  assert.equal(off.enabled, false);
+  assert.equal(off.hint, "已关掉");
   const prompt = buildAgentTaskSystemPrompt("药大拾间");
-  assert.match(prompt, /proactive_set 打开“主动找我”/u);
+  assert.match(prompt, /proactive_set 打开“主动找我”。它是全天候的/u);
   assert.match(prompt, /顺手 memory_save 或 agenda_add 记下/u);
+});
+
+test("提示词按模型补说话提醒：GPT 一类要说人话，Claude 不加", () => {
+  const gpt = buildAgentTaskSystemPrompt("药大拾间", undefined, "gpt-6.2-astra");
+  const claude = buildAgentTaskSystemPrompt("药大拾间", undefined, "claude-opus-5-5");
+  assert.match(gpt, /【特别提醒】你写东西容易像工作日志/u);
+  assert.doesNotMatch(claude, /【特别提醒】/u);
+  assert.match(claude, /【说话方式】/u);
+  assert.match(claude, /"say"/u);
+  assert.equal(buildAgentTaskSystemPrompt("药大拾间"), buildAgentTaskSystemPrompt("药大拾间", undefined, ""));
 });

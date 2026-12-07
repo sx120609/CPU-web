@@ -20,8 +20,9 @@ import type { AgentTaskTool, AgentTaskToolContext } from "./tools";
  */
 
 export const AGENT_TASK_NOTICE_SOURCE = "拾间AI";
-/** 一个任务最多给用户发几条消息：定时任务每天跑，发多了就成骚扰了。 */
-const MAX_NOTICES_PER_RUN = 3;
+/** 一个任务最多给用户发几条消息：定时任务没人守着、每天都跑，少发几条；用户当面交代的放宽。 */
+const MAX_NOTICES_SCHEDULED = 3;
+const MAX_NOTICES_PER_RUN = 10;
 const SITE_PATH = /^\/(?!\/)[^\s\\]{0,200}$/u;
 
 function errorMessage(error: unknown) {
@@ -56,7 +57,7 @@ async function wechatReachable(userId: number) {
 
 const notifyTool: AgentTaskTool<typeof notifySchema> = {
   name: "notify_me",
-  description: "给用户本人发一条消息：进站内通知（手机端拾间也会收到），用户绑定了微信服务号的同时推到微信。用户说“发给我”“提醒我”“告诉我一声”，或者这是定时任务，就用它把结果送到用户手上。一个任务最多发 3 条，内容相同的不重复发。",
+  description: "给用户本人发一条消息：进站内通知（手机端拾间也会收到），用户绑定了微信服务号的同时推到微信。用户说“发给我”“提醒我”“告诉我一声”，或者这是定时任务，就用它把结果送到用户手上。定时任务一次最多发 3 条，内容相同的不重复发。",
   schema: notifySchema,
   usesNode: false,
   label: (args) => `给你发消息「${args?.title || ""}」`,
@@ -65,8 +66,9 @@ const notifyTool: AgentTaskTool<typeof notifySchema> = {
     ctx.notices ??= [];
     const key = `${args.title}\n${args.content}`;
     if (ctx.notices.includes(key)) return { ok: false, errorCode: "DUPLICATE", message: "这条刚才已经发过了" };
-    if (ctx.notices.length >= MAX_NOTICES_PER_RUN) {
-      return { ok: false, errorCode: "LIMIT", message: `一个任务最多发 ${MAX_NOTICES_PER_RUN} 条消息，剩下的写进成果里` };
+    const limit = ctx.task?.scheduleId ? MAX_NOTICES_SCHEDULED : MAX_NOTICES_PER_RUN;
+    if (ctx.notices.length >= limit) {
+      return { ok: false, errorCode: "LIMIT", message: `这次已经发了 ${limit} 条消息，剩下的写进成果里` };
     }
     await prisma.notification.create({
       data: {
@@ -195,28 +197,29 @@ const scheduleDeleteTool: AgentTaskTool<typeof scheduleDeleteSchema> = {
 
 const proactiveSchema = z.object({
   enabled: z.boolean().describe("true 打开，false 关掉"),
-  time: z.string().trim().optional().describe("每天几点看，21:30 这样；不填默认 21:30（打开时）或不变（已打开时）"),
+  level: z.enum(["low", "normal", "high"]).optional().describe("主动程度：low 只说要紧的，normal 适中，high 勤一些；不填保持原样（第一次打开是 normal）"),
 }).strict();
+
+const LEVEL_NAMES: Record<string, string> = { low: "少", normal: "适中", high: "多" };
 
 const proactiveTool: AgentTaskTool<typeof proactiveSchema> = {
   name: "proactive_set",
-  description: "打开或关掉“主动找我”：每天到点替用户把接下来的课、考试、成绩、电费、借阅和消息看一遍，有要紧的才发一条消息，没事不打扰。用户说“有事主动告诉我”“帮我盯着”“每天提醒我要注意什么”时打开；说“别主动发了”时关掉。",
+  description: "打开、关掉“主动找我”或改主动程度：打开后全天候留意用户的课、日程、考试、成绩、电费、借阅，由你自己时不时醒来判断什么时候该找用户（比如课前、前一晚、出了成绩），没事不打扰。用户说“有事主动告诉我”“帮我盯着”时打开；说“提醒勤一点／少一点”时改 level；说“别主动发了”时关掉。",
   schema: proactiveSchema,
   usesNode: false,
-  label: (args) => (args?.enabled === false ? "关掉“主动找我”" : `打开“主动找我”${args?.time ? `（每天 ${args.time}）` : ""}`),
+  label: (args) => (args?.enabled === false ? "关掉“主动找我”" : `打开“主动找我”${args?.level ? `（${LEVEL_NAMES[args.level]}）` : ""}`),
   async execute(args, ctx) {
     if (ctx.proactiveRun) return { ok: false, errorCode: "NOT_HERE", message: "这一次就是“主动找我”，不用再设" };
     if (!ctx.setProactive) return { ok: false, errorCode: "UNAVAILABLE", message: "现在设不了" };
-    if (args.time !== undefined && !isScheduleTime(args.time)) return { ok: false, errorCode: "INVALID_ARGS", message: "时间写成 21:30 这样（24 小时制）" };
     return friendly(async () => {
-      const schedule = await ctx.setProactive!({ enabled: args.enabled, ...(args.time ? { timeOfDay: args.time } : {}) });
-      if (!schedule) return { ok: true, enabled: false };
+      const watch = await ctx.setProactive!({ enabled: args.enabled, ...(args.level ? { level: args.level } : {}) });
       return {
         ok: true,
-        enabled: schedule.enabled,
-        when: schedule.when,
-        nextRunAt: schedule.nextRunAt,
-        hint: schedule.enabled ? "已打开。每次会用用户的中转站额度跑一小会儿；在拾间AI 任务页左边栏“定时”里能改时间或停用" : "已关掉",
+        enabled: watch.enabled,
+        level: LEVEL_NAMES[watch.level] ?? watch.level,
+        hint: watch.enabled
+          ? "已打开。不是固定时间：会时不时醒来看一眼，用用户自己的模型额度判断要不要找用户，每次花得很少；在拾间AI 的设置里能改主动程度或关掉"
+          : "已关掉",
       };
     });
   },

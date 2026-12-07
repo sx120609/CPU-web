@@ -13,6 +13,29 @@
       <button type="button" class="at-side-new" :disabled="!options?.enabled" @click="openNew"><SjIcon name="plus" />新任务</button>
 
       <div class="at-side-list">
+        <section v-if="options?.enabled">
+          <h3>定时</h3>
+          <div class="at-side-item is-sched" :class="{ 'is-off': !options.watch?.enabled }">
+            <button type="button" class="at-side-open" title="主动找我的设置" @click="openSettings('proactive')">
+              <SjIcon name="bell" />
+              <span class="at-sched-copy">
+                <b>主动找我</b>
+                <small>{{ proactiveText }}</small>
+              </span>
+            </button>
+          </div>
+          <div v-for="item in schedules" :key="item.id" class="at-side-item is-sched" :class="{ 'is-off': !item.enabled, 'is-active': openedSchedule?.id === item.id }">
+            <button type="button" class="at-side-open" :title="item.goal" @click="openSchedule(item.id)">
+              <SjIcon name="history" />
+              <span class="at-sched-copy">
+                <b>{{ item.goal }}</b>
+                <small :class="{ 'is-warn': item.lastError }">{{ item.lastError ? "上次没跑成" : item.enabled ? `${item.when} · 下次 ${formatWhen(item.nextRunAt)}` : `${item.when} · 已停用` }}</small>
+              </span>
+            </button>
+            <button type="button" class="at-side-tool" :aria-label="item.enabled ? '停用这个定时任务' : '启用这个定时任务'" :title="item.enabled ? '停用' : '启用'" :disabled="busy" @click="toggleSchedule(item)"><SjIcon :name="item.enabled ? 'pause' : 'play'" /></button>
+          </div>
+        </section>
+
         <section v-for="group in taskGroups" :key="group.label">
           <h3>{{ group.label }}</h3>
           <div v-for="task in group.items" :key="task.id" class="at-side-item" :class="{ 'is-active': current?.id === task.id }">
@@ -24,25 +47,10 @@
           </div>
         </section>
 
-        <section v-if="schedules.length">
-          <h3>定时</h3>
-          <div v-for="item in schedules" :key="item.id" class="at-side-item is-sched" :class="{ 'is-off': !item.enabled }">
-            <span class="at-side-open" :title="item.goal">
-              <SjIcon name="history" />
-              <span class="at-sched-copy">
-                <b>{{ item.proactive ? "主动找我" : item.goal }}</b>
-                <small :class="{ 'is-warn': item.lastError }">{{ item.lastError || (item.enabled ? `${item.when} · 下次 ${formatWhen(item.nextRunAt)}` : `${item.when} · 已停用`) }}</small>
-              </span>
-            </span>
-            <button type="button" class="at-side-tool" :aria-label="item.enabled ? '停用这个定时任务' : '启用这个定时任务'" :title="item.enabled ? '停用' : '启用'" :disabled="busy" @click="toggleSchedule(item)"><SjIcon :name="item.enabled ? 'pause' : 'play'" /></button>
-            <button type="button" class="at-side-tool" aria-label="删除这个定时任务" title="删除" :disabled="busy" @click="removeSchedule(item)"><SjIcon name="trash" /></button>
-          </div>
-        </section>
-
         <p v-if="options?.enabled && !tasks.length && !schedules.length" class="at-side-empty">还没有任务</p>
       </div>
 
-      <button v-if="options?.enabled" type="button" class="at-side-foot" @click="openSettings">
+      <button v-if="options?.enabled" type="button" class="at-side-foot" @click="openSettings()">
         <i :class="options.key || options.platform ? 'is-ok' : 'is-off'"></i>
         <span>
           <b>{{ options.relay.name }}</b>
@@ -57,7 +65,7 @@
     <section class="at-main">
       <header class="at-head">
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="任务列表" @click="sideOpen = true"><SjIcon name="menu" /></button>
-        <h2>{{ current ? current.title || "任务" : "新任务" }}</h2>
+        <h2>{{ openedSchedule ? "定时任务" : current ? current.title || "任务" : "新任务" }}</h2>
         <span class="at-gap"></span>
         <button v-if="current && isActive(current.status) && localNodeOnline && nodeState" type="button" class="at-pill" @click="desktopNode.showBrowser">
           <i :class="{ 'is-live': nodeState.browsing }"></i>{{ nodeState.browsing ? "看它操作" : "AI 浏览器" }}
@@ -65,13 +73,60 @@
         <span v-if="current && (isActive(current.status) || !lastAnswerKey)" class="at-usage" :title="usageTitle(current)">
           {{ usageText(current) }}
         </span>
-        <button v-if="!docked && !current && options?.enabled" type="button" class="at-icon-btn" aria-label="设置" title="设置" @click="openSettings"><SjIcon name="gear" /></button>
+        <button v-if="!docked && !current && options?.enabled" type="button" class="at-icon-btn" aria-label="设置" title="设置" @click="openSettings()"><SjIcon name="gear" /></button>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="回到对话" title="回到对话" @click="emit('close')"><SjIcon name="ask" /></button>
       </header>
 
       <p v-if="loadError" class="at-stage at-plain" role="alert">{{ loadError }}<button type="button" class="at-link-btn" @click="reload">重试</button></p>
       <p v-else-if="!options" class="at-stage at-plain">正在读取…</p>
       <p v-else-if="!options.enabled" class="at-stage at-plain">任务功能暂未对你的账号开放。</p>
+
+      <!-- ------------------------------------------------------------ 定时任务 -->
+      <div v-else-if="openedSchedule" class="at-thread">
+        <div class="at-thread-inner at-sched">
+          <p class="at-sched-state" :class="{ 'is-off': !openedSchedule.enabled }">
+            <SjIcon name="history" />{{ openedSchedule.enabled ? `${openedSchedule.when} · 下次 ${formatWhen(openedSchedule.nextRunAt)}` : `${openedSchedule.when} · 已停用` }}
+          </p>
+          <p v-if="openedSchedule.lastError" class="at-sched-error">上次没跑成：{{ openedSchedule.lastError }}</p>
+
+          <form class="at-sched-form" @submit.prevent="saveSchedule">
+            <label class="at-sched-field">
+              <span>到点要做的事</span>
+              <textarea v-model="schedDraft.goal" rows="4" maxlength="2000"></textarea>
+            </label>
+            <div class="at-sched-field">
+              <span>什么时候</span>
+              <div class="at-sched-when">
+                <div class="at-seg" role="radiogroup" aria-label="重复">
+                  <button type="button" role="radio" :aria-checked="schedDraft.kind === 'daily'" :class="{ 'is-on': schedDraft.kind === 'daily' }" @click="schedDraft.kind = 'daily'">每天</button>
+                  <button type="button" role="radio" :aria-checked="schedDraft.kind === 'weekly'" :class="{ 'is-on': schedDraft.kind === 'weekly' }" @click="schedDraft.kind = 'weekly'">每周</button>
+                </div>
+                <input v-model="schedDraft.timeOfDay" type="time" aria-label="几点" />
+              </div>
+              <div v-if="schedDraft.kind === 'weekly'" class="at-sched-days" role="group" aria-label="每周哪几天">
+                <button v-for="(name, index) in WEEKDAY_NAMES" :key="name" type="button" :aria-pressed="schedDraft.weekdays.includes(index + 1)" :class="{ 'is-on': schedDraft.weekdays.includes(index + 1) }" @click="toggleSchedDay(index + 1)">{{ name }}</button>
+              </div>
+            </div>
+            <div class="at-sched-actions">
+              <button type="submit" class="at-btn" :disabled="busy || !schedDirty || !schedValid">保存</button>
+              <button type="button" class="at-btn is-quiet" :disabled="busy" @click="runScheduleNow">现在做一次</button>
+              <button type="button" class="at-btn is-quiet" :disabled="busy" @click="toggleSchedule(openedSchedule)">{{ openedSchedule.enabled ? "停用" : "启用" }}</button>
+              <span class="at-gap"></span>
+              <button type="button" class="at-link-btn is-danger" :disabled="busy" @click="removeSchedule(openedSchedule)">删除</button>
+            </div>
+          </form>
+
+          <section class="at-sched-runs">
+            <h4>做过的</h4>
+            <button v-for="task in scheduleRuns" :key="task.id" type="button" class="at-sched-run" @click="openTask(task.id)">
+              <i class="at-mark" :class="markClass(task)" :aria-label="statusText(task)"></i>
+              <span>{{ task.title || task.goal }}</span>
+              <small>{{ formatWhen(task.createdAt) }}</small>
+            </button>
+            <p v-if="!scheduleRuns.length" class="at-set-note">{{ openedSchedule.lastRunAt ? "之前做过的记录已经清理掉了。" : "还没到点做过。" }}</p>
+          </section>
+        </div>
+      </div>
 
       <template v-else>
         <!-- ---------------------------------------------------------- 新任务 -->
@@ -133,6 +188,9 @@
                   <button type="button" aria-label="下载成 Markdown 文件" title="下载" @click="downloadAnswer(item)"><SjIcon name="down" /></button>
                   <span class="at-msg-meta" :title="item.key === lastAnswerKey && !isActive(current.status) ? usageTitle(current) : undefined">AI 生成<template v-if="item.key === lastAnswerKey && !isActive(current.status)"> · {{ usageText(current) }}</template></span>
                 </div>
+                <div v-if="item.next.length && item.key === lastAnswerKey && !isActive(current.status) && current.status !== 'failed'" class="at-next" aria-label="接着可以做的事">
+                  <button v-for="text in item.next" :key="text" type="button" :disabled="busy" @click="pickNext(text)">{{ text }}<SjIcon name="up2" /></button>
+                </div>
               </article>
 
               <p v-else class="at-line">{{ item.text }}</p>
@@ -159,7 +217,7 @@
               <p v-if="current.message">{{ current.message }}</p>
               <div class="at-card-actions">
                 <template v-if="current.pauseReason === 'key'">
-                  <button type="button" class="at-btn" @click="openSettings">更换密钥</button>
+                  <button type="button" class="at-btn" @click="openSettings('key')">更换密钥</button>
                   <button type="button" class="at-btn is-quiet" :disabled="busy" @click="resume()">接着做</button>
                 </template>
                 <template v-else-if="current.pauseReason === 'balance'">
@@ -212,7 +270,7 @@
 
           <div v-if="!sourceReady && !current" class="at-setup-hint">
             <span>任务用你自己在{{ options.relay.name }}的额度调用模型，先把密钥接上。</span>
-            <button type="button" class="at-btn" @click="openSettings">去接上</button>
+            <button type="button" class="at-btn" @click="openSettings('key')">去接上</button>
           </div>
 
           <form class="at-composer" :class="{ 'is-disabled': composerDisabled }" @submit.prevent="submit" @click="focusComposer">
@@ -230,7 +288,7 @@
             ></textarea>
             <div class="at-composer-row" @click.stop>
               <!-- 模型：点开是一整块面板 -->
-              <button v-if="showModelChip" type="button" class="at-chip" :aria-expanded="menu === 'model'" :disabled="modelLocked" :title="modelLocked ? '任务进行中不能换模型' : '换模型'" @click="toggleMenu('model')"><span>{{ shownModel || "选模型" }}</span><SjIcon v-if="!modelLocked" name="chevdown" /></button>
+              <button v-if="showModelChip" type="button" class="at-chip" :aria-expanded="menu === 'model'" :disabled="modelLocked" :title="modelLocked ? '任务进行中不能换模型' : '换模型'" @click="toggleMenu('model')"><span>{{ shownModel || "选模型" }}</span><em v-if="shownEffortLabel" class="at-chip-tag">{{ shownEffortLabel }}</em><SjIcon v-if="!modelLocked" name="chevdown" /></button>
 
               <span class="at-gap"></span>
               <button v-if="current && isActive(current.status)" type="button" class="at-send is-stop" aria-label="停止" title="停止" :disabled="stopping" @click="stopCurrent"><SjIcon name="stop" /></button>
@@ -268,6 +326,13 @@
           </template>
           <p v-if="!modelGroups.length" class="at-models-note">{{ modelsLoading ? "正在读取…" : modelsMessage || "没有找到" }}</p>
         </div>
+        <div v-if="shownEffortLevels.length && usingOwnKey" class="at-effort">
+          <p><b>推理强度</b><span>{{ shownModel }} 想得越久越准，也越慢、越费 token。每个模型分开记。</span></p>
+          <div class="at-seg" role="radiogroup" aria-label="推理强度">
+            <button type="button" role="radio" :aria-checked="!shownEffort" :class="{ 'is-on': !shownEffort }" :disabled="effortSaving" @click="pickEffort('')">自动</button>
+            <button v-for="level in shownEffortLevels" :key="level" type="button" role="radio" :aria-checked="shownEffort === level" :class="{ 'is-on': shownEffort === level }" :disabled="effortSaving" @click="pickEffort(level)">{{ EFFORT_LABELS[level] }}</button>
+          </div>
+        </div>
         <footer class="at-models-foot">
           <p v-if="modelsMessage && modelGroups.length" class="is-warn">{{ modelsMessage }}</p>
           <p v-else-if="modelPriceNote"><b>{{ modelPriceNote.head }}</b>{{ modelPriceNote.rest }}</p>
@@ -276,111 +341,6 @@
       </section>
     </div>
 
-    <!-- ================================================================ 设置 -->
-    <div v-if="settingsOpen && options" class="at-sheet-scrim" @click.self="settingsOpen = false">
-      <section class="at-sheet" role="dialog" aria-label="设置">
-        <header>
-          <h3>{{ options.key || options.platform ? "设置" : "先接上模型" }}</h3>
-          <button type="button" class="at-icon-btn" aria-label="关闭" @click="settingsOpen = false"><SjIcon name="x" /></button>
-        </header>
-        <div class="at-sheet-body">
-          <p class="at-sheet-lead">任务用你自己在{{ options.relay.name }}的额度调用模型：用了多少 token 就由{{ options.relay.name }}扣多少，钱不经过拾间，拾间也不另外收。</p>
-
-          <div v-if="options.key" class="at-keycard">
-            <div>
-              <b>{{ options.relay.name }}密钥 {{ options.key.hint }}</b>
-              <small v-if="keyStatusText || keyExpiryText">{{ keyStatusText }}<template v-if="keyStatusText && keyExpiryText"> · </template><em :class="{ 'is-warn': keyExpiringSoon }">{{ keyExpiryText }}</em></small>
-            </div>
-            <span class="at-keycard-links">
-              <a :href="options.relay.topupUrl" target="_blank" rel="noopener" @click="openOutside($event, options.relay.topupUrl)">充值<SjIcon name="out" /></a>
-              <a :href="options.relay.keyUrl" target="_blank" rel="noopener" @click="openOutside($event, options.relay.keyUrl)">管理密钥<SjIcon name="out" /></a>
-            </span>
-            <p v-if="walletHidden">想在这里看到钱包余额：在{{ options.relay.name }}编辑这把密钥，打开“允许查询用户额度”。</p>
-          </div>
-
-          <ol v-else class="at-steps">
-            <li>
-              <b>注册{{ options.relay.name }}</b>
-              <span>已经有账号的跳过这一步。</span>
-              <a class="at-btn is-quiet" :href="options.relay.signupUrl" target="_blank" rel="noopener" @click="openOutside($event, options.relay.signupUrl)">去注册<SjIcon name="out" /></a>
-            </li>
-            <li>
-              <b>充值，再建一个密钥</b>
-              <span>充多少用多少。密钥在“令牌”页里新建，建好后复制“sk-”开头的那一串。</span>
-              <span class="at-steps-links">
-                <a class="at-btn is-quiet" :href="options.relay.topupUrl" target="_blank" rel="noopener" @click="openOutside($event, options.relay.topupUrl)">去充值<SjIcon name="out" /></a>
-                <a class="at-btn is-quiet" :href="options.relay.keyUrl" target="_blank" rel="noopener" @click="openOutside($event, options.relay.keyUrl)">建密钥<SjIcon name="out" /></a>
-              </span>
-            </li>
-            <li><b>把密钥贴到下面</b></li>
-          </ol>
-          <p v-if="outsideNote" class="at-sheet-fine">{{ outsideNote }}</p>
-
-          <form class="at-keyform" @submit.prevent="saveKey">
-            <label for="at-key-input">{{ options.key ? "换一个密钥" : "密钥" }}</label>
-            <div>
-              <input id="at-key-input" ref="keyRef" v-model="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
-              <button type="submit" class="at-btn" :disabled="busy || keyInput.trim().length < 16">{{ busy ? "正在检查…" : "保存" }}</button>
-            </div>
-          </form>
-          <p class="at-sheet-fine">保存前会用它向{{ options.relay.name }}要一次模型列表，确认能用。密钥加密存在拾间，只在替你跑任务、读取模型和余额时使用，页面上只显示首尾几位，随时可以删掉。</p>
-          <button v-if="options.key" type="button" class="at-link-btn is-danger" :disabled="busy" @click="removeKey">删除已保存的密钥</button>
-
-          <section v-if="options.platform" class="at-set">
-            <h4>用谁的额度</h4>
-            <div class="at-seg" role="radiogroup" aria-label="用谁的额度">
-              <button type="button" role="radio" :aria-checked="keySource === 'own'" :class="{ 'is-on': keySource === 'own' }" @click="pickSource('own')">我的{{ options.relay.name }}密钥</button>
-              <button type="button" role="radio" :aria-checked="keySource === 'platform'" :class="{ 'is-on': keySource === 'platform' }" @click="pickSource('platform')">站内线路（仅管理员）</button>
-            </div>
-          </section>
-
-          <section v-if="options.key || options.platform" class="at-set">
-            <h4>主动找我</h4>
-            <div class="at-set-row">
-              <p>{{ proactive?.enabled ? `每天 ${proactive.timeOfDay} 把第二天看一遍，有要紧的才发你一条` : "每天到点把第二天的课、考试、成绩、电费、借阅看一遍，有要紧的才发你一条。用你的额度跑一小会儿。" }}<em v-if="proactive?.lastError"> · {{ proactive.lastError }}</em></p>
-              <label class="at-time"><input v-model="proactiveTime" type="time" aria-label="每天几点" :disabled="busy" @change="changeProactiveTime" /></label>
-              <button type="button" class="at-btn" :class="{ 'is-quiet': proactive?.enabled }" :disabled="busy" @click="toggleProactive">{{ proactive?.enabled ? "关闭" : "打开" }}</button>
-            </div>
-          </section>
-
-          <section class="at-set">
-            <h4>这台电脑</h4>
-            <template v-if="options.node.online">
-              <p class="at-set-text"><b>{{ options.node.deviceName || "这台电脑" }}</b>{{ nodeAbilities }}</p>
-              <div v-if="localNodeOnline" class="at-set-actions">
-                <button type="button" class="at-btn is-quiet" @click="desktopNode.showBrowser">打开 AI 浏览器</button>
-                <button type="button" class="at-btn is-quiet" @click="desktopNode.openWorkspace">打开工作文件夹</button>
-              </div>
-              <div class="at-set-rule"></div>
-              <template v-if="nodeFullAccess">
-                <p class="at-set-text"><b>完全权限已开启</b>任务可以在这台电脑上运行命令，读写任何你能打开的文件。</p>
-                <div v-if="localNodeOnline" class="at-set-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去关闭</button></div>
-              </template>
-              <template v-else-if="nodeFullAccessAvailable">
-                <p class="at-set-text"><b>完全权限没开</b>现在任务只能用 AI 浏览器和工作文件夹。开启后可以运行命令、装依赖、跑脚本，读写别处的文件。</p>
-                <div v-if="localNodeOnline && desktopNode.canEnableFullAccess" class="at-set-actions"><button type="button" class="at-btn" :disabled="nodeEnabling || fullAccessSyncing" @click="enableFullAccess">{{ nodeEnabling ? "等你确认…" : fullAccessSyncing ? "正在开启…" : "开启完全权限" }}</button></div>
-                <p v-else class="at-set-note">在那台电脑的桌面端“工具 → 拾间节点”里打开。</p>
-              </template>
-              <p v-else class="at-set-note">桌面端更新到新版后，可以给任务开“完全权限”：运行命令、读写任意位置的文件。</p>
-            </template>
-            <template v-else-if="nodeState && !nodeState.enabled">
-              <p class="at-set-text">这台电脑还没接上，任务只能用站内数据。开启拾间节点后可以上网查资料、读文档、点页面填表单、把结果存成文件。</p>
-              <div class="at-set-actions"><button type="button" class="at-btn" :disabled="nodeEnabling" @click="enableNode">{{ nodeEnabling ? "等你确认…" : "开启拾间节点" }}</button></div>
-            </template>
-            <template v-else-if="nodeState && localNodeConnecting && nodeUnseen">
-              <p class="at-set-text">这台电脑的节点开着，但这个账号下没看到它。确认桌面端登录的是同一个账号。</p>
-              <div class="at-set-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去设置</button></div>
-            </template>
-            <p v-else-if="nodeState && localNodeConnecting" class="at-set-text">正在连接这台电脑…</p>
-            <template v-else-if="nodeState">
-              <p class="at-set-text">{{ nodeState.message || "这台电脑没连上" }}，任务只能用站内数据。</p>
-              <div class="at-set-actions"><button type="button" class="at-btn is-quiet" @click="desktopNode.openSettings">去设置</button></div>
-            </template>
-            <p v-else class="at-set-text">电脑没有连接，任务只能用站内数据。要上网查资料、读文档、存文件，在电脑上打开桌面客户端，进“工具 → 拾间节点”开启。</p>
-          </section>
-        </div>
-      </section>
-    </div>
   </div>
 </template>
 
@@ -388,11 +348,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  AGENT_TASK_EFFORT_LABELS,
   agentTaskApi,
+  readAgentTaskKeySource,
   followAgentTask,
   formatTokens,
   type AgentTask,
   type AgentTaskBalance,
+  type AgentTaskEffort,
   type AgentTaskKeySource,
   type AgentTaskModelDetail,
   type AgentTaskOptions,
@@ -407,6 +370,8 @@ import SjIcon from "./SjIcon.vue";
 const props = defineProps<{
   /** 从通知点进来：直接打开这个任务。 */
   initialTaskId?: string;
+  /** 设置面板里改过东西就加一：重新读选项。 */
+  settingsVersion?: number;
   /** 宽屏：侧栏一直在；窄屏侧栏是抽屉。 */
   docked?: boolean;
 }>();
@@ -415,13 +380,15 @@ const emit = defineEmits<{
   (event: "close"): void;
   /** 进行中的任务数变了，页面上的入口据此显示提示。 */
   (event: "active", count: number): void;
+  /** 打开统一的设置面板；section 是先滚到哪一节。 */
+  (event: "settings", section: "" | "proactive" | "key"): void;
 }>();
 
 type PlanEntry = { text: string; state: "todo" | "doing" | "done" };
 type Item =
   | { type: "user"; key: string; text: string; at: string }
   | { type: "work"; key: string; rows: AgentTaskStep[]; tools: number; live: boolean }
-  | { type: "answer"; key: string; title: string; text: string }
+  | { type: "answer"; key: string; title: string; text: string; next: string[] }
   | { type: "line"; key: string; text: string };
 type Menu = "" | "source" | "model" | "repeat" | "node";
 
@@ -433,20 +400,15 @@ const examples = [
   "每天晚上把第二天的课发我",
   "查三家药企的校招截止时间",
 ];
-const weekdayNames = ["一", "二", "三", "四", "五", "六", "日"];
 
 const view = ref<"new" | "task">("new");
 const sideOpen = ref(false);
-const settingsOpen = ref(false);
 const menu = ref<Menu>("");
 const options = ref<AgentTaskOptions | null>(null);
 const tasks = ref<AgentTask[]>([]);
 const schedules = ref<AgentTaskSchedule[]>([]);
 /** 普通的定时任务（“主动找我”不占名额）。 */
 const plainSchedules = computed(() => schedules.value.filter((item) => !item.proactive));
-const proactive = computed(() => schedules.value.find((item) => item.proactive) ?? null);
-const proactiveTime = ref("21:30");
-watch(proactive, (item) => { if (item) proactiveTime.value = item.timeOfDay; }, { immediate: true });
 const current = ref<AgentTask | null>(null);
 const steps = ref<AgentTaskStep[]>([]);
 const loadError = ref("");
@@ -463,21 +425,19 @@ const modelsMessage = ref("");
 const modelsLoading = ref(false);
 const keyStatus = ref<AgentTaskBalance | null>(null);
 const modelDetails = ref<Record<string, AgentTaskModelDetail>>({});
-const keyInput = ref("");
 const repeat = ref(false);
 const repeatKind = ref<"daily" | "weekly">("daily");
 const repeatDays = ref<number[]>([1, 2, 3, 4, 5]);
 const repeatTime = ref("08:00");
 /** 接着做时要换的模型；空着表示不换。 */
 const resumeModel = ref("");
-const planOpen = ref(true);
+const planOpen = ref(false);
 const copiedKey = ref("");
 const awayFromEnd = ref(false);
 const outsideNote = ref("");
 const now = ref(Date.now());
 const threadRef = ref<HTMLElement | null>(null);
 const inputRef = ref<HTMLTextAreaElement | null>(null);
-const keyRef = ref<HTMLInputElement | null>(null);
 
 let follow: AbortController | null = null;
 let listTimer = 0;
@@ -534,36 +494,6 @@ async function enableNode() {
   await desktopNode.enable();
 }
 
-const nodeFullAccess = computed(() => Boolean(options.value?.node.online && options.value.node.features?.includes("system")));
-const nodeFullAccessAvailable = computed(() => Boolean(options.value?.node.features?.includes("system.available")));
-const fullAccessSyncing = ref(false);
-
-/** 打开完全权限：桌面端确认后节点会断开重连一次，等服务器认到新的本领再收起“正在开启”。 */
-async function enableFullAccess() {
-  if (!(await desktopNode.enableFullAccess())) return;
-  fullAccessSyncing.value = true;
-  try {
-    for (let attempt = 0; attempt < 6 && !nodeFullAccess.value; attempt += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, attempt ? 1500 : 700));
-      await loadOptions().catch(() => undefined);
-    }
-  } finally {
-    fullAccessSyncing.value = false;
-  }
-}
-
-const nodeAbilities = computed(() => {
-  const features = options.value?.node.features ?? [];
-  const list = ["上网查资料", "存文件"];
-  if (features.includes("files.binary")) list.push("读 PDF 和文档");
-  if (features.includes("files.download")) list.push("下载");
-  if (features.includes("browser.act")) list.push("点击和填写网页");
-  const text = `已连接，任务可以${list.join("、")}`;
-  if (features.length && !features.includes("files.binary")) return `${text}。桌面端更新后还能读文档、操作网页。`;
-  if (features.includes("files.binary") && !features.includes("browser.act")) return `${text}。“允许操作网页”在节点里关着。`;
-  return `${text}。`;
-});
-
 // ------------------------------------------------------------------ 对话
 const queuedSteps = computed(() => steps.value.filter((step) => step.kind === "user" && step.status === "running"));
 const queuedItems = computed(() => queuedSteps.value.map((step) => ({ key: `q${step.seq}`, text: step.label })));
@@ -603,7 +533,13 @@ const items = computed<Item[]>(() => {
     if (step.kind === "answer") {
       flush();
       sawAnswer = true;
-      list.push({ type: "answer", key: `a${step.seq}`, title: step.label, text: step.detail });
+      list.push({ type: "answer", key: `a${step.seq}`, title: step.label, text: step.detail, next: [] });
+      continue;
+    }
+    if (step.kind === "next") {
+      // 成果后面跟着的“接着可以做的事”：挂到刚交的那份成果上
+      const answer = list[list.length - 1];
+      if (answer?.type === "answer") answer.next = parseNext(step.label);
       continue;
     }
     if (step.kind === "system") {
@@ -626,7 +562,7 @@ const items = computed<Item[]>(() => {
   flush();
   // 这次改版之前开的任务没有记对话：拿目标和成果补上
   if (!sawUser) list.unshift({ type: "user", key: "goal", text: task.goal, at: task.createdAt });
-  if (!sawAnswer && task.result) list.push({ type: "answer", key: "result", title: task.title, text: task.result });
+  if (!sawAnswer && task.result) list.push({ type: "answer", key: "result", title: task.title, text: task.result, next: [] });
   const tail = list[list.length - 1];
   if (tail?.type === "work" && isActive(task.status)) tail.live = true;
   return list;
@@ -825,12 +761,6 @@ const modelPriceNote = computed(() => {
   return { head, rest: sentence([`${options.value.relay.name}标价`, varies, ratioText]) };
 });
 
-/** 密钥不限额、又没让查账户余额：这里显示不出钱包里还有多少，告诉用户去哪打开。 */
-const walletHidden = computed(() => {
-  const status = keyStatus.value;
-  return Boolean(status?.unlimited && (status.accountRemainingUsd ?? null) === null);
-});
-
 const keyStatusText = computed(() => {
   const status = keyStatus.value;
   if (!status) return "";
@@ -843,22 +773,6 @@ const keyStatusText = computed(() => {
   else if (status.remainingUsd !== null) parts.push(`余额约 ${formatUsd(status.remainingUsd)}`);
   if (status.modelLimits?.length) parts.push(`只能用 ${status.modelLimits.length} 个模型`);
   return parts.join(" · ");
-});
-
-const keyExpiryDays = computed(() => {
-  const expiresAt = keyStatus.value?.expiresAt;
-  if (!expiresAt) return null;
-  const time = new Date(expiresAt).getTime();
-  return Number.isFinite(time) ? (time - Date.now()) / 86_400_000 : null;
-});
-const keyExpiringSoon = computed(() => keyExpiryDays.value !== null && keyExpiryDays.value < 7);
-const keyExpiryText = computed(() => {
-  const days = keyExpiryDays.value;
-  const expiresAt = keyStatus.value?.expiresAt;
-  if (days === null || !expiresAt) return "";
-  if (days <= 0) return "密钥已到期";
-  const date = new Date(expiresAt);
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日到期`;
 });
 
 function statusText(task: AgentTask) {
@@ -914,6 +828,38 @@ const shownModel = computed(() => {
   return modelLocked.value ? task.model : resumeModel.value || task.model;
 });
 /** 选模型的列表：按厂商分组，同一系列里新版本在前，出图模型不列。 */
+const EFFORT_LABELS = AGENT_TASK_EFFORT_LABELS;
+const effortSaving = ref(false);
+/** 这次用自己的密钥（站内线路不调推理强度）。 */
+const usingOwnKey = computed(() => Boolean(options.value?.key) && (current.value ? current.value.keySource !== "platform" : keySource.value !== "platform"));
+const shownEffortLevels = computed<AgentTaskEffort[]>(() => modelDetails.value[shownModel.value]?.effortLevels ?? []);
+const shownEffort = computed<AgentTaskEffort | "">(() => {
+  const value = options.value?.key?.efforts?.[shownModel.value];
+  return value && shownEffortLevels.value.includes(value) ? value : "";
+});
+const shownEffortLabel = computed(() => (usingOwnKey.value && shownEffort.value ? EFFORT_LABELS[shownEffort.value] : ""));
+
+async function pickEffort(level: AgentTaskEffort | "") {
+  const id = shownModel.value;
+  const key = options.value?.key;
+  if (!id || !key || effortSaving.value || shownEffort.value === level) return;
+  effortSaving.value = true;
+  const before = { ...(key.efforts ?? {}) };
+  // 先改页面上的，失败再改回来
+  const next = { ...before };
+  if (level) next[id] = level;
+  else delete next[id];
+  key.efforts = next;
+  try {
+    const result = await agentTaskApi.setEffort(id, level, quiet);
+    key.efforts = result.efforts;
+  } catch {
+    key.efforts = before;
+  } finally {
+    effortSaving.value = false;
+  }
+}
+
 const modelGroups = computed(() => groupModels(models.value, modelDetails.value, { selected: shownModel.value, query: modelQuery.value }));
 const composerDisabled = computed(() => current.value?.status === "failed");
 
@@ -982,11 +928,6 @@ function closeMenuOnOutside(event: PointerEvent) {
   if (!menu.value) return;
   const target = event.target as Element | null;
   if (target?.closest?.(".at-chipwrap, .at-sheet")) return;
-  menu.value = "";
-}
-
-function pickSource(value: AgentTaskKeySource) {
-  keySource.value = value;
   menu.value = "";
 }
 
@@ -1067,8 +1008,9 @@ async function loadBalance() {
 async function loadOptions() {
   const value = await agentTaskApi.options(quiet);
   options.value = value;
-  if (!value.key && value.platform) keySource.value = "platform";
-  else if (!value.platform) keySource.value = "own";
+  if (!value.platform) keySource.value = "own";
+  else if (!value.key) keySource.value = "platform";
+  else keySource.value = readAgentTaskKeySource();
   if (value.key) {
     if (!model.value) model.value = value.key.model;
     void loadModels();
@@ -1185,6 +1127,7 @@ async function followTask(id: string) {
 }
 
 async function openTask(id: string) {
+  openedScheduleId.value = "";
   view.value = "task";
   sideOpen.value = false;
   menu.value = "";
@@ -1202,6 +1145,7 @@ async function openTask(id: string) {
 
 function openNew(prefill?: unknown) {
   stopFollow();
+  openedScheduleId.value = "";
   view.value = "new";
   sideOpen.value = false;
   menu.value = "";
@@ -1213,6 +1157,23 @@ function openNew(prefill?: unknown) {
 }
 
 // ------------------------------------------------------------------ 动作
+function parseNext(label: string): string[] {
+  try {
+    const value: unknown = JSON.parse(label);
+    if (!Array.isArray(value)) return [];
+    return value.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0).map((entry) => entry.trim()).slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+/** 点成果下面的建议：当成用户的下一句话接着做。 */
+function pickNext(text: string) {
+  if (busy.value) return;
+  draft.value = text;
+  void submit();
+}
+
 async function submit() {
   if (!canSend.value) return;
   const task = current.value;
@@ -1377,42 +1338,6 @@ async function toggleSchedule(item: AgentTaskSchedule) {
   }
 }
 
-function putSchedule(schedule: AgentTaskSchedule) {
-  const index = schedules.value.findIndex((entry) => entry.id === schedule.id);
-  if (index >= 0) schedules.value[index] = schedule;
-  else schedules.value.push(schedule);
-}
-
-async function setProactive(enabled: boolean, timeOfDay?: string) {
-  const value = options.value;
-  if (busy.value || !value) return;
-  busy.value = true;
-  try {
-    const { schedule } = await agentTaskApi.setProactive({
-      enabled,
-      ...(timeOfDay ? { timeOfDay } : {}),
-      keySource: keySource.value,
-      ...(keySource.value === "own" && model.value !== value.key?.model ? { model: model.value } : {}),
-    });
-    if (schedule) putSchedule(schedule);
-    if (enabled && schedule) ElMessage.success(`已打开：每天 ${schedule.timeOfDay} 帮你看一眼，有要紧的才发你`);
-  } catch {
-    // 原因已经由请求层提示过
-  } finally {
-    busy.value = false;
-  }
-}
-
-function toggleProactive() {
-  void setProactive(!proactive.value?.enabled, proactiveTime.value || undefined);
-}
-
-function changeProactiveTime() {
-  if (!/^\d{2}:\d{2}$/u.test(proactiveTime.value)) return;
-  // 没打开时只是选个时间，打开时一起带上
-  if (proactive.value?.enabled && proactive.value.timeOfDay !== proactiveTime.value) void setProactive(true, proactiveTime.value);
-}
-
 async function removeSchedule(item: AgentTaskSchedule) {
   if (busy.value) return;
   try {
@@ -1435,15 +1360,112 @@ async function removeSchedule(item: AgentTaskSchedule) {
   }
 }
 
-// ------------------------------------------------------------------ 密钥
-function openSettings() {
+// ------------------------------------------------------------------ 设置
+function openSettings(section: "" | "proactive" | "key" = "") {
   sideOpen.value = false;
   menu.value = "";
-  keyInput.value = "";
-  outsideNote.value = "";
-  settingsOpen.value = true;
-  void loadBalance();
-  if (!options.value?.key) void nextTick(() => keyRef.value?.focus());
+  emit("settings", section);
+}
+
+watch(() => props.settingsVersion, () => {
+  model.value = "";
+  void loadOptions().catch(() => undefined);
+});
+
+const proactiveText = computed(() => {
+  const value = options.value?.watch;
+  if (!value?.enabled) return "没开 · 点这里打开";
+  const level = { low: "少", normal: "适中", high: "多" }[value.level];
+  return `${level} · ${value.useModel && options.value?.key ? "什么时候找你由 AI 判断" : "有变化就提醒"}`;
+});
+
+// ------------------------------------------------------------------ 定时任务详情
+const WEEKDAY_NAMES = ["一", "二", "三", "四", "五", "六", "日"];
+const openedScheduleId = ref("");
+const openedSchedule = computed(() => schedules.value.find((item) => item.id === openedScheduleId.value) ?? null);
+const schedDraft = ref({ goal: "", kind: "daily" as "daily" | "weekly", timeOfDay: "08:00", weekdays: [] as number[] });
+const scheduleRuns = computed(() => {
+  const id = openedScheduleId.value;
+  return id ? tasks.value.filter((task) => task.scheduleId === id).slice(0, 20) : [];
+});
+const schedDirty = computed(() => {
+  const item = openedSchedule.value;
+  if (!item) return false;
+  const draft = schedDraft.value;
+  return draft.goal.trim() !== item.goal
+    || draft.kind !== item.kind
+    || draft.timeOfDay !== item.timeOfDay
+    || (draft.kind === "weekly" && [...draft.weekdays].sort().join(",") !== [...item.weekdays].sort().join(","));
+});
+const schedValid = computed(() => {
+  const draft = schedDraft.value;
+  return draft.goal.trim().length >= 4 && /^\d{2}:\d{2}$/u.test(draft.timeOfDay) && (draft.kind === "daily" || draft.weekdays.length > 0);
+});
+
+function resetSchedDraft() {
+  const item = openedSchedule.value;
+  if (!item) return;
+  schedDraft.value = { goal: item.goal, kind: item.kind, timeOfDay: item.timeOfDay, weekdays: [...item.weekdays] };
+}
+
+function openSchedule(id: string) {
+  stopFollow();
+  sideOpen.value = false;
+  menu.value = "";
+  current.value = null;
+  steps.value = [];
+  view.value = "new";
+  openedScheduleId.value = id;
+  resetSchedDraft();
+}
+
+function toggleSchedDay(day: number) {
+  const days = schedDraft.value.weekdays;
+  schedDraft.value.weekdays = days.includes(day) ? days.filter((item) => item !== day) : [...days, day].sort();
+}
+
+async function saveSchedule() {
+  const item = openedSchedule.value;
+  if (!item || busy.value || !schedDirty.value || !schedValid.value) return;
+  busy.value = true;
+  try {
+    const draft = schedDraft.value;
+    const { schedule } = await agentTaskApi.updateSchedule(item.id, {
+      goal: draft.goal.trim(),
+      kind: draft.kind,
+      timeOfDay: draft.timeOfDay,
+      weekdays: draft.kind === "weekly" ? draft.weekdays : [],
+    });
+    schedules.value = schedules.value.map((entry) => (entry.id === schedule.id ? schedule : entry));
+    resetSchedDraft();
+    ElMessage.success("改好了");
+  } catch {
+    // 原因已经由请求层提示过
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** 不等到点，现在照这个定时任务开一个任务。 */
+async function runScheduleNow() {
+  const item = openedSchedule.value;
+  if (!item || busy.value) return;
+  busy.value = true;
+  try {
+    const { task } = await agentTaskApi.create({
+      goal: item.goal,
+      tokenLimit: 0,
+      keySource: item.keySource,
+      ...(item.keySource === "own" && item.model ? { model: item.model } : {}),
+    });
+    mergeTask(task);
+    openedScheduleId.value = "";
+    await openTask(task.id);
+  } catch {
+    // 同上
+  } finally {
+    busy.value = false;
+  }
 }
 
 /**
@@ -1456,48 +1478,6 @@ function openOutside(event: Event, url: string) {
   event.preventDefault();
   open(url);
   outsideNote.value = "已经用系统浏览器打开。在那边办完，回到这里接着填。";
-}
-
-async function saveKey() {
-  if (busy.value || keyInput.value.trim().length < 16) return;
-  busy.value = true;
-  try {
-    const saved = await agentTaskApi.saveKey(keyInput.value.trim());
-    keyInput.value = "";
-    models.value = saved.models;
-    model.value = saved.model;
-    modelsMessage.value = "";
-    keySource.value = "own";
-    await loadOptions();
-    ElMessage.success("密钥能用，已经保存");
-    settingsOpen.value = false;
-  } catch {
-    // 原因已经由请求层提示过
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function removeKey() {
-  if (busy.value) return;
-  try {
-    await ElMessageBox.confirm("删掉之后，用这个密钥的任务和定时任务都跑不了，直到你再填一个。", "删除已保存的密钥", {
-      confirmButtonText: "删除",
-      cancelButtonText: "取消",
-      type: "warning",
-    });
-  } catch {
-    return;
-  }
-  busy.value = true;
-  try {
-    await agentTaskApi.removeKey();
-    await loadOptions();
-  } catch {
-    // 同上
-  } finally {
-    busy.value = false;
-  }
 }
 
 // ------------------------------------------------------------------ 成果

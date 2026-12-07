@@ -106,7 +106,7 @@ test("模型目录：接口类型、标价、分组倍率、额度换算；旧�
   const details = describeRelayModels(["claude-opus-5-5", "gpt-6.2-sol", "not-listed"], catalog);
   assert.equal(details["claude-opus-5-5"].endpoint, "messages");
   assert.equal(details["gpt-6.2-sol"].endpoint, "responses");
-  assert.deepEqual(details["not-listed"], { endpoint: "chat", price: null, groups: [], applied: null, vendor: "", image: false });
+  assert.deepEqual(details["not-listed"], { endpoint: "chat", price: null, groups: [], applied: null, vendor: "", image: false, effortLevels: null });
 
   // 厂商名照中转站标的；编号对不上、没标的留空。出图模型单独标出来，选模型时不列
   assert.equal(catalog.models.get("claude-opus-5-5")?.vendor, "Anthropic");

@@ -83,7 +83,8 @@ function checkRule(input: Pick<AgentTaskScheduleInput, "kind" | "timeOfDay" | "w
 }
 
 export async function listAgentTaskSchedules(userId: number) {
-  const rows = await prisma.agentTaskSchedule.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+  // 旧版“主动找我”那条（每天固定时间）已经不用了，不列出来
+  const rows = await prisma.agentTaskSchedule.findMany({ where: { userId, proactive: false }, orderBy: { createdAt: "asc" } });
   return rows.map(toView);
 }
 
@@ -161,7 +162,8 @@ export async function runDueAgentTaskSchedules(
   now = new Date(),
 ) {
   const due = await prisma.agentTaskSchedule.findMany({
-    where: { enabled: true, nextRunAt: { lte: now } },
+    // 旧版“主动找我”那条不再触发：现在由模型自己决定什么时候找用户（watch.ts）
+    where: { enabled: true, proactive: false, nextRunAt: { lte: now } },
     orderBy: { nextRunAt: "asc" },
     take: DUE_BATCH,
   });

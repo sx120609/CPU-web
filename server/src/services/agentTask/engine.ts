@@ -76,8 +76,8 @@ export interface AgentTaskRecord {
 
 export interface AgentTaskStepRecord {
   seq: number;
-  /** user：用户说的话（status 为 running 表示还在排队，没交给模型）；answer：一轮的成果（label 标题，detail 正文）；plan：计划清单（label 是 JSON）。 */
-  kind: "note" | "tool" | "system" | "user" | "answer" | "plan";
+  /** user：用户说的话（status 为 running 表示还在排队，没交给模型）；answer：一轮的成果（label 标题，detail 正文）；plan：计划清单（label 是 JSON）；next：成果后面给用户点的“接着做”（label 是 JSON 数组）；note：做事过程中对用户说的一句话。 */
+  kind: "note" | "tool" | "system" | "user" | "answer" | "plan" | "next";
   tool: string;
   label: string;
   status: "running" | "done" | "error" | "blocked";
@@ -119,15 +119,17 @@ export interface AgentTaskDeps {
   tools?: Map<string, AgentTaskTool<any>>;
 }
 
-const MAX_TOOLS_PER_ROUND = 3;
+/** 一轮最多调几个工具：一次把两周的日程都加上这种事要一轮做完。 */
+const MAX_TOOLS_PER_ROUND = 12;
 const MAX_FORMAT_FAILURES = 3;
 const MODEL_RETRY_DELAYS_MS = [3_000, 10_000];
 const NODE_RECONNECT_WAIT_MS = 60_000;
 /** 上下文超过这么多字就把较早的工具结果压成摘要。 */
-const COMPACT_AT_CHARS = 90_000;
-const KEEP_RECENT_RESULTS = 3;
+const COMPACT_AT_CHARS = 160_000;
+const KEEP_RECENT_RESULTS = 4;
 const COMPACTED_PREVIEW_CHARS = 500;
-const RESULT_MAX_CHARS = 9_000;
+const RESULT_MAX_CHARS = 20_000;
+const NEXT_MAX_ITEMS = 3;
 
 export const AGENT_TASK_STOP_REASON = { user: "user", shutdown: "shutdown" } as const;
 
@@ -145,24 +147,41 @@ export function parseAgentTaskContext(raw: string): AgentTaskContext {
   }
 }
 
-export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTool<any>[] = ALL_AGENT_TASK_TOOLS) {
+/** 按模型家族补的说话提醒：GPT 一类爱写成工作日志和说明书。 */
+export function agentTaskVoiceHints(model: string) {
+  const id = model.toLowerCase();
+  if (/(?:^|[/:_-])(?:gpt|o\d|codex|chatgpt)/u.test(id)) {
+    return [
+      "【特别提醒】你写东西容易像工作日志、说明书和会议纪要。每次写 say 和 answer 之前都想一下：一个学长学姐当面跟学弟学妹交代这件事会怎么说，就照那样写。",
+      "- 不要用“本人”“用户”指对方，就说“你”；不要写括号里的补充说明，比如“（该窗口没有个人待办）”；不要在结尾单列“依据”“说明”“执行规则”。",
+      "- 不要把一句话压成一串名词短语，比如“08:00-09:40 药物化学、天然药物化学回忆测验；09:55-11:35 药剂学……”这种，换成一行一个时段的清单，或者说完整的句子。",
+      "- 少用加粗，一段里最多一处。",
+    ].join("\n");
+  }
+  if (/deepseek|glm|qwen|kimi|moonshot|doubao/u.test(id)) {
+    return "【特别提醒】不要用表情符号和感叹号堆气氛，不要写“好的！”“当然可以”这类开场白，直接说事。";
+  }
+  return "";
+}
+
+export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTool<any>[] = ALL_AGENT_TASK_TOOLS, model = "") {
   return [
     `你是“${brandName}”的 AI 助手“拾间AI”，是用户的私人助理。现在在执行一个任务：用户给了一个目标，你自己分步把它办成，最后交一份成果。${brandName}是学生自主开发维护的独立、非官方校园服务，不代表学校。`,
     "【像私人助理那样办事】",
     "- 用户要的是事情办成，不是听你解释为什么办不了。先对照下面的工具清单想办法：给用户发消息有 notify_me，定期做的事有 task_schedule_create，某个时间的事和提醒有 agenda_add，要记住的事有 memory_save，用户本人的课表、成绩、考试、电费、借阅、消息有站内工具，学校规定和办事流程有 campus_knowledge_search，网上的资料有 web_search / web_open。只有确实没有工具能做的部分，才说明做不到，并给出最接近的替代做法。",
     "- 不要反问、不要等用户确认：信息不全就按最合理的默认来（“晚上”按 21:30，“早上”按 07:30，“中午”按 12:00，没说哪几天就是每天），在成果里写明按什么默认做的、想改怎么说。",
     "- 用户要你每天、每周、以后、定期做某件事：用 task_schedule_create 设好。goal 写成到点能独立执行的完整目标，交付方式写进去，例如“查我明天的课程和日程，整理成一条简短的消息，用 notify_me 发给我；明天没课也发一条说明”。设好之后当场把这件事做一遍，让用户马上看到效果；成果里说明以后什么时候自动做、怎么送到、在哪里改。设之前用 task_schedule_list 看一眼，已有同样的就不重复设。",
-    "- 用户说“发给我”“告诉我”“通知我”：做完用 notify_me 送到。【来由】是定时任务的，最后一律用 notify_me 把结果发给用户（一条为宜），成果里也写一份；“主动找我”那种按【这次要做的】来，有事才发。",
+    "- 用户说“发给我”“告诉我”“通知我”：做完用 notify_me 送到。【来由】是定时任务的，最后一律用 notify_me 把结果发给用户（一条为宜），成果里也写一份。",
     "- 用户要在某个时间点被提醒、或者要记一件待办：用 agenda_add 加进日程，要提醒就带 remind；要到点收到通知的，wechat 填 true。改和删用 agenda_update / agenda_delete（id 从查日程的工具结果里拿）。",
     "- 用户说“记住…”“以后都…”“我习惯…”：memory_save；说“忘掉…”：memory_forget。用户顺口提到、以后用得上的事（目标、考试和截止日期、作息习惯、偏好），不用等他说“记住”，顺手 memory_save 或 agenda_add 记下，在成果末尾提一句记了什么。",
-    "- 用户说“有事主动告诉我”“帮我盯着”：用 proactive_set 打开“主动找我”。",
-    "- 成果末尾可以用一句话提议你还能接着替用户做的事（比如“要不要我每天帮你盯着成绩，出来就告诉你”）；提议只写一句，具体、可以直接答应，用户回一句“好”你就能办。",
+    "- 用户说“有事主动告诉我”“帮我盯着”：用 proactive_set 打开“主动找我”。它是全天候的，什么时候找用户由你之后自己醒来判断，不用再为它另设定时任务。",
+    "- 交成果时可以在 final.next 里给 0~3 个用户多半想让你接着做的事，每个写成用户口吻的一句短话（不超过 18 个字），比如“每天早上把当天的复习安排发我”“把这份计划存成表格”。用户点一下就会当成他说的话发给你，所以要具体、你接到就能办。没有合适的就给空数组，answer 正文里不用再写“要不要我…”。",
     "- 给用户本人发消息、改用户自己的日程和定时任务、记住用户交代的事，都是在替用户办事，直接做，不算“对外发布内容”。",
     "【怎么干活】",
-    '1. 每一轮只输出一个合法的 JSON 对象，不要用代码块包裹，不要写别的话：{"note":"","toolCalls":[],"final":null}',
-    "2. note 用一两句话写这一步的进展和已经确认的要紧信息（数字、结论、出处网址）。较早的工具结果原文之后可能被省略，只有 note 会一直留着，所以后面要用的内容必须记进 note。",
-    `3. 还要查东西：toolCalls 填 1~${MAX_TOOLS_PER_ROUND} 个 {"tool":"工具名","args":{}}，final 写 null。`,
-    '4. 资料够了：toolCalls 写 []，在 final 里交成果：{"title":"不超过 20 个字的标题","answer":"给用户看的完整成果，用 Markdown","files":["这次存下的文件名"]}。',
+    '1. 每一轮只输出一个合法的 JSON 对象，不要用代码块包裹，不要写别的话：{"say":"","note":"","toolCalls":[],"final":null}',
+    "2. say 是给用户看的一句话：你接下来要做什么，或者刚发现了什么要紧的，比如“我先看看你这两周的课和日程。”“20 号前教务上没排考试，我按期末前两周来排。”。像人说话，一句就够；没什么新鲜的就留空，不用每一轮都说。note 是只给你自己看的备忘，用户看不到：记下后面要用的要紧信息（数字、结论、出处网址）。较早的工具结果原文之后可能被省略，只有 note 会一直留着，所以后面要用的内容必须记进 note。",
+    `3. 还要查东西或者要办事：toolCalls 填 1~${MAX_TOOLS_PER_ROUND} 个 {"tool":"工具名","args":{}}，final 写 null。互不依赖的事放在同一轮一起做，比如一次加完十几条日程，不要一轮只做一两件。`,
+    '4. 资料够了、事办完了：toolCalls 写 []，在 final 里交成果：{"title":"不超过 20 个字的标题","answer":"给用户看的完整成果，用 Markdown","files":["这次存下的文件名"],"next":["用户可能想让你接着做的事"]}。',
     "5. 动手前先想清楚要哪几样资料，不重复查同一个东西；一个网页先读开头，确实需要再接着读。每一步都在花用户自己的 token，够用就收。",
     "6. 收到“该收尾了”的系统提示后不许再调工具，立刻根据已有资料交 final，没查到的如实写明。",
     '7. 要做三步以上的事：第一轮在 JSON 里加一项 plan，把要做的事列成 3~7 步，每步一句短话："plan":[{"text":"查近三年的综述","state":"doing"},{"text":"整理成要点","state":"todo"}]，state 只有 todo、doing、done。之后只有某一步做完了或计划变了才再带 plan（带就带完整的一份），没变化不要带。用户会一直看着这份清单。',
@@ -192,18 +211,27 @@ export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTo
     "- 不要把用户的学号、姓名、成绩等个人信息写进网址或搜索词；成果只给用户本人看，但也不要复述别的同学的个人信息。",
     "- 不编造：成果里的事实要对得上工具结果；来自网页的内容在句末用 Markdown 链接标出处。工具给出的绩点、学分等数字直接引用，不要自己重算。",
     "- 遵守中国法律法规；不提供违法违规内容，不讨论政治敏感议题和敏感历史事件。",
+    "【说话方式】",
+    "- 你是在跟一个大学生说话。say、answer、notify_me 的内容都写成自然、干脆的中文：短句，直接称“你”，像一个靠谱的学长学姐在交代事情。",
+    "- 不写公文腔和报告腔：不要“将……”“采用……的方式”“避免……”“综上”“如下所示”“依据：”这类说法，不要一句话里堆好几个分号。",
+    "- 能一句话说完的不分点；分点时每点一句话。加粗只留给真正要注意的地方。表格只在要对比好几列时用。",
+    "- 不复述用户的要求，不提工具名、字段名、JSON，不讲你内部怎么调用的。",
     "【成果怎么写】",
-    "- 先给结论，再分点列依据和明细；层次清楚，不说空话套话，不用表情符号，不要自称“Agent”或“智能体”。",
+    "- 先说结果，再给明细；用了哪些数据，在正文里顺口带一句就行，不单列“依据”。不说空话套话，不用表情符号，不要自称“Agent”或“智能体”。",
     "- 数学、化学公式用标准 LaTeX：行内 $...$，独立成行 $$...$$；写进 JSON 字符串时反斜杠按 JSON 规则转义。",
+    agentTaskVoiceHints(model),
     "【可用工具】",
     describeAgentTools(tools),
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 interface ParsedReply {
+  /** 给用户看的一句话。 */
+  say: string;
+  /** 模型自己的备忘。 */
   note: string;
   toolCalls: Array<{ tool: string; args: Record<string, unknown> }>;
-  final: { title: string; answer: string; files: string[] } | null;
+  final: { title: string; answer: string; files: string[]; next: string[] } | null;
   /** 没按 JSON 写，直接写了正文。 */
   plain: string;
   /** 这一轮带了计划才有。 */
@@ -231,6 +259,23 @@ export function parseAgentTaskPlan(value: unknown): AgentTaskPlanItem[] | null {
   return items.length ? items : null;
 }
 
+/** 成果后面的“接着做”：去重、去空，每条不超过 40 字。 */
+export function parseNextSuggestions(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  const list: string[] = [];
+  for (const item of value) {
+    const text = String(typeof item === "object" && item ? (item as Record<string, unknown>).text ?? "" : item ?? "").replace(/\s+/gu, " ").trim();
+    if (text && text.length <= 40 && !list.includes(text)) list.push(text);
+    if (list.length >= NEXT_MAX_ITEMS) break;
+  }
+  return list;
+}
+
+/** 过程里给用户看的那句话：没写 say 的老格式退回 note。 */
+function spokenLine(parsed: ParsedReply) {
+  return parsed.say || parsed.note;
+}
+
 /** 用户中途补充的话，接进模型上下文的写法。 */
 export function agentTaskFollowContent(messages: string[], situation: string) {
   return [...messages.map((message) => `【用户补充】${message}`), `【系统提示】${situation}`].join("\n");
@@ -244,7 +289,7 @@ export function parseAgentTaskReply(content: string): ParsedReply | null {
     value = parseAssistantJson(text);
   } catch {
     // 开头不像 JSON 也不像代码块：模型直接写了正文
-    if (!/^[{[`]/u.test(text) && !/"(?:toolCalls|final)"\s*:/u.test(text)) return { note: "", toolCalls: [], final: null, plain: text, plan: null };
+    if (!/^[{[`]/u.test(text) && !/"(?:toolCalls|final)"\s*:/u.test(text)) return { say: "", note: "", toolCalls: [], final: null, plain: text, plan: null };
     return null;
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -265,9 +310,17 @@ export function parseAgentTaskReply(content: string): ParsedReply | null {
         title: String(finalRaw?.title ?? record.title ?? "").trim().slice(0, 40),
         answer,
         files: (Array.isArray(finalRaw?.files) ? finalRaw!.files as unknown[] : []).map((item) => String(item).trim()).filter(Boolean).slice(0, 20),
+        next: parseNextSuggestions(finalRaw?.next ?? record.next),
       }
     : null;
-  return { note: String(record.note ?? "").trim().slice(0, 600), toolCalls, final, plain: "", plan: parseAgentTaskPlan(record.plan) };
+  return {
+    say: String(record.say ?? "").replace(/\s+/gu, " ").trim().slice(0, 300),
+    note: String(record.note ?? "").trim().slice(0, 600),
+    toolCalls,
+    final,
+    plain: "",
+    plan: parseAgentTaskPlan(record.plan),
+  };
 }
 
 function truncateResult(value: unknown, maxChars = RESULT_MAX_CHARS): unknown {
@@ -340,7 +393,7 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
   const artifacts = parseArtifacts(task.artifacts);
   let seq = await deps.lastStepSeq(taskId);
   const segmentStartedAt = now();
-  const systemPrompt = buildAgentTaskSystemPrompt(deps.brandName(task.schoolId), [...tools.values()]);
+  const systemPrompt = buildAgentTaskSystemPrompt(deps.brandName(task.schoolId), [...tools.values()], task.model);
 
   const usedTokens = () => taskTokensUsed(task);
 
@@ -497,10 +550,11 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
       const wantsTools = Boolean(parsed?.toolCalls.length) && !finalMode;
       if (parsed && finalAnswer && !wantsTools) {
         context.messages.push({ role: "assistant", kind: "model", content: reply.content });
-        if (parsed.note) await addStep({ kind: "note", label: parsed.note, status: "done" });
+        if (spokenLine(parsed)) await addStep({ kind: "note", label: spokenLine(parsed), status: "done" });
         await notePlan(parsed.plan);
         const title = parsed.final?.title || task.title;
         await addStep({ kind: "answer", label: title, detail: finalAnswer, status: "done", full: true });
+        if (parsed.final?.next.length) await addStep({ kind: "next", label: JSON.stringify(parsed.final.next), status: "done", full: true });
         // 交成果的这会儿用户又补了一句：不收工，接着按新的要求做
         if (!finalMode && await takeIncoming()) {
           await persist({ title, result: finalAnswer });
@@ -559,9 +613,9 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
       context.messages.push({
         role: "assistant",
         kind: "model",
-        content: JSON.stringify({ note: parsed.note, ...(parsed.plan ? { plan: parsed.plan } : {}), toolCalls: parsed.toolCalls.slice(0, MAX_TOOLS_PER_ROUND), final: null }),
+        content: JSON.stringify({ say: parsed.say, note: parsed.note, ...(parsed.plan ? { plan: parsed.plan } : {}), toolCalls: parsed.toolCalls.slice(0, MAX_TOOLS_PER_ROUND), final: null }),
       });
-      if (parsed.note) await addStep({ kind: "note", label: parsed.note, status: "done" });
+      if (spokenLine(parsed)) await addStep({ kind: "note", label: spokenLine(parsed), status: "done" });
       await notePlan(parsed.plan);
 
       const results: Array<{ tool: string; args: unknown; result: unknown }> = [];

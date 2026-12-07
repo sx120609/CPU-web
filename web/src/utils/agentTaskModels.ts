@@ -44,11 +44,20 @@ export function compareModels(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** 用户点名放最前面的两家：DeepSeek，然后 OpenAI；其余按模型多少排。 */
+const LEADING_GROUPS = [/deepseek/u, /^(?:openai|gpt|o)$|openai/u];
+
+function groupRank(name: string) {
+  const lower = name.toLowerCase();
+  const index = LEADING_GROUPS.findIndex((pattern) => pattern.test(lower));
+  return index < 0 ? LEADING_GROUPS.length : index;
+}
+
 /**
  * 把模型排成一组一组的。
  * - 出图模型做不了任务，不列（正选着的那个除外，免得列表里找不到当前选项）。
  * - 中转站标了厂商就按厂商分；一个都没标时按模型名开头归类，落单的并进“其他”。
- * - 组按模型多少排，“其他”垫底；顺序不跟着当前选的模型变。
+ * - DeepSeek、OpenAI 两组在最前，其余按模型多少排，“其他”垫底；顺序不跟着当前选的模型变。
  * - query 匹配模型名或分组名。
  */
 export function groupModels(
@@ -79,6 +88,8 @@ export function groupModels(
     .map(([name, models]) => ({ name, models: [...models].sort(compareModels) }))
     .sort((a, b) => {
       if ((a.name === OTHER_MODEL_GROUP) !== (b.name === OTHER_MODEL_GROUP)) return a.name === OTHER_MODEL_GROUP ? 1 : -1;
+      const rank = groupRank(a.name) - groupRank(b.name);
+      if (rank) return rank;
       return b.models.length - a.models.length || (a.name < b.name ? -1 : 1);
     });
   // 只有一组时不需要组名

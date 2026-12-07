@@ -60,7 +60,7 @@ export const agentTaskConfigSchema = z.object({
   /** 每人每天最多新建几个任务（含定时触发的），0 不限。 */
   dailyTasksPerUser: z.number().int().min(0).max(1_000).default(0),
   /** 每人最多几个定时任务。 */
-  maxSchedulesPerUser: z.number().int().min(0).max(50).default(5),
+  maxSchedulesPerUser: z.number().int().min(0).max(100).default(20),
 });
 
 export type AgentTaskConfig = z.infer<typeof agentTaskConfigSchema>;
@@ -86,6 +86,8 @@ export async function getAgentTaskConfig(): Promise<AgentTaskConfig> {
   return value;
 }
 
+const LEGACY_MAX_SCHEDULES = 5;
+
 function normalize(config: AgentTaskConfig): AgentTaskConfig {
   const limited = [...new Set(config.tokenLimitChoices.filter((item) => item > 0))].sort((a, b) => a - b);
   const choices = config.tokenLimitChoices.includes(0) ? [...limited, 0] : limited;
@@ -95,6 +97,8 @@ function normalize(config: AgentTaskConfig): AgentTaskConfig {
     ...config,
     relay: { ...config.relay, signupUrl, baseUrl: config.relay.baseUrl.replace(/\/+$/u, "").replace(/\/v1$/iu, ""), models: [...new Set(config.relay.models)] },
     tokenLimitChoices: choices.length ? choices : DEFAULT_AGENT_TASK_CONFIG.tokenLimitChoices,
+    // 早先默认每人 5 个定时任务，后台保存过就存成了 5；“私人助理”要替人设好几个提醒，按现在的默认放宽
+    maxSchedulesPerUser: config.maxSchedulesPerUser === LEGACY_MAX_SCHEDULES ? DEFAULT_AGENT_TASK_CONFIG.maxSchedulesPerUser : config.maxSchedulesPerUser,
   };
 }
 

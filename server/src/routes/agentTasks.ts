@@ -4,7 +4,7 @@ import { securityRateLimit } from "../middleware/securityRateLimit";
 import { validate } from "../middleware/validate";
 import { requestSchoolId } from "../schools/modules";
 import { isPlatformAdmin } from "../schools/store";
-import { deleteUserRelayKey, saveUserRelayKey, setUserRelayModel } from "../services/agentTask/keys";
+import { deleteUserRelayKey, saveUserRelayKey, setUserRelayEffort, setUserRelayModel } from "../services/agentTask/keys";
 import {
   deleteAgentTaskSchedule,
   listAgentTaskSchedules,
@@ -89,6 +89,19 @@ agentTaskRouter.put("/key/model", validate(z.object({ model: modelSchema.min(1) 
   }
 });
 
+agentTaskRouter.put(
+  "/key/effort",
+  validate(z.object({ model: modelSchema.min(1), effort: z.enum(["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]) }).strict()),
+  async (req, res, next) => {
+    try {
+      await requireAgentTaskEnabled(actorOf(req));
+      ok(res, await setUserRelayEffort(req.user!.userId, req.body.model, req.body.effort));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 agentTaskRouter.delete("/key", async (req, res, next) => {
   try {
     ok(res, await deleteUserRelayKey(req.user!.userId));
@@ -142,19 +155,23 @@ agentTaskRouter.post(
   },
 );
 
-// “主动找我”：打开、关掉、改时间。要写在 /schedules/:id 前面
+// “主动找我”：打开、关掉、改主动程度。要写在 /schedules/:id 前面。
+// 老页面还会带 timeOfDay / model / keySource：收下但不用了（什么时候找你由模型自己定）
 agentTaskRouter.put(
   "/schedules/proactive",
   securityRateLimit("agent-task-create", 10, 60_000),
   validate(z.object({
     enabled: z.boolean(),
+    level: z.enum(["low", "normal", "high"]).optional(),
+    useModel: z.boolean().optional(),
     timeOfDay: scheduleRuleShape.timeOfDay.optional(),
     model: modelSchema.optional(),
     keySource: keySourceSchema.optional(),
   }).strict()),
   async (req, res, next) => {
     try {
-      ok(res, { schedule: await setAgentTaskProactive(actorOf(req), req.body) });
+      const watch = await setAgentTaskProactive(actorOf(req), { enabled: req.body.enabled, level: req.body.level, useModel: req.body.useModel });
+      ok(res, { schedule: null, watch });
     } catch (error) {
       next(error);
     }

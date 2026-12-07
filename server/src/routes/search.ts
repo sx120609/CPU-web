@@ -610,16 +610,20 @@ searchRouter.get(
   },
 );
 
-const watchToggleSchema = z.object({ enabled: z.boolean() }).strict();
+const watchToggleSchema = z.object({
+  enabled: z.boolean(),
+  level: z.enum(["low", "normal", "high"]).optional(),
+  useModel: z.boolean().optional(),
+}).strict();
 
-/** 打开或关掉“帮我盯着”：不花额度，代码定时看成绩、考试、电费、借阅，有变化才提醒。 */
+/** 打开、关掉“主动找我”，或改主动程度、要不要交给模型判断什么时候找你。 */
 searchRouter.put(
   "/assistant/watch",
   securityRateLimit("campus-assistant-history", 20, 60_000),
   validate(watchToggleSchema),
   async (req, res, next) => {
     try {
-      const watch = await setAgentWatch(req.user!.userId, req.body.enabled);
+      const watch = await setAgentWatch(req.user!.userId, req.body.enabled, { level: req.body.level, useModel: req.body.useModel });
       res.setHeader("Cache-Control", "private, no-store");
       ok(res, { watch });
     } catch (error) {

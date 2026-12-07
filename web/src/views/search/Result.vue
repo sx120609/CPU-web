@@ -62,7 +62,16 @@
       <div v-if="auth.isLoggedIn && historyOpen && !historyDocked && !tasksOpen" class="sj-scrim" aria-hidden="true" @click="historyOpen = false"></div>
     </transition>
 
-    <AgentTaskPanel v-if="tasksOpen" :key="initialTaskId" :initial-task-id="initialTaskId" :docked="historyDocked" @close="tasksOpen = false" @active="activeTaskCount = $event">
+    <AgentTaskPanel
+      v-if="tasksOpen"
+      :key="initialTaskId"
+      :initial-task-id="initialTaskId"
+      :docked="historyDocked"
+      :settings-version="settingsVersion"
+      @close="tasksOpen = false"
+      @active="activeTaskCount = $event"
+      @settings="openSettings"
+    >
       <template #result="{ text }">
         <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
       </template>
@@ -86,6 +95,7 @@
         >
           <SjIcon name="task" /><span>任务</span><em v-if="activeTaskCount">{{ activeTaskCount }}</em>
         </button>
+        <button v-if="auth.isLoggedIn" type="button" class="sj-icon-btn" aria-label="设置" title="设置" @click="openSettings()"><SjIcon name="gear" /></button>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="新建对话" title="新建对话" :disabled="!messages.length" @click="startNewConversation"><SjIcon name="plus" /></button>
         <button v-if="embedded" type="button" class="sj-icon-btn" aria-label="在完整页面打开拾间AI" title="完整页面" @click="openFullPage"><SjIcon name="full" /></button>
         <button v-if="embedded" type="button" class="sj-icon-btn" aria-label="关闭拾间AI" @click="emit('close')"><SjIcon name="x" /></button>
@@ -265,12 +275,21 @@
         <button v-for="prompt in welcomePrompts" :key="prompt" type="button" class="sj-prompt" :disabled="assistantQuotaExhausted" @click="sendPrompt(prompt)">{{ prompt }}</button>
       </div>
       <p v-if="auth.isLoggedIn && !messages.length" class="sj-privacy">
-        <template v-if="today?.watch.enabled">帮我盯着已开，不花额度。<button type="button" :disabled="watchBusy" @click="setWatch(false)">关闭</button><br /></template>
+        <template v-if="today?.watch.enabled">主动找我已开（{{ watchLevelName }}）。<button type="button" @click="openSettings('proactive')">设置</button><br /></template>
         <template v-if="personalModeOn">只在你提问时读取你授权的 {{ enabledScopeCount }} 项数据。<button type="button" @click="permissionsOpen = true">管理授权</button></template>
         <template v-else-if="agentStateLoaded">个人模式已关，不会读取你的课表、成绩等个人数据。<button type="button" @click="openPersonalMode">开启个人模式</button></template>
         <a href="/privacy.html#ai" target="_blank" rel="noopener noreferrer">隐私说明</a>
       </p>
     </section>
+
+    <AssistantSettings
+      v-if="auth.isLoggedIn && settingsOpen"
+      :section="settingsSection"
+      :personal="{ on: personalModeOn, scopes: enabledScopeCount, memories: agentMemories.length }"
+      @close="settingsOpen = false"
+      @changed="onSettingsChanged"
+      @personal="onSettingsPersonal"
+    />
 
     <PersonalAgentDrawers
       v-if="auth.isLoggedIn"
@@ -351,6 +370,7 @@ import { normalizeAiTextControlEscapes } from "@/utils/markdownNormalize";
 const ChemAnswer = defineAsyncComponent(() => import("@/views/search/chem/ChemAnswer.vue"));
 const ChemRich = defineAsyncComponent(() => import("@/views/search/chem/ChemRich.vue"));
 const AgentTaskPanel = defineAsyncComponent(() => import("@/views/search/AgentTaskPanel.vue"));
+const AssistantSettings = defineAsyncComponent(() => import("@/views/search/AssistantSettings.vue"));
 
 const { embedded = false } = defineProps<{
   embedded?: boolean;
@@ -567,6 +587,28 @@ const welcomePrompts = computed(() => {
 // 拾间AI 首页的“今天”
 const today = ref<AssistantTodayData | null>(null);
 const watchBusy = ref(false);
+const settingsOpen = ref(false);
+const settingsSection = ref<"" | "proactive" | "key">("");
+/** 设置面板里改过东西就加一，任务面板据此重新读选项。 */
+const settingsVersion = ref(0);
+const watchLevelName = computed(() => ({ low: "少", normal: "适中", high: "多" })[today.value?.watch.level ?? "normal"]);
+
+function openSettings(section: "" | "proactive" | "key" = "") {
+  settingsSection.value = section;
+  settingsOpen.value = true;
+}
+
+function onSettingsChanged() {
+  settingsVersion.value += 1;
+  void loadToday(true);
+}
+
+function onSettingsPersonal(action: "permissions" | "memories" | "enable") {
+  settingsOpen.value = false;
+  if (action === "permissions") permissionsOpen.value = true;
+  else if (action === "memories") memoriesOpen.value = true;
+  else openPersonalMode();
+}
 let todayLoadedAt = 0;
 const todayPrompts = computed(() => {
   const value = today.value?.snapshot;
@@ -604,7 +646,7 @@ async function setWatch(enabled: boolean) {
       await loadToday(true);
     } else if (today.value) {
       today.value = { ...today.value, watch: { enabled: false, checkedAt: null, refreshing: false }, snapshot: null };
-      ElMessage.success("已关闭，看过的记录一并清掉了");
+      ElMessage.success("主动找我已关闭，看过的记录一并清掉了");
     }
   } catch {
     ElMessage.error("没改成，稍后再试");

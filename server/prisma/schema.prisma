@@ -386,6 +386,8 @@ model UserAiKey {
   hint      String   @default("")
   /// 用户选的模型；空着用后台的默认模型。
   model     String   @default("")
+  /// 每个模型各自的推理强度（JSON：{ 模型: 档位 }），没记的用模型默认。各家档位不同，按模型分开记。
+  efforts   String   @default("{}")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -404,12 +406,19 @@ model AgentWatch {
   watchState String    @default("")
   /// 上次查到的“今天”（JSON），拾间AI 首页直接用
   snapshot   String    @default("")
+  /// 主动程度：low（只说要紧的）/ normal / high（勤一些）。交给模型时是它的分寸，也决定一天最多发几条。
+  level      String    @default("normal")
+  /// 有自己的模型密钥时，什么时候找用户、说什么由模型自己定；关掉就只按代码比出的新情况发固定格式的提醒。
+  useModel   Boolean   @default(true)
+  /// 模型定的下次醒来时间；空表示尽快。
+  nextWakeAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([enabled, watchedAt])
+  @@index([enabled, useModel, nextWakeAt])
 }
 
 model AgentTaskSchedule {

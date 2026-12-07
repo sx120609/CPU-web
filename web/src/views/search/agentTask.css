@@ -58,6 +58,29 @@
 .at-sched-copy b { overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .at-sched-copy small { overflow: hidden; color: var(--cpu-text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .at-sched-copy small.is-warn { color: var(--cpu-danger); }
+button.at-side-open { text-align: left; }
+.at-sched { display: flex; flex-direction: column; gap: 16px; }
+.at-sched-state { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--cpu-text-secondary); font-size: 13px; }
+.at-sched-state svg { color: var(--cpu-primary); font-size: 14px; }
+.at-sched-state.is-off svg { color: var(--cpu-text-muted); }
+.at-sched-error { margin: -8px 0 0; padding: 8px 12px; border-radius: 10px; color: var(--cpu-danger); background: color-mix(in srgb, var(--cpu-danger) 8%, transparent); font-size: 13px; }
+.at-sched-form { display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 14px; background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border-soft); }
+.at-sched-field { display: flex; flex-direction: column; gap: 6px; }
+.at-sched-field > span { color: var(--cpu-text-muted); font-size: 12px; }
+.at-sched-field textarea { width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; color: var(--cpu-text); background: var(--sj-fill); font: inherit; font-size: 14px; line-height: 1.6; resize: vertical; outline: none; }
+.at-sched-field textarea:focus, .at-sched-when input:focus { box-shadow: 0 0 0 1px var(--cpu-primary); }
+.at-sched-when { display: flex; align-items: center; gap: 10px; }
+.at-sched-when .at-seg { width: 140px; }
+.at-sched-when input { height: 32px; padding: 0 10px; border: 0; border-radius: 9px; color: var(--cpu-text); background: var(--sj-fill); font: inherit; font-size: 13px; outline: none; }
+.at-sched-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.at-sched-days button { width: 32px; height: 32px; border-radius: 50%; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 13px; }
+.at-sched-days button.is-on { color: var(--cpu-button-on-primary); background: var(--cpu-button-primary); }
+.at-sched-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.at-sched-actions .at-link-btn.is-danger { align-self: center; }
+.at-sched-runs h4 { margin: 0 0 6px; color: var(--cpu-text-muted); font-size: 12px; font-weight: 400; }
+.at-sched-run { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; font-size: 13px; text-align: left; transition: background-color 0.2s; }
+.at-sched-run span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-sched-run small { flex: none; color: var(--cpu-text-muted); font-size: 12px; }
 .at-side-empty { margin: 24px 10px; color: var(--cpu-text-muted); font-size: 13px; }
 .at-side-foot { display: flex; flex: none; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; transition: background-color 0.2s; }
 .at-side-foot > i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--cpu-success); }
@@ -89,6 +112,10 @@
 .at-msg.is-queued .at-bubble { color: var(--cpu-text-secondary); background: none; box-shadow: inset 0 0 0 1px var(--cpu-border-soft); }
 .at-msg.is-queued small { color: var(--cpu-text-muted); font-size: 12px; }
 .at-msg.is-answer { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.at-next { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.at-next button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 12px; border-radius: 12px; color: var(--cpu-text); background: var(--sj-fill); font-size: 13px; line-height: 1.45; text-align: left; transition: background-color 0.2s; }
+.at-next button svg { flex: none; color: var(--cpu-text-muted); font-size: 12px; transform: rotate(45deg); }
+.at-next button:disabled { opacity: 0.5; }
 .at-msg-tools { display: flex; align-items: center; margin: -4px 0 0 -8px; }
 .at-msg-meta { min-width: 0; margin-left: 6px; overflow: hidden; color: var(--cpu-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .at-msg-tools button { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: var(--cpu-text-muted); font-size: 15px; transition: background-color 0.2s, color 0.2s; }
@@ -227,6 +254,13 @@
 .at-models-row[aria-checked="true"] { background: var(--sj-inset); }
 .at-models-row[aria-checked="true"] b { color: var(--cpu-primary); font-weight: 500; }
 .at-models-note { padding: 24px 12px; color: var(--cpu-text-muted); font-size: 13px; text-align: center; }
+.at-effort { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 10px 20px 4px; border-top: 1px solid var(--cpu-border-soft); }
+.at-effort p { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.at-effort p b { font-size: 13px; font-weight: 500; }
+.at-effort p span { color: var(--cpu-text-muted); font-size: 12px; }
+.at-effort .at-seg button { min-width: 0; padding: 0 4px; white-space: nowrap; }
+.at-effort .at-seg button:disabled { opacity: 0.6; }
+.at-chip-tag { flex: none; padding: 0 5px; border-radius: 5px; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 12px; font-style: normal; line-height: 18px; }
 .at-models-foot { display: flex; flex: none; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 20px 16px; border-top: 1px solid var(--cpu-border-soft); }
 .at-models-foot p { color: var(--cpu-text-muted); font-size: 12px; line-height: 1.55; }
 .at-models-foot p b { display: block; color: var(--cpu-text-secondary); font-weight: 400; }
@@ -273,6 +307,8 @@
   .at-chip:not(:disabled):hover { color: var(--cpu-text); background: var(--sj-fill); }
   .at-models-row:hover { background: var(--sj-hover); }
   .at-msg-tools button:hover { color: var(--cpu-text); background: var(--sj-fill); }
+  .at-next button:hover:not(:disabled) { background: var(--sj-fill-2); }
+  .at-sched-run:hover { background: var(--sj-fill); }
   .at-fold > summary:hover { color: var(--cpu-text); }
   .at-link-btn:not(:disabled):hover, .at .at-keycard-links a:hover { text-decoration: underline; }
 }

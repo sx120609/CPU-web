@@ -32,6 +32,8 @@ export interface AgentTask {
   result: string;
   artifacts: Array<{ name: string; bytes: number }>;
   createdAt: string;
+  /** 由哪个定时任务开的；手动开的为空。 */
+  scheduleId?: string;
   updatedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -65,7 +67,7 @@ export interface AgentTaskOptions {
   /** 模型从哪家中转站走：名字，和去注册、建密钥、充值的页面。 */
   relay: { name: string; signupUrl: string; keyUrl: string; topupUrl: string };
   /** 存过的密钥，只有首尾几位。 */
-  key: { hint: string; model: string } | null;
+  key: { hint: string; model: string; efforts?: Record<string, AgentTaskEffort> } | null;
   /** 站内线路，只有管理员有。 */
   platform: { model: string } | null;
   tokenLimitChoices: number[];
@@ -73,7 +75,25 @@ export interface AgentTaskOptions {
   openTasks: number;
   maxOpenTasks: number;
   maxSchedules: number;
+  /** “主动找我”的设置。 */
+  watch?: AssistantWatchSettings;
 }
+
+/** “主动找我”的主动程度：少 / 适中 / 多。 */
+export type AssistantWatchLevel = "low" | "normal" | "high";
+export interface AssistantWatchSettings { enabled: boolean; level: AssistantWatchLevel; useModel: boolean }
+
+/** 推理强度。各家模型认的档位不同，每个模型认哪几档看 AgentTaskModelDetail.effortLevels。 */
+export type AgentTaskEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export const AGENT_TASK_EFFORT_LABELS: Record<AgentTaskEffort, string> = {
+  none: "不思考",
+  minimal: "最少",
+  low: "低",
+  medium: "中",
+  high: "高",
+  xhigh: "很高",
+  max: "最高",
+};
 
 export interface AgentTaskModelPrice { input: number | null; output: number | null; cacheRead: number | null; perRequest: number | null; varies: boolean }
 export interface AgentTaskModelDetail {
@@ -88,6 +108,8 @@ export interface AgentTaskModelDetail {
   vendor?: string;
   /** 出图模型，做不了任务。 */
   image?: boolean;
+  /** 这个模型认的推理强度档位；不能调是 null。 */
+  effortLevels?: AgentTaskEffort[] | null;
 }
 export interface AgentTaskModels { models: string[]; model: string; problem: string; message: string; details?: Record<string, AgentTaskModelDetail> }
 export interface AgentTaskBalance {
@@ -126,6 +148,25 @@ export interface AgentTaskDetail { task: AgentTask; steps: AgentTaskStep[] }
 export interface AgentTaskCreateInput { goal: string; tokenLimit: number; model?: string; keySource?: AgentTaskKeySource }
 export interface AgentTaskScheduleInput extends AgentTaskCreateInput { kind: "daily" | "weekly"; timeOfDay: string; weekdays: number[] }
 
+const KEY_SOURCE_STORAGE = "cpu-agent-task-key-source";
+
+/** 任务用谁的额度（只有管理员能选站内线路）：设置面板里改，任务页读。 */
+export function readAgentTaskKeySource(): AgentTaskKeySource {
+  try {
+    return window.localStorage.getItem(KEY_SOURCE_STORAGE) === "platform" ? "platform" : "own";
+  } catch {
+    return "own";
+  }
+}
+
+export function saveAgentTaskKeySource(value: AgentTaskKeySource) {
+  try {
+    window.localStorage.setItem(KEY_SOURCE_STORAGE, value);
+  } catch {
+    // 存不了就只在这一页有效
+  }
+}
+
 const base = "/search/assistant/tasks";
 const quiet: RequestOptions = { cacheTtlMs: 0 };
 const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
@@ -146,6 +187,9 @@ export const agentTaskApi = {
   saveKey: (key: string, options?: RequestOptions) =>
     request.put<{ hint: string; model: string; models: string[] }>(`${base}/key`, { key }, options),
   setModel: (model: string, options?: RequestOptions) => request.put<{ model: string }>(`${base}/key/model`, { model }, options),
+  /** 记下某个模型的推理强度；空字符串回到模型默认。 */
+  setEffort: (model: string, effort: AgentTaskEffort | "", options?: RequestOptions) =>
+    request.put<{ model: string; effort: AgentTaskEffort | ""; efforts: Record<string, AgentTaskEffort> }>(`${base}/key/effort`, { model, effort }, options),
   removeKey: (options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/key`, options),
   models: (fresh = false, options?: RequestOptions) =>
     request.get<AgentTaskModels>(`${base}/models`, fresh ? { fresh: 1 } : undefined, { ...quiet, ...options }),
@@ -154,8 +198,9 @@ export const agentTaskApi = {
   schedules: (options?: RequestOptions) => request.get<{ schedules: AgentTaskSchedule[] }>(`${base}/schedules`, undefined, { ...quiet, ...options }),
   createSchedule: (input: AgentTaskScheduleInput, options?: RequestOptions) =>
     request.post<{ schedule: AgentTaskSchedule }>(`${base}/schedules`, input, options),
-  setProactive: (input: { enabled: boolean; timeOfDay?: string; model?: string; keySource?: AgentTaskKeySource }, options?: RequestOptions) =>
-    request.put<{ schedule: AgentTaskSchedule | null }>(`${base}/schedules/proactive`, input, options),
+  /** 打开、关掉“主动找我”，或改主动程度、要不要交给模型判断什么时候找你。 */
+  setWatch: (input: { enabled: boolean; level?: AssistantWatchLevel; useModel?: boolean }, options?: RequestOptions) =>
+    request.put<{ watch: AssistantWatchSettings }>("/search/assistant/watch", input, options),
   updateSchedule: (id: string, patch: Partial<Pick<AgentTaskSchedule, "enabled" | "goal" | "kind" | "timeOfDay" | "weekdays" | "tokenLimit">>, options?: RequestOptions) =>
     request.put<{ schedule: AgentTaskSchedule }>(`${base}/schedules/${encodeURIComponent(id)}`, patch, options),
   removeSchedule: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/schedules/${encodeURIComponent(id)}`, options),

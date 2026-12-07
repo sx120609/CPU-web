@@ -123,6 +123,8 @@ const promptCacheKeySupport = new Map<string, boolean>();
 const promptCacheRetentionSupport = new Map<string, boolean>();
 /** 上游明确拒绝过 temperature 的“地址 + 模型”，之后不再发送。 */
 const temperatureSupport = new Map<string, boolean>();
+/** 上游明确拒绝过推理强度的“地址 + 模型”，之后不再发送。 */
+const reasoningSupport = new Map<string, boolean>();
 export const AI_UPSTREAM_TIMEOUT_MS = 90_000;
 const AI_RESPONSE_BODY_TIMEOUT_MS = 120_000;
 const AI_RESPONSE_BODY_CLOSED = Symbol("ai-response-body-closed");
@@ -161,7 +163,7 @@ export function normalizeAiJsonApiUrl(input: string, fallbackEndpoint: string) {
 }
 
 /** 只对 Claude 生效：思考强度，以及把思考摘要流出来给用户看。 */
-export type ClaudeRequestOptions = { effort?: "low" | "medium" | "high"; showThinking?: boolean };
+export type ClaudeRequestOptions = { effort?: "low" | "medium" | "high" | "xhigh" | "max"; showThinking?: boolean };
 
 export async function sendAiJsonRequest(input: {
   claude?: ClaudeRequestOptions;
@@ -196,6 +198,11 @@ export async function sendAiJsonRequest(input: {
    * 也不带 JSON 模式（有的 Responses 上游不认）。只影响 Responses 接口。
    */
   responsesNative?: boolean;
+  /**
+   * 推理强度：按接口换成各自的写法（Responses 的 reasoning.effort、Chat 的 reasoning_effort、
+   * Claude 的 output_config.effort）。调用方负责只传这个模型认的档位；上游不认时自动去掉重发。
+   */
+  reasoningEffort?: string;
 }): Promise<SendAiJsonRequestResult> {
   if (input.preferNativeOllama && !input.stream && isOllamaProvider(input.provider)) {
     return retryBusyOllamaRequest(input, () => sendNativeOllamaJsonRequest(input));
@@ -212,6 +219,7 @@ export async function sendAiJsonRequest(input: {
       webSearch,
       includeUsage: input.includeUsage,
       responsesNative: input.responsesNative,
+      reasoningEffort: input.reasoningEffort,
     });
     if (mode === "anthropic_messages" && input.claude) Object.assign(body, claudeThinkingFields(input.model, input.claude));
     const result = await retryBusyOllamaRequest(input, () => sendAiUpstreamRequest({
@@ -303,6 +311,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
   cacheConversation?: boolean;
   includeUsage?: boolean;
   responsesNative?: boolean;
+  reasoningEffort?: string;
 }): Promise<SendAiJsonRequestWithFallbackResult> {
   let lastError: unknown = null;
   let lastResponseResult: SendAiJsonRequestWithFallbackResult | null = null;
@@ -353,6 +362,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         cacheConversation: input.cacheConversation,
         includeUsage: input.includeUsage,
         responsesNative: input.responsesNative,
+        reasoningEffort: input.reasoningEffort,
       });
       if (result.response.ok || index >= providers.length - 1) {
         return { ...result, provider, endpoint };
@@ -643,9 +653,14 @@ async function sendAiUpstreamRequestWithSignal(input: {
   const temperatureKey = `${supportKey}:${String(input.body.model || "").trim().toLowerCase()}`;
   // 较新的 Claude 模型不接受非默认 temperature，经 OpenAI 兼容中转调用时也一样，所以按模型名直接不发。
   let omitTemperature = isClaudeModelName(input.body.model) || temperatureSupport.get(temperatureKey) === false;
+  let omitReasoning = reasoningSupport.get(temperatureKey) === false;
+  const hasReasoning = bodyHasReasoning(input.body);
   const requestBody = () => {
-    if (anthropic) return input.body;
-    const body = withPromptCacheOptions(input.body, promptCacheKeyApplied ? promptCacheKey : "", promptCacheRetentionApplied);
+    const body = anthropic
+      ? { ...input.body }
+      : withPromptCacheOptions(input.body, promptCacheKeyApplied ? promptCacheKey : "", promptCacheRetentionApplied);
+    if (omitReasoning) stripReasoning(body);
+    if (anthropic) return body;
     if (omitTemperature) delete body.temperature;
     return body;
   };
@@ -663,6 +678,13 @@ async function sendAiUpstreamRequestWithSignal(input: {
   const executeWithPromptCacheFallback = async () => {
     let response = await execute();
     let errorText = response.ok ? "" : await response.clone().text().catch(() => "");
+
+    if (!response.ok && !omitReasoning && hasReasoning && shouldDisableReasoning(response.status, errorText)) {
+      reasoningSupport.set(temperatureKey, false);
+      omitReasoning = true;
+      response = await execute();
+      errorText = response.ok ? "" : await response.clone().text().catch(() => "");
+    }
 
     if (!response.ok && !omitTemperature && "temperature" in input.body && shouldDisableTemperature(response.status, errorText)) {
       temperatureSupport.set(temperatureKey, false);
@@ -868,11 +890,18 @@ function buildAiJsonRequestBody(input: {
   webSearch?: boolean;
   includeUsage?: boolean;
   responsesNative?: boolean;
+  reasoningEffort?: string;
 }) {
   const body: Record<string, unknown> = {
     model: input.model,
   };
   if (input.temperature !== undefined) body.temperature = input.temperature;
+  const effort = String(input.reasoningEffort || "").trim();
+  if (effort) {
+    if (input.mode === "responses") body.reasoning = { effort };
+    else if (input.mode === "anthropic_messages") body.output_config = { effort };
+    else body.reasoning_effort = effort;
+  }
   if (Number.isFinite(input.maxTokens) && Number(input.maxTokens) > 0) {
     body[input.mode === "responses" ? "max_output_tokens" : "max_tokens"] = Math.floor(Number(input.maxTokens));
   }
@@ -1406,6 +1435,30 @@ function shouldDisablePromptCacheKey(status: number, responseText: string) {
 
 function isClaudeModelName(model: unknown) {
   return /(?:^|[\/:._-])claude(?:[._-]|$)/i.test(String(model || "").trim());
+}
+
+function bodyHasReasoning(body: Record<string, unknown>) {
+  const config = body.output_config as Record<string, unknown> | undefined;
+  return "reasoning" in body || "reasoning_effort" in body || Boolean(config && "effort" in config);
+}
+
+function stripReasoning(body: Record<string, unknown>) {
+  delete body.reasoning;
+  delete body.reasoning_effort;
+  const config = body.output_config as Record<string, unknown> | undefined;
+  if (config && "effort" in config) {
+    const { effort: _effort, ...rest } = config;
+    if (Object.keys(rest).length) body.output_config = rest;
+    else delete body.output_config;
+  }
+}
+
+/** 上游不认推理强度（或不认这一档）时返回的 400/422。 */
+export function shouldDisableReasoning(status: number, responseText: string) {
+  if (status !== 400 && status !== 422) return false;
+  const text = String(responseText || "").toLowerCase();
+  return /reasoning|effort|output_config/u.test(text)
+    && /unsupported|not support|does not support|not allowed|unknown|unrecognized|extra inputs|invalid|unexpected|not available|must be one of/u.test(text);
 }
 
 function shouldDisableTemperature(status: number, responseText: string) {

@@ -1,3 +1,4 @@
+import { effortForModel, modelEffortLevels, type ReasoningEffort } from "../modelEffort";
 import { randomUUID } from "node:crypto";
 import type { AgentTask, AgentTaskSchedule, AgentTaskStep } from "@prisma/client";
 import { prisma } from "../../prisma";
@@ -7,6 +8,7 @@ import { isPlatformAdmin } from "../../schools/store";
 import { beginMeteredLog, createAiMeter, runWithAiMeter } from "../aiCost";
 import {
   buildAiPromptCacheKey,
+  extractAiJsonTextResponse,
   readAiJsonTextStream,
   sendAiJsonRequestWithProviderFallback,
   type AiProviderCandidate,
@@ -30,10 +32,12 @@ import {
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
 import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
 import { buildAgentPersonalContext } from "./personalContext";
-import { setAgentWatch, startProactiveWatch } from "./watch";
+import { getAgentWatchSettings, setAgentWatch, setWakeRunner, startProactiveWatch, type AgentWatchSettings, type WakeDecision, type WakeInput, type WatchLevel } from "./watch";
+import { buildWakePrompt, parseWakeDecision } from "./wake";
 import { AgentTaskModelError, classifyUpstreamError, taskTokensUsed } from "./billing";
 import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskConfig, type AgentTaskRelay } from "./config";
 import {
+  agentTaskVoiceHints,
   AGENT_TASK_STOP_REASON,
   agentTaskFollowContent,
   parseAgentTaskContext,
@@ -70,11 +74,7 @@ import {
 } from "./relayCatalog";
 import {
   createAgentTaskSchedule,
-  findProactiveSchedule,
-  PROACTIVE_DEFAULT_TIME,
-  PROACTIVE_GOAL,
   runDueAgentTaskSchedules,
-  updateAgentTaskSchedule,
   type AgentTaskScheduleInput,
 } from "./schedules";
 
@@ -94,7 +94,7 @@ const SCHEDULE_INTERVAL_MS = 30_000;
 const LEASE_HEARTBEAT_MS = 30_000;
 const STALE_RUNNING_MS = 2 * 60_000;
 const KEEP_DAYS = 180;
-const MAX_OPEN_TASKS_PER_USER = 5;
+const MAX_OPEN_TASKS_PER_USER = 10;
 const MODEL_TIMEOUT_MS = 180_000;
 const MAX_OUTPUT_TOKENS = 8_000;
 /** 任务停下后过这么久再对一次账：中转站的扣费是攒着批量记的，马上查可能还没记上。 */
@@ -381,6 +381,8 @@ interface ResolvedTaskRoute {
   relay?: AgentTaskRelay;
   key?: string;
   catalog?: RelayCatalog | null;
+  /** 用户给这个模型选的推理强度；没选是 undefined，用模型默认。 */
+  effort?: ReasoningEffort;
 }
 
 async function resolveTaskRoute(task: { userId: number; keySource: string; model: string }): Promise<ResolvedTaskRoute> {
@@ -396,7 +398,15 @@ async function resolveTaskRoute(task: { userId: number; keySource: string; model
   if (!model) throw new AgentTaskModelError("model", "还没有选模型。");
   const catalog = await getRelayCatalog(config.relay);
   const kind = relayEndpointKind(model, catalog?.models.get(model)?.endpoints);
-  return { route: buildRelayRoute(config.relay, saved.key, model, kind), own: true, relayName: config.relay.name, relay: config.relay, key: saved.key, catalog };
+  return {
+    route: buildRelayRoute(config.relay, saved.key, model, kind),
+    own: true,
+    relayName: config.relay.name,
+    relay: config.relay,
+    key: saved.key,
+    catalog,
+    effort: effortForModel(model, saved.efforts[model]),
+  };
 }
 
 /** 上游用户那边的问题，说成用户看得懂、知道去哪处理的话。句末带句号，后面还要接一句。 */
@@ -430,6 +440,8 @@ async function callTaskModel(resolved: ResolvedTaskRoute, input: Parameters<Agen
       includeUsage,
       // 用户自己的密钥走 Responses 时按原生写法发；站内线路保持原样
       responsesNative: resolved.own,
+      // 换了接口重发时模型没变，档位照旧；上游不认会自动去掉
+      reasoningEffort: route.model === resolved.route.model ? resolved.effort : effortForModel(route.model, resolved.effort),
     });
     const attempt = async (route: AgentTaskRoute) => {
       const primaryHost = hostOf(route.providers[0]?.apiUrl || "");
@@ -582,17 +594,14 @@ async function describeSituation(task: AgentTaskRecord) {
   ]);
   const now = shanghaiNowParts(new Date());
   const scopes = PERSONAL_AGENT_SCOPE_KEYS.map((key) => PERSONAL_AGENT_SCOPE_LABELS[key].title).join("、");
-  const proactive = await findProactiveSchedule(task.userId).catch(() => null);
-  const proactiveRun = Boolean(task.scheduleId && proactive && proactive.id === task.scheduleId);
+  const watch = await getAgentWatchSettings(task.userId);
   return [
     `【用户】昵称：${user?.nickname || "同学"}；${user?.studentSso ? "已绑定学号" : "站内账号，未绑定学号"}。任务是用户本人发起的，${scopes}这些站内数据都可以直接读。`,
     `【现在】北京时间 ${now.date} ${now.time}（${now.weekday}）。`,
     describeNode(task.userId),
-    proactiveRun
-      ? await describeProactiveRun(task.userId)
-      : task.scheduleId ? "【来由】这是用户设的定时任务，到点自动开始的，用户这会儿不一定在看；成果要写得不看过程也能读懂。" : "",
-    proactiveRun ? "" : proactive?.enabled
-      ? `【主动找我】已开启：每天 ${proactive.timeOfDay} 替用户把要紧的事看一遍，有事才发消息。`
+    task.scheduleId ? "【来由】这是用户设的定时任务，到点自动开始的，用户这会儿不一定在看；成果要写得不看过程也能读懂。" : "",
+    watch.enabled
+      ? `【主动找我】已开启（主动程度：${WATCH_LEVEL_NAMES[watch.level]}）：全天候留意，什么时候找用户由你自己醒来判断。用户想改勤一点、少一点或者关掉时用 proactive_set。`
       : "【主动找我】没有开启。用户想让你“有事主动告诉我”“帮我盯着”时，用 proactive_set 打开。",
     memories.length
       ? `【用户让记住的事】\n${memories.slice(0, 30).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}（id ${item.id}）`).join("\n")}`
@@ -625,45 +634,60 @@ async function recentProactiveNotices(userId: number) {
   });
 }
 
-async function describeProactiveRun(userId: number) {
-  const recent = await recentProactiveNotices(userId);
-  return [
-    "【来由】这是用户打开的“主动找我”：每天这个时间替用户把要紧的事看一遍，有值得说的才发消息。用户这会儿不在看，不要问问题。",
-    "【这次要做的】",
-    "1. 读今天剩下的和明天的课表、日程（schedule_my_timetable_and_agenda，从今天起 2 天）。",
-    "2. 查近期考试（academic_exams_and_midterm）、新出的成绩（academic_grades_analysis）、宿舍电费（life_dorm_electric）、借阅到期（life_library_status）、校园待办（life_my_campus_tasks）、站内未读消息（community_my_messages）。一项查不到（没绑定、教务登录过期）就跳过，不为这个打扰用户，除非是教务登录过期导致明天的课表都读不到，那就提醒一句去课表页重新登录。",
-    "3. 挑出现在真正值得说的：明天的第一节课和地点（有早八、换了教室、调课停课要特别点出）、7 天内的考试、新出的成绩、电费快用完、3 天内到期的借阅、明天截止的待办和作业、日程和课冲突、有人在等回复的消息；也结合【用户让记住的事】里的目标和偏好。下面【最近主动发过的】里已经说过、而且没有变化的，不再说。",
-    "4. 有值得说的：用 notify_me 只发一条。标题一句话点明最要紧的那件事；正文按轻重一行一件，带上时间和地点，不写空话。能顺手办的直接办了再在消息里说一声（比如把 7 天内的考试用 agenda_add 加进日程并提前一天提醒，先看日程里是不是已经有了）。",
-    "5. 没有值得说的：不发消息，final 里写一句“今天没有需要提醒的”。",
-    recent.length ? `【最近主动发过的】\n${recent.join("\n")}` : "【最近主动发过的】还没有。",
-  ].join("\n");
+const WATCH_LEVEL_NAMES: Record<WatchLevel, string> = { low: "少", normal: "适中", high: "多" };
+
+
+/**
+ * 打开、关掉“主动找我”，或者改主动程度、要不要交给模型判断。
+ * 旧版那条“每天固定时间”的定时任务一并停掉：现在什么时候找用户由模型自己定。
+ */
+export async function setAgentTaskProactive(actor: AgentTaskActor, input: { enabled: boolean; level?: WatchLevel; useModel?: boolean }): Promise<AgentWatchSettings> {
+  await prisma.agentTaskSchedule.updateMany({ where: { userId: actor.userId, proactive: true, enabled: true }, data: { enabled: false } });
+  return setAgentWatch(actor.userId, input.enabled, { level: input.level, useModel: input.useModel });
 }
 
-/** 打开、关掉“主动找我”，或者改时间。第一次打开时建一条特别的定时任务，用这次的模型和密钥。 */
-export async function setAgentTaskProactive(actor: AgentTaskActor, input: { enabled: boolean; timeOfDay?: string; model?: string; keySource?: string }) {
-  const existing = await findProactiveSchedule(actor.userId);
-  if (existing) {
-    if (input.enabled) {
-      await requireAgentTaskEnabled(actor);
-      // 打开“主动找我”就顺带帮你盯着；关掉它不动“帮我盯着”，那个有自己的开关
-      await setAgentWatch(actor.userId, true);
-    }
-    return updateAgentTaskSchedule(actor.userId, existing.id, {
-      enabled: input.enabled,
-      ...(input.timeOfDay ? { timeOfDay: input.timeOfDay } : {}),
+/**
+ * “主动找我”醒来一次：让用户自己的模型看看现在要不要找用户、下次什么时候再看。
+ * 用户没有密钥、没选模型、功能没对他开放时返回 null，由 watch.ts 改用固定格式的提醒。
+ */
+async function runAssistantWake(userId: number, input: WakeInput): Promise<WakeDecision | null> {
+  const config = await getAgentTaskConfig();
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { nickname: true, role: true, schoolId: true } });
+  if (!user || !agentTaskAllowedFor(config, isPlatformAdmin(user))) return null;
+  const saved = await getUserRelayKey(userId);
+  if (!saved?.model) return null;
+  const resolved = await resolveTaskRoute({ userId, keySource: "own", model: saved.model });
+  // 自己醒来看一眼是小事：用户没给这个模型选过档位时用它最低的一档，省时间也省钱
+  const effort = resolved.effort ?? modelEffortLevels(saved.model)?.[0];
+  const [memories, recent] = await Promise.all([
+    personalAgentStore.listMemories(userId).catch(() => []),
+    recentProactiveNotices(userId),
+  ]);
+  const prompt = buildWakePrompt({
+    ...input,
+    brandName: getSchool(user.schoolId).brandName,
+    nickname: user.nickname,
+    memories: memories.slice(0, 20).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}`),
+    recent,
+    voice: agentTaskVoiceHints(saved.model),
+  });
+  return runWithAiMeter(createAiMeter(false, true), async () => {
+    beginMeteredLog(null);
+    const result = await sendAiJsonRequestWithProviderFallback({
+      providers: resolved.route.providers,
+      fallbackEndpoint: DEFAULT_API_URL,
+      model: resolved.route.model,
+      temperature: 0.3,
+      maxTokens: 2_000,
+      messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }],
+      timeoutMs: 90_000,
+      responsesNative: true,
+      reasoningEffort: effort,
     });
-  }
-  if (!input.enabled) return null;
-  await setAgentWatch(actor.userId, true);
-  return createAgentTaskScheduleFor(actor, {
-    goal: PROACTIVE_GOAL,
-    kind: "daily",
-    timeOfDay: input.timeOfDay || PROACTIVE_DEFAULT_TIME,
-    weekdays: [],
-    tokenLimit: 0,
-    proactive: true,
-    ...(input.model ? { model: input.model } : {}),
-    ...(input.keySource ? { keySource: input.keySource } : {}),
+    if (!result.response.ok) throw new Error(`模型没有回应（${result.response.status}）`);
+    const decision = parseWakeDecision(extractAiJsonTextResponse(await result.response.json(), result.mode));
+    if (!decision) throw new Error("模型回的不是要的格式");
+    return decision;
   });
 }
 
@@ -683,11 +707,7 @@ async function buildToolContext(task: AgentTaskRecord, signal: AbortSignal, addA
       keySource: task.keySource,
       ...(task.keySource === "own" && task.model ? { model: task.model } : {}),
     }),
-    setProactive: (input: { enabled: boolean; timeOfDay?: string }) => setAgentTaskProactive(actor, {
-      ...input,
-      keySource: task.keySource,
-      ...(task.keySource === "own" && task.model ? { model: task.model } : {}),
-    }),
+    setProactive: (input: { enabled: boolean; level?: WatchLevel }) => setAgentTaskProactive(actor, input),
     proactiveRun: await isProactiveSchedule(task.userId, task.scheduleId),
     personal,
   };
@@ -806,7 +826,8 @@ export function startAgentTaskRunner() {
   schedules.unref?.();
   const cleanup = setInterval(() => void cleanupOldAgentTasks(), 6 * 60 * 60_000);
   cleanup.unref?.();
-  // “主动找我”的事件检查：成绩、考试、电费、借阅有新情况就当场提醒，不等每天那一次
+  // “主动找我”：代码定时比对成绩、考试、电费、借阅和课表；什么时候找用户由用户自己的模型醒来判断
+  setWakeRunner(runAssistantWake);
   startProactiveWatch(() => shuttingDown);
   // 电脑连上了：把等着它的任务接着跑
   onPersonalNodeChange((userId, online) => {
@@ -869,15 +890,16 @@ export function normalizeTokenLimit(_value?: number) {
 export async function getAgentTaskOptions(actor: AgentTaskActor) {
   const config = await getAgentTaskConfig();
   const enabled = agentTaskAllowedFor(config, actor.isAdmin);
-  const [saved, open] = await Promise.all([
+  const [saved, open, watch] = await Promise.all([
     enabled ? getUserRelayKey(actor.userId) : Promise.resolve(null),
     prisma.agentTask.count({ where: { userId: actor.userId, status: { in: ["queued", "running"] } } }),
+    getAgentWatchSettings(actor.userId),
   ]);
   const platform = platformAvailable(config, actor);
   return {
     enabled,
     relay: { name: config.relay.name, signupUrl: config.relay.signupUrl, keyUrl: config.relay.keyUrl, topupUrl: config.relay.topupUrl },
-    key: saved ? { hint: saved.hint, model: saved.model } : null,
+    key: saved ? { hint: saved.hint, model: saved.model, efforts: saved.efforts } : null,
     /** 站内线路：只有管理员看得到。 */
     platform: platform ? { model: platform.model } : null,
     tokenLimitChoices: config.tokenLimitChoices,
@@ -885,6 +907,8 @@ export async function getAgentTaskOptions(actor: AgentTaskActor) {
     openTasks: open,
     maxOpenTasks: MAX_OPEN_TASKS_PER_USER,
     maxSchedules: config.maxSchedulesPerUser,
+    /** “主动找我”的设置：开没开、主动程度、交不交给模型判断。 */
+    watch,
   };
 }
 

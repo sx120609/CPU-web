@@ -211,31 +211,34 @@ test("长对话的缓存断点打在最后一条消息上，系统提示照旧",
 
 test("模型回复：工具调用、成果、代码块包着的、直接写正文的", () => {
   assert.deepEqual(parseAgentTaskReply('{"note":"先搜","toolCalls":[{"tool":"web_search","args":{"query":"a"}}],"final":null}'), {
-    note: "先搜", toolCalls: [{ tool: "web_search", args: { query: "a" } }], final: null, plain: "", plan: null,
+    say: "", note: "先搜", toolCalls: [{ tool: "web_search", args: { query: "a" } }], final: null, plain: "", plan: null,
   });
   const done = parseAgentTaskReply('```json\n{"note":"","toolCalls":[],"final":{"title":"报告","answer":"# 结论","files":["a.md"]}}\n```');
-  assert.deepEqual(done?.final, { title: "报告", answer: "# 结论", files: ["a.md"] });
+  assert.deepEqual(done?.final, { title: "报告", answer: "# 结论", files: ["a.md"], next: [] });
+  const spoken = parseAgentTaskReply('{"say":"我先看看你的课表。","note":"要查课表","toolCalls":[],"final":{"title":"t","answer":"a","next":["每天发我"," 每天发我 ","","把这份计划存成表格","再来一个","第四个"]}}');
+  assert.equal(spoken?.say, "我先看看你的课表。");
+  assert.deepEqual(spoken?.final?.next, ["每天发我", "把这份计划存成表格", "再来一个"]);
   assert.equal(parseAgentTaskReply("结论是这样的。")?.plain, "结论是这样的。");
   assert.equal(parseAgentTaskReply('{"note":"半截'), null);
   assert.equal(parseAgentTaskReply(""), null);
 });
 
-test("上下文太长时把较早的工具结果压成开头一段，最近三条留原文，压过的不再动", () => {
-  const big = "x".repeat(20_000);
+test("上下文太长时把较早的工具结果压成开头一段，最近四条留原文，压过的不再动", () => {
+  const big = "x".repeat(30_000);
   const messages: AgentTaskMessage[] = [{ role: "user", kind: "goal", content: "目标" }];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     messages.push({ role: "assistant", kind: "model", content: `{"note":"第${i}步","toolCalls":[],"final":null}` });
     messages.push({ role: "user", kind: "results", content: `结果${i}${big}` });
   }
   assert.equal(compactAgentTaskMessages(messages), true);
   const results = messages.filter((item) => item.kind === "results");
-  assert.deepEqual(results.map((item) => Boolean(item.compacted)), [true, true, true, false, false, false]);
+  assert.deepEqual(results.map((item) => Boolean(item.compacted)), [true, true, true, true, false, false, false, false]);
   assert.ok(results[0].content.length < 700);
   assert.ok(results[0].content.startsWith("结果0"));
   const snapshot = JSON.stringify(messages);
   assert.equal(compactAgentTaskMessages(messages, 10_000), false);
   assert.equal(JSON.stringify(messages), snapshot);
-  assert.deepEqual(collectAgentTaskNotes(messages), ["第0步", "第1步", "第2步", "第3步", "第4步", "第5步"]);
+  assert.deepEqual(collectAgentTaskNotes(messages), ["第0步", "第1步", "第2步", "第3步", "第4步", "第5步", "第6步", "第7步"]);
 });
 
 test("系统提示在一个任务里不变：不含时间和用户信息，列出全部工具", () => {

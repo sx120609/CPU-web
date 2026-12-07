@@ -10,15 +10,17 @@ import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
 import { buildAgentPersonalContext } from "./personalContext";
 
 /**
- * “帮我盯着”的事件提醒：成绩出了、明天有考试、电费快没了、借的书快到期，
- * 不等每天那一次，白天每隔几小时用代码看一眼，有新情况当场发一条。
- * 只比对数据、不调模型，不花用户的中转站额度。
+ * “主动找我”（原“帮我盯着”）：全天候替用户留意。
+ * - 代码白天每隔几小时把成绩、考试、电费、借阅、课表日程读一遍，比出新情况，存一份“今天”。
+ * - 什么时候找用户、说什么，由模型自己定：它每次醒来看一眼这些数据、新情况和最近说过的话，
+ *   决定现在要不要发消息、下次什么时候再醒（比如课前二十分钟）。代码只按它定的时间叫醒它。
+ * - 用户没有自己的模型密钥、或者关了“交给 AI 判断”：只按代码比出的新情况发固定格式的提醒。
  */
 
 /** 同一个人两次检查至少隔多久。 */
 export const WATCH_INTERVAL_MS = 3 * 60 * 60_000;
-/** 北京时间几点到几点之间才查、才发：夜里不打扰。 */
-const WATCH_HOURS = { from: 8, to: 22 };
+/** 北京时间几点到几点之间才查数据：夜里不打扰教务。 */
+const WATCH_HOURS = { from: 7, to: 22 };
 /** 一轮最多查几个人，查完下一轮再接着。 */
 const WATCH_BATCH = 30;
 const TICK_MS = 10 * 60_000;
@@ -35,7 +37,20 @@ export type WatchState = {
   gradesSeeded?: boolean;
   /** 发过的提醒：键 → 发出时间 */
   sent?: Record<string, number>;
+  /** 代码比出来、还等着模型决定怎么说的新情况 */
+  pending?: WatchFinding[];
+  /** 模型留给下次自己的备忘 */
+  note?: string;
+  /** 今天醒了几次、发了几条（按北京时间的日期算） */
+  day?: { date: string; wakes: number; messages: number };
 };
+
+export type WatchLevel = "low" | "normal" | "high";
+export const WATCH_LEVELS: readonly WatchLevel[] = ["low", "normal", "high"];
+
+export function normalizeWatchLevel(value: unknown): WatchLevel {
+  return WATCH_LEVELS.includes(value as WatchLevel) ? value as WatchLevel : "normal";
+}
 
 export type WatchFinding = {
   key: string;
@@ -341,7 +356,10 @@ export function evaluateWatch(sources: WatchSources, state: WatchState, now: Dat
 }
 
 async function sendNotice(userId: number, findings: WatchFinding[]) {
-  const notice = composeNotice(findings);
+  await createNotice(userId, composeNotice(findings), { type: "agent-event", proactive: true, kinds: [...new Set(findings.map((item) => item.kind))] });
+}
+
+async function createNotice(userId: number, notice: { title: string; content: string; link: string }, payload: Record<string, unknown>) {
   await prisma.notification.create({
     data: {
       userId,
@@ -351,16 +369,18 @@ async function sendNotice(userId: number, findings: WatchFinding[]) {
       content: notice.content.slice(0, 2_000),
       link: notice.link,
       source: AGENT_TASK_NOTICE_SOURCE,
-      // proactive：每天那次“主动找我”看得到这些已经说过，不再重复
-      payload: JSON.stringify({ type: "agent-event", proactive: true, kinds: [...new Set(findings.map((item) => item.kind))] }),
+      payload: JSON.stringify(payload),
     },
   });
   void dispatchRecentWechatNotifications().catch((error) => console.warn("[agent-watch] wechat dispatch failed", error instanceof Error ? error.message : error));
 }
 
-type WatchRow = { userId: number; watchState: string; watchedAt: Date | null };
+type WatchRow = { userId: number; watchState: string; watchedAt: Date | null; useModel?: boolean };
 
-/** 认领并查一个人：发该发的提醒，存状态和“今天”。被别的进程抢先了就返回 null。 */
+/**
+ * 认领并查一个人，存状态和“今天”。新情况交给模型时先存着、把它叫醒；不交给模型就当场按固定格式发。
+ * 被别的进程抢先了就返回 null。
+ */
 async function watchOne(row: WatchRow, now: Date): Promise<TodaySnapshot | null> {
   const claimed = await prisma.agentWatch.updateMany({
     where: { userId: row.userId, enabled: true, watchedAt: row.watchedAt },
@@ -376,10 +396,26 @@ async function watchOne(row: WatchRow, now: Date): Promise<TodaySnapshot | null>
     const sources = await readWatchSources(built.personal);
     const result = evaluateWatch(sources, parseWatchState(row.watchState), now);
     const snapshot = buildTodaySnapshot(sources, now);
-    if (result.fresh.length) await sendNotice(row.userId, result.fresh);
+    const handOver = Boolean(row.useModel && wakeRunner && result.fresh.length);
+    if (result.fresh.length && !handOver) await sendNotice(row.userId, result.fresh);
+    // 查的这一分钟里模型那边可能刚发过话：把它记下的也并进来
+    const latest = parseWatchState((await prisma.agentWatch.findUnique({ where: { userId: row.userId }, select: { watchState: true } }))?.watchState);
+    const merged: WatchState = {
+      ...latest,
+      ...result.state,
+      sent: { ...(latest.sent ?? {}), ...(result.state.sent ?? {}) },
+      pending: handOver ? [...(latest.pending ?? []), ...result.fresh].slice(-12) : latest.pending,
+      note: latest.note,
+      day: latest.day,
+    };
     await prisma.agentWatch.updateMany({
       where: { userId: row.userId, enabled: true },
-      data: { watchState: JSON.stringify(result.state), snapshot: JSON.stringify(snapshot) },
+      data: {
+        watchState: JSON.stringify(merged),
+        snapshot: JSON.stringify(snapshot),
+        // 有新情况：马上叫醒模型来决定怎么说
+        ...(handOver ? { nextWakeAt: now } : {}),
+      },
     });
     return snapshot;
   } finally {
@@ -403,7 +439,7 @@ export async function runProactiveWatch(now = new Date(), isStopping: () => bool
       },
       orderBy: { watchedAt: { sort: "asc", nulls: "first" } },
       take: WATCH_BATCH,
-      select: { userId: true, watchState: true, watchedAt: true },
+      select: { userId: true, watchState: true, watchedAt: true, useModel: true },
     });
     for (const row of rows) {
       if (isStopping()) break;
@@ -420,33 +456,67 @@ export async function runProactiveWatch(now = new Date(), isStopping: () => bool
   return done;
 }
 
-export function startProactiveWatch(isStopping: () => boolean) {
-  const timer = setInterval(() => {
-    void runProactiveWatch(new Date(), isStopping).catch((error) => console.warn("[agent-watch] tick failed", error instanceof Error ? error.message : error));
-  }, TICK_MS);
-  timer.unref?.();
+// ---------- 模型自己决定什么时候找用户 ----------
+
+export type WakeMessage = { title: string; content: string; link: string };
+export type WakeInput = {
+  now: Date;
+  level: WatchLevel;
+  snapshot: TodaySnapshot | null;
+  /** 代码比出来的新情况 */
+  pending: WatchFinding[];
+  /** 上次留给自己的备忘 */
+  note: string;
+  /** 今天已经发了几条、最多还能发几条 */
+  sentToday: number;
+  maxMessages: number;
+};
+export type WakeDecision = { messages: WakeMessage[]; nextCheckAt: Date | null; note: string };
+/** 返回 null 表示这个人现在用不了模型（没有密钥、功能关了），改用固定格式。 */
+export type WakeRunner = (userId: number, input: WakeInput) => Promise<WakeDecision | null>;
+
+let wakeRunner: WakeRunner | null = null;
+
+/** 由 service.ts 在启动时接上（它管密钥和模型调用），免得互相引用。 */
+export function setWakeRunner(runner: WakeRunner | null) {
+  wakeRunner = runner;
 }
 
-// ---------- 开关和首页 ----------
+/** 北京时间几点到几点之间模型才会醒、才会发消息。 */
+export const WAKE_HOURS = { from: "06:30", to: "23:00" };
+/** 下次醒来最早、最晚隔多久。 */
+const WAKE_MIN_GAP_MS = 15 * 60_000;
+const WAKE_MAX_GAP_MS = 16 * 60 * 60_000;
+/** 模型没说下次什么时候醒：隔这么久。 */
+const WAKE_DEFAULT_GAP_MS = 3 * 60 * 60_000;
+/** 用不了模型的人隔这么久再试一次。 */
+const WAKE_NO_MODEL_GAP_MS = 6 * 60 * 60_000;
+/** 一天最多醒几次、按主动程度最多发几条。 */
+const MAX_WAKES_PER_DAY = 30;
+export const MAX_MESSAGES_PER_DAY: Record<WatchLevel, number> = { low: 3, normal: 6, high: 12 };
+const WAKE_BATCH = 20;
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60_000;
 
-/** 打开或关掉“帮我盯着”。关掉时见过的成绩、发过的提醒和“今天”一并清掉。 */
-export async function setAgentWatch(userId: number, enabled: boolean) {
-  if (enabled) {
-    await prisma.agentWatch.upsert({
-      where: { userId },
-      create: { userId, enabled: true },
-      update: { enabled: true },
-    });
-  } else {
-    await prisma.agentWatch.updateMany({ where: { userId }, data: { enabled: false, watchState: "", snapshot: "", watchedAt: null } });
-  }
-  return { enabled };
+function shanghaiClock(at: Date) {
+  return new Date(at.getTime() + SHANGHAI_OFFSET_MS).toISOString().slice(11, 16);
 }
 
-/** 打开拾间AI 首页时：超过这么久没查就当场查一遍。 */
-const PAGE_REFRESH_MS = 15 * 60_000;
-/** 当场查最多等这么久，等不到先给上一份，后台接着查。 */
-const PAGE_WAIT_MS = 9_000;
+/** 落在夜里（23:00～06:30）的时间挪到下一个 06:30。 */
+export function outOfQuietHours(at: Date) {
+  const clock = shanghaiClock(at);
+  if (clock >= WAKE_HOURS.from && clock < WAKE_HOURS.to) return at;
+  const local = new Date(at.getTime() + SHANGHAI_OFFSET_MS);
+  const day = local.toISOString().slice(0, 10);
+  const morning = Date.parse(`${day}T${WAKE_HOURS.from}:00Z`) - SHANGHAI_OFFSET_MS;
+  return new Date(clock >= WAKE_HOURS.to ? morning + 86_400_000 : morning);
+}
+
+/** 模型定的下次醒来时间：夹在 15 分钟到 16 小时之间，避开夜里。 */
+export function clampNextWake(wanted: Date | null, now: Date) {
+  const base = wanted && Number.isFinite(wanted.getTime()) ? wanted.getTime() : now.getTime() + WAKE_DEFAULT_GAP_MS;
+  const clamped = Math.min(now.getTime() + WAKE_MAX_GAP_MS, Math.max(now.getTime() + WAKE_MIN_GAP_MS, base));
+  return outOfQuietHours(new Date(clamped));
+}
 
 function parseSnapshot(raw: string): TodaySnapshot | null {
   if (!raw) return null;
@@ -457,10 +527,150 @@ function parseSnapshot(raw: string): TodaySnapshot | null {
   }
 }
 
-/** 拾间AI 首页要的：“帮我盯着”开没开、今天的快照、最近替你做的事。 */
+type WakeRow = { userId: number; level: string; watchState: string; snapshot: string; nextWakeAt: Date | null };
+
+async function wakeOne(row: WakeRow, now: Date) {
+  // 先把下次醒来往后挪一段当作“占住”：别的进程同时扫到时只有一个能改成功
+  const claimed = await prisma.agentWatch.updateMany({
+    where: { userId: row.userId, enabled: true, useModel: true, nextWakeAt: row.nextWakeAt },
+    data: { nextWakeAt: new Date(now.getTime() + WAKE_MIN_GAP_MS) },
+  });
+  if (claimed.count !== 1 || !wakeRunner) return;
+  const state = parseWatchState(row.watchState);
+  const today = shanghaiNowParts(now).date;
+  const day = state.day?.date === today ? state.day : { date: today, wakes: 0, messages: 0 };
+  const level = normalizeWatchLevel(row.level);
+  const maxMessages = MAX_MESSAGES_PER_DAY[level];
+  const pending = state.pending ?? [];
+  let decision: WakeDecision | null = null;
+  let failed = false;
+  if (day.wakes >= MAX_WAKES_PER_DAY) {
+    decision = { messages: [], nextCheckAt: outOfQuietHours(new Date(Date.parse(`${today}T23:59:00+08:00`))), note: state.note ?? "" };
+  } else {
+    try {
+      decision = await wakeRunner(row.userId, {
+        now,
+        level,
+        snapshot: parseSnapshot(row.snapshot),
+        pending,
+        note: state.note ?? "",
+        sentToday: day.messages,
+        maxMessages,
+      });
+    } catch (error) {
+      failed = true;
+      console.warn("[agent-watch] wake failed", row.userId, error instanceof Error ? error.message : error);
+    }
+  }
+  // 用不了模型、或者模型这次没回好：新情况照固定格式发出去，不能因为模型丢了提醒
+  if (!decision && pending.length) await sendNotice(row.userId, pending);
+  const allowed = decision ? decision.messages.slice(0, Math.max(0, maxMessages - day.messages)) : [];
+  for (const message of allowed) {
+    await createNotice(row.userId, message, { type: "agent-wake", proactive: true });
+  }
+  const nextWakeAt = decision
+    ? clampNextWake(decision.nextCheckAt, now)
+    : new Date(now.getTime() + (failed ? 60 * 60_000 : WAKE_NO_MODEL_GAP_MS));
+  const latest = parseWatchState((await prisma.agentWatch.findUnique({ where: { userId: row.userId }, select: { watchState: true } }))?.watchState);
+  // 醒着的这会儿又有新情况进来：留着下次说
+  const arrived = (latest.pending ?? []).filter((item) => !pending.some((seen) => seen.key === item.key));
+  const next: WatchState = {
+    ...latest,
+    pending: arrived,
+    note: decision ? decision.note.slice(0, 600) : latest.note,
+    day: { date: today, wakes: day.wakes + 1, messages: day.messages + allowed.length + (!decision && pending.length ? 1 : 0) },
+  };
+  await prisma.agentWatch.updateMany({
+    where: { userId: row.userId, enabled: true },
+    data: { watchState: JSON.stringify(next), nextWakeAt: arrived.length ? now : nextWakeAt },
+  });
+}
+
+let waking = false;
+
+/** 叫醒到点的：模型定的时间到了，或者有新情况等着它说。 */
+export async function runWakes(now = new Date(), isStopping: () => boolean = () => false) {
+  if (waking || !wakeRunner) return 0;
+  const clock = shanghaiClock(now);
+  if (clock < WAKE_HOURS.from || clock >= WAKE_HOURS.to) return 0;
+  waking = true;
+  let done = 0;
+  try {
+    const rows = await prisma.agentWatch.findMany({
+      where: { enabled: true, useModel: true, OR: [{ nextWakeAt: null }, { nextWakeAt: { lte: now } }] },
+      orderBy: { nextWakeAt: { sort: "asc", nulls: "first" } },
+      take: WAKE_BATCH,
+      select: { userId: true, level: true, watchState: true, snapshot: true, nextWakeAt: true },
+    });
+    for (const row of rows) {
+      if (isStopping()) break;
+      try {
+        await wakeOne(row, now);
+        done += 1;
+      } catch (error) {
+        console.warn("[agent-watch] wake failed", row.userId, error instanceof Error ? error.message : error);
+      }
+    }
+  } finally {
+    waking = false;
+  }
+  return done;
+}
+
+export function startProactiveWatch(isStopping: () => boolean) {
+  const timer = setInterval(() => {
+    const now = new Date();
+    void runProactiveWatch(now, isStopping)
+      .catch((error) => console.warn("[agent-watch] tick failed", error instanceof Error ? error.message : error))
+      .then(() => runWakes(new Date(), isStopping))
+      .catch((error) => console.warn("[agent-watch] wakes failed", error instanceof Error ? error.message : error));
+  }, TICK_MS);
+  timer.unref?.();
+}
+
+// ---------- 开关和首页 ----------
+
+export type AgentWatchSettings = { enabled: boolean; level: WatchLevel; useModel: boolean };
+
+/**
+ * 打开、关掉“主动找我”，或者改主动程度、要不要交给模型判断什么时候找你。
+ * 关掉时见过的成绩、发过的提醒和“今天”一并清掉；没给的设置保持原样。
+ */
+export async function setAgentWatch(userId: number, enabled: boolean, options: { level?: WatchLevel; useModel?: boolean } = {}): Promise<AgentWatchSettings> {
+  const patch = {
+    ...(options.level ? { level: normalizeWatchLevel(options.level) } : {}),
+    ...(typeof options.useModel === "boolean" ? { useModel: options.useModel } : {}),
+  };
+  if (enabled) {
+    const row = await prisma.agentWatch.upsert({
+      where: { userId },
+      create: { userId, enabled: true, ...patch },
+      // 改了设置就让模型马上醒来按新的来
+      update: { enabled: true, nextWakeAt: null, ...patch },
+      select: { level: true, useModel: true },
+    });
+    return { enabled: true, level: normalizeWatchLevel(row.level), useModel: row.useModel };
+  }
+  await prisma.agentWatch.updateMany({ where: { userId }, data: { enabled: false, watchState: "", snapshot: "", watchedAt: null, nextWakeAt: null, ...patch } });
+  const row = await prisma.agentWatch.findUnique({ where: { userId }, select: { level: true, useModel: true } });
+  return { enabled: false, level: normalizeWatchLevel(row?.level), useModel: row?.useModel ?? true };
+}
+
+export async function getAgentWatchSettings(userId: number): Promise<AgentWatchSettings> {
+  const row = await prisma.agentWatch.findUnique({ where: { userId }, select: { enabled: true, level: true, useModel: true } }).catch(() => null);
+  return { enabled: Boolean(row?.enabled), level: normalizeWatchLevel(row?.level), useModel: row?.useModel ?? true };
+}
+
+/** 打开拾间AI 首页时：超过这么久没查就当场查一遍。 */
+const PAGE_REFRESH_MS = 15 * 60_000;
+/** 当场查最多等这么久，等不到先给上一份，后台接着查。 */
+const PAGE_WAIT_MS = 9_000;
+
+
+/** 拾间AI 首页要的：“主动找我”开没开、今天的快照、最近替你做的事。 */
 export async function getAssistantToday(userId: number, now = new Date()) {
   const [row, recent] = await Promise.all([
-    prisma.agentWatch.findUnique({ where: { userId }, select: { userId: true, enabled: true, watchState: true, watchedAt: true, snapshot: true } }),
+    prisma.agentWatch.findUnique({ where: { userId }, select: { userId: true, enabled: true, watchState: true, watchedAt: true, snapshot: true, level: true, useModel: true } }),
     prisma.notification.findMany({
       where: { userId, source: AGENT_TASK_NOTICE_SOURCE, createdAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
       orderBy: { createdAt: "desc" },
@@ -484,7 +694,7 @@ export async function getAssistantToday(userId: number, now = new Date()) {
     }
   }
   return {
-    watch: { enabled: Boolean(row?.enabled), checkedAt, refreshing },
+    watch: { enabled: Boolean(row?.enabled), checkedAt, refreshing, level: normalizeWatchLevel(row?.level), useModel: row?.useModel ?? true },
     snapshot,
     recent: recent.map((item) => ({
       id: item.id,
