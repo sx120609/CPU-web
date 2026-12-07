@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { prisma } from "../src/prisma";
 import { buildAiRoutingPatch, buildAiRoutingState } from "../src/services/aiRouting";
 import { shouldFallbackToNextProvider } from "../src/services/modelFallback";
 import {
+  AI_SERVICE_SCENES,
   applyAiServiceAvailability,
   emptyAiServiceFallbacks,
+  getSiteConfig,
+  getStoredSiteConfig,
+  loadFeatures,
   resolveAiServiceCandidatesForScene,
   type AiServiceConfig,
   type SiteConfig,
@@ -38,7 +43,6 @@ function config(disabledIds: string[] = []): SiteConfig {
     smartPostServiceId: "a",
     songReviewServiceId: "a",
     aiReviewServiceId: "a",
-    qqGroupAdReviewServiceId: "a",
     imageReviewServiceId: "a",
     videoReviewServiceId: "a",
     assistantModel: "a-chat",
@@ -58,13 +62,6 @@ function config(disabledIds: string[] = []): SiteConfig {
     aiReviewApiKey: services[0].apiKey,
     aiReviewModel: "a-text",
     aiReviewFallbackModels: "a-text-mini",
-    qqGroupAdReviewProvider: "openai",
-    qqGroupAdReviewApiUrl: services[0].apiUrl,
-    qqGroupAdReviewApiKey: services[0].apiKey,
-    qqGroupAdReviewModel: "a-ad",
-    qqGroupAdReviewFallbackModels: "",
-    qqGroupAdReviewPeakServiceId: "b",
-    qqGroupAdReviewPeakModel: "b-peak",
     imageReviewModel: "a-image",
     imageReviewFallbackModels: "",
     videoReviewModel: "a-video",
@@ -123,12 +120,6 @@ test("只停用回退服务时主线路不变，回退里去掉它", () => {
   assert.equal(effective.aiReviewFallbackModels, "a-text-mini");
   assert.deepEqual(effective.aiServiceFallbacks["text-review"], [{ serviceId: "c", model: "c-text" }]);
   assert.deepEqual(effective.aiServiceFallbacks.assistant, []);
-});
-
-test("高峰服务停用后高峰时段退回普通广告线路", () => {
-  const effective = applyAiServiceAvailability(config(["b"]));
-  assert.equal(effective.qqGroupAdReviewPeakServiceId, "a");
-  assert.equal(effective.qqGroupAdReviewPeakModel, "");
 });
 
 test("直接按存储的配置取候选服务时同样跳过停用的服务", () => {
@@ -202,4 +193,134 @@ test("密钥失效和欠费也换下一个服务，请求本身的问题不换",
   assert.equal(shouldFallbackToNextProvider(403, "Insufficient Balance"), true);
   assert.equal(shouldFallbackToNextProvider(400, "invalid image input"), false);
   assert.equal(shouldFallbackToNextProvider(403, "content policy"), false);
+});
+
+test("库里还留着已下线的 QQ 群广告场景时照常加载，其余场景的线路不变", async () => {
+  const siteSetting = prisma.siteSetting;
+  const originalFindMany = siteSetting.findMany;
+  const originalUpdate = siteSetting.update;
+  const [a, b, c] = ["a", "b", "c"].map((id) => service(id));
+  const retiredService = {
+    id: "qq-group-ad",
+    name: "QQ群广告服务",
+    provider: "ollama",
+    apiUrl: "http://ollama.internal:11434",
+    apiKey: "",
+  };
+  const fallbacks = {
+    assistant: [{ serviceId: "b", model: "" }],
+    "learning-assistant": [{ serviceId: "c", model: "c-learn" }],
+    "smart-post": [],
+    "text-review": [{ serviceId: "b", model: "b-text" }, { serviceId: "c", model: "c-text" }],
+    "song-review": [],
+    "image-review": [{ serviceId: "c", model: "c-image" }],
+    "video-review": [],
+  };
+  const current: Record<string, string> = {
+    "forum.anonymous.policyVersion": "new-user-weekly-v2",
+    "ai.services": JSON.stringify([a, b, c]),
+    "ai.serviceFallbacks": JSON.stringify(fallbacks),
+    "assistant.serviceId": "a",
+    "assistant.learningServiceId": "a",
+    "assistant.model": "a-chat",
+    "assistant.learningModel": "a-learn",
+    "ai.smartPost.serviceId": "b",
+    "ai.smartPost.model": "b-post",
+    "ai.songReview.config": JSON.stringify({ enabled: true, serviceId: "c", model: "c-song", fallbackModels: "", rules: "只收中文歌" }),
+    "ai.review.serviceId": "a",
+    "ai.review.enabled": "on",
+    "ai.review.model": "a-text",
+    "ai.review.threshold": "30",
+    "ai.imageReview.serviceId": "b",
+    "ai.imageReview.enabled": "on",
+    "ai.imageReview.model": "b-image",
+    "ai.imageReview.threshold": "40",
+    "ai.videoReview.serviceId": "c",
+    "ai.videoReview.model": "c-video",
+  };
+  // 下线前的库：服务列表和回退里都有这个场景，另有它的全部独立设置行。
+  const withRetiredScene: Record<string, string> = {
+    ...current,
+    "ai.services": JSON.stringify([a, retiredService, b, c]),
+    "ai.serviceFallbacks": JSON.stringify({ ...fallbacks, "qq-group-ad": [{ serviceId: "b", model: "b-ad" }] }),
+    "ai.qqGroupAdReview.serviceId": "qq-group-ad",
+    "ai.qqGroupAdReview.enabled": "on",
+    "ai.qqGroupAdReview.provider": "ollama",
+    "ai.qqGroupAdReview.apiUrl": "http://ollama.internal:11434",
+    "ai.qqGroupAdReview.model": "qwen3:8b",
+    "ai.qqGroupAdReview.fallbackModels": "qwen3:4b",
+    "ai.qqGroupAdReview.apiKey": "",
+    "ai.qqGroupAdReview.peak.enabled": "on",
+    "ai.qqGroupAdReview.peak.start": "00:30",
+    "ai.qqGroupAdReview.peak.end": "08:30",
+    "ai.qqGroupAdReview.peak.serviceId": "b",
+    "ai.qqGroupAdReview.peak.model": "b-peak",
+    "ai.qqGroupAdReview.systemPrompt": "旧的广告过滤提示词",
+    "ai.qqGroupAdReview.userPrompt": "消息内容：{{content}}",
+    "ai.qqGroupAdReview.threshold": "70",
+  };
+  let requestedKeys: string[] = [];
+  const writes: unknown[] = [];
+  // 不按请求的键过滤，原样把所有行交给加载逻辑：既看它不再去取这些行，也看取到了不会出错。
+  const load = async (stored: Record<string, string>) => {
+    siteSetting.findMany = (async (args: { where?: { key?: { in?: string[] } } }) => {
+      requestedKeys = args.where?.key?.in ?? [];
+      return Object.entries(stored).map(([key, value]) => ({ key, value }));
+    }) as typeof siteSetting.findMany;
+    await loadFeatures();
+  };
+  const routes = () => Object.fromEntries(AI_SERVICE_SCENES.map((scene) => [
+    scene,
+    resolveAiServiceCandidatesForScene(getSiteConfig(), scene).map((candidate) => [candidate.serviceId, candidate.model ?? ""]),
+  ]));
+
+  try {
+    siteSetting.update = (async (args: unknown) => {
+      writes.push(args);
+      return {};
+    }) as unknown as typeof siteSetting.update;
+
+    await load(current);
+    const expectedConfig = getStoredSiteConfig();
+    const expectedRoutes = routes();
+    assert.deepEqual(expectedRoutes, {
+      assistant: [["a", ""], ["b", ""]],
+      "learning-assistant": [["a", ""], ["c", "c-learn"]],
+      "smart-post": [["b", ""]],
+      "text-review": [["a", ""], ["b", "b-text"], ["c", "c-text"]],
+      "song-review": [["c", ""]],
+      "image-review": [["b", ""], ["c", "c-image"]],
+      "video-review": [["c", ""]],
+    });
+
+    await load(withRetiredScene);
+    const stored = getStoredSiteConfig();
+    assert.deepEqual(requestedKeys.filter((key) => key.startsWith("ai.qqGroupAdReview.")), []);
+    assert.deepEqual(stored.aiServices.map((item) => item.id), ["a", "b", "c"]);
+    assert.deepEqual(Object.keys(stored.aiServiceFallbacks).sort(), [...AI_SERVICE_SCENES].sort());
+    assert.deepEqual(Object.keys(stored).filter((key) => /qqGroupAd/i.test(key)), []);
+    assert.deepEqual(routes(), expectedRoutes);
+    assert.deepEqual(stored, expectedConfig, "其余场景的服务、模型、开关和阈值都和没有这些旧数据时一样");
+    assert.equal(stored.aiReviewModel, "a-text");
+    assert.equal(stored.aiReviewThreshold, 30);
+    assert.equal(stored.imageReviewModel, "b-image");
+    assert.equal(stored.imageReviewThreshold, 40);
+    assert.equal(stored.songReviewModel, "c-song");
+    assert.equal(stored.smartPostModel, "b-post");
+    assert.equal(stored.videoReviewModel, "c-video");
+    assert.equal(stored.assistantModel, "a-chat");
+
+    // 旧服务被别的场景接着用时不能去掉，否则那个场景会被改到别的服务上。
+    await load({ ...withRetiredScene, "ai.imageReview.serviceId": "qq-group-ad" });
+    const reused = getStoredSiteConfig();
+    assert.deepEqual(reused.aiServices.map((item) => item.id), ["a", "qq-group-ad", "b", "c"]);
+    assert.equal(reused.imageReviewServiceId, "qq-group-ad");
+    assert.equal(reused.imageReviewApiUrl, "http://ollama.internal:11434");
+    assert.deepEqual(routes(), { ...expectedRoutes, "image-review": [["qq-group-ad", ""], ["c", "c-image"]] });
+
+    assert.deepEqual(writes, [], "加载旧数据时不改写数据库");
+  } finally {
+    siteSetting.findMany = originalFindMany;
+    siteSetting.update = originalUpdate;
+  }
 });

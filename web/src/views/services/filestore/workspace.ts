@@ -26,11 +26,7 @@ import {
   createFilestoreDraft,
   fileTotal,
   formatDateForInput,
-  makeFilestoreField,
-  makeFilestoreSurveyField,
-  normalizeSurveyFieldId,
   openDirectUrl,
-  previewStoredFileName,
   renderFilestoreTemplate,
   requestErrorMessage,
   saveBlob,
@@ -64,14 +60,6 @@ class BusyCanceledError extends Error {
     this.name = "BusyCanceledError";
   }
 }
-
-export const filestoreEditorSteps = [
-  { value: 1, label: "基本信息" },
-  { value: 2, label: "身份字段" },
-  { value: 3, label: "问卷题目" },
-  { value: 4, label: "上传规则" },
-  { value: 5, label: "核对名单" },
-] as const;
 
 export type FilestoreWorkspace = ReturnType<typeof useFilestoreWorkspace>;
 export const filestoreWorkspaceKey: InjectionKey<FilestoreWorkspace> = Symbol("filestore-workspace");
@@ -118,8 +106,7 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
   const editorVisible = ref(false);
   const editorMode = ref<"create" | "edit">("create");
   const editingId = ref<number | null>(null);
-  const currentStep = ref(1);
-  const templateKey = ref("builtin:0");
+  const originalRenameTemplate = ref("");
   const draft = reactive<FilestoreDraft>(createFilestoreDraft());
 
   const selectedTaskId = computed(() => {
@@ -166,14 +153,6 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     ...builtInFilestoreTemplates.map((template, index) => ({ key: `builtin:${index}`, label: template.name, template, custom: false })),
     ...settings.value.taskTemplates.map((template) => ({ key: `custom:${template.id}`, label: template.name, template, custom: true })),
   ]);
-  const renamePreview = computed(() => {
-    const data = sampleData();
-    const first = previewStoredFileName(draft.renameTemplate, data, "材料.jpg", 1, 3);
-    const second = previewStoredFileName(draft.renameTemplate, data, "材料.jpg", 2, 3);
-    return `${first} / ${second}`;
-  });
-  const folderPreview = computed(() => renderFilestoreTemplate(draft.folderTemplate, sampleData()));
-
   onMounted(() => {
     void load();
   });
@@ -324,13 +303,9 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     }).then(({ value: input }) => String(input || "").trim()).catch(() => null);
   }
 
-  function sampleData() {
-    return Object.fromEntries(draft.fields.map((field) => [field.key || field.id, field.placeholder || field.label || "示例"]));
-  }
-
   function openEditor(task?: FilestoreTask | null) {
     Object.assign(draft, createFilestoreDraft());
-    currentStep.value = 1;
+    originalRenameTemplate.value = "";
     if (task) {
       editorMode.value = "edit";
       editingId.value = task.id;
@@ -344,6 +319,7 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
       draft.maxSizeMb = task.fileRules.maxSizeMb;
       draft.maxCount = task.fileRules.maxCount;
       draft.renameTemplate = task.renameTemplate;
+      originalRenameTemplate.value = task.renameTemplate;
       draft.folderTemplate = task.folderTemplate;
       draft.expectedEntries = task.expectedEntries || "";
     } else {
@@ -353,36 +329,15 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     editorVisible.value = true;
   }
 
-  function applySelectedTemplate() {
-    const template = templateOptions.value.find((item) => item.key === templateKey.value)?.template;
-    if (!template) return;
-    applyTemplateToDraft(draft, template, editorMode.value === "create");
-    ElMessage.success("模板已应用");
-  }
-
-  function addDraftField() {
-    draft.fields.push(makeFilestoreField(draft.fields.length));
-  }
-
-  function addSurveyField() {
-    draft.surveyFields.push(makeFilestoreSurveyField(draft.surveyFields.length));
-  }
-
-  function duplicateSurveyField(index: number) {
-    const source = draft.surveyFields[index];
-    if (!source) return;
-    draft.surveyFields.splice(index + 1, 0, {
-      ...source,
-      id: normalizeSurveyFieldId(`${source.id || "q"}_copy_${Date.now().toString(36).slice(-4)}`),
-      label: source.label ? `${source.label} 副本` : "",
-      options: [...(source.options || [])],
-      branching: source.branching ? { ...source.branching } : undefined,
-    });
+  function applyTemplate(template: FilestoreTemplate) {
+    applyTemplateToDraft(draft, template, false);
+    ElMessage.success(`已套用「${template.name}」`);
   }
 
   function normalizeSurveyField(field: FilestoreSurveyField) {
     if (field.type === "single" || field.type === "multiple") {
       if (!field.options?.length) field.options = ["选项1", "选项2"];
+      if (field.type === "multiple") field.branching = undefined;
     } else {
       field.options = undefined;
       field.branching = undefined;
@@ -400,19 +355,11 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     }
   }
 
-  function setSurveyOptions(field: FilestoreSurveyField, value: string) {
-    field.options = value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
-  }
-
-  function insertToken(target: "renameTemplate" | "folderTemplate", token: string) {
-    draft[target] = `${draft[target] || ""}${token}`;
-  }
-
   async function saveTask() {
     const message = validateFilestoreDraft(draft);
     if (message) {
       ElMessage.error(message);
-      return;
+      return false;
     }
     saving.value = true;
     try {
@@ -425,8 +372,10 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
       tasks.value = await filestoreApi.tasks();
       if (selectedTaskId.value === saved.id) await loadDetail(saved.id);
       else openTask(saved.id, { replace: options.autoSelectFirst.value });
+      return true;
     } catch (error) {
       ElMessage.error(requestErrorMessage(error, "保存失败"));
+      return false;
     } finally {
       saving.value = false;
     }
@@ -447,15 +396,15 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
   }
 
   async function generateRegex(field: FilestoreField) {
-    const prompt = await promptValue("AI 生成正则", "描述这个字段的校验规则，例如：必须是 10 位数字", "", "生成");
+    const prompt = await promptValue("用 AI 写规则", `用一句话描述「${field.label || "这个字段"}」应该怎么填，例如：以 2024 开头的 10 位数字`, "", "生成");
     if (!prompt) return;
     try {
       const result = await filestoreApi.generateRegex(prompt);
       field.pattern = result.regex || field.pattern;
       field.placeholder = result.placeholder || field.placeholder;
-      ElMessage.success(result.description || "正则已生成");
+      ElMessage.success(result.description || "规则已生成");
     } catch (error) {
-      ElMessage.error(requestErrorMessage(error, "正则生成失败"));
+      ElMessage.error(requestErrorMessage(error, "规则生成失败"));
     }
   }
 
@@ -487,16 +436,14 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     }
   }
 
-  async function deleteSelectedTemplate() {
-    if (!viewer.value?.isManager || !templateKey.value.startsWith("custom:")) return;
-    const id = Number(templateKey.value.slice("custom:".length));
+  async function deleteTemplate(id: number) {
+    if (!viewer.value?.isManager) return;
     const target = settings.value.taskTemplates.find((item) => item.id === id);
     if (!target || !await confirmAction("删除模板", `删除全局模板「${target.name}」？`, "删除")) return;
     try {
       settings.value = await filestoreApi.saveSettings({
         taskTemplates: settings.value.taskTemplates.filter((item) => item.id !== id),
       });
-      templateKey.value = "builtin:0";
       ElMessage.success("模板已删除");
     } catch (error) {
       ElMessage.error(requestErrorMessage(error, "模板删除失败"));
@@ -547,7 +494,7 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
 
   function zipEntryPath(task: FilestoreTask, submission: FilestoreSubmission, file: FilestoreFile) {
     if (submission.files.length <= 1) return zipSafePathSegment(file.storedName);
-    const folder = renderFilestoreTemplate(task.folderTemplate || "{name}-{student_id}", submission.data);
+    const folder = renderFilestoreTemplate(task.folderTemplate || "{name}-{student_id}", namingData(submission));
     return `${folder}/${zipSafePathSegment(file.storedName)}`;
   }
 
@@ -632,6 +579,11 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     } finally {
       repairing.value = false;
     }
+  }
+
+  function namingData(submission: FilestoreSubmission) {
+    const answers = Object.fromEntries(Object.entries(submission.answers || {}).map(([key, value]) => [key, Array.isArray(value) ? value.join("、") : String(value ?? "")]));
+    return { ...answers, ...submission.data };
   }
 
   function escapeHtml(value = "") {
@@ -786,30 +738,22 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     busy,
     editorVisible,
     editorMode,
-    currentStep,
-    templateKey,
+    originalRenameTemplate,
     templateOptions,
     draft,
-    renamePreview,
-    folderPreview,
     load,
     refreshDetail,
     openTask,
     clearTaskQuery,
     cancelBusy,
     openEditor,
-    applySelectedTemplate,
-    addDraftField,
-    addSurveyField,
-    duplicateSurveyField,
+    applyTemplate,
     normalizeSurveyField,
-    setSurveyOptions,
-    insertToken,
     saveTask,
     deleteTask,
     generateRegex,
     saveTemplateFromDraft,
-    deleteSelectedTemplate,
+    deleteTemplate,
     copyLink,
     copyMissing,
     openFileManager,

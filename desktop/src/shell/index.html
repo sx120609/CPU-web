@@ -27,7 +27,11 @@
       <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.9 10l6.6 2-6.6 2L12 20.5 10.1 14l-6.6-2 6.6-2z" /></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10.5 5 5 5-5" /><path d="M5 20h14" /></symbol>
       <symbol id="i-tray" viewBox="0 0 24 24"><path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5" /><path d="M6 5h12l2.5 8.5V19h-17v-5.5z" /></symbol>
+      <symbol id="i-node" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2" /><path d="M9 20h6" /><path d="M12 16v4" /><path d="m9.5 9 2 1.6-2 1.6" /><path d="M13 12.4h2" /></symbol>
       <symbol id="i-external" viewBox="0 0 24 24"><path d="M8 16 16 8" /><path d="M9 8h7v7" /></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17" /><path d="M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5S9.6 5.8 12 3.5z" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></symbol>
+      <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M6 4.5 18.5 11l-5.2 1.6-1.9 5.4z" /></symbol>
     </svg>
 
     <!-- 首启引导。主进程在引导走完前不创建任何内容视图，所以这一页不会被压住 -->
@@ -109,6 +113,48 @@
       </div>
     </header>
 
+    <!-- AI 浏览器。地址栏画在内容视图上方（高度必须与 electron/tabs.ts 的 BROWSER_BAR_HEIGHT 一致）；
+         还没打开网页时主进程把视图藏起来，露出下面的起始页 -->
+    <section class="browser" id="browser" data-busy="false" hidden>
+      <div class="browser-bar">
+        <button class="chrome-button" id="browser-back" type="button" title="后退" aria-label="后退"><svg class="icon"><use href="#i-back" /></svg></button>
+        <button class="chrome-button" id="browser-forward" type="button" title="前进" aria-label="前进"><svg class="icon"><use href="#i-chevron" /></svg></button>
+        <button class="chrome-button" id="browser-reload" type="button" title="重新加载" aria-label="重新加载"><svg class="icon"><use id="browser-reload-icon" href="#i-reload" /></svg></button>
+        <form class="browser-address" id="browser-form">
+          <svg class="icon"><use id="browser-address-icon" href="#i-globe" /></svg>
+          <input id="browser-url" type="text" autocomplete="off" spellcheck="false" placeholder="输入网址，或者直接输入要搜的内容" aria-label="地址栏" />
+        </form>
+        <span class="browser-activity" id="browser-activity" hidden>
+          <svg class="icon"><use href="#i-cursor" /></svg><span id="browser-activity-text">拾间AI 正在操作</span>
+        </span>
+        <button class="chrome-button" id="browser-external" type="button" title="用系统浏览器打开这一页" aria-label="用系统浏览器打开这一页"><svg class="icon"><use href="#i-external" /></svg></button>
+      </div>
+      <div class="browser-progress" id="browser-progress" hidden></div>
+      <div class="browser-body">
+        <div class="browser-start" id="browser-start">
+          <div class="browser-start-inner">
+            <span class="browser-mark"><svg class="icon"><use href="#i-globe" /></svg></span>
+            <h1>AI 浏览器</h1>
+            <p class="browser-lead">拾间AI 做任务时在这里打开网页、读内容、点击和填写。你可以看着它做，也可以随时自己接手。</p>
+            <form class="browser-search" id="browser-start-form">
+              <input class="control" id="browser-start-url" type="text" autocomplete="off" spellcheck="false" placeholder="输入网址，或者直接输入要搜的内容" aria-label="网址或搜索内容" />
+              <button class="btn btn-primary" type="submit">打开</button>
+            </form>
+            <p class="browser-error" id="browser-error" hidden></p>
+            <ul class="group browser-facts">
+              <li class="row"><span class="row-text"><strong>先在这里登录，任务才读得到</strong><small>知网、图书馆这类要登录的网站，在这里自己登录一次，之后任务带着这份登录去读</small></span></li>
+              <li class="row"><span class="row-text"><strong>密码和验证码它不碰</strong><small>密码、验证码、支付信息任务不会代填，要你自己在这里填</small></span></li>
+              <li class="row"><span class="row-text"><strong>和主站、网课互不相通</strong><small>这里的登录状态单独存放；任务去不了本机和局域网里的地址</small></span></li>
+            </ul>
+            <div class="browser-node">
+              <span class="dot" id="browser-node-dot"></span><span id="browser-node-text">拾间节点未开启，任务还用不了这个浏览器</span>
+              <button class="btn btn-quiet" id="browser-node-settings" type="button">节点设置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 工具页。它不是浮层：切到工具标签时主进程会把内容视图藏起来，露出这一页 -->
     <main class="workspace" id="workspace" hidden>
       <aside class="sidebar">
@@ -119,6 +165,7 @@
         <nav class="side-nav" aria-label="工具页分区">
           <button class="side-item" type="button" data-pane-link="overview"><svg class="icon"><use href="#i-grid" /></svg>概览</button>
           <button class="side-item" type="button" data-pane-link="assistant"><svg class="icon"><use href="#i-book" /></svg>网课助手</button>
+          <button class="side-item" type="button" data-pane-link="node"><svg class="icon"><use href="#i-node" /></svg>拾间节点</button>
           <button class="side-item" type="button" data-pane-link="campus"><svg class="icon"><use href="#i-wifi" /></svg>校园网</button>
           <button class="side-item" type="button" data-pane-link="account"><svg class="icon"><use href="#i-user" /></svg>账号与额度</button>
           <button class="side-item" type="button" data-pane-link="general"><svg class="icon"><use href="#i-power" /></svg>启动与后台</button>
@@ -315,6 +362,75 @@
               <details class="logs">
                 <summary>连接日志</summary>
                 <pre id="campus-logs"></pre>
+              </details>
+            </div>
+          </section>
+
+          <!-- ======================================================== 拾间节点 -->
+          <section class="pane" data-pane="node" hidden>
+            <header class="pane-head">
+              <h1>拾间节点</h1>
+              <p>开启后，拾间AI 的任务可以借这台电脑上网查资料、操作网页、把结果存成文件。电脑开着、客户端在运行时才有效。</p>
+            </header>
+
+            <div class="group">
+              <label class="row switch">
+                <span class="row-text"><strong>开启拾间节点</strong><small>只主动连接主站，只执行你自己账号发起的任务</small></span>
+                <input type="checkbox" id="node-enabled" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </label>
+              <div class="row">
+                <span class="row-text"><strong>当前状态</strong><small id="node-hint"></small></span>
+                <button class="btn btn-quiet" id="node-reconnect" type="button" hidden>在这台电脑上接管</button>
+                <button class="btn btn-quiet" id="node-open-assistant" type="button" hidden>去拾间AI 开任务</button>
+                <span class="pill" id="node-pill">未开启</span>
+              </div>
+            </div>
+
+            <div id="node-body" hidden>
+              <h2 class="caption">权限</h2>
+              <div class="group">
+                <label class="row switch">
+                  <span class="row-text"><strong>完全权限</strong><small id="node-full-hint">关着时，任务只能用 AI 浏览器和下面的工作文件夹</small></span>
+                  <input type="checkbox" id="node-full-access" />
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </label>
+              </div>
+
+              <h2 class="caption">工作文件夹</h2>
+              <div class="group">
+                <div class="row">
+                  <span class="row-text"><strong class="row-path" id="node-workspace">—</strong><small id="node-workspace-hint">任务只能在这个文件夹里读写文本、存放下载的文档，不会覆盖已有的文件</small></span>
+                </div>
+                <div class="row row-actions">
+                  <button class="btn btn-quiet" id="node-workspace-reset" type="button" hidden>恢复默认</button>
+                  <button class="btn" id="node-workspace-open" type="button">打开文件夹</button>
+                  <button class="btn" id="node-workspace-choose" type="button">更换</button>
+                </div>
+              </div>
+
+              <h2 class="caption">AI 浏览器</h2>
+              <div class="group">
+                <label class="row switch">
+                  <span class="row-text"><strong>允许操作网页</strong><small>开启后任务可以在网页上点击、填写和提交；密码、验证码和支付信息不会代填</small></span>
+                  <input type="checkbox" id="node-interactive" />
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </label>
+                <label class="row">
+                  <span class="row-text"><strong>登录网站</strong><small>想让任务读到登录后的内容，填上网址打开，在 AI 浏览器标签里自己登录一次</small></span>
+                  <input class="control control-text" type="text" id="node-url" autocomplete="off" spellcheck="false" placeholder="例如 www.cnki.net" />
+                </label>
+                <div class="row row-actions">
+                  <button class="btn btn-quiet btn-danger" id="node-browser-clear" type="button">退出所有网站的登录</button>
+                  <button class="btn" id="node-browser-show" type="button">打开 AI 浏览器</button>
+                  <button class="btn btn-primary" id="node-browser-open" type="button">打开</button>
+                </div>
+              </div>
+              <p class="footnote">AI 浏览器是窗口顶上的一个标签页：任务在里面打开、读取网页，也可以点击、填写和下载文件，你随时可以切过去看，或者自己接手。它去不了本机和局域网里的地址；密码、验证码和支付信息任务不会代填。里面的登录状态和主站、网课互不相通。</p>
+
+              <details class="logs">
+                <summary>最近操作</summary>
+                <pre id="node-recent"></pre>
               </details>
             </div>
           </section>

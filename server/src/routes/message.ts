@@ -145,7 +145,9 @@ messageRouter.get("/settings", async (req, res, next) => {
     const userId = req.user!.userId;
     let s = await prisma.messageSetting.findUnique({ where: { userId } });
     if (!s) s = await prisma.messageSetting.create({ data: { userId } });
-    ok(res, s);
+    // qqBotNotifyEnabled 是已停用的 QQ 机器人留下的列，不再对外给出
+    const { qqBotNotifyEnabled: _retired, ...settings } = s;
+    ok(res, settings);
   } catch (e) { next(e); }
 });
 
@@ -154,7 +156,6 @@ messageRouter.patch(
   validate(z.object({
     quietStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
     quietEnd: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-    qqBotNotifyEnabled: z.boolean().optional(),
     wechatNotifyEnabled: z.boolean().optional(),
     subscribeReply: z.boolean().optional(),
     subscribeLike: z.boolean().optional(),

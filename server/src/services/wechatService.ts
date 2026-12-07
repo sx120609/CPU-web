@@ -1,3 +1,4 @@
+import { freeAiUnavailableMessage } from "./aiCost";
 import { DEFAULT_SCHOOL_ID, PLATFORM_BRAND } from "../schools/registry";
 import crypto from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
@@ -9,8 +10,7 @@ import { normalizeAiImageDataUrl } from "./aiImageValidation";
 import { transcribeAudioBuffer } from "./audioTranscription";
 import { runWithDistributedLock } from "./cache";
 import { prepareMediaLocalFileForProcessing } from "./mediaStorage";
-import { appendQqBotAiDisclosure } from "./qqbot/dailyAssistant";
-import { renderQqBotAiReplyImage } from "./qqbot/aiReplyImage";
+import { appendAssistantReplyDisclosure, renderAssistantReplyImage } from "./assistantReply/image";
 import { getFeatures, getSiteOrigin } from "./siteSettings";
 import {
   loadWechatSchedule,
@@ -850,7 +850,8 @@ function queueWechatScheduleReply(
 }
 
 async function sendWechatAssistantReply(openId: string, userId: number | null, input: WechatAssistantReplyInput) {
-  const response = await askCampusAssistant({
+  const budgetMessage = await freeAiUnavailableMessage();
+  const response: CampusAssistantResponse = budgetMessage ? { answer: budgetMessage, actions: [], suggestions: [], fallback: true } : await askCampusAssistant({
     message: input.question.trim(),
     history: [],
     images: input.images,
@@ -1023,11 +1024,11 @@ export function renderWechatAssistantReplyMarkdown(response: CampusAssistantResp
   if (actions.length) {
     lines.push("", "相关入口：", ...actions.map((action) => `· ${action.label}：${action.url}`));
   }
-  return appendQqBotAiDisclosure(lines.join("\n"));
+  return appendAssistantReplyDisclosure(lines.join("\n"));
 }
 
 export function renderWechatAssistantReplyImage(response: CampusAssistantResponse) {
-  return renderQqBotAiReplyImage(renderWechatAssistantReplyMarkdown(response), { qrCodeEnabled: false });
+  return renderAssistantReplyImage(renderWechatAssistantReplyMarkdown(response), { qrCodeEnabled: false });
 }
 
 export async function sendWechatTestMessage(openId: string, content: string) {

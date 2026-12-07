@@ -9,6 +9,8 @@
         <el-radio-button value="routing">服务线路</el-radio-button>
         <el-radio-button value="configuration">功能与审核</el-radio-button>
         <el-radio-button value="usage">使用日志</el-radio-button>
+        <el-radio-button value="cost">成本与预算</el-radio-button>
+        <el-radio-button value="tasks">任务</el-radio-button>
         <el-radio-button value="quota">额度与策略</el-radio-button>
         <el-radio-button value="answer-bank">学习通题库</el-radio-button>
       </el-radio-group>
@@ -17,6 +19,8 @@
     <AiRoutingPane v-if="section === 'routing'" />
     <AiReviewPane v-else-if="section === 'configuration'" />
     <AiUsagePane v-else-if="section === 'usage'" />
+    <AiCostPane v-else-if="section === 'cost'" />
+    <AiAgentTaskPane v-else-if="section === 'tasks'" />
     <LearningAnswerBankPane v-else-if="section === 'answer-bank'" />
     <AiQuotaPane v-else />
   </div>
@@ -28,10 +32,12 @@ import { defineAsyncComponent, ref } from "vue";
 const AiRoutingPane = defineAsyncComponent(() => import("./AiRoutingPane.vue"));
 const AiReviewPane = defineAsyncComponent(() => import("./AiReviewPane.vue"));
 const AiUsagePane = defineAsyncComponent(() => import("./AiUsagePane.vue"));
+const AiCostPane = defineAsyncComponent(() => import("./AiCostPane.vue"));
 const AiQuotaPane = defineAsyncComponent(() => import("./AiQuotaPane.vue"));
+const AiAgentTaskPane = defineAsyncComponent(() => import("./AiAgentTaskPane.vue"));
 const LearningAnswerBankPane = defineAsyncComponent(() => import("./LearningAnswerBankPane.vue"));
 
-const section = ref<"routing" | "configuration" | "usage" | "quota" | "answer-bank">("routing");
+const section = ref<"routing" | "configuration" | "usage" | "cost" | "tasks" | "quota" | "answer-bank">("routing");
 </script>
 
 <style scoped>

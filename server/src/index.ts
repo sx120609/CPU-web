@@ -3,9 +3,11 @@ import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { createApp, startAppWorkers } from "./app";
 import { getAndroidUpdateRequirement } from "./services/androidUpdateRequirement";
 import { waitForBackgroundOwnership } from "./utils/deploymentWorkers";
+import { startAgentTaskRunner } from "./services/agentTask/service";
 import { config } from "./config";
 import { ensureBuiltinBoards } from "./services/defaultBoards";
 import { ensureCollegeFeedSources } from "./services/collegeFeedSources";
+import { repairPortalDepartmentBoards } from "./services/portalNoticeCrawler";
 import { startScheduler } from "./services/schoolCrawler";
 import { loadFeatures } from "./services/siteSettings";
 import { loadSchoolModuleOverrides } from "./schools/modules";
@@ -17,7 +19,6 @@ import { attachJwxtAgentGateway } from "./services/jwxtAgentGateway";
 import { remoteGateway } from "./services/jwxtGatewayTransport";
 import { loadJwxtAgentRuntimeConfig } from "./services/jwxtAgentConfig";
 import { attachVoiceHubGateway, voiceHubProxyConfig } from "./services/voiceHubProxy";
-import { attachQqBotWebSocketGateway } from "./services/qqbot/connection";
 import { startAccountDeletionWorker } from "./services/accountDeletion";
 import { drainTopicViews } from "./services/topicViewCounter";
 import { backfillTreeholeNotifyCategories } from "./services/treeholeNotifyChannels";
@@ -47,6 +48,13 @@ async function start() {
   });
   if (createdColleges.length) {
     console.log(`🕷️  已补充学院通知源: ${createdColleges.map((college) => college.name).join("、")}`);
+  }
+  const repairedPortalBoards = await repairPortalDepartmentBoards().catch((e) => {
+    console.warn("repairPortalDepartmentBoards failed:", e?.message);
+    return 0;
+  });
+  if (repairedPortalBoards > 0) {
+    console.log(`🧹  已清理门户部门名称异常板块: ${repairedPortalBoards} 个`);
   }
   // 补不上只是树洞提醒暂时不转发到 QQ／微信，不影响启动，下次启动再试。
   await backfillTreeholeNotifyCategories().catch((e) => {
@@ -83,7 +91,6 @@ async function start() {
   if (remoteGateway) await remoteGateway.start();
   const server = createServer(app);
   attachJwxtAgentGateway(server);
-  attachQqBotWebSocketGateway(server);
   attachVoiceHubGateway(server);
 
   let shuttingDown = false;
@@ -121,6 +128,7 @@ async function start() {
     console.log(`   药苑之声:           http://localhost:${config.port}${voiceHubProxyConfig.path}`);
     console.log("   宿舍电费查询:       远程校园 Agent");
     waitForBackgroundOwnership(() => {
+      startAgentTaskRunner();
       startAppWorkers();
       startScheduler();
       startAccountDeletionWorker();

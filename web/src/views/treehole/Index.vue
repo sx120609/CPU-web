@@ -20,7 +20,7 @@
     </div>
 
     <template v-else-if="me">
-      <!-- 知情同意：不勾选不能留言、预约和进宣泄室 -->
+      <!-- 知情同意：不勾选不能留言、预约和进社群 -->
       <section v-if="!me.consent.agreed" class="th-group th-consent">
         <h2 class="th-h2">进入树洞前，请先了解这些</h2>
         <ul>
@@ -28,6 +28,7 @@
           <li><strong>你全程匿名。</strong>每条留言、每次预约都会生成新的虚拟 ID，小艾绒看不到你的学号、姓名和手机号；每段对话严格隔离。</li>
           <li><strong>遇到危机情况</strong>，小艾绒会引导你联系学校心理发展中心，必要时转介给中心老师。</li>
           <li><strong>记录会留存</strong>，只有你本人、回复你的小艾绒和社团核心管理员可以查看，用于陪伴跟进和危机追溯。</li>
+          <li><strong>心理支持社群里的文字会先经过自动审核</strong>（词库和 AI 服务），用来拦下辱骂、政治敏感等内容；审核时只发送这条消息的文字，不带你的身份信息，也不留审核日志。留言倾诉和线下预约的内容不会交给 AI。</li>
           <li>只有在评估存在严重安全风险、需要线下干预时，经两名核心管理员共同审批，才会查看你在{{ site.brandName }}的账号信息，全程记录在案。</li>
         </ul>
         <el-checkbox v-model="agree">我已阅读并同意以上说明</el-checkbox>
@@ -43,6 +44,11 @@
         <div v-else-if="!me.eligible" class="th-notice is-warn">
           树洞仅面向在校同学，请先退出后用“学校账号登录”进入{{ site.brandName }}。
         </div>
+
+        <router-link v-for="chat in unreadChats" :key="chat.id" class="th-notice th-chat-notice" :to="`/treehole/session/${chat.id}`">
+          <span><strong>{{ chat.host?.name || "小艾绒" }}</strong> 想单独和你聊聊<template v-if="chat.fromRoom">（来自「{{ chat.fromRoom.name }}」）</template></span>
+          <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+        </router-link>
 
         <section v-if="me.canStart && me.eligible" class="th-start" aria-label="树洞服务">
           <button type="button" class="th-start-card" @click="openMessage">
@@ -71,7 +77,7 @@
           <button type="button" class="th-start-card" @click="router.push('/treehole/rooms')">
             <span class="th-start-icon" data-hue="amber"><el-icon><ChatLineRound /></el-icon></span>
             <span class="th-start-copy">
-              <strong>主题宣泄室</strong>
+              <strong>心理支持社群</strong>
               <span>按困扰找到同主题的房间，和有相似经历的同学匿名聊聊。</span>
             </span>
             <el-icon class="th-start-arrow" aria-hidden="true"><ArrowRight /></el-icon>
@@ -98,7 +104,7 @@
 
         <section v-if="me.rooms.length" class="th-group th-group--flush">
           <div class="th-group-head">
-            <h2 class="th-h2">我的宣泄室</h2>
+            <h2 class="th-h2">我的社群</h2>
             <router-link class="th-muted" to="/treehole/rooms">找更多主题</router-link>
           </div>
           <div class="th-rows">
@@ -117,7 +123,7 @@
 
         <section v-if="me.sessions.length" class="th-group th-group--flush">
           <div class="th-group-head">
-            <h2 class="th-h2">我的留言</h2>
+            <h2 class="th-h2">{{ me.sessions.some((session) => session.startedBy === "host") ? "我的留言和私聊" : "我的留言" }}</h2>
             <span class="th-muted">只有你自己能看到这些记录</span>
           </div>
           <div class="th-rows">
@@ -125,10 +131,15 @@
               <div class="th-row-copy">
                 <div class="th-row-title">
                   {{ session.host ? session.host.name : "等待小艾绒认领" }}
-                  <em class="th-chip" :class="claimStatusTone(session.claimStatus, session.status !== 'active')">{{ claimStatusLabel(session.claimStatus, session.status !== "active") }}</em>
+                  <template v-if="session.startedBy === 'host'">
+                    <em class="th-chip is-brand">私聊</em>
+                    <em v-if="session.status !== 'active'" class="th-chip">已结束</em>
+                  </template>
+                  <em v-else class="th-chip" :class="claimStatusTone(session.claimStatus, session.status !== 'active')">{{ claimStatusLabel(session.claimStatus, session.status !== "active") }}</em>
                   <em v-if="session.mode === 'live'" class="th-chip">实时聊天</em>
                 </div>
                 <div class="th-row-preview">{{ session.preview || "（图片）" }}</div>
+                <p v-if="session.fromRoom" class="th-meta"><span>来自「{{ session.fromRoom.name }}」</span></p>
                 <p v-if="session.topics.length" class="th-meta"><span v-for="topic in session.topics" :key="topic">#{{ topic }}</span></p>
               </div>
               <span v-if="session.unread" class="th-badge">{{ session.unread }}</span>
@@ -178,7 +189,9 @@ const error = ref("");
 const agree = ref(false);
 const consenting = ref(false);
 
-const activeSession = computed(() => me.value?.sessions.find((session) => session.status === "active") ?? null);
+// 群管理员发起的私聊不算“进行中的留言”，同学仍然可以另写一条留言。
+const activeSession = computed(() => me.value?.sessions.find((session) => session.status === "active" && session.startedBy !== "host") ?? null);
+const unreadChats = computed(() => me.value?.sessions.filter((session) => session.status === "active" && session.startedBy === "host" && session.unread) ?? []);
 const upcomingBookings = computed(() => bookings.value.filter((booking) => booking.status === "pending" || booking.status === "confirmed"));
 
 async function load() {
@@ -221,6 +234,15 @@ onMounted(load);
 .th-consent li { margin: 6px 0; }
 .th-consent li strong { color: var(--cpu-text); }
 .th-help-card ul { margin-bottom: 4px; }
+.th-chat-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--cpu-primary-soft);
+  color: var(--cpu-text);
+  text-decoration: none;
+}
 .th-help-emergency {
   margin: 8px 0 0;
   color: var(--cpu-accent);

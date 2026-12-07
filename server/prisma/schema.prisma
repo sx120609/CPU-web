@@ -29,74 +29,74 @@ model School {
 // ============ 用户（站内独立账号，不接学校账号） ============
 
 model User {
-  id                     Int       @id @default(autoincrement())
+  id                        Int       @id @default(autoincrement())
   // 所属学校（见 server/src/schools）。历史账号都是药大。
-  schoolId               String    @default("cpu")
-  username               String // 登录名（学校账号登录时即为学号），在同一所学校内唯一
-  passwordHash           String
-  nickname               String // 显示名（学校账号首次登录时为空，强制设置）
-  pendingNickname        String?
-  nicknameReviewStatus   String    @default("none") // none / checking / approved / rejected / review_failed
-  nicknameReviewReason   String?
-  nicknameReviewDetail   String?
-  nicknameReviewModel    String?
+  schoolId                  String    @default("cpu")
+  username                  String // 登录名（学校账号登录时即为学号），在同一所学校内唯一
+  passwordHash              String
+  nickname                  String // 显示名（学校账号首次登录时为空，强制设置）
+  pendingNickname           String?
+  nicknameReviewStatus      String    @default("none") // none / checking / approved / rejected / review_failed
+  nicknameReviewReason      String?
+  nicknameReviewDetail      String?
+  nicknameReviewModel       String?
   nicknameReviewRequestedAt DateTime?
-  nicknameReviewedAt     DateTime?
-  email                  String?   @unique
-  avatar                 String?
-  bio                    String? // 自我介绍
-  college                String? // 自报院系（可选，仅展示用）
-  enrollYear             Int? // 自报入学年份（可选）
-  role                   String    @default("user") // user / mod / admin / bot
-  voiceHubRole           String? // admin / super_admin；与主站身份独立，可和其他模块权限并存
-  lostFoundRole          String? // admin / super_admin；与主站身份独立，可和其他模块权限并存
+  nicknameReviewedAt        DateTime?
+  email                     String?   @unique
+  avatar                    String?
+  bio                       String? // 自我介绍
+  college                   String? // 自报院系（可选，仅展示用）
+  enrollYear                Int? // 自报入学年份（可选）
+  role                      String    @default("user") // user / mod / admin / bot
+  voiceHubRole              String? // admin / super_admin；与主站身份独立，可和其他模块权限并存
+  lostFoundRole             String? // admin / super_admin；与主站身份独立，可和其他模块权限并存
   // 是否通过学校 SSO 登录认证（学号身份已验证）。alice 等示例账号为 false
-  studentSso             Boolean   @default(false)
-  status                 String    @default("active") // active / banned / muted
-  mutedUntil             DateTime?
-  postCount              Int       @default(0)
-  replyCount             Int       @default(0)
-  reputation             Int       @default(0)
-  lastSeenAt             DateTime  @default(now())
-  lastLoginAt            DateTime?
-  lastLoginClient        String?
+  studentSso                Boolean   @default(false)
+  status                    String    @default("active") // active / banned / muted
+  mutedUntil                DateTime?
+  postCount                 Int       @default(0)
+  replyCount                Int       @default(0)
+  reputation                Int       @default(0)
+  lastSeenAt                DateTime  @default(now())
+  lastLoginAt               DateTime?
+  lastLoginClient           String?
   // Retained until all pre-NapTable releases have drained; no longer used by this release.
-  iosMajorVersion        Int?
-  usedIosClient          Boolean   @default(false)
-  usedIosNativeClient    Boolean   @default(false)
-  usedIosPwaClient       Boolean   @default(false)
-  usedAndroidClient      Boolean   @default(false)
-  usedHarmonyClient      Boolean   @default(false)
-  usedDesktopClient      Boolean   @default(false)
-  topicSubmissionLocked  Boolean   @default(false)
-  aiReviewWhitelisted    Boolean   @default(false)
-  dataAuthAgreedAt       DateTime?
-  aiConsentVersion       String?
-  aiConsentAgreedAt      DateTime?
-  pendingProfile        String?
-  profileReviewStatus   String    @default("none")
-  profileReviewReason   String?
-  forumEnabled           Boolean   @default(false)
-  forumEnabledAt         DateTime?
-  anonymousCredits       Int       @default(0)
-  anonymousWeekKey       String?
-  anonymousCreditsFrozen Boolean   @default(false)
-  sponsorTotalCents      Int       @default(0)
-  isVip                  Boolean   @default(false)
+  iosMajorVersion           Int?
+  usedIosClient             Boolean   @default(false)
+  usedIosNativeClient       Boolean   @default(false)
+  usedIosPwaClient          Boolean   @default(false)
+  usedAndroidClient         Boolean   @default(false)
+  usedHarmonyClient         Boolean   @default(false)
+  usedDesktopClient         Boolean   @default(false)
+  topicSubmissionLocked     Boolean   @default(false)
+  aiReviewWhitelisted       Boolean   @default(false)
+  dataAuthAgreedAt          DateTime?
+  aiConsentVersion          String?
+  aiConsentAgreedAt         DateTime?
+  pendingProfile            String?
+  profileReviewStatus       String    @default("none")
+  profileReviewReason       String?
+  forumEnabled              Boolean   @default(false)
+  forumEnabledAt            DateTime?
+  anonymousCredits          Int       @default(0)
+  anonymousWeekKey          String?
+  anonymousCreditsFrozen    Boolean   @default(false)
+  sponsorTotalCents         Int       @default(0)
+  isVip                     Boolean   @default(false)
   // Legacy rollout columns retained temporarily so production db push stays expand-only.
   // Product code no longer reads or writes levels or membership expiry.
-  vipLevel               Int       @default(0)
-  vipExpiresAt           DateTime?
-  profileTheme           String?
-  profileFrame           String?
-  verificationType      String?
-  verificationLabel     String?
-  verificationVerifiedAt DateTime?
-  verificationExpiresAt DateTime?
-  verificationApplicationId Int?   @unique
-  assistantPoints        Float     @default(0)
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  vipLevel                  Int       @default(0)
+  vipExpiresAt              DateTime?
+  profileTheme              String?
+  profileFrame              String?
+  verificationType          String?
+  verificationLabel         String?
+  verificationVerifiedAt    DateTime?
+  verificationExpiresAt     DateTime?
+  verificationApplicationId Int?      @unique
+  assistantPoints           Float     @default(0)
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
   topics                       Topic[]
   manualReviewedTopics         Topic[]                       @relation("ManualReviewedTopics")
@@ -113,11 +113,12 @@ model User {
   scheduleEdits                UserScheduleEdit[]
   scheduleWidgetTokens         ScheduleWidgetToken[]
   liveActivityRegistrations    LiveActivityRegistration[]
-  liveActivityDevices           LiveActivityDevice[]
+  liveActivityDevices          LiveActivityDevice[]
+  harmonyLiveViewDevices       HarmonyLiveViewDevice[]
   iosClientInstalls            IosClientInstall[]
   androidClientInstalls        AndroidClientInstall[]
   harmonyClientInstalls        HarmonyClientInstall[]
-  scheduleSharesOwned          ScheduleShare[]              @relation("ScheduleShareOwner")
+  scheduleSharesOwned          ScheduleShare[]               @relation("ScheduleShareOwner")
   coupleMembership             CoupleMember?
   dormMembership               DormMember?
   toolPermissions              ToolPermission[]
@@ -128,7 +129,7 @@ model User {
   createdFileCollectTemplates  FileCollectTemplate[]         @relation("FileCollectTemplateCreatedBy")
   fileCollectSubmissions       FileCollectSubmission[]       @relation("FileCollectSubmittedBy")
   sponsorOrders                SponsorOrder[]
-  vipGiftCodesCreated          VipGiftCode[]             @relation("VipGiftCodeCreatedBy")
+  vipGiftCodesCreated          VipGiftCode[]                 @relation("VipGiftCodeCreatedBy")
   vipGiftCodeRedemptions       VipGiftCodeRedemption[]
   qqBotBindings                QqBotBinding[]
   qqBotBindTokens              QqBotBindToken[]
@@ -160,9 +161,9 @@ model User {
   directMessages               DirectMessage[]               @relation("DirectMessageSender")
   directMessageRemarksOwned    DirectMessageRemark[]         @relation("DirectMessageRemarkOwner")
   directMessageRemarksReceived DirectMessageRemark[]         @relation("DirectMessageRemarkTarget")
-  forumReportsSubmitted        ForumReport[]                  @relation("ForumReportReporter")
-  forumReportsReceived         ForumReport[]                  @relation("ForumReportTargetAuthor")
-  forumReportsHandled          ForumReport[]                  @relation("ForumReportHandler")
+  forumReportsSubmitted        ForumReport[]                 @relation("ForumReportReporter")
+  forumReportsReceived         ForumReport[]                 @relation("ForumReportTargetAuthor")
+  forumReportsHandled          ForumReport[]                 @relation("ForumReportHandler")
   marketReviewsAuthored        MarketReview[]                @relation("MarketReviewAuthor")
   marketReviewsReceived        MarketReview[]                @relation("MarketReviewTarget")
   marketReports                MarketReport[]                @relation("MarketReportReporter")
@@ -173,18 +174,22 @@ model User {
   lostFoundClaims              LostFoundClaim[]              @relation("LostFoundClaimant")
   campusAssistantConversations CampusAssistantConversation[]
   nextSyncRecords              NextSyncRecord[]
+  agentTasks                   AgentTask[]
+  agentTaskSchedules           AgentTaskSchedule[]
+  agentWatch                   AgentWatch?
+  aiKey                        UserAiKey?
   oauthAuthorizationCodes      OAuthAuthorizationCode[]
   oauthAccessTokens            OAuthAccessToken[]
   workshopWorks                WorkshopWork[]
-  workshopReviewedVersions     WorkshopVersion[] @relation("WorkshopReviewer")
+  workshopReviewedVersions     WorkshopVersion[]             @relation("WorkshopReviewer")
   workshopFavorites            WorkshopFavorite[]
-  workshopReports              WorkshopReport[] @relation("WorkshopReporter")
-  workshopResolvedReports      WorkshopReport[] @relation("WorkshopReportResolver")
+  workshopReports              WorkshopReport[]              @relation("WorkshopReporter")
+  workshopResolvedReports      WorkshopReport[]              @relation("WorkshopReportResolver")
   workshopSaves                WorkshopSave[]
   workshopScores               WorkshopScore[]
-  canteenReviews               CanteenReview[] @relation("CanteenReviewAuthor")
-  canteenCorrections           CanteenCorrection[] @relation("CanteenCorrectionAuthor")
-  canteenCorrectionVotes       CanteenCorrectionVote[] @relation("CanteenCorrectionVoter")
+  canteenReviews               CanteenReview[]               @relation("CanteenReviewAuthor")
+  canteenCorrections           CanteenCorrection[]           @relation("CanteenCorrectionAuthor")
+  canteenCorrectionVotes       CanteenCorrectionVote[]       @relation("CanteenCorrectionVoter")
   workshopAuditEvents          WorkshopAudit[]
   forumReactions               ForumReaction[]
   verificationApplications     UserVerificationApplication[] @relation("VerificationApplicant")
@@ -201,15 +206,15 @@ model User {
   greedyNailongAchievements    GreedyNailongAchievement[]
   yaodaMinesAttempts           YaodaMinesAttempt[]
   yaodaMinesAchievements       YaodaMinesAchievement[]
-  blocksOwned                 UserBlock[] @relation("BlockOwner")
-  blocksReceived              UserBlock[] @relation("BlockTarget")
-  treeholeStaff               TreeholeStaff?
-  treeholeVisitorSessions     TreeholeSession[] @relation("TreeholeVisitorSessions")
+  blocksOwned                  UserBlock[]                   @relation("BlockOwner")
+  blocksReceived               UserBlock[]                   @relation("BlockTarget")
+  treeholeStaff                TreeholeStaff?
+  treeholeVisitorSessions      TreeholeSession[]             @relation("TreeholeVisitorSessions")
 
+  @@unique([schoolId, username])
   @@index([nicknameReviewStatus, nicknameReviewedAt])
   @@index([profileReviewStatus, updatedAt])
   @@index([status, mutedUntil])
-  @@unique([schoolId, username])
   @@index([username])
 }
 
@@ -219,30 +224,32 @@ model UserBlock {
   targetId  Int
   label     String
   createdAt DateTime @default(now())
-  owner     User @relation("BlockOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  target    User @relation("BlockTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  owner     User     @relation("BlockOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  target    User     @relation("BlockTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
   @@unique([ownerId, targetId])
   @@index([targetId])
 }
 
 model AccountDeletionJob {
-  id               String   @id @default(cuid())
-  userId           Int      @unique
-  receiptHash      String   @unique
-  status           String   @default("pending")
-  phase            String   @default("data")
+  id               String    @id @default(cuid())
+  userId           Int       @unique
+  receiptHash      String    @unique
+  status           String    @default("pending")
+  phase            String    @default("data")
   encryptedPayload String?
-  attempts         Int      @default(0)
-  nextAttemptAt    DateTime @default(now())
+  attempts         Int       @default(0)
+  nextAttemptAt    DateTime  @default(now())
   lastError        String?
   completedAt      DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
   @@index([status, nextAttemptAt])
 }
 
 model AccountRevokedCredential {
-  tokenHash String @id
+  tokenHash String   @id
   revokedAt DateTime @default(now())
 }
 
@@ -255,16 +262,16 @@ model UserVerificationApplication {
   type                String
   requestedLabel      String
   identityDescription String
-  evidence             String
-  contact              String    @default("")
-  status               String    @default("pending") // pending / approved / rejected / withdrawn / revoked / superseded
-  approvedLabel        String?
-  reviewerId           Int?
-  reviewNote           String    @default("")
-  reviewedAt           DateTime?
-  expiresAt            DateTime?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  evidence            String
+  contact             String    @default("")
+  status              String    @default("pending") // pending / approved / rejected / withdrawn / revoked / superseded
+  approvedLabel       String?
+  reviewerId          Int?
+  reviewNote          String    @default("")
+  reviewedAt          DateTime?
+  expiresAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   user     User  @relation("VerificationApplicant", fields: [userId], references: [id], onDelete: Cascade)
   reviewer User? @relation("VerificationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
@@ -293,8 +300,8 @@ model CampusAssistantConversation {
   messages        String
   clientUpdatedAt DateTime
   deletedAt       DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -321,6 +328,173 @@ model NextSyncRecord {
   @@index([userId, collection, deletedAt, clientUpdatedAt])
 }
 
+/// 拾间AI 任务：一个目标跑很多步。过程、花费和续跑要用的上下文都落库，部署重启后接着跑。
+model AgentTask {
+  id               String    @id
+  userId           Int
+  schoolId         String    @default("")
+  goal             String
+  /// queued / running / paused / done / failed / stopped
+  status           String    @default("queued")
+  /// 暂停的原因：limit（到了本次的 token 上限）/ key（密钥失效）/ balance（中转站余额不够）/ model（这个密钥用不了这个模型）/ node（电脑离线）/ upstream（模型没响应）/ restart（服务重启后等接上）
+  pauseReason      String    @default("")
+  model            String    @default("")
+  /// 模型费用谁付：own（用户自己的中转站密钥）/ platform（站内线路，只给管理员）。
+  keySource        String    @default("own")
+  /// 用户给这次任务定的 token 上限，0 不设上限。
+  tokenLimit       Int       @default(0)
+  /// 由哪个定时任务触发的；手动开的为空。
+  scheduleId       String    @default("")
+  /// 从哪儿开的：空是拾间AI 的“任务”；xiaojian 是在“拾小间”里跟它说的话（不进任务列表，按聊天显示）。
+  channel          String    @default("")
+  /// 第一版按“次”计费留下的三列，已经不读不写。线上有旧记录，删列要等确认没有旧版本在跑之后单独做。
+  budgetUnits      Int       @default(0)
+  chargedUnits     Int       @default(0)
+  chargedPoints    Float     @default(0)
+  costMicros       Float     @default(0)
+  /// 用自己的密钥时这次任务在中转站大约花的美元：任务前后密钥额度的差。查不到额度的是 0。
+  relayCostUsd     Float     @default(0)
+  /// 用自己的密钥时按中转站标价（分组倍率 1）估的美元；中转站没有公开价目的是 0。
+  relayListCostUsd Float     @default(0)
+  inputTokens      Float     @default(0)
+  cachedTokens     Float     @default(0)
+  outputTokens     Float     @default(0)
+  modelCalls       Int       @default(0)
+  stepCount        Int       @default(0)
+  /// 是否用到这台电脑；用到的任务在电脑离线时暂停。
+  usesNode         Boolean   @default(false)
+  title            String    @default("")
+  result           String    @default("")
+  /// JSON：产出的文件 [{ name, bytes, kind }]
+  artifacts        String    @default("[]")
+  /// JSON：续跑要用的模型上下文（压缩过的）。
+  context          String    @default("")
+  error            String    @default("")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  startedAt        DateTime?
+  finishedAt       DateTime?
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps AgentTaskStep[]
+
+  @@index([userId, createdAt])
+  @@index([status, updatedAt])
+  @@index([userId, channel, createdAt])
+}
+
+/// 用户自己在中转站的密钥：任务用它调用模型，费用由中转站直接向用户结算。密钥加密保存，接口只回尾号。
+model UserAiKey {
+  userId    Int      @id
+  keyCipher String
+  /// 给用户认的首尾几位，如 sk-ab…x9z2
+  hint      String   @default("")
+  /// 用户选的模型；空着用后台的默认模型。
+  model     String   @default("")
+  /// 模型是不是用户自己选的：true 选过，false 是系统给的默认（默认改了会跟着换），null 是 2026-12-07 之前的老记录
+  modelPicked Boolean?
+  /// 每个模型各自的推理强度（JSON：{ 模型: 档位 }），没记的用模型默认。各家档位不同，按模型分开记。
+  efforts   String   @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// 模型认哪几档推理强度：实测结果（用户选到这个模型时拿他自己的密钥发几次极小的请求试出来）和管理员覆盖。
+/// 没有记录的模型用代码里按官方文档写的默认表。全站共用，按模型 id（小写）存。
+model AiModelEffort {
+  model       String    @id
+  /// 实测认的档位（JSON 数组）；null 表示没测过或测不出来
+  probed      String?
+  /// ok：上游会拒绝不认的档位，结果可信；lenient：乱填的档位也收，测不出来
+  probeStatus String    @default("")
+  probedAt    DateTime?
+  /// 管理员指定的档位（JSON 数组，"[]" 表示不能调）；null 表示不覆盖
+  override    String?
+  updatedAt   DateTime  @updatedAt
+}
+
+/// 定时任务：到点自动开一个任务。时间按北京时间。
+/// 拾间AI “帮我盯着”：每人一条。开着就由服务器白天定时（和打开拾间AI 时）比对成绩、考试、电费、借阅，
+/// 有新情况发通知；顺便留一份“今天”的快照给拾间AI 首页。不调模型。
+model AgentWatch {
+  userId     Int       @id
+  enabled    Boolean   @default(true)
+  /// 上次查的时间
+  watchedAt  DateTime?
+  /// 见过的成绩、发过的提醒（JSON）
+  watchState String    @default("")
+  /// 上次查到的“今天”（JSON），拾间AI 首页直接用
+  snapshot   String    @default("")
+  /// 主动程度：low（只说要紧的）/ normal / high（勤一些）。交给模型时是它的分寸，也决定一天最多发几条。
+  level      String    @default("normal")
+  /// 有自己的模型密钥时，什么时候找用户、说什么由模型自己定；关掉就只按代码比出的新情况发固定格式的提醒。
+  useModel   Boolean   @default(true)
+  /// 模型定的下次醒来时间；空表示尽快。
+  nextWakeAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, watchedAt])
+  @@index([enabled, useModel, nextWakeAt])
+}
+
+model AgentTaskSchedule {
+  id         String    @id
+  userId     Int
+  schoolId   String    @default("")
+  goal       String
+  model      String    @default("")
+  keySource  String    @default("own")
+  tokenLimit Int       @default(0)
+  /// daily（每天）/ weekly（每周几）
+  kind       String    @default("daily")
+  /// 北京时间 HH:mm
+  timeOfDay  String    @default("08:00")
+  /// weekly 用：周几，1~7 表示周一到周日，逗号分隔
+  weekdays   String    @default("")
+  enabled    Boolean   @default(true)
+  nextRunAt  DateTime
+  lastRunAt  DateTime?
+  lastTaskId String    @default("")
+  /// 上次没能触发的原因（比如密钥失效、已有任务在跑），给用户看。
+  lastError  String    @default("")
+  /// “主动找我”：到点替用户把要紧的事看一遍，有事才发消息。每人最多一条。
+  proactive  Boolean   @default(false)
+  /// 已不用：事件检查搬到了 AgentWatch（列留着，只加不删）
+  watchedAt  DateTime?
+  watchState String    @default("")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
+  @@index([userId])
+}
+
+model AgentTaskStep {
+  id        Int      @id @default(autoincrement())
+  taskId    String
+  seq       Int
+  /// note（模型这一步打算做什么）/ tool / charge / system
+  kind      String
+  tool      String   @default("")
+  label     String
+  /// running / done / error / blocked
+  status    String   @default("done")
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task AgentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, seq])
+}
+
 model CampusAssistantDailyUsage {
   id        Int      @id @default(autoincrement())
   userId    Int
@@ -334,6 +508,24 @@ model CampusAssistantDailyUsage {
   @@unique([userId, dateKey])
   @@index([dateKey])
   @@index([userId, updatedAt])
+}
+
+/// AI 成本按天累计：场景、模型、是否用点数支付。
+model AiDailyCost {
+  id           Int      @id @default(autoincrement())
+  dateKey      String
+  scene        String
+  model        String
+  paid         Boolean  @default(false)
+  calls        Int      @default(0)
+  inputTokens  Float    @default(0)
+  cachedTokens Float    @default(0)
+  outputTokens Float    @default(0)
+  costMicros   Float    @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([dateKey, scene, model, paid])
+  @@index([dateKey])
 }
 
 model CampusAssistantPointLedger {
@@ -360,33 +552,33 @@ model CampusAssistantPointLedger {
 // ============ 论坛核心 ============
 
 model Board {
-  id                 Int                 @id @default(autoincrement())
+  id               Int               @id @default(autoincrement())
   // 所属学校。帖子、回复、点赞都经由板块归属学校，各校只看得到自己的板块。
-  schoolId           String              @default("cpu")
-  slug               String // 路由用 slug，如 hot / question / market / coursereview / news-jwc；同校内唯一
-  name               String
-  description        String?
-  icon               String? // emoji 或 element icon name
-  color              String? // 板块色（hex）
-  order              Int                 @default(0)
+  schoolId         String            @default("cpu")
+  slug             String // 路由用 slug，如 hot / question / market / coursereview / news-jwc；同校内唯一
+  name             String
+  description      String?
+  icon             String? // emoji 或 element icon name
+  color            String? // 板块色（hex）
+  order            Int               @default(0)
   // type 控制板块特殊行为：
   //   normal      普通板块
   //   announce    只读公告板（爬虫机器人发帖）
   //   market      二手市场（topic.metadata 含 price/condition/images）
   //   question    提问广场（topic.metadata 含 resolved/bounty）
   //   coursereview 课程点评（topic.metadata 含 courseId/ratings）
-  type               String              @default("normal")
+  type             String            @default("normal")
   // 只读板块发帖人必须是 bot
-  readOnly           Boolean             @default(false)
-  anonymousEnabled   Boolean             @default(false)
-  topicCount         Int                 @default(0)
+  readOnly         Boolean           @default(false)
+  anonymousEnabled Boolean           @default(false)
+  topicCount       Int               @default(0)
   // 关联爬虫源（announce 类型板块独有）
-  feedSourceId       Int?                @unique
-  feedSource         SchoolFeedSource?   @relation(fields: [feedSourceId], references: [id])
+  feedSourceId     Int?              @unique
+  feedSource       SchoolFeedSource? @relation(fields: [feedSourceId], references: [id])
   // 融合门户资讯聚合里的发布部门名（如“教务处”）；该部门的门户公告归入本板块。
-  feedDepartment     String?
+  feedDepartment   String?
   // 用户没有自己选过公告部门时，“全部”里是否默认包含本板块。
-  announceDefault    Boolean             @default(true)
+  announceDefault  Boolean           @default(true)
 
   topics Topic[]
 
@@ -437,24 +629,24 @@ model Topic {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  board            Board            @relation(fields: [boardId], references: [id])
-  author           User             @relation(fields: [authorId], references: [id])
+  board            Board           @relation(fields: [boardId], references: [id])
+  author           User            @relation(fields: [authorId], references: [id])
   replies          Reply[]
   likes            Like[]
   forumReactions   ForumReaction[]
   tags             TopicTag[]
-  manualReviewedBy User?            @relation("ManualReviewedTopics", fields: [manualReviewedById], references: [id])
+  manualReviewedBy User?           @relation("ManualReviewedTopics", fields: [manualReviewedById], references: [id])
   marketItem       MarketItem?
   lostFoundItem    LostFoundItem?
   aiAnswer         TopicAiAnswer?
 
+  @@unique([authorId, submissionId])
   @@index([boardId, lastReplyAt])
   @@index([boardId, hidden, createdAt])
   @@index([hidden, createdAt])
   @@index([hidden, lastReplyAt])
   @@index([authorId])
   @@index([authorId, aiReviewStatus])
-  @@unique([authorId, submissionId])
 }
 
 // 拾间AI 根据往期帖子与学校公告给提问帖写的参考回答；置信度不够时只记 skipped，不展示。
@@ -503,19 +695,19 @@ model Reply {
   reportHiddenAt DateTime?
   createdAt      DateTime  @default(now())
 
-  topic       Topic            @relation(fields: [topicId], references: [id], onDelete: Cascade)
-  author      User             @relation(fields: [authorId], references: [id])
-  parentReply Reply?           @relation("ReplyToReply", fields: [parentReplyId], references: [id])
-  children    Reply[]          @relation("ReplyToReply")
-  likes       Like[]
+  topic          Topic           @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  author         User            @relation(fields: [authorId], references: [id])
+  parentReply    Reply?          @relation("ReplyToReply", fields: [parentReplyId], references: [id])
+  children       Reply[]         @relation("ReplyToReply")
+  likes          Like[]
   forumReactions ForumReaction[]
 
+  @@unique([authorId, submissionId])
   @@index([topicId, floor])
   @@index([topicId, hidden, floor])
   @@index([aiReviewStatus, hidden, aiReviewedAt])
   @@index([authorId, hidden])
   @@index([parentReplyId])
-  @@unique([authorId, submissionId])
 }
 
 model Like {
@@ -634,6 +826,10 @@ model AiReviewLog {
   finishedAt      DateTime?
   durationMs      Int?
   pointCost       Float     @default(0)
+  inputTokens     Int?
+  cachedTokens    Int?
+  outputTokens    Int?
+  costMicros      Int? // 估算成本，百万分之一元
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -725,17 +921,17 @@ model CourseTeacher {
 
 // 学生与课程的关联（来自同步教务系统）
 model UserCourse {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  courseId  Int
-  source    String // 'grade' (有成绩) / 'schedule' (本学期在修) / 'pyfa' (培养方案里)
-  semester  String? // 学期：grade 来源为成绩学期，schedule 来源为课表学期
-  score     String? // 成绩，仅 grade 来源时有
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  courseId     Int
+  source       String // 'grade' (有成绩) / 'schedule' (本学期在修) / 'pyfa' (培养方案里)
+  semester     String? // 学期：grade 来源为成绩学期，schedule 来源为课表学期
+  score        String? // 成绩，仅 grade 来源时有
   // 教务课表里这门课的任课老师，多位用“、”分隔；写课评时默认选中。
   teacherNames String?
   // 最近一次从教务同步到这条记录的时间。
-  syncedAt  DateTime @default(now())
-  createdAt DateTime @default(now())
+  syncedAt     DateTime @default(now())
+  createdAt    DateTime @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -919,32 +1115,60 @@ model LiveActivityRegistration {
   @@index([active, updatedAt])
 }
 
+// 鸿蒙课程实况窗的设备：Push Kit 令牌和之后几周的课程计划都加密保存，到点由服务端创建、更新、结束实况窗。
+model HarmonyLiveViewDevice {
+  id              String    @id @default(cuid())
+  userId          Int
+  installationId  String
+  tokenHash       String?   @unique
+  tokenCiphertext String?
+  enabled         Boolean   @default(true)
+  leadMinutes     Int       @default(15)
+  generation      Int       @default(0)
+  planCiphertext  String?
+  planThrough     DateTime?
+  // 最近一次发出的实况窗：只有编号、时间和内容摘要，没有课程文字
+  active          String?
+  nextAt          DateTime?
+  claimedUntil    DateTime?
+  attempts        Int       @default(0)
+  revision        Int       @default(0)
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, installationId])
+  @@index([enabled, nextAt])
+}
+
 // Push-to-start 设备凭据。一个设备可以在 App 被挂起时由 APNs 启动新的活动。
 model LiveActivityDevice {
-  id                  String   @id @default(cuid())
-  userId              Int
-  startTokenHash      String?  @unique
+  id                   String   @id @default(cuid())
+  userId               Int
+  startTokenHash       String?  @unique
   startTokenCiphertext String?
-  environment         String   @default("production")
-  bundleID            String
-  timeZone            String   @default("Asia/Shanghai")
-  broadcastEnabled    Boolean  @default(false)
-  channelID           String?
-  enabled             Boolean  @default(true)
-  installationId      String?
-  accountScope        String?
-  launchMode          String   @default("remote")
-  modeRevision        Int      @default(0)
-  handoffId           String?
-  handoffResult       String?
-  planRevision        Int      @default(0)
-  planSnapshot        String?
-  planDigest          String?
-  lastError           String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  environment          String   @default("production")
+  bundleID             String
+  timeZone             String   @default("Asia/Shanghai")
+  broadcastEnabled     Boolean  @default(false)
+  channelID            String?
+  enabled              Boolean  @default(true)
+  installationId       String?
+  accountScope         String?
+  launchMode           String   @default("remote")
+  modeRevision         Int      @default(0)
+  handoffId            String?
+  handoffResult        String?
+  planRevision         Int      @default(0)
+  planSnapshot         String?
+  planDigest           String?
+  lastError            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
-  user       User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan       LiveActivityPlan[]
   activities LiveActivityDeviceActivity[]
 
@@ -955,22 +1179,22 @@ model LiveActivityDevice {
 }
 
 model LiveActivityPlan {
-  id        String   @id @default(cuid())
-  deviceId  String
-  itemID    String
-  fireAt    DateTime
-  expiresAt DateTime
-  event     String
-  payload   String
-  state     String   @default("pending")
-  detail    String   @default("")
-  sentAt    DateTime?
-  revision  Int      @default(0)
-  attempts  Int      @default(0)
-  nextAttemptAt DateTime @default(now())
-  claimedUntil DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String    @id @default(cuid())
+  deviceId      String
+  itemID        String
+  fireAt        DateTime
+  expiresAt     DateTime
+  event         String
+  payload       String
+  state         String    @default("pending")
+  detail        String    @default("")
+  sentAt        DateTime?
+  revision      Int       @default(0)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  claimedUntil  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   device LiveActivityDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -980,15 +1204,15 @@ model LiveActivityPlan {
 }
 
 model LiveActivityDeviceActivity {
-  id                  String   @id @default(cuid())
-  deviceId            String
-  activityID           String
-  updateTokenHash      String
+  id                    String    @id @default(cuid())
+  deviceId              String
+  activityID            String
+  updateTokenHash       String
   updateTokenCiphertext String
-  expiresAt            DateTime?
-  lastError            String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  expiresAt             DateTime?
+  lastError             String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
   device LiveActivityDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
@@ -998,23 +1222,23 @@ model LiveActivityDeviceActivity {
 }
 
 model LiveActivityBroadcastEvent {
-  id        String   @id @default(cuid())
-  channelID String
-  eventID   String
-  environment String
-  bundleID  String
-  fireAt    DateTime
-  expiresAt DateTime
-  event     String
-  payload   String
-  state     String   @default("pending")
-  detail    String   @default("")
-  sentAt    DateTime?
-  attempts  Int      @default(0)
-  nextAttemptAt DateTime @default(now())
-  claimedUntil DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String    @id @default(cuid())
+  channelID     String
+  eventID       String
+  environment   String
+  bundleID      String
+  fireAt        DateTime
+  expiresAt     DateTime
+  event         String
+  payload       String
+  state         String    @default("pending")
+  detail        String    @default("")
+  sentAt        DateTime?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  claimedUntil  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@unique([channelID, eventID])
   @@index([state, fireAt, nextAttemptAt])
@@ -1023,15 +1247,15 @@ model LiveActivityBroadcastEvent {
 // 原生 iOS 客户端（ios_next）安装统计。installId 是 App 本地生成的随机 UUID，
 // 不是 IDFA/IDFV；只记录设备型号、系统版本与客户端版本，供后台查看分布。
 model IosClientInstall {
-  id            String   @id @default(cuid())
-  installId     String   @unique
-  userId        Int?
-  deviceModel   String
-  systemVersion String
-  appVersion    String
-  appBuild      String
-  firstSeenAt   DateTime @default(now())
-  lastSeenAt    DateTime @default(now())
+  id                        String   @id @default(cuid())
+  installId                 String   @unique
+  userId                    Int?
+  deviceModel               String
+  systemVersion             String
+  appVersion                String
+  appBuild                  String
+  firstSeenAt               DateTime @default(now())
+  lastSeenAt                DateTime @default(now())
   // 以下为最近一次上报的功能状态；null 表示客户端未上报或系统暂不可读。
   // widgets 为 JSON 数组：[{ kind, family }]
   widgets                   String?
@@ -1062,27 +1286,27 @@ model IosClientDailyActive {
 
 // MetricKit 每日性能报告（客户端已汇总直方图）。
 model IosClientMetricReport {
-  id                  String   @id @default(cuid())
-  installId           String
-  appVersion          String
-  appBuild            String
-  deviceModel         String
-  systemVersion       String
-  periodStart         DateTime
-  periodEnd           DateTime
-  launchCount         Int      @default(0)
-  launchMsAvg         Float?
-  resumeCount         Int      @default(0)
-  resumeMsAvg         Float?
-  hangCount           Int      @default(0)
-  hangMsAvg           Float?
-  foregroundNormalExits   Int  @default(0)
-  foregroundAbnormalExits Int  @default(0)
-  backgroundNormalExits   Int  @default(0)
-  backgroundAbnormalExits Int  @default(0)
+  id                      String   @id @default(cuid())
+  installId               String
+  appVersion              String
+  appBuild                String
+  deviceModel             String
+  systemVersion           String
+  periodStart             DateTime
+  periodEnd               DateTime
+  launchCount             Int      @default(0)
+  launchMsAvg             Float?
+  resumeCount             Int      @default(0)
+  resumeMsAvg             Float?
+  hangCount               Int      @default(0)
+  hangMsAvg               Float?
+  foregroundNormalExits   Int      @default(0)
+  foregroundAbnormalExits Int      @default(0)
+  backgroundNormalExits   Int      @default(0)
+  backgroundAbnormalExits Int      @default(0)
   // JSON：{ foreground: { reason: count }, background: { reason: count } }
-  exitDetail          String   @default("{}")
-  createdAt           DateTime @default(now())
+  exitDetail              String   @default("{}")
+  createdAt               DateTime @default(now())
 
   @@unique([installId, periodEnd])
   @@index([periodEnd])
@@ -1091,8 +1315,8 @@ model IosClientMetricReport {
 
 // MetricKit 崩溃 / 卡顿诊断。调用栈未符号化，需配合对应版本 dSYM 用 atos 解析。
 model IosClientDiagnostic {
-  id             String    @id @default(cuid())
-  fingerprint    String    @unique
+  id             String   @id @default(cuid())
+  fingerprint    String   @unique
   installId      String
   kind           String
   appVersion     String
@@ -1101,11 +1325,11 @@ model IosClientDiagnostic {
   systemVersion  String
   signature      String
   summary        String
-  topFrames      String    @default("[]")
+  topFrames      String   @default("[]")
   callStack      String
   hangDurationMs Int?
   occurredAt     DateTime
-  createdAt      DateTime  @default(now())
+  createdAt      DateTime @default(now())
 
   @@index([kind, occurredAt])
   @@index([signature])
@@ -1115,17 +1339,17 @@ model IosClientDiagnostic {
 // 原生安卓客户端（android/）安装统计。installId 是 App 本地生成的随机 UUID，
 // 不是 Android ID / IMEI / 广告标识；只记录品牌、型号、系统版本、WebView 内核与客户端版本。
 model AndroidClientInstall {
-  id             String   @id @default(cuid())
-  installId      String   @unique
-  userId         Int?
-  deviceBrand    String
-  deviceModel    String
-  systemVersion  String
-  sdkInt         Int      @default(0)
-  appVersion     String
-  appBuild       String
-  firstSeenAt    DateTime @default(now())
-  lastSeenAt     DateTime @default(now())
+  id                String   @id @default(cuid())
+  installId         String   @unique
+  userId            Int?
+  deviceBrand       String
+  deviceModel       String
+  systemVersion     String
+  sdkInt            Int      @default(0)
+  appVersion        String
+  appBuild          String
+  firstSeenAt       DateTime @default(now())
+  lastSeenAt        DateTime @default(now())
   // 以下为最近一次上报的状态；null 表示客户端未上报或系统暂不可读。
   webViewVersion    String?
   webViewPackage    String?
@@ -1208,19 +1432,19 @@ model AndroidClientDiagnostic {
 // 鸿蒙原生客户端的安装记录：启动、回到前台和登录时上报，按安装去重。
 // installId 是 App 自己生成的随机 UUID，不含 OAID、UDID 等设备标识。
 model HarmonyClientInstall {
-  id            String   @id @default(cuid())
-  installId     String   @unique
-  userId        Int?
-  deviceBrand   String
-  deviceModel   String
+  id               String   @id @default(cuid())
+  installId        String   @unique
+  userId           Int?
+  deviceBrand      String
+  deviceModel      String
   // deviceInfo.deviceType：phone / tablet / 2in1 …
-  deviceType    String
-  systemVersion String
-  apiVersion    Int      @default(0)
-  appVersion    String
-  appBuild      String
-  firstSeenAt   DateTime @default(now())
-  lastSeenAt    DateTime @default(now())
+  deviceType       String
+  systemVersion    String
+  apiVersion       Int      @default(0)
+  appVersion       String
+  appBuild         String
+  firstSeenAt      DateTime @default(now())
+  lastSeenAt       DateTime @default(now())
   // 以下为最近一次上报的状态；null 表示客户端未上报。
   appearanceMode   String?
   scheduleStyle    String?
@@ -1325,25 +1549,25 @@ model CourseRating {
 // ============ 学校爬虫源 ============
 
 model SchoolFeedSource {
-  id          Int       @id @default(autoincrement())
-  slug        String    @unique
-  name        String // 显示名："教务通知" "学工动态"
-  homepage    String // 学校原始入口（用于"查看原文"）
-  listUrl     String // 列表 URL，可包含 {page} 占位符
-  pageSize    Int       @default(14) // 每页条数（学校 CMS 通常 14）
-  maxPages    Int       @default(2) // 抓多少页
+  id             Int       @id @default(autoincrement())
+  slug           String    @unique
+  name           String // 显示名："教务通知" "学工动态"
+  homepage       String // 学校原始入口（用于"查看原文"）
+  listUrl        String // 列表 URL，可包含 {page} 占位符
+  pageSize       Int       @default(14) // 每页条数（学校 CMS 通常 14）
+  maxPages       Int       @default(2) // 抓多少页
   // 解析规则（JSON，预留扩展。MVP 用硬编码 selector）
-  parser      String    @default("school-cms-v1")
-  cronMinutes Int       @default(15) // 每 N 分钟抓一次
-  enabled     Boolean   @default(true)
+  parser         String    @default("school-cms-v1")
+  cronMinutes    Int       @default(15) // 每 N 分钟抓一次
+  enabled        Boolean   @default(true)
   // 机器人账号（自动发帖用）
-  botUserId   Int
-  lastRunAt   DateTime?
-  lastRunOk   Boolean? // 上次是否成功
-  lastError   String?
+  botUserId      Int
+  lastRunAt      DateTime?
+  lastRunOk      Boolean? // 上次是否成功
+  lastError      String?
   // 需要登录态的源（融合门户）：绑定的管理员及其教务会话令牌（密文）。
-  sessionUserId Int?
-  sessionToken  String?
+  sessionUserId  Int?
+  sessionToken   String?
   sessionBoundAt DateTime?
 
   botUser User   @relation("BotUser", fields: [botUserId], references: [id])
@@ -1877,14 +2101,14 @@ model VipGiftCode {
 }
 
 model VipGiftCodeRedemption {
-  id           Int      @id @default(autoincrement())
+  id           Int       @id @default(autoincrement())
   giftCodeId   Int
   userId       Int
   // Legacy reward snapshot columns are retained for expand-only deployment.
-  vipLevel     Int      @default(1)
-  durationDays Int      @default(0)
+  vipLevel     Int       @default(1)
+  durationDays Int       @default(0)
   expiresAt    DateTime?
-  redeemedAt   DateTime @default(now())
+  redeemedAt   DateTime  @default(now())
 
   giftCode VipGiftCode @relation(fields: [giftCodeId], references: [id], onDelete: Cascade)
   user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2063,17 +2287,17 @@ model MarketMessage {
 // ============ 站内私聊（与交易会话分离） ============
 
 model DirectConversation {
-  id                 Int       @id @default(autoincrement())
-  participantLowId   Int
-  participantHighId  Int
-  scopeKey            String    @default("direct")
+  id                   Int       @id @default(autoincrement())
+  participantLowId     Int
+  participantHighId    Int
+  scopeKey             String    @default("direct")
   participantLowAlias  String?
   participantHighAlias String?
-  initiatedById      Int
-  recipientRepliedAt DateTime?
-  lastMessageAt      DateTime
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  initiatedById        Int
+  recipientRepliedAt   DateTime?
+  lastMessageAt        DateTime
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   participantLow  User            @relation("DirectConversationLowerParticipant", fields: [participantLowId], references: [id], onDelete: Restrict)
   participantHigh User            @relation("DirectConversationUpperParticipant", fields: [participantHighId], references: [id], onDelete: Restrict)
@@ -2399,65 +2623,65 @@ model NotificationRead {
 }
 
 model MessageSetting {
-  id                 Int     @id @default(autoincrement())
-  userId             Int     @unique
-  quietStart         String  @default("23:00")
-  quietEnd           String  @default("07:00")
-  qqBotNotifyEnabled Boolean @default(true)
+  id                  Int     @id @default(autoincrement())
+  userId              Int     @unique
+  quietStart          String  @default("23:00")
+  quietEnd            String  @default("07:00")
+  qqBotNotifyEnabled  Boolean @default(true)
   wechatNotifyEnabled Boolean @default(true)
-  subscribeReply     Boolean @default(true)
-  subscribeLike      Boolean @default(true)
-  subscribeSchool    Boolean @default(true)
-  subscribeSystem    Boolean @default(true)
+  subscribeReply      Boolean @default(true)
+  subscribeLike       Boolean @default(true)
+  subscribeSchool     Boolean @default(true)
+  subscribeSystem     Boolean @default(true)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model WechatServiceConfig {
-  id                    Int      @id @default(autoincrement())
-  enabled               Boolean  @default(false)
-  accountName           String   @default("")
-  wechatId              String   @default("")
-  appId                 String   @default("")
-  appSecret             String   @default("")
-  token                 String   @default("")
-  encodingAesKey        String   @default("")
-  messageMode           String   @default("safe")
-  notificationEnabled   Boolean  @default(true)
-  assistantEnabled      Boolean  @default(true)
-  notifyCategories      String   @default("[\"reply\",\"mention\",\"direct-message\",\"like\",\"system\",\"forum-report\",\"service-tool\",\"lost-found\",\"market\",\"school-feed\",\"treehole\"]")
-  notificationTemplateId String  @default("")
-  workOrderTemplateId    String  @default("")
-  paymentSuccessTemplateId String @default("")
-  templateTitleField    String   @default("")
-  templateContentField  String   @default("")
-  templateTimeField     String   @default("")
-  templateRemarkField   String   @default("")
-  subscriptionEnabled   Boolean  @default(false)
-  subscriptionTemplateId String @default("")
-  subscriptionTitleField String @default("")
-  subscriptionContentField String @default("")
-  subscriptionTimeField String @default("")
-  subscriptionRemarkField String @default("")
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                       Int      @id @default(autoincrement())
+  enabled                  Boolean  @default(false)
+  accountName              String   @default("")
+  wechatId                 String   @default("")
+  appId                    String   @default("")
+  appSecret                String   @default("")
+  token                    String   @default("")
+  encodingAesKey           String   @default("")
+  messageMode              String   @default("safe")
+  notificationEnabled      Boolean  @default(true)
+  assistantEnabled         Boolean  @default(true)
+  notifyCategories         String   @default("[\"reply\",\"mention\",\"direct-message\",\"like\",\"system\",\"forum-report\",\"service-tool\",\"lost-found\",\"market\",\"school-feed\",\"treehole\"]")
+  notificationTemplateId   String   @default("")
+  workOrderTemplateId      String   @default("")
+  paymentSuccessTemplateId String   @default("")
+  templateTitleField       String   @default("")
+  templateContentField     String   @default("")
+  templateTimeField        String   @default("")
+  templateRemarkField      String   @default("")
+  subscriptionEnabled      Boolean  @default(false)
+  subscriptionTemplateId   String   @default("")
+  subscriptionTitleField   String   @default("")
+  subscriptionContentField String   @default("")
+  subscriptionTimeField    String   @default("")
+  subscriptionRemarkField  String   @default("")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 }
 
 model WechatBinding {
-  id                Int       @id @default(autoincrement())
-  userId            Int       @unique
-  openId            String    @unique
-  unionId           String?
-  enabled           Boolean   @default(true)
-  subscribed        Boolean   @default(true)
-  subscribedAt      DateTime?
-  unsubscribedAt    DateTime?
-  lastInteractionAt DateTime?
-  lastInteractionType String   @default("")
-  jwxtToken         String?
-  jwxtTokenUpdatedAt DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                  Int       @id @default(autoincrement())
+  userId              Int       @unique
+  openId              String    @unique
+  unionId             String?
+  enabled             Boolean   @default(true)
+  subscribed          Boolean   @default(true)
+  subscribedAt        DateTime?
+  unsubscribedAt      DateTime?
+  lastInteractionAt   DateTime?
+  lastInteractionType String    @default("")
+  jwxtToken           String?
+  jwxtTokenUpdatedAt  DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2493,18 +2717,18 @@ model WechatOauthState {
 }
 
 model WechatMessageLog {
-  id             Int       @id @default(autoincrement())
+  id             Int      @id @default(autoincrement())
   direction      String
   eventType      String
   status         String
   openId         String?
   userId         Int?
-  messageId      String?   @unique
+  messageId      String?  @unique
   notificationId Int?
   content        String?
   result         String?
   rawPayload     String?
-  createdAt      DateTime  @default(now())
+  createdAt      DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
@@ -2516,24 +2740,24 @@ model WechatMessageLog {
 // ============ QQBot / NapCat 对接 ============
 
 model QqBotConfig {
-  id                  Int      @id @default(autoincrement())
-  enabled             Boolean  @default(false)
-  botQqId             String   @default("")
-  connectionMode      String   @default("outbound")
-  napcatBaseUrl       String   @default("")
-  accessToken         String   @default("")
-  webhookSecret       String   @default("")
-  defaultBoardSlug    String   @default("general")
-  allowPrivatePost    Boolean  @default(true)
-  allowGroupPost      Boolean  @default(false)
-  notificationEnabled Boolean  @default(true)
+  id                   Int      @id @default(autoincrement())
+  enabled              Boolean  @default(false)
+  botQqId              String   @default("")
+  connectionMode       String   @default("outbound")
+  napcatBaseUrl        String   @default("")
+  accessToken          String   @default("")
+  webhookSecret        String   @default("")
+  defaultBoardSlug     String   @default("general")
+  allowPrivatePost     Boolean  @default(true)
+  allowGroupPost       Boolean  @default(false)
+  notificationEnabled  Boolean  @default(true)
   qrCodeSendingEnabled Boolean  @default(false)
-  notifyCategories    String   @default("[\"reply\",\"mention\",\"like\",\"system\",\"service-tool\",\"lost-found\",\"school-feed\",\"treehole\"]")
-  superAdminQqIds     String   @default("[]")
+  notifyCategories     String   @default("[\"reply\",\"mention\",\"like\",\"system\",\"service-tool\",\"lost-found\",\"school-feed\",\"treehole\"]")
+  superAdminQqIds      String   @default("[]")
   /// Other bots in the same groups; 拾间AI never answers them.
-  peerBotQqIds        String   @default("[]")
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  peerBotQqIds         String   @default("[]")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 }
 
 model QqBotBinding {
@@ -2565,34 +2789,34 @@ model QqBotBindToken {
 }
 
 model QqBotGroup {
-  id                   Int      @id @default(autoincrement())
-  groupId              String   @unique
-  name                 String?
-  enabled              Boolean  @default(true)
-  allowPosting         Boolean  @default(false)
-  defaultBoardSlug     String?
-  notificationEnabled  Boolean  @default(true)
-  notifyCategories     String   @default("[\"system\",\"school-feed\"]")
-  notifyAudiences      String   @default("[\"public\"]")
-  memberWelcomeEnabled Boolean  @default(false)
-  memberWelcomeMessage String   @default("欢迎加入本群，请先查看群公告了解群内规则和使用说明。\n\n如果想把课表添加到手机桌面，可以先打开站内课表页，再按页面提示完成添加。\n\n也欢迎前往个人中心绑定本 QQBot，绑定后可在 QQ 同步接收站内通知。建议顺手把本 QQBot 添加为好友，消息接收和后续操作体验会更顺畅。后续还会陆续接入更多实用功能，敬请期待。")
-  adFilterEnabled      Boolean  @default(false)
-  assistantProactiveReplyEnabled Boolean @default(false)
-  assistantReplyQrCodeEnabled Boolean @default(true)
-  adFilterGroupNoticeEnabled Boolean @default(true)
-  adFilterBlockQrCodeEnabled Boolean @default(false)
-  adFilterBlockGroupCardEnabled Boolean @default(false)
-  adFilterWhitelistBlockQrCodeEnabled Boolean @default(false)
-  adFilterWhitelistBlockGroupCardEnabled Boolean @default(false)
-  adFilterReportThreshold Int  @default(0)
-  joinReviewEnabled    Boolean  @default(false)
-  joinAutoApproveKeywords String @default("[]")
-  allowMute            Boolean  @default(false)
-  allowKick            Boolean  @default(false)
-  allowKickAndBlock    Boolean  @default(false)
-  commandUserQqIds     String   @default("[]")
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  id                                     Int      @id @default(autoincrement())
+  groupId                                String   @unique
+  name                                   String?
+  enabled                                Boolean  @default(true)
+  allowPosting                           Boolean  @default(false)
+  defaultBoardSlug                       String?
+  notificationEnabled                    Boolean  @default(true)
+  notifyCategories                       String   @default("[\"system\",\"school-feed\"]")
+  notifyAudiences                        String   @default("[\"public\"]")
+  memberWelcomeEnabled                   Boolean  @default(false)
+  memberWelcomeMessage                   String   @default("欢迎加入本群，请先查看群公告了解群内规则和使用说明。\n\n如果想把课表添加到手机桌面，可以先打开站内课表页，再按页面提示完成添加。\n\n也欢迎前往个人中心绑定本 QQBot，绑定后可在 QQ 同步接收站内通知。建议顺手把本 QQBot 添加为好友，消息接收和后续操作体验会更顺畅。后续还会陆续接入更多实用功能，敬请期待。")
+  adFilterEnabled                        Boolean  @default(false)
+  assistantProactiveReplyEnabled         Boolean  @default(false)
+  assistantReplyQrCodeEnabled            Boolean  @default(true)
+  adFilterGroupNoticeEnabled             Boolean  @default(true)
+  adFilterBlockQrCodeEnabled             Boolean  @default(false)
+  adFilterBlockGroupCardEnabled          Boolean  @default(false)
+  adFilterWhitelistBlockQrCodeEnabled    Boolean  @default(false)
+  adFilterWhitelistBlockGroupCardEnabled Boolean  @default(false)
+  adFilterReportThreshold                Int      @default(0)
+  joinReviewEnabled                      Boolean  @default(false)
+  joinAutoApproveKeywords                String   @default("[]")
+  allowMute                              Boolean  @default(false)
+  allowKick                              Boolean  @default(false)
+  allowKickAndBlock                      Boolean  @default(false)
+  commandUserQqIds                       String   @default("[]")
+  createdAt                              DateTime @default(now())
+  updatedAt                              DateTime @updatedAt
 
   @@index([enabled])
 }
@@ -2666,22 +2890,22 @@ model QqBotGroupAdVerification {
 }
 
 model QqBotGroupAdReport {
-  id                 Int       @id @default(autoincrement())
-  tokenHash          String    @unique
-  groupId            String
-  groupName          String?
-  offenderQqId       String
-  offenderNickname   String?
-  reason             String
-  hitCount           Int
-  status             String    @default("open") // open / handled / expired
-  reportMessageId    String?
-  expiresAt          DateTime
-  handledAt          DateTime?
-  handledByQqId      String?
-  handledAction      String?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  id               Int       @id @default(autoincrement())
+  tokenHash        String    @unique
+  groupId          String
+  groupName        String?
+  offenderQqId     String
+  offenderNickname String?
+  reason           String
+  hitCount         Int
+  status           String    @default("open") // open / handled / expired
+  reportMessageId  String?
+  expiresAt        DateTime
+  handledAt        DateTime?
+  handledByQqId    String?
+  handledAction    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([groupId, status, createdAt])
   @@index([groupId, offenderQqId, status])
@@ -2774,24 +2998,24 @@ model SiteSetting {
 // 论坛商业/推广广告。与站点功能开关分离，支持多广告、排期和不同展示位置。
 // 广告只保存展示所需的公开内容；投放链接由服务端校验为站内路径或 http(s)。
 model ForumAd {
-  id          Int      @id @default(autoincrement())
+  id          Int             @id @default(autoincrement())
   // 广告投在哪所学校的论坛。
-  schoolId    String   @default("cpu")
+  schoolId    String          @default("cpu")
   title       String
   description String?
   imageUrl    String?
   linkUrl     String
   buttonText  String?
-  placement   String   @default("forum-index-top") // 兼容旧数据，并保存多选位置中的首项
-  placements  String[] @default([])
-  sortOrder   Int      @default(0)
-  enabled     Boolean  @default(false)
-  vipExempt   Boolean  @default(true)
+  placement   String          @default("forum-index-top") // 兼容旧数据，并保存多选位置中的首项
+  placements  String[]        @default([])
+  sortOrder   Int             @default(0)
+  enabled     Boolean         @default(false)
+  vipExempt   Boolean         @default(true)
   startsAt    DateTime?
   endsAt      DateTime?
   createdById Int?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
   metrics     ForumAdMetric[]
 
   @@index([schoolId, enabled])
@@ -2892,6 +3116,7 @@ model OAuthAuthorizationCode {
   @@index([userId, expiresAt])
   @@index([clientId, expiresAt])
 }
+
 model OAuthAccessToken {
   id         String    @id @default(cuid())
   tokenHash  String    @unique
@@ -2911,17 +3136,17 @@ model OAuthAccessToken {
 
 // 创意工坊：每个上传版本独立审核；公开目录始终读取 publishedVersion。
 model WorkshopWork {
-  id                 String   @id @default(uuid())
-  slug               String   @unique
+  id                 String             @id @default(uuid())
+  slug               String             @unique
   authorId           Int
-  disabled           Boolean  @default(false)
-  publishedVersionId String?  @unique
-  runtimeRevision    Int      @default(0)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-  author             User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  versions           WorkshopVersion[] @relation("WorkshopVersions")
-  publishedVersion   WorkshopVersion? @relation("WorkshopPublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  disabled           Boolean            @default(false)
+  publishedVersionId String?            @unique
+  runtimeRevision    Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  author             User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  versions           WorkshopVersion[]  @relation("WorkshopVersions")
+  publishedVersion   WorkshopVersion?   @relation("WorkshopPublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
   favorites          WorkshopFavorite[]
   reports            WorkshopReport[]
   saves              WorkshopSave[]
@@ -2933,7 +3158,7 @@ model WorkshopWork {
 }
 
 model WorkshopVersion {
-  id              String   @id @default(uuid())
+  id              String              @id @default(uuid())
   workId          String
   version         String
   name            String
@@ -2941,20 +3166,20 @@ model WorkshopVersion {
   type            String
   manifest        Json
   files           Json
-  packageKey      String   @unique
+  packageKey      String              @unique
   totalBytes      Int
-  status          String   @default("DRAFT")
-  runtimeRevision Int      @default(0)
+  status          String              @default("DRAFT")
+  runtimeRevision Int                 @default(0)
   reviewReason    String?
   reviewerId      Int?
   submittedAt     DateTime?
   reviewedAt      DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  work            WorkshopWork @relation("WorkshopVersions", fields: [workId], references: [id], onDelete: Cascade)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  work            WorkshopWork        @relation("WorkshopVersions", fields: [workId], references: [id], onDelete: Cascade)
   placements      WorkshopPlacement[]
-  publishedFor    WorkshopWork? @relation("WorkshopPublishedVersion")
-  reviewer        User? @relation("WorkshopReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  publishedFor    WorkshopWork?       @relation("WorkshopPublishedVersion")
+  reviewer        User?               @relation("WorkshopReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
   audits          WorkshopAudit[]
 
   @@unique([workId, version])
@@ -2965,26 +3190,26 @@ model WorkshopVersion {
 model WorkshopFavorite {
   workId    String
   userId    Int
-  createdAt DateTime @default(now())
+  createdAt DateTime     @default(now())
   work      WorkshopWork @relation(fields: [workId], references: [id], onDelete: Cascade)
-  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([workId, userId])
   @@index([userId, createdAt])
 }
 
 model WorkshopReport {
-  id         String   @id @default(uuid())
-  workId     String
-  reporterId Int
-  reason     String
-  createdAt  DateTime @default(now())
-  work       WorkshopWork @relation(fields: [workId], references: [id], onDelete: Cascade)
-  resolvedAt DateTime?
-  resolution String?
+  id           String       @id @default(uuid())
+  workId       String
+  reporterId   Int
+  reason       String
+  createdAt    DateTime     @default(now())
+  work         WorkshopWork @relation(fields: [workId], references: [id], onDelete: Cascade)
+  resolvedAt   DateTime?
+  resolution   String?
   resolvedById Int?
-  reporter   User @relation("WorkshopReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  resolvedBy User? @relation("WorkshopReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  reporter     User         @relation("WorkshopReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy   User?        @relation("WorkshopReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
   @@index([resolvedAt, createdAt])
   @@index([workId, createdAt])
@@ -2996,9 +3221,9 @@ model WorkshopSave {
   userId    Int
   data      Json
   bytes     Int
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime     @updatedAt
   work      WorkshopWork @relation(fields: [workId], references: [id], onDelete: Cascade)
-  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([workId, userId])
   @@index([userId, updatedAt])
@@ -3020,28 +3245,27 @@ model CanteenReview {
   @@index([userId, updatedAt])
 }
 
-
 // A shop-data correction for the canteen picker. Other users vote on it; once more than
 // five agree, an AI turns it into a validated catalog patch that is applied live.
 model CanteenCorrection {
-  id            String    @id @default(uuid())
+  id            String                  @id @default(uuid())
   userId        Int?
-  shopId        String    @default("")
+  shopId        String                  @default("")
   kind          String
   content       String
   // voting | approved | applied | rejected | failed | dismissed | reverted
-  status        String    @default("voting")
-  agreeCount    Int       @default(0)
-  disagreeCount Int       @default(0)
+  status        String                  @default("voting")
+  agreeCount    Int                     @default(0)
+  disagreeCount Int                     @default(0)
   // JSON catalog patch produced by the AI and applied to the base catalog.
-  patch         String    @default("")
-  aiNote        String    @default("")
-  attempts      Int       @default(0)
+  patch         String                  @default("")
+  aiNote        String                  @default("")
+  attempts      Int                     @default(0)
   lockedAt      DateTime?
   resolvedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  user          User?     @relation("CanteenCorrectionAuthor", fields: [userId], references: [id], onDelete: SetNull)
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  user          User?                   @relation("CanteenCorrectionAuthor", fields: [userId], references: [id], onDelete: SetNull)
   votes         CanteenCorrectionVote[]
 
   @@index([status, createdAt])
@@ -3053,23 +3277,24 @@ model CanteenCorrectionVote {
   correctionId String
   userId       Int
   agree        Boolean
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
   correction   CanteenCorrection @relation(fields: [correctionId], references: [id], onDelete: Cascade)
-  user         User @relation("CanteenCorrectionVoter", fields: [userId], references: [id], onDelete: Cascade)
+  user         User              @relation("CanteenCorrectionVoter", fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([correctionId, userId])
   @@index([userId])
 }
+
 // Best score per player in a work that declares the `leaderboard` permission.
 // Reported by the work itself: a ranking among players, not a verified result.
 model WorkshopScore {
   workId     String
   userId     Int
   score      Int
-  achievedAt DateTime @default(now())
+  achievedAt DateTime     @default(now())
   work       WorkshopWork @relation(fields: [workId], references: [id], onDelete: Cascade)
-  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([workId, userId])
   @@index([workId, score, achievedAt])
@@ -3077,16 +3302,16 @@ model WorkshopScore {
 }
 
 model WorkshopAudit {
-  id        String   @id @default(uuid())
+  id        String           @id @default(uuid())
   workId    String
   versionId String?
   actorId   Int?
   action    String
   reason    String?
-  createdAt DateTime @default(now())
-  work      WorkshopWork @relation(fields: [workId], references: [id], onDelete: Cascade)
+  createdAt DateTime         @default(now())
+  work      WorkshopWork     @relation(fields: [workId], references: [id], onDelete: Cascade)
   version   WorkshopVersion? @relation(fields: [versionId], references: [id], onDelete: SetNull)
-  actor     User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actor     User?            @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([workId, createdAt])
   @@index([versionId, createdAt])
@@ -3104,9 +3329,9 @@ model LiveActivityScheduleVersion {
 
 // Explicit exact-version site activation, independent from publication.
 model WorkshopPlacement {
-  slot      String @id
+  slot      String          @id
   versionId String
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime        @updatedAt
   version   WorkshopVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
 
   @@index([versionId])
@@ -3121,7 +3346,7 @@ model TreeholeStaff {
   userId                Int       @unique
   isHost                Boolean   @default(false)
   isAdmin               Boolean   @default(false)
-  hostCode              String? // 两位洞主编号，例如 "01"，同校内唯一；宣泄室虚拟 ID 取它做前缀
+  hostCode              String? // 两位洞主编号，例如 "01"，同校内唯一；社群虚拟 ID 取它做前缀
   intro                 String    @default("")
   // 洞主自定的昵称，例如“轻轻”，展示为“小艾绒［轻轻］”；空串时展示“小艾绒 01”
   hostNickname          String    @default("")
@@ -3170,7 +3395,11 @@ model TreeholeSession {
   topics            String[]  @default([]) // 留言标签：学业压力、情感、人际关系……
   claimedAt         DateTime?
   firstReplyAt      DateTime? // 洞主第一次回复的时间；用来区分“已认领”和“已回复”
-  alias             String // 本次会话的来访者虚拟 ID，结束后作废
+  alias             String // 本次会话的来访者虚拟 ID，结束后作废；私聊沿用同学当时的群内虚拟 ID
+  // 私聊：群管理员从社群里向某位同学发起的一对一对话。startedBy = host，roomId／roomMemberId 记来源。
+  startedBy         String    @default("visitor") // visitor / host
+  roomId            Int?
+  roomMemberId      Int? // TreeholeRoomMember.id
   status            String    @default("active") // active / ended
   tag               String    @default("normal") // normal / focus / crisis
   contact           String? // 来访者自愿留下的联系方式
@@ -3189,10 +3418,12 @@ model TreeholeSession {
 
   visitor  User                @relation("TreeholeVisitorSessions", fields: [visitorId], references: [id], onDelete: Restrict)
   host     TreeholeStaff?      @relation(fields: [hostId], references: [id], onDelete: Restrict)
+  room     TreeholeRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
   messages TreeholeMessage[]
   crisis   TreeholeCrisisCase?
 
   @@index([visitorId, lastMessageAt])
+  @@index([roomMemberId, status])
   @@index([hostId, status, lastMessageAt])
   @@index([schoolId, hostId, status, createdAt])
   @@index([tag, createdAt])
@@ -3206,7 +3437,8 @@ model TreeholeMessage {
   kind      String   @default("text") // text / image / room-invite / notice
   content   String   @default("")
   imageId   Int?
-  roomId    Int? // room-invite 卡片指向的宣泄室
+  roomId    Int? // room-invite 卡片指向的社群
+  replyToId Int? // 引用回复的那条消息（同一段对话内）
   createdAt DateTime @default(now())
 
   session TreeholeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -3215,7 +3447,7 @@ model TreeholeMessage {
   @@index([imageId])
 }
 
-// 树洞图片只存在服务器私有目录（runtime/treehole-images），按会话和宣泄室成员身份鉴权读取。
+// 树洞图片只存在服务器私有目录（runtime/treehole-images），按会话和社群成员身份鉴权读取。
 model TreeholeImage {
   id         Int       @id @default(autoincrement())
   uploaderId Int
@@ -3298,7 +3530,7 @@ model TreeholeRoom {
   name          String
   category      String // 主题：study 学业焦虑 / research 科研受阻 / social 人际关系 …（见 treeholePolicy）
   intro         String    @default("")
-  createdById   Int? // 创建这个宣泄室的洞主（TreeholeStaff.id）
+  createdById   Int? // 创建这个社群的洞主（TreeholeStaff.id）
   status        String    @default("active") // active / closed
   closedAt      DateTime?
   closedById    Int? // 关闭人的 userId
@@ -3310,12 +3542,13 @@ model TreeholeRoom {
   messages     TreeholeRoomMessage[]
   applications TreeholeRoomApplication[]
   proposal     TreeholeRoomProposal?
+  sessions     TreeholeSession[]
 
   @@index([schoolId, status, lastMessageAt])
   @@index([status, lastMessageAt])
 }
 
-// 新建宣泄室要至少三名洞主联名；第三人签名时自动建群，签名的洞主都成为群管理员。
+// 新建社群要至少三名洞主联名；第三人签名时自动建群，签名的洞主都成为群管理员。
 model TreeholeRoomProposal {
   id         Int      @id @default(autoincrement())
   schoolId   String   @default("cpu")
@@ -3352,7 +3585,7 @@ model TreeholeRoomMember {
   userId          Int
   role            String // host（群管理员）/ visitor
   staffId         Int?
-  seq             Int? // 来访者进群次序编号；同一宣泄室在群成员不重复，退群后空出的号优先复用
+  seq             Int? // 来访者进群次序编号；同一社群在群成员不重复，退群后空出的号优先复用
   alias           String // 群内虚拟 ID：“同学 07”（旧数据为推荐洞主编号 + 次序编号，例如 0167）
   recommendedById Int? // 推荐进群的洞主（TreeholeStaff.id）
   sessionId       Int? // 来访者从哪次一对一会话被推荐进群
@@ -3393,6 +3626,7 @@ model TreeholeRoomMessage {
   kind         String    @default("text") // text / image / notice
   content      String    @default("")
   imageId      Int?
+  replyToId    Int? // 引用的那条消息（同一社群里的 TreeholeRoomMessage.id）
   recalledAt   DateTime?
   recalledById Int? // userId
   createdAt    DateTime  @default(now())

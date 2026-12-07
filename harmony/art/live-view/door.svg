@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="66 4 360 296">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2BB7A3"/><stop offset="1" stop-color="#0F8F7F"/></linearGradient>
+    <linearGradient id="room" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE3A8"/><stop offset="1" stop-color="#FFC45C"/></linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0B7467"/><stop offset="1" stop-color="#14A390"/></linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC45C" stop-opacity=".75"/><stop offset="1" stop-color="#FFC45C" stop-opacity="0"/></linearGradient>
+  </defs>
+  <!-- light on the floor -->
+  <path d="M188 244 L300 244 L372 296 L120 296 Z" fill="url(#light)"/>
+  <!-- frame -->
+  <rect x="172" y="16" width="148" height="232" rx="20" fill="url(#wall)"/>
+  <!-- the lit room -->
+  <path d="M188 46 a14 14 0 0 1 14 -14 h88 a14 14 0 0 1 14 14 V248 H188 Z" fill="url(#room)"/>
+  <!-- blackboard and desk inside -->
+  <rect x="236" y="72" width="60" height="42" rx="7" fill="#0F8F7F"/>
+  <path d="M246 88 h26 M246 99 h38" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" opacity=".92"/>
+  <rect x="244" y="184" width="50" height="9" rx="4.5" fill="#E08F1C"/>
+  <path d="M252 193 V230 M286 193 V230" stroke="#E08F1C" stroke-width="7" stroke-linecap="round"/>
+  <!-- door, open towards us -->
+  <path d="M188 46 Q188 32 178 30 L112 14 Q96 11 96 28 V262 Q96 278 112 274 L188 250 Z" fill="url(#leaf)"/>
+  <rect x="116" y="50" width="46" height="66" rx="10" transform="skewY(9) translate(0 -20)" fill="#FFFFFF" opacity=".2"/>
+  <circle cx="168" cy="158" r="8.5" fill="#F59E0B"/>
+  <!-- number plate -->
+  <rect x="336" y="76" width="58" height="36" rx="11" fill="#F59E0B"/>
+  <path d="M350 94 h30" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round"/>
+</svg>

@@ -11,6 +11,7 @@
           </template>
           <template v-else-if="session.role === 'visitor'">等待小艾绒认领</template>
           <template v-else>{{ session.alias }}</template>
+          <em v-if="isChat" class="th-chip is-brand">私聊</em>
           <em v-if="session.role !== 'visitor' && session.tag && session.tag !== 'normal'" class="th-chip" :class="tagTone(session.tag)">{{ tagLabel(session.tag) }}</em>
         </strong>
         <span>{{ subtitle }}</span>
@@ -58,35 +59,70 @@
       <div v-else-if="error" class="th-empty"><p>{{ error }}</p><el-button @click="load">重试</el-button></div>
       <template v-else>
         <el-button v-if="hasMore" class="th-chat-more" text size="small" :loading="loadingOlder" @click="loadOlder">查看更早的消息</el-button>
-        <div v-if="session && session.role === 'visitor' && !hasMore" class="th-system">
+        <div v-if="session && isChat && !hasMore" class="th-system th-chat-intro">
+          <template v-if="session.role === 'visitor'">
+            {{ fromRoomText }}的管理员 {{ session.host?.name || "小艾绒" }} 想单独和你聊聊。这段私聊只有你们两个人能看到（社团核心管理员可以查阅），对方看不到你的真实身份，你在这里显示为 {{ session.alias }}。回不回复由你决定。
+          </template>
+          <template v-else-if="session.role === 'host'">
+            你向{{ fromRoomText }}里的 {{ session.alias }} 发起了私聊。对方会收到提醒，不回复也没关系；不要追问对方的身份。
+          </template>
+          <template v-else>{{ session.host?.name || "小艾绒" }} 向{{ fromRoomText }}里的 {{ session.alias }} 发起的私聊。</template>
+        </div>
+        <div v-else-if="session && session.role === 'visitor' && !hasMore" class="th-system">
           {{ session.mode === "live" ? "实时聊天" : "留言倾诉" }} · 你在这条留言里的虚拟 ID 是 {{ session.alias }}
         </div>
         <template v-for="{ message, day, showAuthor, showTime } in lines" :key="message.id">
           <div v-if="day" class="th-day">{{ day }}</div>
           <div v-if="message.kind === 'notice' || message.sender === 'system'" class="th-system">{{ message.content }}</div>
-          <div v-else class="th-msg" :class="{ 'is-mine': message.mine, 'is-grouped': !showAuthor }">
+          <div
+            v-else
+            class="th-msg"
+            :class="{ 'is-mine': message.mine, 'is-grouped': !showAuthor, 'is-selected': selectedId === message.id, 'is-flash': flashId === message.id }"
+            :data-mid="message.id"
+          >
             <span v-if="!message.mine && showAuthor" class="th-msg-author" :class="{ 'is-host': message.sender === 'host' }">{{ authorName(message.sender) }}</span>
             <div v-if="message.kind === 'room-invite' && message.room" class="th-invite">
               <div class="th-invite-title">
                 <el-icon aria-hidden="true"><ChatLineRound /></el-icon>{{ message.room.name }}
                 <em class="th-chip is-brand">{{ message.room.categoryLabel }}</em>
               </div>
-              <p>{{ message.room.intro || "小艾绒推荐你来这个主题宣泄室看看。" }}</p>
+              <p>{{ message.room.intro || "小艾绒推荐你来这个心理支持社群看看。" }}</p>
               <template v-if="session?.role === 'visitor'">
-                <span v-if="message.room.status !== 'active'" class="th-muted">这个宣泄室已关闭</span>
-                <el-button v-else-if="message.room.joined" size="small" type="primary" @click="router.push(`/treehole/room/${message.room.id}`)">进入宣泄室</el-button>
+                <span v-if="message.room.status !== 'active'" class="th-muted">这个社群已关闭</span>
+                <el-button v-else-if="message.room.joined" size="small" type="primary" @click="router.push(`/treehole/room/${message.room.id}`)">进入社群</el-button>
                 <el-button v-else size="small" type="primary" @click="router.push({ path: '/treehole/rooms', query: { room: message.room.id } })">去看看</el-button>
               </template>
               <span v-else class="th-muted">已推荐给来访者</span>
             </div>
-            <div v-else-if="message.kind === 'image' && message.image" class="th-bubble th-bubble-image">
+            <div v-else-if="message.kind === 'image' && message.image" class="th-bubble th-bubble-image" :class="{ 'is-tappable': actionsOf(message).any }" v-on="pressOn(message.id)">
+              <button v-if="message.quote" type="button" class="th-quote" @click.stop="jumpTo(message.quote)">
+                <span class="th-quote-author">{{ quoteAuthor(message.quote) }}</span>
+                <span class="th-quote-text">{{ message.quote.text }}</span>
+              </button>
               <TreeholeImage :image="message.image" :mine="message.mine" />
               <div v-if="message.content" class="th-bubble-caption">{{ message.content }}</div>
+              <button v-if="actionsOf(message).quote" type="button" class="th-bubble-quick" title="引用" aria-label="引用这条消息" @click.stop="startQuote(message)"><el-icon><ChatLineSquare /></el-icon></button>
             </div>
-            <div v-else class="th-bubble">{{ message.content }}</div>
-            <span v-if="showTime" class="th-msg-time">{{ clockText(message.createdAt) }}</span>
+            <div v-else class="th-bubble" :class="{ 'is-tappable': actionsOf(message).any }" v-on="pressOn(message.id)">
+              <button v-if="message.quote" type="button" class="th-quote" @click.stop="jumpTo(message.quote)">
+                <span class="th-quote-author">{{ quoteAuthor(message.quote) }}</span>
+                <span class="th-quote-text">{{ message.quote.text }}</span>
+              </button>
+              <span>{{ message.content }}</span>
+              <button v-if="actionsOf(message).quote" type="button" class="th-bubble-quick" title="引用" aria-label="引用这条消息" @click.stop="startQuote(message)"><el-icon><ChatLineSquare /></el-icon></button>
+            </div>
+            <div v-if="showTime || selectedId === message.id" class="th-msg-tools">
+              <span class="th-msg-time">{{ clockText(message.createdAt) }}</span>
+              <template v-if="selectedId === message.id">
+                <button v-if="actionsOf(message).quote" type="button" class="th-msg-action" @click="startQuote(message)">引用</button>
+                <button v-if="actionsOf(message).copy" type="button" class="th-msg-action is-plain" @click="copy(message)">复制</button>
+              </template>
+            </div>
           </div>
         </template>
+        <div v-if="quoteTip.visible.value && canReply && hasQuotable" class="th-system th-tip">
+          <span>{{ quoteTip.text }}</span><button type="button" @click="quoteTip.dismiss()">知道了</button>
+        </div>
       </template>
     </div>
     <button v-if="scroller.unseen.value" type="button" class="th-jump" @click="scroller.toBottom(true)">
@@ -94,13 +130,20 @@
     </button>
 
     <footer v-if="session" class="th-chat-foot">
-      <div v-if="session.status !== 'active'" class="th-chat-closed">这次倾诉已经结束{{ session.endedAt ? `（${timeText(session.endedAt)}）` : "" }}。</div>
+      <div v-if="session.status !== 'active'" class="th-chat-closed">{{ isChat ? "这段私聊" : "这次倾诉" }}已经结束{{ session.endedAt ? `（${timeText(session.endedAt)}）` : "" }}。</div>
       <div v-else-if="session.role === 'admin'" class="th-chat-closed">核心管理员只能查阅，不能在会话里发言。</div>
       <template v-else>
         <div v-if="session.role === 'visitor' && !session.host" class="th-composer-hint">留言已放进待认领，小艾绒值班时会认领并回复你。想补充什么可以接着写。</div>
-        <div v-else-if="session.role === 'visitor' && session.host && !session.host.available" class="th-chat-closed">这位小艾绒暂时无法接待。你可以结束这条留言，再写一条新的。</div>
+        <div v-else-if="session.role === 'visitor' && session.host && !session.host.available" class="th-chat-closed">这位小艾绒暂时无法接待。{{ isChat ? "想聊的话可以回到树洞写一条留言。" : "你可以结束这条留言，再写一条新的。" }}</div>
         <div v-else-if="session.role === 'visitor' && session.host && !session.host.online" class="th-composer-hint">小艾绒暂时不在岗，{{ nextShiftText(session.host.nextShiftAt) }}，值班时会看到你的消息。</div>
-        <Composer :send="send" :draft-key="`session-${session.id}`" :placeholder="session.role === 'host' ? '温和地回应…' : '说说你的感受…'" @focus="onComposerFocus" />
+        <div v-if="quoting && canReply" class="th-quote-bar">
+          <div class="th-quote-bar-copy">
+            <strong>回复 {{ quoting.mine ? "自己" : authorName(quoting.sender) }}</strong>
+            <span>{{ quoting.kind === "image" ? `[图片] ${quoting.content}` : quoting.content }}</span>
+          </div>
+          <button type="button" class="th-quote-bar-close" aria-label="取消引用" @click="quoting = null"><el-icon><Close /></el-icon></button>
+        </div>
+        <Composer ref="composer" :send="send" :draft-key="`session-${session.id}`" :placeholder="session.role === 'host' ? '温和地回应…' : '说说你的感受…'" @focus="onComposerFocus" />
       </template>
     </footer>
 
@@ -126,9 +169,9 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="inviteOpen" title="推荐宣泄室" width="min(92vw, 420px)" append-to-body>
+    <el-dialog v-model="inviteOpen" title="推荐社群" width="min(92vw, 420px)" append-to-body>
       <p class="th-sub">来访者会收到一张卡片，读过保密与伦理须知后就能进入。</p>
-      <div v-if="!inviteRooms.length" class="th-empty"><p>还没有开放的宣泄室。</p></div>
+      <div v-if="!inviteRooms.length" class="th-empty"><p>还没有开放的社群。</p></div>
       <div v-else class="th-rows th-invite-list">
         <button v-for="room in inviteRooms" :key="room.id" type="button" class="th-row" @click="sendInvite(room.id)">
           <div class="th-row-copy">
@@ -144,19 +187,34 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { ArrowDown, ArrowLeft, ChatLineRound, MoreFilled } from "@element-plus/icons-vue";
+import { ArrowDown, ArrowLeft, ChatLineRound, ChatLineSquare, Close, MoreFilled } from "@element-plus/icons-vue";
 import {
   treeholeApi,
   TREEHOLE_TOPICS,
   type TreeholeCrisisInput,
   type TreeholeMessage,
+  type TreeholeMessageQuote,
   type TreeholeSession,
   type TreeholeTag,
 } from "@/api/treehole";
 import Composer from "./Composer.vue";
 import CrisisDialog from "./CrisisDialog.vue";
 import TreeholeImage from "./TreeholeImage.vue";
-import { chatLines, claimStatusLabel, clockText, errorText, nextShiftText, tagLabel, tagTone, timeText, useChatScroll, usePolling } from "./shared";
+import {
+  chatLines,
+  claimStatusLabel,
+  clockText,
+  copyMessageText,
+  errorText,
+  nextShiftText,
+  tagLabel,
+  tagTone,
+  timeText,
+  useChatScroll,
+  useMessagePress,
+  usePolling,
+  useQuoteTip,
+} from "./shared";
 import "./treehole.css";
 
 const route = useRoute();
@@ -177,9 +235,19 @@ const inviteRooms = ref<Array<{ id: number; name: string; categoryLabel: string 
 const topicsOpen = ref(false);
 const topicDraft = ref<string[]>([]);
 
+// 私聊：群管理员从社群里向这位同学发起的一对一对话。
+const isChat = computed(() => session.value?.startedBy === "host");
+const fromRoomText = computed(() => (session.value?.fromRoom ? `「${session.value.fromRoom.name}」` : "社群"));
+
 const subtitle = computed(() => {
   const value = session.value;
   if (!value) return "";
+  if (value.startedBy === "host") {
+    const ended = value.status !== "active";
+    if (value.role === "visitor") return `来自${fromRoomText.value} · ${ended ? "已结束" : value.host?.online ? "在岗" : "离岗"}`;
+    if (value.role === "host") return `来自${fromRoomText.value}${ended ? " · 已结束" : ""}`;
+    return `${value.host?.name ?? "小艾绒"} 发起 · 来自${fromRoomText.value}`;
+  }
   const mode = value.mode === "live" ? "实时聊天" : "留言倾诉";
   const state = claimStatusLabel(value.claimStatus, value.status !== "active");
   if (value.role === "visitor") return value.host ? `${mode} · ${state} · ${value.host.online ? "在岗" : "离岗"}` : `${mode} · ${state}`;
@@ -191,11 +259,12 @@ type MenuItem = { command: string; label: string; disabled?: boolean; divided?: 
 const menuItems = computed<MenuItem[]>(() => {
   const value = session.value;
   if (!value) return [];
+  const chat = value.startedBy === "host";
   if (value.role === "visitor") {
     return [
-      { command: "topics", label: "修改标签" },
+      ...(chat ? [] : [{ command: "topics", label: "修改标签" }]),
       { command: "contact", label: value.contact ? "修改留下的联系方式" : "自愿留下联系方式" },
-      ...(value.status === "active" ? [{ command: "end", label: "结束这条留言", divided: true }] : []),
+      ...(value.status === "active" ? [{ command: "end", label: chat ? "结束这段私聊" : "结束这条留言", divided: true }] : []),
     ];
   }
   if (value.role === "host") {
@@ -204,9 +273,10 @@ const menuItems = computed<MenuItem[]>(() => {
       { command: "tag:normal", label: `标记：${tagLabel("normal")}`, disabled: locked || value.tag === "normal" },
       { command: "tag:focus", label: `标记：${tagLabel("focus")}`, disabled: locked || value.tag === "focus" },
       { command: "tag:crisis", label: locked ? "已提交高危转介" : "标记：高危转介…", disabled: locked },
-      { command: "topics", label: "修改留言标签", divided: true },
-      ...(value.status === "active" ? [{ command: "invite", label: "推荐宣泄室…" }] : []),
+      { command: "topics", label: chat ? "添加话题标签" : "修改留言标签", divided: true },
+      ...(value.status === "active" ? [{ command: "invite", label: "推荐社群…" }] : []),
       ...(value.status === "active" && value.claimStatus === "claimed" ? [{ command: "release", label: "放回待认领" }] : []),
+      ...(value.status === "active" && chat ? [{ command: "end", label: "结束这段私聊", divided: true }] : []),
     ];
   }
   return [];
@@ -223,6 +293,68 @@ function authorName(sender: string) {
 const scroller = useChatScroll(body);
 const scrollToBottom = () => scroller.toBottom();
 const lines = computed(() => chatLines(messages.value, (message) => (message.kind === "notice" ? "system" : message.sender)));
+
+// 还能不能在这段对话里说话：和页面底部输入框是否出现保持一致。
+const canReply = computed(() => {
+  const value = session.value;
+  if (!value || value.status !== "active" || value.role === "admin") return false;
+  return !(value.role === "visitor" && value.host && !value.host.available);
+});
+
+const quoting = ref<TreeholeMessage | null>(null);
+const flashId = ref<number | null>(null);
+const composer = ref<{ focus: () => void } | null>(null);
+const quoteTip = useQuoteTip();
+
+/** 选中一条消息后能做什么：双方说的话可以引用回复，文字可以复制；系统提示和社群推荐卡片都不行。 */
+function actionsOf(message: TreeholeMessage) {
+  const spoken = (message.sender === "visitor" || message.sender === "host") && (message.kind === "text" || message.kind === "image");
+  const quote = spoken && canReply.value;
+  const copy = spoken && Boolean(message.content);
+  return { quote, copy, any: quote || copy };
+}
+const hasQuotable = computed(() => messages.value.some((message) => actionsOf(message).quote));
+
+// 长按（电脑上右键，点一下也行）选中消息，下面出现“引用”“复制”。
+const { selectedId, handlers: pressOn } = useMessagePress(body, (id) => {
+  const message = messages.value.find((item) => item.id === id);
+  return Boolean(message) && actionsOf(message!).any;
+});
+
+function quoteAuthor(quote: TreeholeMessageQuote) {
+  return quote.mine ? "我" : authorName(quote.sender);
+}
+
+function startQuote(message: TreeholeMessage) {
+  quoting.value = message;
+  selectedId.value = null;
+  quoteTip.dismiss();
+  composer.value?.focus();
+}
+
+async function copy(message: TreeholeMessage) {
+  const copied = await copyMessageText(message.content);
+  selectedId.value = null;
+  if (copied) ElMessage.success("已复制");
+  else ElMessage.warning("没能复制，可以手动选中文字");
+}
+
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
+onBeforeUnmount(() => {
+  if (flashTimer) clearTimeout(flashTimer);
+});
+/** 点引用跳到原消息；原消息还没加载（在更早的记录里）时提示一句。 */
+function jumpTo(quote: TreeholeMessageQuote) {
+  const target = body.value?.querySelector<HTMLElement>(`[data-mid="${quote.id}"]`);
+  if (!target) {
+    ElMessage.info(hasMore.value ? "原消息在更早的记录里，点上面的“查看更早的消息”可以翻到" : "原消息已经不在这里了");
+    return;
+  }
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  flashId.value = quote.id;
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { flashId.value = null; }, 1600);
+}
 
 /** 合并消息，返回其中新增的条数（已有的只更新内容，例如邀请卡片的申请状态）。 */
 function mergeMessages(incoming: TreeholeMessage[]) {
@@ -297,7 +429,8 @@ async function loadOlder() {
 }
 
 async function send(payload: { content: string; imageId: number | null }) {
-  const message = await treeholeApi.send(sessionId.value, payload);
+  const message = await treeholeApi.send(sessionId.value, { ...payload, replyToId: quoting.value?.id ?? null });
+  quoting.value = null;
   mergeMessages([message]);
   await scrollToBottom();
 }
@@ -325,13 +458,15 @@ async function onCommand(command: string) {
     return;
   }
   if (command === "end") {
-    const confirmed = await ElMessageBox.confirm("结束后这条留言的虚拟 ID 会作废，记录仍会保留在你的历史里。想再聊时可以重新写一条。", "结束这条留言？", {
-      confirmButtonText: "结束",
-      cancelButtonText: "再想想",
-    }).then(() => true, () => false);
+    const chat = isChat.value;
+    const confirmed = await ElMessageBox.confirm(
+      chat ? "结束后双方都不能再在这里发消息，记录仍会保留。" : "结束后这条留言的虚拟 ID 会作废，记录仍会保留在你的历史里。想再聊时可以重新写一条。",
+      chat ? "结束这段私聊？" : "结束这条留言？",
+      { confirmButtonText: "结束", cancelButtonText: "再想想" },
+    ).then(() => true, () => false);
     if (!confirmed) return;
     await treeholeApi.endSession(sessionId.value);
-    ElMessage.success("已结束。谢谢你愿意说出来。");
+    ElMessage.success(chat ? "已结束" : "已结束。谢谢你愿意说出来。");
     await load();
     return;
   }
@@ -405,6 +540,7 @@ onMounted(load);
   background: var(--cpu-surface-soft);
   color: var(--cpu-text-secondary);
 }
+.th-chat-intro { border-radius: var(--cpu-radius-m); text-align: left; line-height: 1.6; }
 .th-help-guide { margin-top: 6px !important; }
 .th-help-emergency { margin-top: 6px !important; font-weight: 600; }
 .th-topics-bar {

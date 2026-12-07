@@ -6,12 +6,14 @@
     android:background="@drawable/widget_background"
     android:clipToOutline="true">
 
+    <!-- 铺满整个小组件（fitXY）：倒计时的 Chronometer 按占整块的比例摆放，图也得占满整块才对得上。
+         图按桌面报的尺寸画，报得准时比例本来一致；有的桌面报得不准，留边会让数字偏出图里留的位置。 -->
     <ImageView
         android:id="@+id/widget_content_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="临近课程"
-        android:scaleType="fitCenter"
+        android:scaleType="fitXY"
         android:src="@drawable/widget_schedule_upcoming_compact_preview" />
 
     <!-- 「距下课 23:10」的数字：系统的 Chronometer 自己走，不用小组件刷新。位置由

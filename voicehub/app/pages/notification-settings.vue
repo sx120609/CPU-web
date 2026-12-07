@@ -3,10 +3,10 @@
     <section>
       <span>药大拾间联动</span>
       <h1>通知功能已迁移到主站</h1>
-      <p>药苑之声的排期、播放和互动通知统一由药大拾间消息中心发送，建议绑定 QQBot 获取即时通知。</p>
+      <p>药苑之声的排期、播放和互动通知统一由药大拾间消息中心发送，绑定微信服务号后可同时在微信收到。</p>
       <div>
         <a :href="messagesUrl">前往消息中心</a>
-        <a :href="qqBotUrl">绑定 QQBot</a>
+        <a :href="settingsUrl">通知设置</a>
       </div>
     </section>
   </main>
@@ -16,10 +16,10 @@
 import { cpuWebRedirectUrl } from '~/utils/cpuWebNavigation'
 
 const messagesUrl = cpuWebRedirectUrl('messages')
-const qqBotUrl = cpuWebRedirectUrl('qqbot-binding')
+const settingsUrl = cpuWebRedirectUrl('notification-settings')
 
 onMounted(() => {
-  window.location.replace(qqBotUrl)
+  window.location.replace(settingsUrl)
 })
 </script>
 

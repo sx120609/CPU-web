@@ -416,7 +416,7 @@ internal fun AgendaEditorSheet(remote: AgendaRemote, draft: AgendaItem, source: 
 /**
  * 日程与待办, from the timetable's menu: a line to jot one down, the to-dos
  * still open (past their day, or without one), the next seven days and the
- * 微信和 QQ 也提醒 switch. A day's items are on the timetable itself.
+ * 微信也提醒 switch. A day's items are on the timetable itself.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -539,8 +539,8 @@ internal fun AgendaListSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("微信和 QQ 也提醒", fontSize = 15.sp)
-                    Text("设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信和 QQ。",
+                    Text("微信也提醒", fontSize = 15.sp)
+                    Text("设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信服务号。",
                         fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.width(10.dp))

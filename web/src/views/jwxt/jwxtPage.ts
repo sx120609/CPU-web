@@ -16,7 +16,7 @@ import {
   writeJwxtTabCache,
 } from "@/utils/jwxtTabCache";
 
-export type DataTab = Exclude<JwxtDataTab, "midterm">; // 期中暂时停用；恢复时移除 Exclude。
+export type DataTab = Exclude<JwxtDataTab, "midterm">; // 期中成绩是成绩标签里的子视图，自己按需读取。
 // 选课、全校查询两个标签（以及成绩、学业里新增的视图）由各自的面板按需读取，不走这里的整页缓存。
 // 成绩、学业、选课是“我的”数据；开课查询、空教室查的是全校，单独放在“全校查询”。
 export type ExtraTab = "selection" | "lookup";
@@ -47,11 +47,17 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
   const academicViews = useAcademicViews();
   const academicPortals = useAcademicPortals();
   const showPyfaTab = computed(() => academicViews.value.has("pyfa"));
+  // 页首说明里“成绩和……”的后半句按本校接了哪些视图说，没有学业数据的学校不提学业情况。
+  const studyRecordLabel = computed(() => (
+    showPyfaTab.value ? "培养方案"
+      : academicViews.value.has("progress") ? "学业情况"
+      : academicViews.value.has("exams") ? "考试安排"
+      : "学业情况"
+  ));
   const showScheduleTab = computed(() => layout.value === "desktop");
   const tab = ref<JwxtTab>(showScheduleTab.value ? "schedule" : "grades");
   const schedule = ref<any>(null);
   const grades = ref<any>(null);
-  // const midtermGrades = ref<any>(null);
   const progress = ref<any>(null);
   const pyfa = ref<any>(null);
   const tabLoading = ref(false);
@@ -113,8 +119,8 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
         ? "通过学校统一认证查看研究生课表，信息会整理成更方便阅读的样子。"
         : "通过学校统一认证连接研究生入口，移动端课表请使用单独课表页。"
       : showScheduleTab.value
-        ? `通过学校统一认证查看课表、成绩和${showPyfaTab.value ? "培养方案" : "学业情况"}，信息会整理成更方便阅读的样子。`
-        : `通过学校统一认证查看成绩和${showPyfaTab.value ? "培养方案" : "学业情况"}，移动端课表请使用单独课表页。`
+        ? `通过学校统一认证查看课表、成绩和${studyRecordLabel.value}，信息会整理成更方便阅读的样子。`
+        : `通过学校统一认证查看成绩和${studyRecordLabel.value}，移动端课表请使用单独课表页。`
   ));
   // 本科生 / 研究生两种入口只在有研究生系统的学校里讲。
   const loginCardHintText = computed(() => (
@@ -258,7 +264,6 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
   function getTabData(t: DataTab) {
     if (t === "schedule") return schedule.value;
     if (t === "grades") return grades.value;
-    // if (t === "midterm") return midtermGrades.value;
     if (t === "progress") return progress.value;
     return pyfa.value;
   }
@@ -267,7 +272,6 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     const normalized = normalizeJwxtTabData(t, data);
     if (t === "schedule") schedule.value = normalized;
     else if (t === "grades") grades.value = normalized;
-    // else if (t === "midterm") midtermGrades.value = normalized;
     else if (t === "progress") progress.value = normalized;
     else pyfa.value = normalized;
   }
@@ -291,7 +295,6 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
   function resetTabData() {
     schedule.value = null;
     grades.value = null;
-    // midtermGrades.value = null;
     progress.value = null;
     pyfa.value = null;
   }
@@ -307,7 +310,6 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
       }
       if (t === "schedule") return jwxtApi.schedule(undefined, silentOptions);
       if (t === "grades") return jwxtApi.grades(undefined, silentOptions);
-      // if (t === "midterm") return jwxtApi.midtermGrades(undefined, silentOptions);
       if (t === "progress") return jwxtApi.progress(silentOptions);
       return jwxtApi.pyfa(silentOptions);
     });

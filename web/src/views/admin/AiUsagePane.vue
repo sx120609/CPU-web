@@ -74,6 +74,12 @@
         <el-table-column label="耗时" width="100">
           <template #default="{ row }">{{ formatDuration(row.durationMs) }}</template>
         </el-table-column>
+        <el-table-column label="token" width="110" align="right">
+          <template #default="{ row }">{{ row.inputTokens || row.outputTokens ? `${row.inputTokens || 0} / ${row.outputTokens || 0}` : "—" }}</template>
+        </el-table-column>
+        <el-table-column label="成本" width="85" align="right">
+          <template #default="{ row }">{{ row.costMicros ? `¥${(row.costMicros / 1e6).toFixed(3)}` : "—" }}</template>
+        </el-table-column>
         <el-table-column label="点数" width="75">
           <template #default="{ row }">{{ row.pointCost || 0 }}</template>
         </el-table-column>

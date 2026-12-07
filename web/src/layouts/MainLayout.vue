@@ -6,7 +6,11 @@
       'keyboard-geometry-open': keyboardGeometryOpen,
       'layout-root--full-width': fullWidthContent && !hideChrome,
       'layout-root--full-height': fullHeightContent && !hideChrome,
-      'layout-root--assistant': route.name === 'search' || chatPage,
+      'layout-root--bare-header': bareHeader,
+      'layout-root--assistant': assistantPage || chatPage,
+      'layout-root--chat-chrome': mobileChatChrome && (!useNativeShell || shellHidesChatBars),
+      'layout-root--sj': assistantPage,
+      'layout-root--desktop-app': assistantApp,
       'layout-root--native-shell': useFlutterShell,
       'layout-root--ios-next': useIosNextShell,
       'layout-root--tabbar-fallback': showWebTabbar,
@@ -17,7 +21,7 @@
     :style="layoutStyle"
   >
     <!-- Native shells supply their own navigation; detail pages own theirs. -->
-    <header v-if="!hideChrome && !useNativeShell && !mobileTopicChrome && !mobileChatChrome && !immersivePage" class="topbar">
+    <header v-if="(!hideChrome || bareHeader) && !useNativeShell && !mobileTopicChrome && !mobileChatChrome && !immersivePage && !assistantApp" class="topbar">
       <div class="topbar-inner">
         <router-link to="/home" class="brand">
           <img
@@ -32,7 +36,6 @@
             <span class="brand-name">{{ site.brandName }}</span>
             <span v-if="site.brandTagline" class="brand-sub">{{ site.brandTagline }}</span>
           </span>
-          <span v-if="anniversaryYears" class="brand-anniversary">{{ anniversaryYears }} 周年</span>
         </router-link>
 
         <nav class="top-nav" aria-label="主导航">
@@ -79,8 +82,8 @@
               <el-icon size="20"><Refresh /></el-icon>
             </el-button>
           </el-tooltip>
-          <el-dropdown trigger="click" @command="setAppearanceMode">
-            <button data-cpu-button="icon" type="button" class="appearance-cycle-btn" :aria-label="`外观：${appearance.modeLabel}`">
+          <el-dropdown trigger="click" @command="setAppearanceMode" @visible-change="onAppearanceMenuVisible">
+            <button data-cpu-button="icon" type="button" class="appearance-cycle-btn" :aria-label="`外观：${appearance.modeLabel}，主题：${siteTheme.themeLabel}`">
               <el-icon size="20"><component :is="appearanceIcon" /></el-icon>
             </button>
             <template #dropdown>
@@ -94,18 +97,16 @@
                   <el-icon><component :is="item.icon" /></el-icon>
                   <span>{{ item.label }}</span>
                 </el-dropdown-item>
-                <template v-if="siteTheme.anniversaryAvailable">
-                  <el-dropdown-item
-                    v-for="(item, index) in siteThemeOptions"
-                    :key="item.value"
-                    :command="`theme:${item.value}`"
-                    :divided="index === 0"
-                    :class="{ 'is-current-appearance': siteTheme.theme === item.value }"
-                  >
-                    <span class="theme-swatch" :data-swatch="item.value" aria-hidden="true"></span>
-                    <span>{{ item.label }}主题</span>
-                  </el-dropdown-item>
-                </template>
+                <el-dropdown-item
+                  v-for="(item, index) in siteThemeOptions"
+                  :key="item.value"
+                  :command="`theme:${item.value}`"
+                  :divided="index === 0"
+                  :class="{ 'is-current-appearance': siteTheme.theme === item.value }"
+                >
+                  <span class="theme-swatch" :style="{ background: item.swatch }" aria-hidden="true"></span>
+                  <span>{{ item.label }}</span>
+                </el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -180,6 +181,7 @@
         'main--full-height': fullHeightContent && !hideChrome,
         'main--mobile-topic': mobileTopicChrome,
         'main--mobile-chat': mobileChatChrome,
+        'main--assistant': assistantPage,
       }"
     >
       <IosAppRecommendation v-if="route.name === 'home' && site.clientAppsAvailable" style="--ios-app-recommendation-max-width: 1120px" />
@@ -314,23 +316,21 @@
             <span>{{ item.label }}</span>
           </button>
         </div>
-        <template v-if="siteTheme.anniversaryAvailable">
-          <span>主题</span>
-          <div class="appearance-segmented is-two" role="radiogroup" aria-label="站点主题">
-            <button data-cpu-button="option"
-              v-for="item in siteThemeOptions"
-              :key="item.value"
-              type="button"
-              :class="{ active: siteTheme.theme === item.value }"
-              :aria-checked="siteTheme.theme === item.value"
-              role="radio"
-              @click="siteTheme.setTheme(item.value)"
-            >
-              <span class="theme-swatch" :data-swatch="item.value" aria-hidden="true"></span>
-              <span>{{ item.label }}</span>
-            </button>
-          </div>
-        </template>
+        <span>主题</span>
+        <div class="appearance-segmented" role="radiogroup" aria-label="站点主题">
+          <button data-cpu-button="option"
+            v-for="item in siteThemeOptions"
+            :key="item.value"
+            type="button"
+            :class="{ active: siteTheme.theme === item.value }"
+            :aria-checked="siteTheme.theme === item.value"
+            role="radio"
+            @click="siteTheme.setTheme(item.value)"
+          >
+            <span class="theme-swatch" :style="{ background: item.swatch }" aria-hidden="true"></span>
+            <span>{{ item.label }}</span>
+          </button>
+        </div>
       </div>
       <div class="drawer-account">
         <template v-if="auth.isLoggedIn">
@@ -421,12 +421,11 @@ import { useMessageStore } from "@/stores/message";
 import { isForumDestination } from "@/utils/nativeForumVisibility";
 import { useSiteStore } from "@/stores/site";
 import { useAppearanceStore, type AppearanceMode } from "@/stores/appearance";
-import { siteThemeOptions, useSiteThemeStore } from "@/stores/siteTheme";
-import { celebrationYears } from "@/utils/celebration";
+import { preloadSiteThemeStyles, siteThemeOptions, useSiteThemeStore } from "@/stores/siteTheme";
 import { iosRouteTransitionEnabled } from "@/router";
 import { freezeLeavingPage, releaseLeavingPage } from "@/utils/routeTransition";
-import { canOfferDesktopClient, hidesClientDownloads, isAndroidNativeApp, isCampusAssistantDestination, isFlutterNativeShell, isIosNextNativeShell, isLikelyIosDevice, hidesNativeCommerce, shouldHideHarmonyAssistant } from "@/utils/clientInfo";
-import { useFormFactor } from "@/utils/formFactor";
+import { canOfferDesktopClient, hidesClientDownloads, isAndroidNativeApp, isDesktopAssistantSurface, openInDesktopSite, isCampusAssistantDestination, isFlutterNativeShell, isIosNextNativeShell, isLikelyIosDevice, hidesNativeCommerce, shouldHideHarmonyAssistant } from "@/utils/clientInfo";
+import { keepsSiteHeaderOnBarePages, useFormFactor } from "@/utils/formFactor";
 import {
   assumesKeyboardOnFocus,
   closeKeyboardAfterBlur,
@@ -438,6 +437,7 @@ import {
   type KeyboardViewportState,
   type ViewportSample,
   unfittedVisualScale,
+  viewportScrolledAway,
 } from "@/utils/keyboardViewport";
 import { isRegisteredMobileApp } from "../../../shared/appFiling";
 
@@ -450,10 +450,6 @@ const msg = useMessageStore();
 const site = useSiteStore();
 const appearance = useAppearanceStore();
 const siteTheme = useSiteThemeStore();
-/** 校庆主题下品牌名旁边的「90 周年」。 */
-const anniversaryYears = computed(() => (
-  siteTheme.theme === "anniversary" && site.celebration ? celebrationYears(site.celebration) : 0
-));
 const router = useRouter();
 const route = useRoute();
 const ff = useFormFactor();
@@ -476,6 +472,10 @@ const headerCollapsedViewport = ref(false);
 const isMobileViewport = computed(() => ff.value.compact || ff.value.touchPrimary);
 const KEYBOARD_FOCUS_GRACE_MS = 1200;
 const KEYBOARD_GEOMETRY_CLOSE_DELAY_MS = 240;
+// Long enough for the keyboard's own animation, which can push the page away more than once.
+const SHELL_SCROLL_WATCH_MS = 900;
+// The keyboard needs a handful of recoveries; a view that still has no height after this many is not on screen.
+const SHELL_SCROLL_RECOVERY_LIMIT = 40;
 const HEADER_COLLAPSED_QUERY = "(max-width: 960px)";
 const NICKNAME_REVIEW_POLL_MIN_MS = 5_000;
 const NICKNAME_REVIEW_POLL_MAX_MS = 60_000;
@@ -487,6 +487,10 @@ let keyboardBlurCloseTimer = 0;
 let nicknameReviewPollTimer = 0;
 let nicknameReviewPollDelay = NICKNAME_REVIEW_POLL_MIN_MS;
 let focusKeyboardGraceUntil = 0;
+let shellScrollWatchUntil = 0;
+let shellScrollWatchFrame = 0;
+let shellScrollRecoveries = 0;
+let shellScrollResync = false;
 let disposed = false;
 
 type VirtualKeyboardApi = EventTarget & {
@@ -507,11 +511,22 @@ const messageAriaLabel = computed(() => {
 });
 
 /** 某些路由（如 /schedule）希望"裸壳"渲染，没有顶栏/免责声明/footer */
+// 聊天页（拾间AI）也标了 nativeChrome: "page"，但它要的是整页铺满的布局，不是裸壳。
 const hideChrome = computed(() => Boolean(route.meta?.hideChrome)
-  || (useIosNextShell.value && route.meta?.nativeChrome === "page"));
+  || (useIosNextShell.value && route.meta?.nativeChrome === "page" && !chatPage.value));
+// 课表这类裸壳页面在电脑上没有底部标签栏：仍显示站点顶栏，可以直接切到其他功能页面。
+const bareHeader = computed(() => hideChrome.value
+  && Boolean(route.meta?.desktopHeader)
+  && keepsSiteHeaderOnBarePages(ff.value));
 // 铺满全屏的页面（小游戏）不渲染站点顶栏：页面本来就盖住了它，而鸿蒙壳是按网页里有没有这条顶栏
 // 来决定显不显示自己的顶栏和底栏的，不渲染它，游戏在鸿蒙里才是全屏。
 const immersivePage = computed(() => Boolean(route.meta?.immersive));
+// 桌面端常驻的“拾间AI”标签：页面按应用界面显示，没有站点顶栏、页脚、底栏和全站弹窗，
+// 这些都在旁边的主站标签里。
+const desktopAssistantSurface = isDesktopAssistantSurface();
+// 拾间AI 整页：/search（对话、任务）和 /xiaojian（拾小间）是同一个页面组件，外壳一样。
+const assistantPage = computed(() => route.name === "search" || route.name === "xiaojian");
+const assistantApp = computed(() => desktopAssistantSurface && assistantPage.value);
 const fullWidthContent = computed(() => Boolean(route.meta?.fullWidthContent));
 const fullHeightContent = computed(() => Boolean(route.meta?.fullHeightContent));
 // 聊天页（meta.chatPage）自带顶栏和输入框：手机上不显示站点顶栏和底部标签栏，悬浮按钮也不显示。
@@ -526,7 +541,7 @@ const showFloatingActions = computed(() => (
   !hideChrome.value
   && !useNativeShell.value
   && !chatPage.value
-  && route.path !== "/search"
+  && !assistantPage.value
   && route.path !== "/messages"
   && route.name !== "service-campus-3d"
 ));
@@ -542,6 +557,9 @@ const mobileForumRouteNames = new Set(["home", ...desktopForumRouteNames]);
 const useMobileForumLayout = computed(() => ff.value.compact);
 const mobileTopicChrome = computed(() => useMobileForumLayout.value && route.name === "topic");
 const mobileChatChrome = computed(() => ff.value.compact && chatPage.value);
+// 安卓壳（正式版和 NEXT）按路由 meta.nativeChrome = "page" 收起自己的顶栏和底栏，聊天页这时要自己露出返回键。
+// iOS 壳按路径前缀收，网页这边看 html[data-cpu-page-navigation]（sjTheme.css）；鸿蒙壳不算 useNativeShell。
+const shellHidesChatBars = computed(() => isAndroidNativeApp() && route.meta?.nativeChrome === "page");
 const showWebTabbar = computed(() => ff.value.compact && !useNativeShell.value && !mobileTopicChrome.value && !mobileChatChrome.value);
 const showForumPostFab = computed(() => {
   const routeName = String(route.name || "");
@@ -670,11 +688,14 @@ const drawerItems = computed(() => {
     items.push({ id: `configured-${item.id}`, to: item.to, label: item.fullLabel || item.label, icon: navigationIconMap[item.icon], openInNewTab: item.openInNewTab });
   }
   if (assistantEntryVisible.value && !items.some((item) => item.to === "/search")) items.push({ id: "system-search", to: "/search", label: "拾间AI", icon: Search });
+  if (assistantEntryVisible.value && auth.isLoggedIn) items.push({ id: "system-xiaojian", to: "/xiaojian", label: "拾小间", icon: Bell });
   return items.filter((item) => site.pathEnabled(item.to));
 });
 
 function navigationItemVisible(item: TopNavigationItem) {
   if (!site.pathEnabled(item.to)) return false;
+  // 课程点评在「校园小工具」里打开，不再单独占导航项（旧缓存或旧服务端给的也不显示）。
+  if (/^\/coursereview(?:[/?#]|$)/i.test(item.to)) return false;
   if (auth.forumHidden && (isForumDestination(item.to) || item.requireForumAccess
     || ["forum", "market", "coursereview"].includes(item.feature || ""))) return false;
   if (!item.enabled) return false;
@@ -706,7 +727,8 @@ const nicknameReviewProblem = computed(() => {
   return "";
 });
 
-const shouldAskNickname = computed(() => auth.isLoggedIn && auth.needSetupNickname && !auth.needDataAuthAgreement);
+// 桌面端的“拾间AI”标签不弹：主站标签里会弹同一个框
+const shouldAskNickname = computed(() => auth.isLoggedIn && auth.needSetupNickname && !auth.needDataAuthAgreement && !desktopAssistantSurface);
 watch(shouldAskNickname, (v) => {
   if (v) showNicknameDialog.value = true;
   else showNicknameDialog.value = false;
@@ -739,6 +761,33 @@ function scheduleNicknameReviewPoll() {
     nicknameReviewPollDelay = Math.min(nicknameReviewPollDelay * 2, NICKNAME_REVIEW_POLL_MAX_MS);
     scheduleNicknameReviewPoll();
   }, nicknameReviewPollDelay);
+}
+
+/**
+ * 桌面端“拾间AI”标签里，普通的站内链接（回答正文里的、不开新窗口的）交给主站标签打开，
+ * 不让这个标签整页跳走。router-link 自己会拦下点击，走路由守卫，这里不管。
+ */
+function routeDesktopAssistantLink(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+  if (!anchor || anchor.hasAttribute("download")) return;
+  if ((anchor.getAttribute("target") || "").toLowerCase() === "_blank") return;
+  let url: URL;
+  try {
+    url = new URL(anchor.href, window.location.href);
+  } catch {
+    return;
+  }
+  if (url.origin !== window.location.origin) return;
+  // 同一页里的锚点照常滚动
+  if (url.pathname === window.location.pathname && url.search === window.location.search && url.hash) return;
+  if (openInDesktopSite(`${url.pathname}${url.search}${url.hash}`)) event.preventDefault();
+}
+
+/** 登录是在主站标签里做的：回到这个标签时如果还显示未登录，重新认一次会话。 */
+function recheckDesktopAssistantSession() {
+  if (document.hidden || auth.isLoggedIn) return;
+  void auth.fetchMe({ probe: true });
 }
 
 function handleNicknameReviewVisibilityChange() {
@@ -784,6 +833,11 @@ onMounted(async () => {
     document.addEventListener("focusin", handleFocusIn);
     document.addEventListener("focusout", handleFocusOut);
     document.addEventListener("visibilitychange", handleNicknameReviewVisibilityChange);
+    if (desktopAssistantSurface) {
+      document.addEventListener("click", routeDesktopAssistantLink);
+      document.addEventListener("visibilitychange", recheckDesktopAssistantSession);
+      window.addEventListener("focus", recheckDesktopAssistantSession);
+    }
   }
   if (auth.token && !auth.user) await auth.fetchMe();
   if (disposed) return;
@@ -796,6 +850,9 @@ onBeforeUnmount(() => {
   window.clearTimeout(focusKeyboardGraceTimer);
   window.clearTimeout(keyboardGeometryCloseTimer);
   window.clearTimeout(keyboardBlurCloseTimer);
+  if (shellScrollWatchFrame) cancelAnimationFrame(shellScrollWatchFrame);
+  shellScrollWatchFrame = 0;
+  shellScrollResync = false;
   stopNicknameReviewPoll();
   if (typeof document !== "undefined") {
     const root = document.documentElement;
@@ -811,6 +868,9 @@ onBeforeUnmount(() => {
     document.removeEventListener("focusin", handleFocusIn);
     document.removeEventListener("focusout", handleFocusOut);
     document.removeEventListener("visibilitychange", handleNicknameReviewVisibilityChange);
+    document.removeEventListener("click", routeDesktopAssistantLink);
+    document.removeEventListener("visibilitychange", recheckDesktopAssistantSession);
+    window.removeEventListener("focus", recheckDesktopAssistantSession);
   }
 });
 
@@ -846,6 +906,7 @@ watch(assistantEntryVisible, (visible) => {
 });
 
 function handleViewportMetricsChange() {
+  watchShellKeyboardScroll();
   syncViewportMetrics();
   updateKeyboardState();
 }
@@ -873,6 +934,7 @@ function handleFocusIn(event: FocusEvent) {
       updateKeyboardState();
     }, KEYBOARD_FOCUS_GRACE_MS + 50);
   }
+  if (editableFocused.value) watchShellKeyboardScroll();
   syncViewportMetrics();
   // Only phones can assume a keyboard before the viewport shrinks; tablets often use a hardware keyboard.
   if (fullHeightContent.value && editableFocused.value && ff.value.device === "phone") {
@@ -934,10 +996,78 @@ function readViewportSample(): ViewportSample {
   return {
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
-    visualHeight: viewport?.height ?? window.innerHeight,
+    visualHeight: shellResizesForKeyboard() ? window.innerHeight : viewport?.height ?? window.innerHeight,
     visualScale: unfittedVisualScale(viewport?.scale, Number(document.documentElement.dataset.cpuViewportScale)),
     keyboardInset: getVirtualKeyboardInset(),
   };
+}
+
+/**
+ * The iOS app lifts its WebView above the keyboard itself (SwiftUI keyboard avoidance), as the
+ * Android app does: the keyboard shrinks innerHeight. WebKit still takes the keyboard off the
+ * visual viewport as well, so there visualViewport reads about a keyboard too short and a page
+ * sized to it collapses to a strip. In that shell the WebView's own height is the visible area.
+ */
+function shellResizesForKeyboard() {
+  return useIosNextShell.value;
+}
+
+/** Only WebKit in the iOS app displaces the page; the Android app carries the same shell token in its user agent. */
+function shellKeyboardDisplacesPage() {
+  return useIosNextShell.value && !isAndroidNativeApp();
+}
+
+function shellViewportScrolledAway() {
+  const root = document.documentElement;
+  return viewportScrolledAway({
+    innerHeight: window.innerHeight,
+    frameHeight: root.clientHeight,
+    scrollHeight: root.scrollHeight,
+    visualScale: unfittedVisualScale(window.visualViewport?.scale, Number(root.dataset.cpuViewportScale)),
+  }, { editableFocused: editableFocused.value });
+}
+
+/**
+ * Brings the page back when WebKit has scrolled it out of the iOS app's WebView (viewportScrolledAway).
+ * The document can still report scroll position 0 then, so scrollTo(0, 0) alone changes nothing; one
+ * pixel down and back makes WebKit lay the page out in the whole view again.
+ */
+function recoverShellKeyboardScroll() {
+  if (!shellKeyboardDisplacesPage()) return false;
+  if (!shellViewportScrolledAway()) {
+    if (window.innerHeight > 0) shellScrollRecoveries = 0;
+    return false;
+  }
+  if (shellScrollRecoveries >= SHELL_SCROLL_RECOVERY_LIMIT) return false;
+  shellScrollRecoveries += 1;
+  window.scrollTo(0, 1);
+  window.scrollTo(0, 0);
+  return true;
+}
+
+/**
+ * WebKit moves the page after the focus and viewport events that announce the keyboard, and again
+ * while the keyboard animates, so each of those events keeps checking every frame for a short while.
+ */
+function watchShellKeyboardScroll() {
+  if (!shellKeyboardDisplacesPage()) return;
+  if (recoverShellKeyboardScroll()) shellScrollResync = true;
+  shellScrollWatchUntil = performance.now() + SHELL_SCROLL_WATCH_MS;
+  if (shellScrollWatchFrame) return;
+  const step = () => {
+    shellScrollWatchFrame = 0;
+    if (disposed) return;
+    if (recoverShellKeyboardScroll()) {
+      shellScrollResync = true;
+    } else if (shellScrollResync) {
+      // The view has its height again; measure it now in case no viewport event follows.
+      shellScrollResync = false;
+      syncViewportMetrics();
+      updateKeyboardState();
+    }
+    if (shellScrollResync || performance.now() < shellScrollWatchUntil) shellScrollWatchFrame = requestAnimationFrame(step);
+  };
+  shellScrollWatchFrame = requestAnimationFrame(step);
 }
 
 function applyKeyboardViewport(next: KeyboardViewportState) {
@@ -962,14 +1092,16 @@ function keyboardAssumedFromFocus() {
 function syncViewportMetrics() {
   if (typeof window === "undefined") return;
   const sample = readViewportSample();
-  mobileViewportOffsetTop.value = Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
+  // A page scrolled out of the iOS app's WebView measures a sliver or nothing; keep the last real size until it is back.
+  if (shellKeyboardDisplacesPage() && shellViewportScrolledAway()) return;
+  mobileViewportOffsetTop.value = shellResizesForKeyboard() ? 0 : Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
   mobileViewportHeight.value = Math.round(sample.visualHeight);
   virtualKeyboardInset.value = sample.keyboardInset ?? 0;
   headerCollapsedViewport.value = window.matchMedia?.(HEADER_COLLAPSED_QUERY).matches ?? window.innerWidth <= 960;
   applyKeyboardViewport(reduceKeyboardBaseline(keyboardViewport, sample, {
     editableFocused: editableFocused.value,
     closePending: keyboardClosePending(),
-    innerHeightIgnoresKeyboard: ff.value.appleTouch,
+    innerHeightIgnoresKeyboard: ff.value.appleTouch && !shellResizesForKeyboard(),
   }));
 }
 
@@ -996,7 +1128,7 @@ function updateKeyboardState() {
     applyKeyboardViewport(reduceKeyboardBaseline(keyboardViewport, sample, {
       editableFocused: false,
       closePending: keyboardClosePending(),
-      innerHeightIgnoresKeyboard: ff.value.appleTouch,
+      innerHeightIgnoresKeyboard: ff.value.appleTouch && !shellResizesForKeyboard(),
     }));
   }
 }
@@ -1093,12 +1225,20 @@ async function performLogout() {
 
 function setAppearanceMode(command: string | number | object) {
   const mode = String(command);
-  if (mode === "theme:anniversary" || mode === "theme:classic") {
-    siteTheme.setTheme(mode === "theme:anniversary" ? "anniversary" : "classic");
+  if (mode.startsWith("theme:")) {
+    siteTheme.setTheme(mode.slice(6));
     return;
   }
   if (mode === "system" || mode === "light" || mode === "dark") appearance.setMode(mode);
 }
+
+function onAppearanceMenuVisible(visible: boolean) {
+  if (visible) preloadSiteThemeStyles();
+}
+
+watch(mobileMenuOpen, (open) => {
+  if (open) preloadSiteThemeStyles();
+});
 
 function freezeRoutePage(element: Element) {
   // The native iOS shell keeps the shared WKWebView mounted while its native
@@ -1319,9 +1459,13 @@ function releaseRoutePage(element: Element) {
   color: var(--cpu-primary);
 }
 
-/* 主题切换和「90 周年」标记的样式在 styles/anniversary.scss，有校庆的学校才加载。 */
-.appearance-segmented.is-two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+:global(.el-dropdown-menu__item .theme-swatch) {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 50%;
 }
 
 .mobile-actions {
@@ -1699,6 +1843,11 @@ html[data-theme="dark"] .assistant-widget {
 .layout-root--full-height.keyboard-geometry-open {
   height: var(--layout-viewport-base-height, var(--layout-viewport-height, 100dvh));
 }
+/* The iOS app already shrinks the WebView to the space above the keyboard (shellResizesForKeyboard):
+   the page fills that, not the height it had before. */
+.layout-root--ios-next.layout-root--full-height.keyboard-geometry-open {
+  height: var(--layout-viewport-height, 100dvh);
+}
 
 /* The assistant owns its own composer and conversation viewport. Keep the
    page tied to the visual viewport while the keyboard is open so WebKit does
@@ -1714,6 +1863,52 @@ html[data-theme="dark"] .assistant-widget {
 .main--full-height > :deep(*) {
   height: 100%;
   min-height: 0;
+}
+
+/* 拾间AI 整页铺满，顶栏、底栏和页面用同一套暖色（与 views/search/sjTheme.css 一致）；
+   底部给标签栏留的位置仍由各端规则决定。 */
+.layout-root--sj {
+  --sj-page: #faf9f5;
+  --sj-rail: #f3f1eb;
+  --sj-line: rgba(31, 30, 29, 0.1);
+  --sj-hover-fill: rgba(61, 57, 41, 0.07);
+}
+html[data-theme="dark"] .layout-root--sj {
+  --sj-page: #262624;
+  --sj-rail: #1f1e1d;
+  --sj-line: rgba(250, 249, 245, 0.1);
+  --sj-hover-fill: rgba(250, 249, 245, 0.08);
+}
+.layout-root--sj > .topbar,
+.layout-root--sj :deep(.mobile-tabbar) {
+  --cpu-card: var(--sj-page);
+  --cpu-bg: var(--sj-hover-fill);
+  --cpu-surface-subtle: var(--sj-hover-fill);
+  --cpu-border-soft: var(--sj-line);
+}
+.main.main--assistant {
+  max-width: none;
+  padding-top: 0;
+  padding-right: 0;
+  padding-left: 0;
+  background: var(--sj-page);
+}
+@media (min-width: 1024px) {
+  /* 品牌对齐侧栏左缘，顶栏左段和侧栏同色，看起来是一整条 */
+  .layout-root--sj > .topbar {
+    background: linear-gradient(to right, var(--sj-rail) 256px, var(--sj-page) 256px);
+  }
+  .layout-root--sj > .topbar .topbar-inner {
+    max-width: none;
+  }
+  .layout-root--sj > .topbar .brand {
+    width: 236px;
+  }
+}
+@include expanded-only {
+  .main.main--assistant {
+    padding-bottom: 0;
+  }
 }
 
 /* hideChrome 模式：内容页（如课表）自己管 padding；这里只为 mobile tabbar 留底部空间 */
@@ -1763,10 +1958,17 @@ html[data-theme="dark"] .assistant-widget {
      already consumed by SwiftUI and is kept at zero on this shell. */
   padding-bottom: var(--cpu-ios-bottom-clearance, 96px) !important;
 }
-.layout-root--ios-next:has(.main--bare) .main--bare {
-  padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+/* The tab bar is behind the keyboard while it is up: 拾间AI's composer sits right on the keyboard. */
+.layout-root--ios-next.keyboard-open .main.main--assistant {
+  padding-bottom: 0 !important;
 }
-.layout-root--ios-next .main:not(.main--bare):not(.main--full-width):not(.main--mobile-topic) {
+.layout-root--ios-next:has(.main--bare) .main--bare {
+  /* The shell sets the clearance to 0 only on routes where it hides its tab bar
+     (NativePageChrome.pageRoutePrefixes). A bare Web page outside that list,
+     such as /coursereview/write, still sits above the tab bar and needs it. */
+  padding-bottom: max(12px, env(safe-area-inset-bottom), var(--cpu-ios-bottom-clearance, 0px)) !important;
+}
+.layout-root--ios-next .main:not(.main--bare):not(.main--full-width):not(.main--mobile-topic):not(.main--assistant) {
   padding-top: 14px !important;
 }
 .layout-root--ios-next .main--bare,
@@ -2004,9 +2206,17 @@ html[data-theme="dark"] .assistant-widget {
 .appearance-segmented {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
   padding: 2px;
   border-radius: var(--cpu-radius-m);
   background: var(--cpu-track);
+}
+
+.appearance-segmented .theme-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
 }
 
 .appearance-segmented button {

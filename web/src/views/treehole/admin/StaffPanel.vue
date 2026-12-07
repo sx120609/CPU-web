@@ -18,7 +18,7 @@
   <section class="th-group th-group--flush">
     <div class="th-group-head">
       <h2 class="th-h2">树洞人员</h2>
-      <span class="th-muted">洞主编号决定宣泄室虚拟 ID 的前两位，不要随意改动</span>
+      <span class="th-muted">洞主编号决定社群虚拟 ID 的前两位，不要随意改动</span>
     </div>
     <div v-if="!staff.length" class="th-empty"><p>还没有任何人员。</p></div>
     <div v-else class="th-table-wrap">

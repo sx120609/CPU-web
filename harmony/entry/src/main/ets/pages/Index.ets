@@ -46,7 +46,7 @@ import {
   setActiveHarmonyBridge
 } from '../common/HarmonyBridge';
 import { restoreNativeScheduleCache } from '../schedule/NativeScheduleCache';
-import { NativeWebHeader, NativeWebHeaderState } from '../common/NativeWebHeader';
+import { NativeWebHeader, NativeWebHeaderState, webPageColor } from '../common/NativeWebHeader';
 import { NativeLoginGate, NativeLoginResponse, emptyNativeLoginResponse, parseNativeLoginResponse } from '../common/NativeLoginGate';
 import { NativeSchedulePage } from '../schedule/NativeSchedulePage';
 import { NativeCourseBlock, NativeScheduleCell, NativeScheduleRequest, NativeScheduleSemester, NativeScheduleSnapshot, NativeScheduleStore,
@@ -65,6 +65,9 @@ import { ScheduleWidgetBinding, initialScheduleWidgetBinding, readScheduleWidget
   readScheduleWidgetDisplayOptions, saveScheduleWidgetDisplayOptions } from '../common/ScheduleWidgetService';
 import { ScheduleWidgetDisplayOptions, defaultWidgetDisplayOptions } from '../common/ScheduleWidgetOptions';
 import { ScheduleCardSettings } from '../schedule/ScheduleCardSettings';
+import { CourseLiveViewModel, LiveViewRequests, LiveViewSaved, readLiveViewSaved } from '../schedule/CourseLiveViewModel';
+import { CourseLiveViewService } from '../schedule/CourseLiveViewService';
+import { CourseLiveViewPanel } from '../schedule/CourseLiveViewPanel';
 
 // What an /agenda link asks for (web/src/router/index.ts): one item, a new one, or the list.
 interface AgendaOpenRequest {
@@ -177,6 +180,10 @@ struct Index {
   @State private pageOwnsChrome: boolean = false;
   @State private webHeader: NativeWebHeaderState = new NativeWebHeaderState();
   @State private widgetPanelVisible: boolean = false;
+  @State private courseLiveView: CourseLiveViewModel = new CourseLiveViewModel();
+  private courseLiveViewTimer: number = -1;
+  private courseLiveViewSignOut: number = -1;
+  @StorageProp('appForeground') @Watch('courseLiveViewForegroundChanged') private appForeground: boolean = true;
   @State private widgetPreview: ScheduleWidgetBinding = initialScheduleWidgetBinding(2, 'schedule_upcoming');
   @State private lockPreview: ScheduleWidgetBinding = initialScheduleWidgetBinding(2, 'schedule_upcoming');
   @State private widgetFormName: string = 'schedule_upcoming';
@@ -265,7 +272,10 @@ struct Index {
     );
     if (context) {
       // 卡片只读 App 写在本地的课表：每拿到一份快照就按日期展开写下，退出登录时删掉。
+      this.attachCourseLiveView(context);
       this.scheduleStore.attachSnapshotListener((snapshot?: NativeScheduleSnapshot) => {
+        this.courseLiveView.acceptSnapshot(snapshot, (cells: NativeScheduleCell[], day: number, week: number) =>
+          this.scheduleStore.blocksInWeek(cells, day, week), this.viewingCurrentSemester());
         void saveLocalScheduleSnapshot(context, snapshot, (cells: NativeScheduleCell[], day: number, week: number) => {
           return this.scheduleStore.blocksInWeek(cells, day, week);
         }).catch(() => undefined);
@@ -375,6 +385,7 @@ struct Index {
         else if (this.webHeader.contentReady && !this.webHeader.authenticated) this.scheduleLoginGate();
         // 日程跟着账号走：登录后重新读，退出后网页回答未登录时清掉。
         this.agendaModel?.refresh(true);
+        this.courseLiveViewScope(scope);
         // 共享课表按账号分开存；换了身份（本科/研究生）还是同一个账号。
         this.sharingModel.adopt(scope.split(':')[0]);
         // Another account has another library: a timetable laid over from the old one goes.
@@ -1450,6 +1461,56 @@ struct Index {
     }).catch(() => { this.clientStatsSentAt = 0; });
   }
 
+  // ---- 上课实况窗（CourseLiveViewModel，docs/harmony-live-view.md） ----
+
+  private attachCourseLiveView(context: common.UIAbilityContext): void {
+    const api = new LiveViewRequests((method: string, path: string, body: string) => this.liveViewRequest(method, path, body));
+    void preferences.getPreferences(context, { name: 'native_live_view' }).then(async (prefs) => {
+      const saved = readLiveViewSaved(String(await prefs.get('state', '{}')), util.generateRandomUUID(true));
+      this.courseLiveView.attach(new CourseLiveViewService(), api, saved, (state: LiveViewSaved) => {
+        prefs.put('state', JSON.stringify(state)).then(() => prefs.flush()).catch(() => undefined);
+      });
+      this.courseLiveView.setForeground(this.appForeground);
+      this.courseLiveViewTimer = setInterval(() => this.courseLiveView.refresh(), 15000);
+    }).catch(() => undefined);
+  }
+
+  /** The answer's data as JSON text; empty when the page is not the site's, or the request failed. */
+  private async liveViewRequest(method: string, path: string, body: string): Promise<string> {
+    if (!isAppOrigin(this.controller.getUrl())) return '';
+    const raw = await this.runWebTask(`(async () => {
+      const cookie = name => {
+        const item = document.cookie.split(';').map(value => value.trim()).find(value => value.startsWith(name + '='));
+        return item ? decodeURIComponent(item.slice(name.length + 1)) : '';
+      };
+      const response = await fetch('/api/harmony-live-view${path}', {
+        method: '${method}', credentials: 'same-origin', cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CPU-Auth-Mode': 'cookie',
+          'X-CPU-Client': 'harmony-app',
+          'X-CSRF-Token': cookie('__Host-cpu-csrf') || cookie('cpu-csrf')
+        }${body ? `, body: ${this.scriptLiteral(body)}` : ''}
+      });
+      const value = await response.json();
+      return response.ok && value.code === 0 ? value.data : null;
+    })()`, 20000);
+    return raw === 'null' ? '' : raw;
+  }
+
+  // An empty scope is also what a page says before it knows who is signed in: wait for it to have said so.
+  private courseLiveViewScope(scope: string): void {
+    clearTimeout(this.courseLiveViewSignOut);
+    if (scope.trim()) { void this.courseLiveView.refreshStatus(); return; }
+    this.courseLiveViewSignOut = setTimeout(() => {
+      if (this.webHeader.contentReady && !this.webHeader.authenticated) this.courseLiveView.signOut();
+    }, 6000);
+  }
+
+  private courseLiveViewForegroundChanged(): void {
+    this.courseLiveView.setForeground(this.appForeground);
+  }
+
   private configureScheduleWidget(): void {
     const theme = JSON.stringify(this.widgetTheme);
     const script = `
@@ -1485,7 +1546,7 @@ struct Index {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Column().width('100%').height('100%')
-        .backgroundColor($r('app.color.app_background'))
+        .backgroundColor(this.requiresLogin ? $r('app.color.app_background') : webPageColor(this.webHeader))
         .hitTestBehavior(HitTestMode.None)
       Column() {
         Stack() {
@@ -1577,12 +1638,16 @@ struct Index {
               onDorm: () => this.openDormSchedule(),
               onAgenda: () => this.agendaEditor.openList(),
               bottomClearance: this.bottomContentClearance(),
+              topInset: this.getUIContext().px2vp(this.systemTopInsetPx),
               onLogin: () => {
                 this.selectTab(1);
                 const script = `window.CPUTimeNative?.openWebRoute?.('/jwxt?reauthorize=1&redirect=/schedule');`;
                 void this.controller.runJavaScript(script).catch(() => this.controller.loadUrl('https://cputime.cn/login'));
               },
               onWidgets: () => { this.widgetPanelVisible = true; void this.loadWidgetPreview(); },
+              liveViewAvailable: this.courseLiveView.available,
+              liveViewEnabled: this.courseLiveView.enabled,
+              onLiveView: () => this.courseLiveView.open(),
               onTools: () => this.openCourseEditor(),
               onEdit: (block: NativeCourseBlock) => this.openCourseEditor(block),
               onAddSlot: (day: number, slot: number) => this.openCourseEditor(undefined, day, slot),
@@ -1680,6 +1745,7 @@ struct Index {
             store: this.sharedStore,
             couple: this.noCouple,
             bottomClearance: this.bottomBarInset() + 8,
+            topInset: this.getUIContext().px2vp(this.systemTopInsetPx),
             onClose: () => this.closeSharedSchedule(true)
           })
         }
@@ -1931,7 +1997,7 @@ struct Index {
       onDisappear: () => { if (this.cropTarget) this.finishBackgroundCrop(undefined); } })
     .bindSheet(this.editorModel.visible || this.scheduleStyleVisible || this.widgetPanelVisible || this.sharingModel.visible
       || this.coupleModel.sheetVisible || this.agendaEditor.visible || this.overlayPickerVisible || this.commonFreeVisible
-      || this.dormModel.visible,
+      || this.dormModel.visible || this.courseLiveView.visible,
       this.nativePanelSheet(), {
       height: SheetSize.LARGE, showClose: true, dragBar: true,
       onWillDismiss: (action: DismissSheetAction) => { if (!this.editorModel.busy && !this.agendaEditor.busy) action.dismiss(); },
@@ -1942,6 +2008,7 @@ struct Index {
         this.agendaEditor.close();
         this.commonFreeVisible = false;
         this.dormModel.close();
+        this.courseLiveView.close();
         if (this.overlayPickerVisible) {
           this.overlayPickerVisible = false;
           // A share removed from the library meanwhile is no longer laid over.
@@ -1956,7 +2023,7 @@ struct Index {
     return this.nativeScheduleVisible && this.startupFinished && !this.requiresLogin && !this.failed && !this.sharedVisible
       && this.cropTarget === '' && !(this.editorModel.visible || this.scheduleStyleVisible || this.widgetPanelVisible
       || this.sharingModel.visible || this.coupleModel.sheetVisible || this.agendaEditor.visible || this.overlayPickerVisible
-      || this.commonFreeVisible || this.dormModel.visible);
+      || this.commonFreeVisible || this.dormModel.visible || this.courseLiveView.visible);
   }
 
   private saveGuideSeen(): void {
@@ -1984,7 +2051,11 @@ struct Index {
 
   @Builder
   private nativePanelSheet() {
-    if (this.widgetPanelVisible) {
+    if (this.courseLiveView.visible) {
+      CourseLiveViewPanel({ model: this.courseLiveView,
+        onCopyToken: (token: string) => promptAction.showToast({ message: !token ? '拿不到推送令牌，检查网络后再试'
+          : this.bridge.copyText(token) ? '推送令牌已复制' : '复制失败' }) })
+    } else if (this.widgetPanelVisible) {
       this.widgetSettingsPanel()
     } else if (this.editorModel.visible) {
       NativeCourseEditor({ model: this.editorModel })
@@ -2290,12 +2361,11 @@ struct Index {
       onDone: (crop: string) => this.finishBackgroundCrop(crop), onCancel: () => this.finishBackgroundCrop(undefined) })
   }
 
-  // Width over height of the timetable under the status bar and above the tab bar.
+  // Width over height of what the photo covers: the whole screen, status bar and tab bar included.
   private screenAspect(): number {
     try {
       const shown = display.getDefaultDisplaySync();
-      const height = shown.height - this.systemTopInsetPx - this.systemBottomInsetPx;
-      return height > 0 ? shown.width / height : 0.46;
+      return shown.height > 0 ? shown.width / shown.height : 0.46;
     } catch (_) {
       return 0.46;
     }
@@ -2796,7 +2866,8 @@ struct Index {
     const blackout = this.imagePreviewVisible || this.cropTarget !== '';
     const dark = this.scheduleStore.dark || blackout;
     void window.getLastWindow(context).then((mainWindow) => mainWindow.setWindowSystemBarProperties({
-      statusBarColor: blackout ? '#05070A' : dark ? '#151A17' : '#F7F8F6',
+      // Every page draws its own colour up there.
+      statusBarColor: '#00000000',
       statusBarContentColor: dark ? '#FFFFFF' : '#202722',
       navigationBarColor: '#00000000', navigationBarContentColor: dark ? '#FFFFFF' : '#172033'
     })).catch(() => undefined);
@@ -2894,6 +2965,10 @@ struct Index {
       this.scheduleStyleVisible = false;
       return true;
     }
+    if (this.courseLiveView.visible) {
+      this.courseLiveView.close();
+      return true;
+    }
     if (this.widgetPanelVisible) {
       this.widgetPanelVisible = false;
       this.widgetPreviewRevision += 1;
@@ -2937,6 +3012,8 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    clearInterval(this.courseLiveViewTimer);
+    clearTimeout(this.courseLiveViewSignOut);
     clearTimeout(this.scheduleRetireTimer);
     clearTimeout(this.startupTimer);
     this.clearPendingNativeLoginRequests();

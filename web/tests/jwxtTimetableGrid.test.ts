@@ -157,3 +157,18 @@ test("a course that changes rooms mid-term shows the room of the week being view
   assert.deepEqual(week17.pieces, []);
   assert.deepEqual((week17.offWeekPieces ?? []).map((piece) => piece.block.course.location), ["2 个教室"]);
 });
+
+test("parity that contradicts the listed week keeps that week instead of every week", () => {
+  // 教务原文“6周(单周)”：只在第 6 周上，不能筛空后被当成每周都上。
+  assert.deepEqual(weekListOf("6", "单周"), [6]);
+  assert.deepEqual(weekListOf("5,7", "双周"), [5, 7]);
+  assert.deepEqual(weekListOf("3-4,6-17", "单周"), [3, 7, 9, 11, 13, 15, 17]);
+  const { blocks } = timetableBlocks([
+    { courseName: "药物代谢动力学实验", teacher: "王老师", weekday: "星期六", periods: "1-4", weeks: "6", weekType: "单周" },
+    { courseName: "药剂学", teacher: "孙老师", room: "B302", weekday: "星期六", periods: "3-4", weeks: "11" },
+  ]);
+  assert.equal(timetableWeekCourseCount(blocks, 11), 1);
+  const saturday = timetableWeekDays({ blocks, week: 11 }).find((day) => day.day === 6);
+  assert.deepEqual(saturday?.pieces.map((piece) => piece.block.course.name), ["药剂学"]);
+  assert.equal(saturday?.pieces[0].lanes, 1);
+});

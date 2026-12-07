@@ -187,6 +187,37 @@ export function agendaHeaderDot(items: NativeAgendaItem[], date: string): boolea
   return agendaOn(items, date).some((entry: NativeAgendaOccurrence) => !entry.item.start && !entry.done);
 }
 
+/** All-day items a week column shows before the rest fold into "+N". */
+export const AGENDA_ALL_DAY_VISIBLE: number = 2;
+export const AGENDA_ALL_DAY_CHIP: number = 28;
+export const AGENDA_ALL_DAY_MORE: number = 16;
+export const AGENDA_ALL_DAY_GAP: number = 3;
+
+/** A day's all-day items and to-dos without a time, open ones first. */
+export function agendaAllDay(items: NativeAgendaItem[], date: string): NativeAgendaOccurrence[] {
+  const entries = agendaOn(items, date).filter((entry: NativeAgendaOccurrence) => !entry.item.start);
+  return entries.filter((entry: NativeAgendaOccurrence) => !entry.done)
+    .concat(entries.filter((entry: NativeAgendaOccurrence) => entry.done));
+}
+
+/** How many of `count` items a column draws as chips: all of up to three, else two and "+N". */
+export function agendaAllDayShown(count: number): number {
+  return count <= AGENDA_ALL_DAY_VISIBLE + 1 ? count : AGENDA_ALL_DAY_VISIBLE;
+}
+
+/** The height of a week's 全天 row under the date headers, as tall as its fullest day; 0 when none has one. */
+export function agendaAllDayHeight(items: NativeAgendaItem[], dates: string[]): number {
+  let tallest = 0;
+  dates.forEach((date: string) => {
+    const count = agendaAllDay(items, date).length;
+    const shown = agendaAllDayShown(count);
+    let height = shown * AGENDA_ALL_DAY_CHIP + Math.max(0, shown - 1) * AGENDA_ALL_DAY_GAP;
+    if (count > shown) height += AGENDA_ALL_DAY_GAP + AGENDA_ALL_DAY_MORE;
+    tallest = Math.max(tallest, height);
+  });
+  return tallest > 0 ? tallest + 2 * AGENDA_ALL_DAY_GAP : 0;
+}
+
 /**
  * Where a clock time falls down a grid of `rowHeight` periods `gap` apart: inside a period in
  * proportion, across a break in proportion, clamped before the first and after the last period.
@@ -374,7 +405,7 @@ export class NativeAgendaModel {
     });
   }
 
-  /** 微信和 QQ 也提醒: shown at once, then saved through the page. */
+  /** 微信也提醒: shown at once, then saved through the page. */
   setRelay(on: boolean): void {
     this.store.agendaRelay = on;
     const request: AgendaRelayRequest = { action: 'relay', on: on };

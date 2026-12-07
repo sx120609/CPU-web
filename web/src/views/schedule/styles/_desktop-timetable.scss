@@ -1,0 +1,137 @@
+// Shared by the standalone timetable and the academic portal's inline timetable.
+@mixin desktop-timetable {
+  --schedule-content-width: 1200px;
+
+  .view-switch {
+    border-radius: 999px;
+    padding-inline: 4px;
+  }
+  .view-switch button, .icon-btn {
+    border-radius: 999px;
+  }
+
+  .week-switcher {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+  }
+  .week-btn, .week-title:not(.coupled) {
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+    color: var(--schedule-text);
+  }
+  .week-btn {
+    min-width: 42px;
+    padding-inline: 8px;
+    border-radius: 999px;
+  }
+  .week-btn:disabled { color: var(--schedule-text-muted); }
+  .week-title b {
+    font-family: var(--ss-font, inherit);
+    font-size: 1rem;
+    line-height: 1.25;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .week-title > span {
+    color: var(--schedule-text-secondary);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .week-title.clickable:hover, .week-btn:enabled:hover {
+    background: var(--schedule-accent-soft-hover);
+  }
+  .week-day-head:not(.today), .day-pill:not(.active):not(.today) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .week-day-head, .day-pill {
+    font-variant-numeric: tabular-nums;
+  }
+  .week-grid-head { background: transparent; }
+  .week-grid-head, .week-allday-row, .week-grid-body {
+    grid-template-columns: 54px repeat(var(--sd-columns, 7), minmax(0, 1fr));
+    column-gap: 5px;
+  }
+  .week-day-head span, .slot-axis b {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .week-day-head b, .slot-axis span {
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .day-slot-cell, .week-slot-cell {
+    border-color: color-mix(in srgb, var(--schedule-cell-border) 65%, transparent);
+    box-shadow: none;
+  }
+  .day-course-block, .week-course {
+    border-width: 1px;
+    box-shadow: none;
+  }
+  .week-course { border-radius: 9px; }
+  .week-course strong {
+    font-size: clamp(12px, 1vw, 15px);
+    font-weight: 600;
+  }
+  .week-course span, .day-course-meta {
+    font-weight: 500;
+  }
+  .week-course span { font-size: clamp(10px, 0.85vw, 12px); }
+  .week-course em { font-size: 10px; }
+  .day-course-name { font-weight: 650; }
+}
+
+// Roomy screens and narrow desktop windows share the same dark artwork. Keep
+// sizing in desktop-timetable so a narrow window retains its compact layout.
+@mixin desktop-night {
+  @media (min-width: 761px), (hover: hover) and (pointer: fine) {
+    &.is-dark {
+      --night-selected-bg: color-mix(in srgb, var(--ss-theme-text) 13%, #1c2530);
+      --night-selected-line: color-mix(in srgb, var(--ss-theme-text) 35%, #27313e);
+      --night-cell-line: rgba(153, 179, 203, 0.11);
+
+      .week-switcher .week-title:not(.coupled) {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        text-shadow: none;
+        color: var(--schedule-text);
+      }
+      .week-switcher .week-title.clickable:not(.coupled):enabled:hover {
+        background: var(--schedule-accent-soft-hover);
+      }
+
+      // The same single accent marks today and the active view. Qualify by
+      // control group so the old colour-glass gradients can't override it.
+      .week-grid-head .week-day-head.today,
+      .week-strip .day-pill.today,
+      .week-strip .day-pill.active,
+      .top-actions .view-switch button.active,
+      .top-actions .icon-btn.active {
+        background: var(--night-selected-bg);
+        border: 1px solid var(--night-selected-line);
+        color: color-mix(in srgb, var(--ss-theme-text) 66%, #f1f4fa);
+        box-shadow: none;
+        text-shadow: none;
+      }
+      .week-strip .day-pill.today:not(.active) {
+        background: transparent;
+      }
+
+      &.schedule-style-classic {
+        .day-slot-cell, .week-slot-cell {
+          background: rgba(150, 176, 201, 0.035);
+          border-color: var(--night-cell-line);
+          box-shadow: none;
+        }
+        .week-slot-cell.today {
+          background: color-mix(in srgb, var(--ss-theme-text) 8%, rgba(28, 38, 48, 0.65));
+        }
+        .week-grid-head { background: transparent; }
+      }
+    }
+  }
+}

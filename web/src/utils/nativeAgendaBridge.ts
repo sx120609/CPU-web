@@ -16,7 +16,7 @@ import { agendaExtractApi } from "@/api/agenda";
  * - `{ action: "save", data }`：新建（`data.id` 为空）或改一条，同步后返回同样的结果并带上
  *   `saved`（规整后的那一条；存不了时为 null，`error` 说原因）。原生的日程编辑器用它。
  * - `{ action: "remove", id }`：删掉一条（重复的整条删掉）。
- * - `{ action: "relay", on }`：打开或关掉「微信和 QQ 也提醒」。
+ * - `{ action: "relay", on }`：打开或关掉「微信也提醒」。
  * - `{ action: "parse", text }`：把一句话读成日程的各项（不用登录），返回 `{ parsed }`。
  * - `{ action: "extract", image?, text? }`：拾间AI 从截图（`data:image/…;base64,` 的 Data URL，
  *   原生先压到宽 1280、高 4096 以内）或一整段通知文字里读出日程，返回 `{ items, message }`；

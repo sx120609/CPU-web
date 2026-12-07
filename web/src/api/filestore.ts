@@ -93,6 +93,17 @@ export interface FilestoreStats {
   }>;
 }
 
+export interface FilestoreTaskDraft {
+  title: string;
+  description: string;
+  deadline: string | null;
+  fields: FilestoreField[];
+  surveyFields: FilestoreSurveyField[];
+  fileRules: FilestoreRules;
+  renameTemplate: string;
+  folderTemplate: string;
+}
+
 export interface FilestoreTask {
   id: number;
   slug: string;
@@ -404,6 +415,8 @@ export const filestoreApi = {
 
   searchUsers: (q: string, size = 8) =>
     filestoreFetch<FilestoreAssignableUser[]>(`/api/platform/users?${new URLSearchParams({ q, size: String(size) })}`),
+  draftTask: (prompt: string) =>
+    filestoreFetch<FilestoreTaskDraft>("/api/platform/ai/task-draft", { method: "POST", json: { prompt } }),
   generateRegex: (prompt: string) =>
     filestoreFetch<FilestoreRegexResult>("/api/platform/ai/regex", { method: "POST", json: { prompt } }),
 

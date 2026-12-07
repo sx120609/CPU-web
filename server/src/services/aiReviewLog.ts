@@ -1,4 +1,5 @@
 import { prisma } from "../prisma";
+import { beginMeteredLog, takeMeteredLog } from "./aiCost";
 import type { AiLogScene } from "../shared/aiLogScenes";
 
 export type AiReviewLogInput = {
@@ -31,7 +32,25 @@ export async function startAiReviewLog(input: AiReviewLogInput) {
       startedAt: new Date(),
     },
     select: { id: true, startedAt: true },
+  }).then((row) => {
+    beginMeteredLog(row.id);
+    return row;
   }).catch(() => null);
+}
+
+/** 用户给回答的反馈记在这次调用的日志标题后面，管理员在 AI 日志里就能看到。只能评自己的提问。 */
+export async function recordAssistantFeedback(logId: number, userId: number, rating: "up" | "down") {
+  const row = await prisma.aiReviewLog.findFirst({
+    where: { id: logId, createdById: userId, kind: "campus-assistant" },
+    select: { targetLabel: true },
+  });
+  if (!row) return false;
+  const label = String(row.targetLabel || "拾间AI").replace(/ · (?:有帮助|没帮助)$/u, "");
+  await prisma.aiReviewLog.update({
+    where: { id: logId },
+    data: { targetLabel: `${label} · ${rating === "up" ? "有帮助" : "没帮助"}`.slice(0, 160) },
+  });
+  return true;
 }
 
 export async function finishAiReviewLogSuccess(
@@ -57,6 +76,7 @@ export async function finishAiReviewLogSuccess(
       ...(route?.pointCost !== undefined && route.pointCost !== null
         ? { pointCost: Math.max(0, Number(route.pointCost) || 0) }
         : {}),
+      ...(takeMeteredLog(logId) ?? {}),
       finishedAt: now,
       durationMs,
     },
@@ -77,6 +97,7 @@ export async function finishAiReviewLogError(logId: number | null | undefined, e
       status: "error",
       errorMessage: errorMessage?.slice(0, 1000) || "unknown error",
       responseSummary: responseSummary?.slice(0, 4000) || "",
+      ...(takeMeteredLog(logId) ?? {}),
       finishedAt: now,
       durationMs,
       pointCost: 0,

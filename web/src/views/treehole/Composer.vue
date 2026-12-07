@@ -92,6 +92,8 @@ const sending = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 const inputRef = ref<{ focus: () => void } | null>(null);
 
+defineExpose({ focus: () => inputRef.value?.focus() });
+
 watch(text, (value) => writeDraft(value));
 watch(() => props.draftKey, () => { text.value = readDraft(); });
 

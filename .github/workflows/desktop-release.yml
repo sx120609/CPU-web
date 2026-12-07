@@ -48,6 +48,9 @@ jobs:
       - name: Unit and policy tests
         run: npm test
 
+      - name: Desktop timetable navigation and theme
+        run: npm run test:schedule
+
       - name: Wisdom Tree desktop IPC and verification smoke tests
         run: npm run test:zhihuishu
 
@@ -108,6 +111,9 @@ jobs:
 
       - name: Unit and policy tests
         run: npm test
+
+      - name: Desktop timetable navigation and theme
+        run: npm run test:schedule
 
       - name: Wisdom Tree desktop IPC and verification smoke tests
         run: npm run test:zhihuishu
@@ -236,10 +242,9 @@ jobs:
 
           ### 本次更新
 
-          - 网课助手支持独立更新：每次打开时轻量检查，只下载有变化的组件，短时间重复检查会合并。
-          - 智慧树界面与 Python 业务脚本拆分为小组件包，复用内置运行环境，无需每次下载完整客户端。
-          - 更新包由企业云盘直接分发，包含发布签名、哈希、兼容检查和失败回退；正在运行的任务保持原版本。
-          - 用户需要先安装本版以启用组件更新器，客户端底层和运行环境升级仍随完整安装包发布。
+          - 拾间节点新增“完全权限”（工具 → 拾间节点，或在拾间AI 任务页输入框下面点“电脑已连接”）。默认关闭，开启时要在系统确认框里确认。开启后，拾间AI 的任务可以在这台电脑上运行命令、装依赖、跑脚本，读写任何你能打开的文件，不再限于工作文件夹。
+          - 完全权限相当于把电脑交给任务使用：重要文件请先备份，不需要时随时可以关掉。格式化磁盘、关机重启、删除整块磁盘或系统目录这几类命令不会执行；网页上的密码、验证码和支付信息仍然不会代填。
+          - 任务运行的每条命令都会显示在任务对话里，“拾间节点”页的最近操作里也有记录。
 
           ### 下载
 

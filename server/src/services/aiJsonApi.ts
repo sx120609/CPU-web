@@ -1,3 +1,5 @@
+import { meterAiResponse } from "./aiCost";
+import { splitPromptCacheBlocks, stripPromptCacheBreaksFromBody } from "./aiPromptCache";
 import { createHash } from "node:crypto";
 import { checkAiModelAvailability } from "./aiModelCatalog";
 import { shouldFallbackToNextProvider } from "./modelFallback";
@@ -7,6 +9,7 @@ import {
 } from "./aiUpstreamScheduler";
 import { buildAiUpstreamAuthHeaders, isAnthropicMessagesUrl, isOfficialAnthropicUrl } from "./aiUpstreamAuth";
 
+import { currentAiRouteOverride, OWN_ROUTE_SERVICE_ID } from "./aiRouteOverride";
 export { isAiProviderBusyError } from "./aiUpstreamScheduler";
 
 export type AiJsonApiMode = "chat_completions" | "responses" | "anthropic_messages";
@@ -87,6 +90,8 @@ export type AiProviderCandidate = {
   assistantContextMaxCharsPerMessage?: number;
   /** Optional model override for this provider fallback route. */
   model?: string;
+  /** 哪个场景的线路，成本按它归类。 */
+  scene?: string;
 };
 
 export type AiJsonMessagesResolver = (
@@ -119,6 +124,8 @@ const promptCacheKeySupport = new Map<string, boolean>();
 const promptCacheRetentionSupport = new Map<string, boolean>();
 /** 上游明确拒绝过 temperature 的“地址 + 模型”，之后不再发送。 */
 const temperatureSupport = new Map<string, boolean>();
+/** 上游明确拒绝过推理强度的“地址 + 模型”，之后不再发送。 */
+const reasoningSupport = new Map<string, boolean>();
 export const AI_UPSTREAM_TIMEOUT_MS = 90_000;
 const AI_RESPONSE_BODY_TIMEOUT_MS = 120_000;
 const AI_RESPONSE_BODY_CLOSED = Symbol("ai-response-body-closed");
@@ -156,7 +163,11 @@ export function normalizeAiJsonApiUrl(input: string, fallbackEndpoint: string) {
   return normalizeNonEmptyAiJsonApiUrl(raw, detectAiJsonApiMode(normalizedFallback));
 }
 
+/** 只对 Claude 生效：思考强度，以及把思考摘要流出来给用户看。 */
+export type ClaudeRequestOptions = { effort?: "low" | "medium" | "high" | "xhigh" | "max"; showThinking?: boolean };
+
 export async function sendAiJsonRequest(input: {
+  claude?: ClaudeRequestOptions;
   endpoint: string;
   apiKey: string;
   provider?: string;
@@ -177,6 +188,22 @@ export async function sendAiJsonRequest(input: {
   signal?: AbortSignal;
   /** Per-request upstream deadline. Omitted callers keep the shared default. */
   timeoutMs?: number;
+  /** 成本归到哪个场景。 */
+  scene?: string;
+  /** 长对话（任务）用：让上游把到最后一条消息为止的内容也缓存下来，下一轮只为新增的部分付全价。 */
+  cacheConversation?: boolean;
+  /** 流式的 Chat Completions 默认不报用量；要它在最后一帧带上，计费才按真实 token 算。 */
+  includeUsage?: boolean;
+  /**
+   * 发往 /responses 时按它的原生写法：系统提示放 instructions，不让上游存对话（store: false），
+   * 也不带 JSON 模式（有的 Responses 上游不认）。只影响 Responses 接口。
+   */
+  responsesNative?: boolean;
+  /**
+   * 推理强度：按接口换成各自的写法（Responses 的 reasoning.effort、Chat 的 reasoning_effort、
+   * Claude 的 output_config.effort）。调用方负责只传这个模型认的档位；上游不认时自动去掉重发。
+   */
+  reasoningEffort?: string;
 }): Promise<SendAiJsonRequestResult> {
   if (input.preferNativeOllama && !input.stream && isOllamaProvider(input.provider)) {
     return retryBusyOllamaRequest(input, () => sendNativeOllamaJsonRequest(input));
@@ -191,7 +218,11 @@ export async function sendAiJsonRequest(input: {
       messages: input.messages,
       stream: input.stream,
       webSearch,
+      includeUsage: input.includeUsage,
+      responsesNative: input.responsesNative,
+      reasoningEffort: input.reasoningEffort,
     });
+    if (mode === "anthropic_messages" && input.claude) Object.assign(body, claudeThinkingFields(input.model, input.claude));
     const result = await retryBusyOllamaRequest(input, () => sendAiUpstreamRequest({
       endpoint,
       apiKey: input.apiKey,
@@ -202,6 +233,9 @@ export async function sendAiJsonRequest(input: {
       maxTransientRetries: input.maxTransientRetries,
       signal: input.signal,
       timeoutMs: input.timeoutMs,
+      scene: input.scene,
+      webSearch,
+      cacheConversation: input.cacheConversation,
     }));
     return {
       ...result,
@@ -255,6 +289,7 @@ export type SendAiJsonRequestWithFallbackResult = SendAiJsonRequestResult & {
 
 /** Try the configured providers in order while preserving the final response shape. */
 export async function sendAiJsonRequestWithProviderFallback(input: {
+  claude?: ClaudeRequestOptions;
   providers: AiProviderCandidate[];
   fallbackEndpoint: string;
   model: string;
@@ -274,6 +309,10 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
   timeoutMs?: number;
   /** Give a congested primary Ollama route a short budget before trying a configured remote fallback. */
   primaryOllamaTimeoutMs?: number;
+  cacheConversation?: boolean;
+  includeUsage?: boolean;
+  responsesNative?: boolean;
+  reasoningEffort?: string;
 }): Promise<SendAiJsonRequestWithFallbackResult> {
   let lastError: unknown = null;
   let lastResponseResult: SendAiJsonRequestWithFallbackResult | null = null;
@@ -281,9 +320,12 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
   const providers = input.webSearch
     ? [...configuredProviders].sort((left, right) => Number(isOllamaEndpoint(left.provider, left.apiUrl)) - Number(isOllamaEndpoint(right.provider, right.apiUrl)))
     : configuredProviders;
+  // 对话用用户自己的密钥：带上他选的推理强度，按原生写法发，记下上游报错
+  const own = currentAiRouteOverride();
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
     const model = String(provider.model || input.model || "").trim();
+    const isOwn = Boolean(own) && provider.serviceId === OWN_ROUTE_SERVICE_ID;
     if (index > 0) {
       const eligible = await filterAiProviderCandidatesByModel([providers[0], provider], input.model);
       if (eligible.length < 2) {
@@ -302,10 +344,10 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
       ? createAiUpstreamDeadline(input.signal, primaryOllamaTimeoutMs)
       : null;
     try {
-      const result = await sendAiJsonRequest({
-        endpoint,
-        apiKey: provider.apiKey,
-        provider: provider.provider,
+      const call = (target: AiProviderCandidate, targetEndpoint: string) => sendAiJsonRequest({
+        endpoint: targetEndpoint,
+        apiKey: target.apiKey,
+        provider: target.provider,
         model,
         temperature: input.temperature,
         maxTokens: input.maxTokens,
@@ -319,7 +361,31 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         webSearch: input.webSearch,
         signal: providerDeadline?.signal ?? input.signal,
         timeoutMs: input.timeoutMs,
+        scene: target.scene,
+        claude: input.claude,
+        cacheConversation: input.cacheConversation,
+        includeUsage: input.includeUsage,
+        responsesNative: isOwn ? true : input.responsesNative,
+        reasoningEffort: input.reasoningEffort ?? (isOwn ? own?.effort : undefined),
       });
+      let result = await call(provider, endpoint);
+      if (isOwn && own && !result.response.ok) {
+        const text = result.errorText || await result.response.clone().text().catch(() => "");
+        own.failures.push({ status: result.response.status, text });
+        // 主接口不认这个模型：换 Chat Completions 再试一次，成了这次回答后面的请求都走它
+        const alternative = own.retryWith?.(result.response.status, text);
+        if (alternative && !input.signal?.aborted) {
+          if (result.response.body) await result.response.body.cancel().catch(() => undefined);
+          const retried = await call(alternative, normalizeAiJsonApiUrl(alternative.apiUrl, input.fallbackEndpoint));
+          if (retried.response.ok) {
+            own.providers = [alternative];
+            own.retryWith = undefined;
+          } else {
+            own.failures.push({ status: retried.response.status, text: retried.errorText || await retried.response.clone().text().catch(() => "") });
+          }
+          result = retried;
+        }
+      }
       if (result.response.ok || index >= providers.length - 1) {
         return { ...result, provider, endpoint };
       }
@@ -334,6 +400,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
       lastError = new Error(`AI 服务 ${provider.name || provider.provider} 返回 HTTP ${result.response.status}`);
     } catch (error) {
       if (input.signal?.aborted) throw error;
+      if (isOwn && own) own.failures.push({ status: 0, text: error instanceof Error ? error.message : String(error) });
       const effectiveError = providerDeadline?.didTimeout()
         ? createAiUpstreamTimeoutError(primaryOllamaTimeoutMs ?? undefined)
         : error;
@@ -507,6 +574,10 @@ export async function sendAiUpstreamRequest(input: {
   maxTransientRetries?: number;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** 成本归到哪个场景。 */
+  scene?: string;
+  webSearch?: boolean;
+  cacheConversation?: boolean;
 }): Promise<SendAiJsonRequestResult> {
   // Reject malformed payloads before entering the Ollama queue. Otherwise an
   // invalid image/message request can wait behind a long model task and be
@@ -517,11 +588,14 @@ export async function sendAiUpstreamRequest(input: {
   const upstreamInput = mode === "anthropic_messages"
     ? {
         ...input,
-        body: toAnthropicMessagesBody(input.body, { cacheSystemPrompt: Boolean(String(input.promptCacheKey || "").trim()) }),
+        body: toAnthropicMessagesBody(input.body, {
+          cacheSystemPrompt: Boolean(String(input.promptCacheKey || "").trim()),
+          cacheConversation: input.cacheConversation === true,
+        }),
       }
-    : input;
+    : { ...input, body: stripPromptCacheBreaksFromBody(input.body) };
   const shouldSerializeResponse = isOllamaEndpoint(input.provider, input.endpoint);
-  return runWithAiProviderIsolation({
+  const result = await runWithAiProviderIsolation({
     provider: input.provider,
     endpoint: input.endpoint,
     signal: input.signal,
@@ -533,6 +607,22 @@ export async function sendAiUpstreamRequest(input: {
       ? (result) => waitForAiResponseBodyClosed(result.response)
       : undefined,
   });
+  // 自己机器上的 Ollama 不花钱，而且它按响应体读完才放下一个请求，这里不能先读
+  if (shouldSerializeResponse) return result;
+  const response = await meterAiResponse(result.response, {
+    scene: input.scene || "other",
+    model: String(input.body.model || ""),
+    provider: input.provider || "",
+    endpoint: input.endpoint,
+    requestText: () => requestTextForEstimate(input.body),
+    webSearch: input.webSearch === true,
+  });
+  return { ...result, response };
+}
+
+/** 上游没报用量时拿来估输入：去掉图片数据，一张图按一千字算。 */
+function requestTextForEstimate(body: Record<string, unknown>) {
+  return JSON.stringify(body.messages ?? body.input ?? body).replace(/data:image\/[^"]+/gu, "图".repeat(1_000));
 }
 
 async function sendAiUpstreamRequestUnisolated(input: {
@@ -586,9 +676,14 @@ async function sendAiUpstreamRequestWithSignal(input: {
   const temperatureKey = `${supportKey}:${String(input.body.model || "").trim().toLowerCase()}`;
   // 较新的 Claude 模型不接受非默认 temperature，经 OpenAI 兼容中转调用时也一样，所以按模型名直接不发。
   let omitTemperature = isClaudeModelName(input.body.model) || temperatureSupport.get(temperatureKey) === false;
+  let omitReasoning = reasoningSupport.get(temperatureKey) === false;
+  const hasReasoning = bodyHasReasoning(input.body);
   const requestBody = () => {
-    if (anthropic) return input.body;
-    const body = withPromptCacheOptions(input.body, promptCacheKeyApplied ? promptCacheKey : "", promptCacheRetentionApplied);
+    const body = anthropic
+      ? { ...input.body }
+      : withPromptCacheOptions(input.body, promptCacheKeyApplied ? promptCacheKey : "", promptCacheRetentionApplied);
+    if (omitReasoning) stripReasoning(body);
+    if (anthropic) return body;
     if (omitTemperature) delete body.temperature;
     return body;
   };
@@ -606,6 +701,13 @@ async function sendAiUpstreamRequestWithSignal(input: {
   const executeWithPromptCacheFallback = async () => {
     let response = await execute();
     let errorText = response.ok ? "" : await response.clone().text().catch(() => "");
+
+    if (!response.ok && !omitReasoning && hasReasoning && shouldDisableReasoning(response.status, errorText)) {
+      reasoningSupport.set(temperatureKey, false);
+      omitReasoning = true;
+      response = await execute();
+      errorText = response.ok ? "" : await response.clone().text().catch(() => "");
+    }
 
     if (!response.ok && !omitTemperature && "temperature" in input.body && shouldDisableTemperature(response.status, errorText)) {
       temperatureSupport.set(temperatureKey, false);
@@ -809,16 +911,38 @@ function buildAiJsonRequestBody(input: {
   messages: AiJsonMessage[];
   stream?: boolean;
   webSearch?: boolean;
+  includeUsage?: boolean;
+  responsesNative?: boolean;
+  reasoningEffort?: string;
 }) {
   const body: Record<string, unknown> = {
     model: input.model,
   };
   if (input.temperature !== undefined) body.temperature = input.temperature;
+  const effort = String(input.reasoningEffort || "").trim();
+  if (effort) {
+    if (input.mode === "responses") body.reasoning = { effort };
+    // Claude 格式里没有 none 这一档：DeepSeek、通义等在这里关思考用 thinking disabled
+    else if (input.mode === "anthropic_messages") {
+      if (effort === "none") body.thinking = { type: "disabled" };
+      else body.output_config = { effort };
+    } else body.reasoning_effort = effort;
+  }
   if (Number.isFinite(input.maxTokens) && Number(input.maxTokens) > 0) {
     body[input.mode === "responses" ? "max_output_tokens" : "max_tokens"] = Math.floor(Number(input.maxTokens));
   }
   if (input.stream) body.stream = true;
-  if (input.mode === "responses") {
+  if (input.mode === "responses" && input.responsesNative && !input.webSearch) {
+    // 系统提示放 instructions：整段对话每一轮都从头带上，不依赖上游存的会话
+    const system = input.messages.filter((message) => message.role === "system");
+    const rest = input.messages.filter((message) => message.role !== "system");
+    const instructions = system.map((message) => (typeof message.content === "string"
+      ? message.content
+      : message.content.map((part) => (part.type === "text" ? part.text : "")).join(""))).filter(Boolean).join("\n\n");
+    if (instructions) body.instructions = instructions;
+    body.input = (rest.length ? rest : input.messages).map(toResponsesInputMessage);
+    body.store = false;
+  } else if (input.mode === "responses") {
     body.input = input.messages.map(toResponsesInputMessage);
     if (input.webSearch) {
       // sub2api and some Responses-compatible relays reject Web Search when
@@ -845,6 +969,7 @@ function buildAiJsonRequestBody(input: {
   } else {
     body.messages = input.messages.map(toChatCompletionsMessage);
     body.response_format = { type: "json_object" };
+    if (input.stream && input.includeUsage && input.mode === "chat_completions") body.stream_options = { include_usage: true };
     if (input.webSearch) {
       body.web_search_options = {
         search_context_size: "medium",
@@ -859,6 +984,44 @@ function buildAiJsonRequestBody(input: {
     }
   }
   return body;
+}
+
+/**
+ * 试一次这个模型收不收某个推理强度：发一个极小的请求（最多 16 个输出 token），不自动去掉参数重发，
+ * 原样返回状态码和错误内容。effort 为空就是不带强度（先确认模型本身能用）；
+ * thinking 只在 Claude 格式里用，用来试上游认不认 thinking 这个字段。
+ */
+export async function sendAiEffortProbe(input: {
+  endpoint: string;
+  apiKey: string;
+  model: string;
+  effort?: string;
+  thinking?: Record<string, unknown>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}): Promise<{ status: number; text: string }> {
+  const mode = detectAiJsonApiMode(input.endpoint);
+  let body = buildAiJsonRequestBody({
+    mode,
+    model: input.model,
+    maxTokens: 16,
+    messages: [{ role: "user", content: 'Reply with the JSON object {"ok":1} and nothing else.' }],
+    responsesNative: true,
+    reasoningEffort: input.effort,
+  });
+  if (mode === "anthropic_messages") {
+    if (input.thinking) body.thinking = input.thinking;
+    body = toAnthropicMessagesBody(body);
+  }
+  const timeout = AbortSignal.timeout(input.timeoutMs ?? 30_000);
+  const response = await fetch(input.endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...buildAiUpstreamAuthHeaders(input.endpoint, input.apiKey, mode === "anthropic_messages") },
+    signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
+    body: JSON.stringify(body),
+  });
+  const text = await response.text().catch(() => "");
+  return { status: response.status, text: text.slice(0, 2_000) };
 }
 
 export function extractAiJsonWebSearchSources(payload: unknown): AiWebSearchSource[] {
@@ -969,6 +1132,8 @@ export async function readAiJsonTextStream(
   mode: AiJsonApiMode,
   onDelta: (delta: string) => void | Promise<void>,
   onMetadata?: (metadata: AiJsonCompletionMetadata) => void | Promise<void>,
+  /** 思考摘要（只有要求了 showThinking 的 Claude 会有）。 */
+  onThinking?: (delta: string) => void | Promise<void>,
 ) {
   const contentType = String(response.headers.get("content-type") || "").toLowerCase();
   if (!response.body || contentType.includes("application/json")) {
@@ -1001,6 +1166,10 @@ export async function readAiJsonTextStream(
     const metadata = extractAiJsonCompletionMetadata(payload, mode);
     if (onMetadata && (metadata.finishReason || metadata.doneReason || metadata.done !== null)) {
       await onMetadata(metadata);
+    }
+    if (onThinking && mode === "anthropic_messages" && payload?.delta?.type === "thinking_delta" && typeof payload.delta.thinking === "string" && payload.delta.thinking) {
+      await onThinking(payload.delta.thinking);
+      return;
     }
     const delta = extractAiJsonStreamDelta(payload, mode);
     if (!delta) return;
@@ -1332,6 +1501,35 @@ function isClaudeModelName(model: unknown) {
   return /(?:^|[\/:._-])claude(?:[._-]|$)/i.test(String(model || "").trim());
 }
 
+function thinkingDisabled(body: Record<string, unknown>) {
+  return (body.thinking as { type?: unknown } | undefined)?.type === "disabled";
+}
+
+function bodyHasReasoning(body: Record<string, unknown>) {
+  const config = body.output_config as Record<string, unknown> | undefined;
+  return "reasoning" in body || "reasoning_effort" in body || Boolean(config && "effort" in config) || thinkingDisabled(body);
+}
+
+function stripReasoning(body: Record<string, unknown>) {
+  delete body.reasoning;
+  delete body.reasoning_effort;
+  if (thinkingDisabled(body)) delete body.thinking;
+  const config = body.output_config as Record<string, unknown> | undefined;
+  if (config && "effort" in config) {
+    const { effort: _effort, ...rest } = config;
+    if (Object.keys(rest).length) body.output_config = rest;
+    else delete body.output_config;
+  }
+}
+
+/** 上游不认推理强度（或不认这一档）时返回的 400/422。 */
+export function shouldDisableReasoning(status: number, responseText: string) {
+  if (status !== 400 && status !== 422) return false;
+  const text = String(responseText || "").toLowerCase();
+  return /reasoning|effort|output_config|thinking/u.test(text)
+    && /unsupported|not support|does not support|not allowed|unknown|unrecognized|extra inputs|invalid|unexpected|not available|must be one of/u.test(text);
+}
+
 function shouldDisableTemperature(status: number, responseText: string) {
   if (status !== 400 && status !== 422) return false;
   const text = String(responseText || "").toLowerCase();
@@ -1393,13 +1591,22 @@ function extractResponsesText(json: any) {
 
 type AnthropicContentBlock = Record<string, unknown>;
 
+/** 4.6 及以后的模型才认思考强度和自适应思考。 */
+export function claudeThinkingFields(model: string, options: ClaudeRequestOptions): Record<string, unknown> {
+  if (!/^claude-(?:opus|sonnet)-(?:4-[6-8]|5)|^claude-(?:haiku|fable|mythos)-5/u.test(String(model || ""))) return {};
+  return {
+    ...(options.effort ? { output_config: { effort: options.effort } } : {}),
+    ...(options.showThinking ? { thinking: { type: "adaptive", display: "summarized" } } : {}),
+  };
+}
+
 /**
  * 把 Chat Completions 或 Responses 形状的请求体换成 Claude Messages 格式：
  * 系统提示提到顶层 system，图片和 PDF 换成 Claude 的内容块，联网搜索换成 Claude 的服务端工具。
  */
 export function toAnthropicMessagesBody(
   body: Record<string, unknown>,
-  options: { cacheSystemPrompt?: boolean } = {},
+  options: { cacheSystemPrompt?: boolean; cacheConversation?: boolean } = {},
 ): Record<string, unknown> {
   const source: any[] = Array.isArray(body.messages) ? body.messages : Array.isArray(body.input) ? body.input : [];
   const systemTexts: string[] = [];
@@ -1438,13 +1645,22 @@ export function toAnthropicMessagesBody(
     messages: turns,
   };
   if (systemTexts.length) {
-    result.system = [{
+    // 有分段标记时只缓存不变的前几段：整段一起缓存的话，内容每次都变，只会白付写缓存的钱
+    const blocks = splitPromptCacheBlocks(systemTexts.join("\n\n"));
+    result.system = blocks.map((text, index) => ({
       type: "text",
-      text: systemTexts.join("\n\n"),
-      ...(options.cacheSystemPrompt ? { cache_control: { type: "ephemeral" } } : {}),
-    }];
+      text,
+      ...(options.cacheSystemPrompt && (blocks.length === 1 || index < blocks.length - 1) ? { cache_control: { type: "ephemeral" } } : {}),
+    }));
+  }
+  if (options.cacheConversation && turns.length > 1) {
+    // 断点打在最后一条消息的末尾：这一轮写进缓存，下一轮从这里往前都按缓存价读
+    const lastBlock = turns[turns.length - 1].content.at(-1);
+    if (lastBlock) (lastBlock as Record<string, unknown>).cache_control = { type: "ephemeral" };
   }
   if (body.stream === true) result.stream = true;
+  if (body.output_config) result.output_config = body.output_config;
+  if (body.thinking) result.thinking = body.thinking;
   // temperature 和推理强度不转发：较新的 Claude 模型收到非默认的 temperature 会直接返回 400，
   // 推理强度的取值和支持范围也随模型不同，留给模型默认值。
 

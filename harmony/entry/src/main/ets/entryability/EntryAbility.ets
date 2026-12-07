@@ -34,6 +34,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+    AppStorage.setOrCreate('appForeground', true);
     AppStorage.setOrCreate('abilityContext', this.context);
     this.applyWant(want, true);
     void refreshAllScheduleForms(this.context).catch(() => undefined);
@@ -44,6 +45,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    AppStorage.setOrCreate('appForeground', true);
     // 应用市场的新版本：等启动画面和课表先出来，再弹系统更新提示。
     setTimeout(() => void promptAppUpdate(this.context), 4000);
   }
@@ -62,4 +64,6 @@ export default class EntryAbility extends UIAbility {
     this.mainWindow?.off('avoidAreaChange');
     this.mainWindow = undefined;
   }
+
+  onBackground(): void { AppStorage.setOrCreate('appForeground', false); }
 }

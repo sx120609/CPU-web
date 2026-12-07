@@ -1,6 +1,7 @@
 import { cpuSchool } from "./cpu";
 import { njmuSchool } from "./njmu/profile";
 import { njucmSchool } from "./njucm/profile";
+import { neuSchool } from "./neu/profile";
 
 /** 一节课的时间。学校档案里给的是默认作息，后台在 SchedulePeriodConfig 里改过的以后台为准。 */
 export type SchoolPeriod = {
@@ -18,6 +19,7 @@ export const ACADEMIC_VIEWS = [
   "schedule",
   "grades",
   "levelExams",
+  "midtermGrades",
   "exams",
   "transcript",
   "progress",
@@ -32,7 +34,7 @@ export const ACADEMIC_VIEWS = [
 export type AcademicView = typeof ACADEMIC_VIEWS[number];
 
 /** 教务系统类型。同一类型的学校共用一套登录和解析代码，只换学校配置。 */
-export type AcademicSystemKind = "qiangzhi-jsxsd" | "zhengfang-v9" | "shuwei-eams";
+export type AcademicSystemKind = "qiangzhi-jsxsd" | "zhengfang-v9" | "shuwei-eams" | "wisedu-emap";
 
 /**
  * 拾间品牌下的一所学校。名称、品牌名、标语、是否开放存在 School 表里，后台可改；
@@ -70,8 +72,6 @@ export type SchoolProfile = {
   /** 服务页顶部的站外推荐入口，在新页面打开；没有就不显示。 */
   featuredLinks?: ReadonlyArray<SchoolFeaturedLink>;
   defaultPeriods: readonly SchoolPeriod[];
-  /** 校庆：在 until 之前网页提供校庆主题并默认使用，首页显示校庆横幅。没有校庆的学校不填。 */
-  celebration?: SchoolCelebration;
   /** 这所学校默认开着哪些功能；没列出的功能默认关闭。 */
   defaultModules: readonly string[];
 };
@@ -86,25 +86,6 @@ export type SchoolFeaturedLink = {
   /** iOS、鸿蒙 App 内不给游客和内网限制账号看（和小游戏同一条判断），其他账号照常显示。 */
   hiddenInStoreApps?: boolean;
 };
-
-export type SchoolCelebration = {
-  /** 建校年份，周年数按 date 的年份减它算。 */
-  founded: number;
-  /** 校庆日，北京时间的日期，YYYY-MM-DD。 */
-  date: string;
-  /** 校庆主题口号，例如「九秩华章 铸梦健康」。 */
-  motto: string;
-  /** 校庆主题停止提供的日期（北京时间零点），YYYY-MM-DD。 */
-  until: string;
-};
-
-/** 校庆主题还在提供期内（按北京时间）就返回校庆信息，过了 until 返回 null。 */
-export function activeCelebration(school: SchoolProfile, now = new Date()): SchoolCelebration | null {
-  const celebration = school.celebration;
-  if (!celebration) return null;
-  const ends = Date.parse(`${celebration.until}T00:00:00+08:00`);
-  return Number.isFinite(ends) && now.getTime() < ends ? celebration : null;
-}
 
 /** School 表里一行能改的部分。 */
 export type SchoolRow = {
@@ -123,7 +104,7 @@ export const PLATFORM_BRAND = "拾间";
 export const DEFAULT_SCHOOL_ID = "cpu";
 
 /** 有代码实现的学校；School 表里没有它们的行时也照样可用。 */
-export const BUILTIN_SCHOOLS: ReadonlyMap<string, SchoolProfile> = new Map([cpuSchool, njmuSchool, njucmSchool].map((school) => [school.id, school]));
+export const BUILTIN_SCHOOLS: ReadonlyMap<string, SchoolProfile> = new Map([cpuSchool, njmuSchool, njucmSchool, neuSchool].map((school) => [school.id, school]));
 
 let schools: ReadonlyMap<string, SchoolProfile> = BUILTIN_SCHOOLS;
 

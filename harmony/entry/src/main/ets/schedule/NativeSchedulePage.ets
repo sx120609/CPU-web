@@ -35,8 +35,14 @@ export struct NativeSchedulePage {
   // The couple timetable; a read-only shared timetable gets one that is not bound.
   @ObjectLink couple: NativeScheduleCoupleModel;
   @Prop bottomClearance: number = 100;
+  // The status bar over the page: its background reaches under it.
+  @Prop topInset: number = 0;
   onLogin: () => void = () => undefined;
   onWidgets: () => void = () => undefined;
+  // 上课实况窗 is offered only while the server has it open for this account.
+  @Prop liveViewAvailable: boolean = false;
+  @Prop liveViewEnabled: boolean = false;
+  onLiveView: () => void = () => undefined;
   onTools: () => void = () => undefined;
   onEdit: (block: NativeCourseBlock) => void = () => undefined;
   onAddSlot: (day: number, slot: number) => void = () => undefined;
@@ -167,26 +173,7 @@ export struct NativeSchedulePage {
 
   build() {
     Stack() {
-      Column().width('100%').height('100%')
-        .linearGradient({ angle: 180, colors: this.store.dark ? [['#15181C', 0], ['#0E1012', 1]] : [['#F6FAFF', 0], ['#F8FBFF', 0.42], ['#F8FBFF', 1]] })
-      // Paper and board bring their own page colour.
-      if (scheduleStyleCanvas(this.store.visualStyle, this.store.dark)) {
-        Column().width('100%').height('100%').backgroundColor(scheduleStyleCanvas(this.store.visualStyle, this.store.dark))
-      }
-      if (this.store.shownBackground()) {
-        if (backgroundCropRect(this.store.shownBackgroundCrop()).length === 4) {
-          // The framing chosen in 调整范围: that part of the photo stretched over the page.
-          Stack() {
-            Image(this.store.shownBackground()).objectFit(ImageFit.Fill)
-              .width(this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2])
-              .height(this.pageHeight / backgroundCropRect(this.store.shownBackgroundCrop())[3])
-              .position({ x: -backgroundCropRect(this.store.shownBackgroundCrop())[0] * this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2],
-                y: -backgroundCropRect(this.store.shownBackgroundCrop())[1] * this.pageHeight / backgroundCropRect(this.store.shownBackgroundCrop())[3] })
-          }.width('100%').height('100%').clip(true).opacity(this.store.backgroundOpacity)
-        } else {
-          Image(this.store.shownBackground()).width('100%').height('100%').objectFit(ImageFit.Cover).opacity(this.store.backgroundOpacity)
-        }
-      }
+      this.pageBackground()
       Column() {
         if (this.store.semesterOptions().length) {
           this.scheduleToolbar()
@@ -278,6 +265,36 @@ export struct NativeSchedulePage {
         }
       })
   }
+
+  // Behind the content and, above it, behind the status bar.
+  @Builder
+  private pageBackground() {
+    Stack() {
+      Column().width('100%').height('100%')
+        .linearGradient({ angle: 180, colors: this.store.dark ? [['#15181C', 0], ['#0E1012', 1]] : [['#F6FAFF', 0], ['#F8FBFF', 0.42], ['#F8FBFF', 1]] })
+      // Paper and board bring their own page colour.
+      if (scheduleStyleCanvas(this.store.visualStyle, this.store.dark)) {
+        Column().width('100%').height('100%').backgroundColor(scheduleStyleCanvas(this.store.visualStyle, this.store.dark))
+      }
+      if (this.store.shownBackground()) {
+        if (backgroundCropRect(this.store.shownBackgroundCrop()).length === 4) {
+          // The framing chosen in 调整范围: that part of the photo stretched over the page.
+          Stack() {
+            Image(this.store.shownBackground()).objectFit(ImageFit.Fill)
+              .width(this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2])
+              .height(this.backgroundHeight() / backgroundCropRect(this.store.shownBackgroundCrop())[3])
+              .position({ x: -backgroundCropRect(this.store.shownBackgroundCrop())[0] * this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2],
+                y: -backgroundCropRect(this.store.shownBackgroundCrop())[1] * this.backgroundHeight() / backgroundCropRect(this.store.shownBackgroundCrop())[3] })
+          }.width('100%').height('100%').clip(true).opacity(this.store.backgroundOpacity)
+        } else {
+          Image(this.store.shownBackground()).width('100%').height('100%').objectFit(ImageFit.Cover).opacity(this.store.backgroundOpacity)
+        }
+      }
+    }.width('100%').height(this.pageHeight > 0 ? this.backgroundHeight() : '100%')
+      .position({ x: 0, y: -this.topInset }).hitTestBehavior(HitTestMode.None)
+  }
+
+  private backgroundHeight(): number { return this.pageHeight + this.topInset; }
 
   // The header mirrors the iOS and Android timetables: one row of small capsule
   // controls and one borderless week navigator, so the grid starts higher up.
@@ -1040,6 +1057,10 @@ export struct NativeSchedulePage {
           () => this.onStyle())
         this.toolRow('桌面与锁屏服务卡片', '卡片风格、背景和上课闹钟', $r('sys.symbol.square_grid_2x2'), '#0284C7', 'tools-widgets',
           () => this.onWidgets())
+        if (this.liveViewAvailable) {
+          this.toolRow('上课实况窗', this.liveViewEnabled ? '已打开' : '在锁屏和状态栏看这节课和下一节', $r('sys.symbol.clock'), '#0F8F7F', 'tools-live-view',
+            () => this.onLiveView())
+        }
         this.toolRow('应用外观', '跟随系统、浅色或深色', $r('sys.symbol.sun_max'), '#CA8A04', 'tools-appearance', () => this.onAppearance())
         this.toolRow('使用指引', '课表怎么用', $r('sys.symbol.book_pages'), '#0F766E', 'tools-guide', () => this.openGuide())
       }.width('100%').borderRadius(16).backgroundColor(this.softSurfaceColor()).clip(true)

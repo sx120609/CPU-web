@@ -7,6 +7,7 @@
     'is-dark': appearance.isDark,
     'is-native-app': isNativeScheduleApp,
     'is-android-native-app': isAndroidScheduleApp,
+    'has-site-header': hasSiteHeader,
     'is-static-week-swipe': useStaticWeekSwipe,
     'view-day': viewMode === 'day',
     'view-week': viewMode === 'week',
@@ -18,8 +19,9 @@
   }"
   :style="[pageStyle, displayStyle]"
 >
-    <IosAppRecommendation style="--ios-app-recommendation-max-width: 720px" />
-    <header class="top">
+    <IosAppRecommendation style="--ios-app-recommendation-max-width: var(--schedule-content-width, 720px)" />
+  <header class="schedule-heading">
+    <div class="top">
       <el-select
         v-if="parsed"
         v-model="semester"
@@ -50,7 +52,7 @@
         <button
           v-if="parsed && display.showBackToWeek"
           type="button"
-          class="icon-btn"
+          class="icon-btn today-btn"
           :class="{ active: isViewingToday }"
           :disabled="loading"
           :aria-label="todayButtonLabel"
@@ -58,6 +60,7 @@
           @click="jumpToToday"
         >
           <el-icon><Aim /></el-icon>
+          <span class="today-btn-label">{{ viewMode === "week" ? "本周" : "今天" }}</span>
         </button>
         <el-popover
           v-model:visible="moreMenuOpen"
@@ -73,7 +76,7 @@
           <template #reference>
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn more-btn"
               aria-label="更多"
               title="更多"
               @click="openMoreMenu"
@@ -348,7 +351,7 @@
           </div>
         </el-popover>
       </div>
-    </header>
+    </div>
 
     <!-- 显示着缓存课表、但静默恢复确实失败了：给一个能就地恢复的入口，不跳页。 -->
     <div v-if="parsed && jwxt.needsReauthorization && auth.isLoggedIn" class="jwxt-reauth-bar" role="status">
@@ -356,29 +359,17 @@
       <button type="button" @click="reauthOpen = true">恢复授权</button>
     </div>
 
-    <!-- 按设备分流的安装引导：移动端安装/加主屏，桌面端下载原生客户端 -->
-    <OpenBrowserPromptDialog ref="openBrowserPromptRef" />
-    <InstallPromptDialog ref="installPromptRef" />
-    <ScheduleUsageNotice />
-    <input
-      ref="backgroundImageInputRef"
-      type="file"
-      accept="image/*"
-      class="hidden-file-input"
-      @change="onScheduleBackgroundPicked"
-    />
-
     <section v-if="parsed && viewMode === 'month'" class="week-switcher">
-      <button type="button" class="week-btn" :disabled="!canChangeMonth(-1)" @click="changeMonth(-1)">
+      <button type="button" class="week-btn" aria-label="上一月" :disabled="!canChangeMonth(-1)" @click="changeMonth(-1)">
         <el-icon><ArrowLeft /></el-icon>
-        上一月
+        <span class="week-btn-label">上一月</span>
       </button>
       <div class="week-title">
         <b>{{ monthTitle }}</b>
         <span v-if="monthWeekRange">{{ monthWeekRange }}</span>
       </div>
-      <button type="button" class="week-btn" :disabled="!canChangeMonth(1)" @click="changeMonth(1)">
-        下一月
+      <button type="button" class="week-btn" aria-label="下一月" :disabled="!canChangeMonth(1)" @click="changeMonth(1)">
+        <span class="week-btn-label">下一月</span>
         <el-icon><ArrowRight /></el-icon>
       </button>
     </section>
@@ -429,6 +420,19 @@
         <el-icon><ArrowRight /></el-icon>
       </button>
     </section>
+  </header>
+
+    <!-- 按设备分流的安装引导：移动端安装/加主屏，桌面端下载原生客户端 -->
+    <OpenBrowserPromptDialog ref="openBrowserPromptRef" />
+    <InstallPromptDialog ref="installPromptRef" />
+    <ScheduleUsageNotice />
+    <input
+      ref="backgroundImageInputRef"
+      type="file"
+      accept="image/*"
+      class="hidden-file-input"
+      @change="onScheduleBackgroundPicked"
+    />
 
     <section v-if="parsed && viewMode === 'day'" class="week-strip">
       <button
@@ -571,8 +575,19 @@
                   >
                     <span>{{ d.label.replace("周", "") }}</span>
                     <b>{{ d.date || "--" }}</b>
-                    <i v-if="agendaDotFor(page, d.day)" class="agenda-head-dot" aria-label="有全天日程或待办" />
                   </div>
+                </div>
+                <!-- 没写钟点的日程：表头下面单独一行，这一周没有就不占地方。 -->
+                <div v-if="allDayRowFor(page)" class="week-allday-row">
+                  <div class="week-allday-axis">全天</div>
+                  <AgendaAllDayCell
+                    v-for="d in visibleTabsFor(page)"
+                    :key="`allday-${page.key}-${d.day}`"
+                    :entries="agendaAllDayFor(page, d.day)"
+                    centered
+                    @open="openAgendaItem"
+                    @more="openAgendaDay(page, d.day)"
+                  />
                 </div>
                 <div class="week-grid-body">
                   <template v-for="slot in smallSlots" :key="`axis-${page.key}-${slot.no}`">
@@ -677,6 +692,7 @@
                 :compact="display.compact"
                 :agenda="agendaItemsShown"
                 @agenda="openAgendaItem"
+                @agenda-day="(day) => openAgendaDay(page, day)"
                 @course="(block, owner, source) => onStyledPageCourseClick(source, block, owner, page)"
                 @off-week="(block, source) => onOffWeekCourseClick(source, block, page)"
                 @slot="(day, slot) => onWeekPageSlotClick(null, page, day, slot)"
@@ -1245,7 +1261,7 @@ import {
   isIosStandalone,
   supportsAndroidScheduleWidget,
 } from "@/utils/clientInfo";
-import { useFormFactor } from "@/utils/formFactor";
+import { keepsSiteHeaderOnBarePages, useFormFactor } from "@/utils/formFactor";
 import { requestAndroidUpdatePrompt } from "@/utils/androidUpdatePrompt";
 import { copyText, openUserGroup, useUserGroupQq } from "@/utils/userGroup";
 import PrivacyPolicyNotice from "@/components/common/PrivacyPolicyNotice.vue";
@@ -1255,8 +1271,6 @@ import IosAppRecommendation from "@/components/install/IosAppRecommendation.vue"
 import OpenBrowserPromptDialog from "@/components/install/OpenBrowserPromptDialog.vue";
 import {
   DEFAULT_SCHEDULE_THEME,
-  getColorGlassCourseTone,
-  getScheduleThemePalette,
   normalizeScheduleTheme,
   scheduleThemeOptions,
   scheduleThemeCssVars,
@@ -1274,11 +1288,12 @@ import {
   type ScheduleEditState,
 } from "@/utils/scheduleEdits";
 import CourseQuickLook from "@/views/schedule/CourseQuickLook.vue";
+import AgendaAllDayCell from "@/views/agenda/AgendaAllDayCell.vue";
 import AgendaDayStrip from "@/views/agenda/AgendaDayStrip.vue";
 import AgendaEditor, { type AgendaEditorDraft } from "@/views/agenda/AgendaEditor.vue";
 import AgendaGridLayer from "@/views/agenda/AgendaGridLayer.vue";
 import AgendaPanel from "@/views/agenda/AgendaPanel.vue";
-import { agendaChips, agendaHeaderDot } from "@/views/agenda/agendaChips";
+import { agendaAllDay, agendaChips, weekHasAllDay } from "@/views/agenda/agendaChips";
 import { useAgendaStore } from "@/stores/agenda";
 import { agendaOn, type AgendaItem } from "@/utils/agenda";
 import ScheduleMonthView from "@/views/schedule/ScheduleMonthView.vue";
@@ -1311,7 +1326,7 @@ import { buildDateIndex, buildMonthDays, calendarMonths, monthKeyOf } from "@/vi
 import { blockScheduleLine, classroomOnly, courseCardNote, formatClock, nowRowPosition, shanghaiMinutes } from "@/views/schedule/nowIndicator";
 import {
   DEFAULT_SCHEDULE_STYLE,
-  hueCourseTone,
+  classicCourseTone,
   readStoredScheduleStyle,
   rgbToCss,
   scheduleStyleCanvas,
@@ -2477,7 +2492,9 @@ const isViewingToday = computed(() => {
 // MainLayout shows its web tab bar exactly on compact layouts, and native shells (always compact) own
 // the chrome. The Flutter shell has no tab bar over /schedule, so it keeps the 退出 button.
 const scheduleHasBottomTabbar = computed(() => !isFlutterNativeShell() && formFactor.value.compact);
-const showScheduleExitButton = computed(() => !scheduleHasBottomTabbar.value);
+// On a computer MainLayout keeps the site header above the timetable, and its navigation is the way out.
+const hasSiteHeader = computed(() => keepsSiteHeaderOnBarePages(formFactor.value));
+const showScheduleExitButton = computed(() => !scheduleHasBottomTabbar.value && !hasSiteHeader.value);
 const pageStyle = computed(() => ({
   ...scheduleThemeCssVars(scheduleTheme.value),
   ...(appearance.isDark ? scheduleThemeDarkCssVars(scheduleTheme.value) : {}),
@@ -3535,18 +3552,7 @@ function nextWeekValue(delta: number) {
 }
 
 function toneFor(name: string): CourseTone {
-  const hueOverride = courseHueOverride(name);
-  if (hueOverride !== null) return hueCourseTone(hueOverride, appearance.isDark);
-  if (scheduleTheme.value === "color-glass") return getColorGlassCourseTone(name, appearance.isDark);
-  const theme = getScheduleThemePalette(scheduleTheme.value);
-  if (appearance.isDark) {
-    return {
-      bg: "var(--schedule-course-bg)",
-      border: "var(--schedule-course-border)",
-      text: "var(--schedule-course-text)",
-    };
-  }
-  return { bg: theme.courseBg, border: theme.courseBorder, text: theme.courseText };
+  return classicCourseTone(name, scheduleTheme.value, appearance.isDark);
 }
 
 function hasScheduleEditAuth() {
@@ -4488,8 +4494,19 @@ function agendaChipsFor(page: SchedulePageModel, day: number) {
   return agendaChips(agendaItemsShown.value, pageDate(page as WeekPage, day), smallSlots, courses);
 }
 
-function agendaDotFor(page: SchedulePageModel, day: number) {
-  return agendaItemsShown.value.length > 0 && agendaHeaderDot(agendaItemsShown.value, pageDate(page as WeekPage, day));
+function agendaAllDayFor(page: SchedulePageModel, day: number) {
+  return agendaItemsShown.value.length ? agendaAllDay(agendaItemsShown.value, pageDate(page as WeekPage, day)) : [];
+}
+
+function allDayRowFor(page: SchedulePageModel) {
+  return weekHasAllDay(agendaItemsShown.value, columnsFor(page).map((day) => pageDate(page as WeekPage, day)));
+}
+
+/** “全天”一行摆不下时点“+N”：切到那一天的日视图，顶上列着这一天全部的日程。 */
+function openAgendaDay(page: SchedulePageModel, day: number) {
+  if (page.delta !== 0) return;
+  onDayClick(day);
+  setViewMode("day");
 }
 
 function agendaDayEntries(page: SchedulePageModel) {

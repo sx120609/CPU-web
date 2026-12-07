@@ -23,11 +23,151 @@ import {
   treeholeSessionRole,
   hostDisplayName,
   normalizeHostNickname,
+  roomInfoChanges,
+  parseRoomBlockedWords,
+  roomMessageBlockReason,
+  parseRoomAiVerdict,
+  roomAiBlockMessage,
+  ROOM_AI_REVIEW_SYSTEM_PROMPT,
+  canEndSession,
+  canQuoteRoomMessage,
+  canQuoteSessionMessage,
+  quoteExcerpt,
+  roomQuotePreview,
+  DEFAULT_ROOM_RULES,
 } from "../src/services/treeholePolicy";
+
+test("one-to-one chats quote only what the two sides said", () => {
+  assert.equal(canQuoteSessionMessage({ kind: "text", sender: "visitor" }), true);
+  assert.equal(canQuoteSessionMessage({ kind: "image", sender: "host" }), true);
+  assert.equal(canQuoteSessionMessage({ kind: "notice", sender: "system" }), false);
+  assert.equal(canQuoteSessionMessage({ kind: "room-invite", sender: "host" }), false);
+  assert.equal(canQuoteSessionMessage(null), false);
+  assert.equal(quoteExcerpt({ kind: "text", content: " 睡不着\n\n一直在想 " }), "睡不着 一直在想");
+  assert.equal(quoteExcerpt({ kind: "image", content: "" }), "[图片]");
+  assert.equal(quoteExcerpt({ kind: "text", content: "想".repeat(120) }), `${"想".repeat(80)}…`);
+});
+
+test("a quote shows a short excerpt of the original message", () => {
+  const at = new Date("2026-12-06T10:00:00Z");
+  const host = { role: "host" as const };
+  assert.deepEqual(roomQuotePreview({ kind: "text", content: "今天  有点\n难过", recalledAt: null, createdAt: at }, host), { state: "ok", text: "今天 有点 难过" });
+  assert.deepEqual(roomQuotePreview({ kind: "image", content: "", recalledAt: null, createdAt: at }, host), { state: "ok", text: "[图片]" });
+  assert.deepEqual(roomQuotePreview({ kind: "image", content: "看这个", recalledAt: null, createdAt: at }, host), { state: "ok", text: "[图片] 看这个" });
+  const long = roomQuotePreview({ kind: "text", content: "很".repeat(200), recalledAt: null, createdAt: at }, host);
+  assert.equal(long.text, `${"很".repeat(80)}…`);
+});
+
+test("a quote never carries a recalled message or one from before the visitor joined", () => {
+  const at = new Date("2026-12-06T10:00:00Z");
+  const message = { kind: "text", content: "我确诊了双相", recalledAt: null, createdAt: at };
+  assert.deepEqual(roomQuotePreview({ ...message, recalledAt: new Date() }, { role: "host" }), { state: "recalled", text: "" });
+  assert.deepEqual(roomQuotePreview({ ...message, recalledAt: new Date() }, { role: "admin" }), { state: "recalled", text: "" });
+  // 来访者只能看到自己进群之后的消息，引用不能绕过这一条。
+  assert.deepEqual(roomQuotePreview(message, { role: "visitor", joinedAt: new Date("2026-12-06T10:05:00Z") }), { state: "hidden", text: "" });
+  assert.equal(roomQuotePreview(message, { role: "visitor", joinedAt: new Date("2026-12-06T09:55:00Z") }).state, "ok");
+  assert.equal(roomQuotePreview(message, { role: "visitor", joinedAt: at }).state, "ok");
+  assert.equal(roomQuotePreview(message, { role: "host", joinedAt: new Date("2026-12-06T10:05:00Z") }).state, "ok");
+});
+
+test("notices, recalled messages and messages from before a visitor joined cannot be quoted", () => {
+  const at = new Date("2026-12-06T10:00:00Z");
+  const visitor = { role: "visitor", joinedAt: new Date("2026-12-06T09:00:00Z") };
+  const lateVisitor = { role: "visitor", joinedAt: new Date("2026-12-06T11:00:00Z") };
+  const roomHost = { role: "host", joinedAt: new Date("2026-12-06T11:00:00Z") };
+  assert.equal(canQuoteRoomMessage({ kind: "text", recalledAt: null, createdAt: at }, visitor), true);
+  assert.equal(canQuoteRoomMessage({ kind: "image", recalledAt: null, createdAt: at }, visitor), true);
+  assert.equal(canQuoteRoomMessage({ kind: "notice", recalledAt: null, createdAt: at }, visitor), false);
+  assert.equal(canQuoteRoomMessage({ kind: "text", recalledAt: new Date(), createdAt: at }, visitor), false);
+  assert.equal(canQuoteRoomMessage(null, visitor), false);
+  assert.equal(canQuoteRoomMessage({ kind: "text", recalledAt: null, createdAt: at }, lateVisitor), false);
+  assert.equal(canQuoteRoomMessage({ kind: "text", recalledAt: null, createdAt: at }, roomHost), true);
+});
+
+test("only the visitor ends a message thread; either side ends a private chat the host started", () => {
+  assert.equal(canEndSession("visitor", "visitor"), true);
+  assert.equal(canEndSession("host", "visitor"), false);
+  assert.equal(canEndSession("admin", "visitor"), false);
+  assert.equal(canEndSession("visitor", "host"), true);
+  assert.equal(canEndSession("host", "host"), true);
+  assert.equal(canEndSession("admin", "host"), false);
+});
+
+test("the default room rules tell students an admin may message them privately", () => {
+  assert.match(DEFAULT_ROOM_RULES, /可能会私聊你/u);
+});
+
+test("room messages with profanity are held back, however they are spaced or cased", () => {
+  for (const text of ["你就是个傻逼", "傻 * 逼", "ＳＢ", "你个sb", "草泥马", "NMSL", "操你妈的", "滚，你去死"]) {
+    assert.equal(roomMessageBlockReason(text), "profanity", text);
+  }
+});
+
+test("everyday venting is not mistaken for profanity", () => {
+  for (const text of [
+    "我妈逼我考研，真的受不了",
+    "他妈的手机一直响",
+    "我觉得自己就是个废物，是不是神经病",
+    "有时候真的想去死",
+    "晚上去吃炸鸡吧",
+    "玩了几把游戏心情好点了",
+    "USB 接口坏了，Sb2O3 的实验又没做出来",
+    "卧槽今天又被导师骂了",
+    "杂种优势那章没复习完",
+    "气死妈妈了",
+    "明天去操场跑步",
+  ]) {
+    assert.equal(roomMessageBlockReason(text), null, text);
+  }
+});
+
+test("admins' blocked words apply after trimming, and one-character words are ignored", () => {
+  const words = "某个词\n Two Words ，躺平、逼\n\n某个词";
+  assert.deepEqual(parseRoomBlockedWords(words), ["某个词", "twowords", "躺平"]);
+  assert.equal(roomMessageBlockReason("这里提到了某 个 词", words), "blocked-word");
+  assert.equal(roomMessageBlockReason("TWO-WORDS!", words), "blocked-word");
+  assert.equal(roomMessageBlockReason("被逼无奈", words), null);
+  assert.equal(roomMessageBlockReason("今天还行", words), null);
+  assert.equal(roomMessageBlockReason("", words), null);
+});
+
+test("the AI verdict is read strictly, and anything unreadable counts as no verdict", () => {
+  assert.deepEqual(parseRoomAiVerdict('{"decision":"pass","category":"none"}'), { blocked: false });
+  assert.deepEqual(parseRoomAiVerdict('好的。{"decision":"block","category":"political"}'), { blocked: true, category: "political" });
+  assert.deepEqual(parseRoomAiVerdict({ decision: " BLOCK ", category: "Abuse" }), { blocked: true, category: "abuse" });
+  assert.deepEqual(parseRoomAiVerdict('{"decision":"block","category":"other"}'), { blocked: true, category: null });
+  for (const unreadable of ["", "无法判断", '{"decision":"maybe"}', "{not json}", null, 42]) {
+    assert.equal(parseRoomAiVerdict(unreadable), null, String(unreadable));
+  }
+});
+
+test("the sender is told why in fixed words, never in the model's own", () => {
+  assert.match(roomAiBlockMessage("political"), /政治/u);
+  assert.match(roomAiBlockMessage("abuse"), /换个说法/u);
+  assert.equal(roomAiBlockMessage("ads"), roomAiBlockMessage(null));
+});
+
+test("the review prompt keeps distress and self-blame out of the blocked list", () => {
+  assert.match(ROOM_AI_REVIEW_SYSTEM_PROMPT, /想死、不想活、想伤害自己。这些话需要被看见和回应，绝对不能拦/u);
+  assert.match(ROOM_AI_REVIEW_SYSTEM_PROMPT, /拿不准的时候放行/u);
+});
+
+test("site-wide prohibited keywords also stop a room message", () => {
+  assert.equal(roomMessageBlockReason("出售冰毒，量大从优"), "site-keyword");
+});
 
 // 2026-10-26 是周一。北京时间 19:30 = UTC 11:30。
 const mondayEvening = new Date("2026-10-26T11:30:00Z");
 const eveningShift = { weekday: 1, startMinute: 19 * 60, endMinute: 21 * 60 };
+
+test("editing a room records only the fields that changed", () => {
+  const before = { name: "情感畅谈", category: "emotion", intro: "寻找军事出谋划策" };
+  assert.deepEqual(roomInfoChanges(before, { ...before }), {});
+  assert.deepEqual(roomInfoChanges(before, { ...before, intro: "寻找军师出谋划策" }), {
+    intro: { before: "寻找军事出谋划策", after: "寻找军师出谋划策" },
+  });
+  assert.deepEqual(Object.keys(roomInfoChanges(before, { name: "新名字", category: "other", intro: "" })), ["name", "category", "intro"]);
+});
 
 test("clock uses Beijing time regardless of the server time zone", () => {
   assert.deepEqual(

@@ -9,6 +9,7 @@ export type AcademicView =
   | "schedule"
   | "grades"
   | "levelExams"
+  | "midtermGrades"
   | "exams"
   | "transcript"
   | "progress"
@@ -22,7 +23,7 @@ export type AcademicView =
 
 /** 学校信息还没取到（或旧服务端没给清单）时按默认学校的完整教务显示，和接入多校前一致。 */
 const LEGACY_VIEWS: readonly AcademicView[] = [
-  "schedule", "grades", "levelExams", "transcript", "progress", "graduationAudit", "retake", "studentStatus",
+  "schedule", "grades", "midtermGrades", "levelExams", "transcript", "progress", "graduationAudit", "retake", "studentStatus",
   "pyfa", "selection", "freeRooms", "timetableSearch",
 ];
 

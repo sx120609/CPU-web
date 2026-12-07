@@ -1,6 +1,6 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import type { Prisma, TreeholeShift, TreeholeStaff } from "@prisma/client";
 import { prisma } from "../prisma";
@@ -33,6 +33,10 @@ export type TreeholeConfig = {
   emergencyNote: string;
   bookingPlace: string;
   roomRules: string;
+  /** 社群屏蔽词，一行一个；只有核心管理员能看到。 */
+  roomBlockedWords: string;
+  /** 来访者在社群发的文字是否再交给 AI 审核一遍；全站 AI 审核没开时不起作用。 */
+  roomAiReview: boolean;
 };
 
 export const DEFAULT_TREEHOLE_CONFIG: TreeholeConfig = {
@@ -46,9 +50,11 @@ export const DEFAULT_TREEHOLE_CONFIG: TreeholeConfig = {
   emergencyNote: "如果你正处在危险之中，请立即拨打 110 或 120，或拨打全国心理援助热线 12356。",
   bookingPlace: "",
   roomRules: "",
+  roomBlockedWords: "",
+  roomAiReview: true,
 };
 
-const CONFIG_LIMITS: Record<Exclude<keyof TreeholeConfig, "open" | "studentOnly">, number> = {
+const CONFIG_LIMITS: Record<Exclude<keyof TreeholeConfig, "open" | "studentOnly" | "roomAiReview">, number> = {
   centerName: 40,
   centerHotline: 120,
   centerLocation: 120,
@@ -57,6 +63,7 @@ const CONFIG_LIMITS: Record<Exclude<keyof TreeholeConfig, "open" | "studentOnly"
   emergencyNote: 200,
   bookingPlace: 120,
   roomRules: 1000,
+  roomBlockedWords: 3000,
 };
 
 export function normalizeTreeholeConfig(raw: unknown): TreeholeConfig {
@@ -64,6 +71,7 @@ export function normalizeTreeholeConfig(raw: unknown): TreeholeConfig {
   const config = { ...DEFAULT_TREEHOLE_CONFIG };
   if (typeof source.open === "boolean") config.open = source.open;
   if (typeof source.studentOnly === "boolean") config.studentOnly = source.studentOnly;
+  if (typeof source.roomAiReview === "boolean") config.roomAiReview = source.roomAiReview;
   for (const [key, limit] of Object.entries(CONFIG_LIMITS) as Array<[keyof typeof CONFIG_LIMITS, number]>) {
     if (typeof source[key] === "string") config[key] = String(source[key]).trim().slice(0, limit);
   }
@@ -114,7 +122,7 @@ export type TreeholeStaffWithShifts = TreeholeStaff & { shifts: TreeholeShift[] 
 
 export type TreeholeViewer = {
   userId: number;
-  /** 所属学校：只看得到、只能接触本校的洞主、会话、宣泄室和管理数据。 */
+  /** 所属学校：只看得到、只能接触本校的洞主、会话、社群和管理数据。 */
   schoolId: string;
   siteRole: string;
   staff: TreeholeStaffWithShifts | null;
@@ -241,7 +249,7 @@ type NotifyInput = {
   extra?: Record<string, unknown>;
 };
 
-/** 树洞提醒只写去向和事件，不带任何对话内容；QQ 私聊和微信服务号会原样转发这几句话。 */
+/** 树洞提醒只写去向和事件，不带任何对话内容；微信服务号会原样转发这几句话。 */
 export async function notifyTreehole(
   userIds: Iterable<number>,
   input: NotifyInput,
@@ -313,6 +321,15 @@ export async function storeTreeholeImage(uploaderId: number, source: Buffer) {
   });
 }
 
+/** 删除图片文件（账号删除时用）；文件已经不在算删除成功。 */
+export async function deleteTreeholeImageFile(storageKey: string) {
+  try {
+    await unlink(storagePath(storageKey));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+  }
+}
+
 export async function readTreeholeImage(storageKey: string) {
   return readFile(storagePath(storageKey));
 }
@@ -368,7 +385,7 @@ export async function checkedHostNickname(tx: Prisma.TransactionClient, schoolId
   return result.value;
 }
 
-/** 洞主改名后，同步他在宣泄室里的群内名字。 */
+/** 洞主改名后，同步他在社群里的群内名字。 */
 export async function syncHostRoomAlias(tx: Prisma.TransactionClient, staff: Pick<TreeholeStaff, "id" | "hostCode" | "hostNickname">) {
   await tx.treeholeRoomMember.updateMany({
     where: { staffId: staff.id, role: "host" },

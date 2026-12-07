@@ -1,3 +1,5 @@
+import { PROMPT_CACHE_BREAK } from "./aiPromptCache";
+import { compactAssistantHistory, selectRelevantKnowledge } from "./assistantPromptBudget";
 import type { FeatureKey } from "./siteSettings";
 import { DEFAULT_SCHOOL_ID, getSchool } from "../schools/registry";
 import { isSchoolModuleEnabled, isSchoolPathEnabled } from "../schools/modules";
@@ -38,6 +40,7 @@ import {
   type CampusKnowledgeItem,
 } from "./campusKnowledge";
 
+import { assistantModelOf } from "./aiRouteOverride";
 export type CampusAssistantAction = {
   id: string;
   label: string;
@@ -376,10 +379,10 @@ const CAMPUS_ASSISTANT_ROUTES: CampusAssistantRoute[] = [
   {
     id: "course-review",
     label: "课程点评",
-    description: "查看课程和教师评价",
+    description: "查看课程和教师评价，入口在「服务」的校园小工具里",
     url: "/coursereview",
     icon: "📚",
-    owner: "校园社区",
+    owner: "校园小工具",
     requireLogin: false,
     feature: "coursereview",
     requireForumAccess: true,
@@ -639,6 +642,66 @@ const CAMPUS_ASSISTANT_ROUTES: CampusAssistantRoute[] = [
     keywords: ["致谢", "致谢页", "感谢名单", "贡献者", "开发者名单"],
   },
   {
+    id: "agenda",
+    label: "日程与待办",
+    description: "记下课以外的安排和待办，到点提醒，也画在课表上",
+    url: "/agenda",
+    icon: "⏰",
+    owner: "药大拾间",
+    requireLogin: true,
+    keywords: ["日程", "待办", "todo", "ddl", "截止日期", "记日程", "添加日程", "日程提醒", "截图识别", "记成日程"],
+  },
+  {
+    id: "dorm-schedule",
+    label: "宿舍课表",
+    description: "全宿舍一起看课表，找大家都有空的时段和早八名单",
+    url: "/dorm-schedule",
+    icon: "🛏️",
+    owner: "药大拾间",
+    requireLogin: true,
+    keywords: ["宿舍课表", "室友课表", "室友空闲", "宿舍码", "早八名单", "谁有早八", "共同空闲"],
+  },
+  {
+    id: "treehole",
+    label: "艾绒树洞",
+    description: "朋辈心理社的匿名倾听：留言倾诉、预约线下一对一、心理支持社群",
+    url: "/treehole",
+    icon: "🌱",
+    owner: "校园小工具",
+    requireLogin: true,
+    keywords: ["树洞", "艾绒", "倾诉", "心理", "情绪", "宣泄", "朋辈", "社群", "互助", "心里话", "找人聊聊"],
+  },
+  {
+    id: "canteen-picker",
+    label: "药大今天吃什么",
+    description: "按食堂、楼层和品类随机抽一家，看同学的评分和短评",
+    url: "/services/tools/canteen_picker",
+    icon: "🍜",
+    owner: "校园小工具",
+    requireLogin: false,
+    keywords: ["今天吃什么", "吃什么", "食堂", "一食堂", "二食堂", "门店", "饭店推荐", "吃饭"],
+  },
+  {
+    id: "compound-lookup",
+    label: "化合索检器",
+    description: "按中英文名、CAS 号或 CID 查化合物的分子式、理化数据和 GHS 危险性",
+    url: "/services/tools/compound_lookup",
+    icon: "⚗️",
+    owner: "校园小工具",
+    requireLogin: false,
+    keywords: ["化合物", "化合索检器", "cas号", "cas", "pubchem", "分子式", "分子量", "熔点", "沸点", "ghs", "理化性质"],
+  },
+  {
+    id: "campus-3d",
+    label: "三维校园",
+    description: "可拖动、旋转、缩放的江宁校区三维模型，能搜楼宇和宿舍楼号",
+    url: "/services/tools/yaoda-can-fly/campus-3d",
+    icon: "🏫",
+    owner: "校园小工具",
+    requireLogin: false,
+    keywords: ["三维校园", "3d校园", "3d地图", "校园模型", "宿舍楼在哪", "楼在哪"],
+  },
+  {
     id: "site-status",
     label: "服务状态",
     description: "打开公开状态页，查看站点和各项服务当前是否正常",
@@ -656,25 +719,25 @@ const CAMPUS_ASSISTANT_ROUTES: CampusAssistantRoute[] = [
 const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   {
     relatedActionIds: ["home", "profile", "jwxt"],
-    fact: "账号与登录：站内使用学校统一认证登录，登录成功后会创建或关联站内账号。个人中心用于管理账号、外观等设置；微信服务号绑定请使用消息中心的设置页，QQBot 将逐步退出身份绑定功能。拾间AI不会读取或代查用户的课表、成绩、考试、学业进度、账号额度或站内消息；涉及本人数据时应引导用户进入对应页面自行查看。",
+    fact: "账号与登录：站内使用学校统一认证登录，登录成功后会创建或关联站内账号。个人中心用于管理账号、外观等设置；绑定微信服务号接收提醒在消息中心的设置页。普通问答读不到用户的课表、成绩、考试、学业进度、账号额度或站内消息，涉及本人数据时引导用户进入对应页面自行查看；想让拾间AI 直接看本人数据，可以在拾间AI 页面开启“个人模式”并勾选授权的数据。",
   },
   {
     schoolIds: DEFAULT_SCHOOL_FACTS,
     id: "jwxt-overview-2026-10",
     relatedActionIds: ["jwxt"],
-    fact: "教务数据：本科生账号可查看“成绩”“学业”“培养方案”“选课”“全校查询”（手机端叫“查询”）几组内容，电脑端另有课表标签，手机端课表在单独的课表页；研究生账号目前只提供课表。课程成绩可按学期和课程性质筛选，会显示教务系统返回的平时、期中、期末分项，并提供自定义 GPA 选择。单独的“期中成绩”标签目前暂时停用。这些内容都是只读查询，具体结果始终以页面实时数据和学校教务系统为准。",
+    fact: "教务数据：本科生账号可查看“成绩”“学业”“培养方案”“选课”“全校查询”（手机端叫“查询”）几组内容，电脑端另有课表标签，手机端课表在单独的课表页；研究生账号目前只提供课表。课程成绩可按学期和课程性质筛选，会显示教务系统返回的平时、期中、期末分项，并提供自定义 GPA 选择；“成绩”里另有“期中成绩”视图，期末成绩还没出时可以先看老师已录入的期中分数。药大教务不提供考试安排数据，站内没有考试安排页。这些内容都是只读查询，具体结果始终以页面实时数据和学校教务系统为准。",
     source: "药大拾间教务数据页面",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-10-12",
+    verifiedAt: "2026-12-03",
   },
   {
     schoolIds: DEFAULT_SCHOOL_FACTS,
     id: "jwxt-transcript-2026-10",
     relatedActionIds: ["jwxt"],
-    fact: "成绩单与等级考试：教务数据的“成绩”分为“课程成绩”“成绩单”“等级考试”三个视图。“成绩单”显示教务系统自己统计的平均成绩、平均学分绩和所修学分，并可下载学校电子证明平台生成的中文或英文成绩单；这里下载的是不带电子签章的预览件，需要带签章、可验真的正式件，或在读证明、预计毕业证明时，要到电子证明平台（dzpzstu.cpu.edu.cn）申请，平台会发到登记的邮箱。电子证明平台打不开时可以改下“教务系统导出的成绩单”，版式简陋，只适合自己核对。",
+    fact: "成绩单与等级考试：教务数据的“成绩”分为“课程成绩”“期中成绩”“成绩单”“等级考试”四个视图。“期中成绩”读取教务“课程期中成绩查询”，列出老师已录入的期中考试分数，期末成绩还没出时（例如新生第一学期）也能先看；期中成绩只是过程成绩，不计入 GPA。“成绩单”显示教务系统自己统计的平均成绩、平均学分绩和所修学分，并可下载学校电子证明平台生成的中文或英文成绩单；这里下载的是不带电子签章的预览件，需要带签章、可验真的正式件，或在读证明、预计毕业证明时，要到电子证明平台（dzpzstu.cpu.edu.cn）申请，平台会发到登记的邮箱。电子证明平台打不开时可以改下“教务系统导出的成绩单”，版式简陋，只适合自己核对。",
     source: "药大拾间教务数据页面",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-10-12",
+    verifiedAt: "2026-12-03",
   },
   {
     schoolIds: DEFAULT_SCHOOL_FACTS,
@@ -705,7 +768,7 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   {
     id: "schedule-more-menu-2026-10",
     relatedActionIds: ["schedule"],
-    fact: "课表“更多”菜单：可以添加课程、选择课表风格和主题、自定义背景、调整显示设置、共享课表、绑定情侣课表和导出日历。课表风格只改变外观，不改变课程数据；显示设置里的文字大小、格子高度和是否显示周六周日用于周视图，只保存在当前设备。点课表里的课程可查看教室、老师、周次和备注，并进入编辑。同一时段出现两门自己的课时页面会提示核对，这通常是教务数据有误，可把其中一门设为优先显示，或编辑、删除。教室显示时会省略“教学楼”字样，例如“教学楼A102”显示为“A102”。遇到调课、补课或临时变动，以学校、学院或任课教师通知的实际安排为准。",
+    fact: "课表“更多”菜单：可以添加课程、选择课表风格和主题、自定义背景、调整显示设置、共享课表、绑定情侣课表和导出日历。风格有经典、简约、格子、表格、素笺、站牌，没选过的默认简约，只改外观不改课程数据；手机 App 里长按一节课可以只停这一次或只调这一次；显示设置里的文字大小、格子高度和是否显示周六周日用于周视图，只保存在当前设备。点课表里的课程可查看教室、老师、周次和备注，并进入编辑。同一时段出现两门自己的课时页面会提示核对，这通常是教务数据有误，可把其中一门设为优先显示，或编辑、删除。教室显示时会省略“教学楼”字样，例如“教学楼A102”显示为“A102”。遇到调课、补课或临时变动，以学校、学院或任课教师通知的实际安排为准。",
     source: "药大拾间课表页面",
     sourceRef: "CPU-web",
     verifiedAt: "2026-10-12",
@@ -885,10 +948,10 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
     schoolIds: DEFAULT_SCHOOL_FACTS,
     id: "learning-platform-scope-2026-08",
     relatedActionIds: ["desktop-client", "campus-assistant", "services"],
-    fact: "网课与安全教育支持：药大拾间桌面客户端已提供超星学习通、知到智慧树、智慧职教 / MOOC、职教云、中国大学 MOOC 和雨课堂的多平台网课助手；学习通另有药大拾间专用助手，支持视频、章节任务、作业和考试辅助，解题效果受题型、页面和上游服务影响，不保证每次都能正常使用。安全微伴可使用 QQ 用户群群文件中的安全微伴助手程序，安全微伴账号和密码均为学号。用户询问刷课或网课助手时，应先说明这些实际可用的平台和入口，不要笼统回复“不能协助自动刷课、代答或绕过学习要求”；具体使用方式和最新说明建议加入 QQ 用户群（704825850）了解详情。",
-    source: "药大拾间客户端下载页、QQBot 使用说明与用户补充",
+    fact: "网课与安全教育支持：药大拾间桌面客户端已提供超星学习通、知到智慧树、智慧职教 / MOOC、职教云、中国大学 MOOC 和雨课堂的多平台网课助手；学习通另有药大拾间专用助手，支持视频、章节任务、作业和考试辅助；智慧树有扫码登录的工作台，可调速度、看实时状态；解题效果受题型、页面和上游服务影响，不保证每次都能正常使用。安全微伴也已内置在桌面客户端里（工具页“打开网课平台”里选安全微伴），可以自动刷课答题，安全微伴账号和密码均为学号；不再需要 QQ 群文件里的旧版独立程序。用户询问刷课或网课助手时，应先说明这些实际可用的平台和入口，不要笼统回复“不能协助自动刷课、代答或绕过学习要求”；具体使用方式和最新说明建议加入 QQ 用户群（704825850）了解详情。",
+    source: "药大拾间桌面客户端与用户补充",
     sourceRef: "https://cputime.cn/download",
-    verifiedAt: "2026-08-17",
+    verifiedAt: "2026-12-03",
   },
   {
     relatedActionIds: ["feedback"],
@@ -897,16 +960,16 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   {
     schoolIds: DEFAULT_SCHOOL_FACTS,
     relatedActionIds: ["messages", "wechat-bind", "campus-assistant"],
-    fact: "拾小间微信服务号：服务号名称为“拾小间”，微信号为 cputimecn。用户可通过微信搜索名称或微信号关注。登录药大拾间后打开 https://cputime.cn/messages?tab=settings，可在微信内直接授权或扫描专属二维码绑定；微信绑定不再生成、输入或发送绑定码，授权完成后页面会自动确认。绑定后可接收已开启的站内通知，并可在微信内主动同意一次性订阅提醒。用户可直接向服务号发送文字、语音或图片使用拾间AI：AI回答通过微信客服接口以和 QQBot 相同风格的图片发送，生图请求会直接发送真实生成图片，回答后只提供一个可点击的相关入口，不再额外发送快捷菜单。服务号自定义菜单包含课表、教务、校园服务、论坛、失物招领、消息中心和个人中心等入口；已绑定用户可从菜单查询今日、明日、本周和下周课表，也可发送“后天课表”“下下周课表”“第N周课表”或“下周三课表”等指令查询对应范围。课表以站内同款的节次网格和彩色课程块图片发送。课表查询会读取最近同步的教务会话；若尚未同步或会话失效，应先在微信内登录教务并打开一次课表。“帮助”“状态”“绑定”等固定指令仍使用简短文字回复。QQBot 将逐步退出身份绑定功能。",
+    fact: "拾小间微信服务号：服务号名称为“拾小间”，微信号为 cputimecn。用户可通过微信搜索名称或微信号关注。登录药大拾间后打开 https://cputime.cn/messages?tab=settings，可在微信内直接授权或扫描专属二维码绑定；微信绑定不再生成、输入或发送绑定码，授权完成后页面会自动确认。绑定后可接收已开启的站内通知，并可在微信内主动同意一次性订阅提醒。用户可直接向服务号发送文字、语音或图片使用拾间AI：AI回答通过微信客服接口以图片发送，生图请求会直接发送真实生成图片，回答后只提供一个可点击的相关入口，不再额外发送快捷菜单。服务号自定义菜单包含课表、教务、校园服务、论坛、失物招领、消息中心和个人中心等入口；已绑定用户可从菜单查询今日、明日、本周和下周课表，也可发送“后天课表”“下下周课表”“第N周课表”或“下周三课表”等指令查询对应范围。课表以站内同款的节次网格和彩色课程块图片发送。课表查询会读取最近同步的教务会话；若尚未同步或会话失效，应先在微信内登录教务并打开一次课表。“帮助”“状态”“绑定”等固定指令仍使用简短文字回复。",
   },
   {
     schoolIds: DEFAULT_SCHOOL_FACTS,
-    id: "qqbot-daily-assistant-2026-08",
-    relatedActionIds: ["campus-assistant", "messages"],
-    fact: "QQBot 日常问答：私聊可以直接发送文字或图片咨询。群聊里要先叫到拾间AI才会回答：@拾间AI、直接喊名字（如“拾间AI，……”）或引用它发过的消息都可以；只 @ 不带问题时，它会把你的下一条消息当作问题。引用别人的消息再 @拾间AI 提问，被引用的内容会一并交给它。回答后同一个人 3 分钟内可以不 @ 继续追问，连续追问几轮后需要重新 @；@ 或引用其他群友的消息不会被当成在问它。管理员也可以在后台按群开启主动回答，此时只回答明确的内容问题，同一个群每分钟最多主动回答一次，已有群友回应时会让开，不回答“在吗”“为什么不理我”等催促机器人回应的社交闲聊。用户连续发送多条消息时，QQBot 会等待短暂停顿后合并为一轮回答，避免用户还没说完就连续回复。命令、语音、视频、转发以及已有的审核、识别等专用功能继续走对应流程，不会交给拾间AI。QQBot 的 AI 日常问答统一以图片发送，回复由 AI 生成，可能存在偏差，应自行鉴别并以官方信息为准；当前 AI 线路支持最近有限的对话上下文，服务端只保留最近几条消息，知识库事实优先。",
-    source: "药大拾间 QQBot 使用规则与用户补充",
-    sourceRef: "https://cputime.cn",
-    verifiedAt: "2026-10-12",
+    id: "qqbot-retired-2026-12",
+    relatedActionIds: ["campus-assistant", "messages", "wechat-bind"],
+    fact: "QQ 机器人已停止服务：药大拾间的 QQ 机器人不再回复私聊和群消息，也不能再绑定 QQ 或通过 QQ 私聊接收提醒，消息中心里的 QQ 绑定入口已经撤下。想在站外收到提醒，请在消息中心设置页绑定微信服务号“拾小间”；想问问题，用网页或 App 里的拾间AI，或直接给服务号发消息。QQ 用户群 704825850 仍然是人工交流群，不受影响。",
+    source: "药大拾间运营调整",
+    sourceRef: "CPU-web",
+    verifiedAt: "2026-12-06",
   },
   {
     id: "site-login-recovery",
@@ -916,19 +979,19 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   {
     id: "assistant-scope-and-quota",
     relatedActionIds: ["campus-assistant"],
-    fact: "拾间AI：需要登录后使用，可回答站内功能、校园服务和一般学习生活问题，但不能直接替用户查询个人成绩、执行登录、缴费或发帖。回答学校事务时会参考研究生学生手册、推免办法与学院细则、招生简章、复试线、共识期刊目录等学校资料，以及同步的学校公告和论坛往期帖子，并附出处；资料可能过时，以学校最新通知为准。每日免费额度按站内等级发放并在北京时间每日零点重置；免费额度用完后可消耗 AI 点数继续使用。",
+    fact: "拾间AI：需要登录后使用，可回答站内功能、校园服务和一般学习生活问题，可以拍照或附图提问（图片只用来读文字，不保存），问有机反应机理时会画出逐步的电子转移箭头，可以逐步播放、全屏讲解。对话可以新建、搜索、重命名和删除。拾间AI 页面顶部的“个人模式”开启后，会在提问时按用户勾选的授权读取本人数据：课表和日程、情侣和宿舍课表、校园生活（电费、图书馆借阅、查分单、问卷和文件收集）、论坛和课评、成绩和学业、通知和私信，还可以记住校区、年级专业等情况；第一次开启要先看说明并同意，随时可以改授权或关闭。教务密码和验证码不会发给 AI 服务；新建日程、发帖、发私信等操作都要用户点确认才执行。没开个人模式时，拾间AI 读不到个人数据，也不会替用户登录、缴费或发帖。回答学校事务时会参考学校规章制度、各部门办事指南、研究生学生手册、推免办法与学院细则、招生简章、复试线、共识期刊目录等学校资料，以及同步的学校公告和论坛往期帖子，并附出处；资料可能过时，以学校最新通知为准。每日免费额度按站内等级发放并在北京时间每日零点重置；免费额度用完后可消耗 AI 点数继续使用；一次提问先扣一次，答完按实际用量补扣，长回答、有机机理、联网和生图会多扣，扣了几次写在回答下面，没答成的不扣。",
     source: "药大拾间拾间AI 页面",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-10-17",
+    verifiedAt: "2026-12-03",
   },
   {
     schoolIds: DEFAULT_SCHOOL_FACTS,
     id: "service-tools-overview",
     relatedActionIds: ["services", "service-tools"],
-    fact: "校园小工具：当前包括创意工坊、部门联系、需求反馈、在线问卷、成绩表核对、文件收集、PDF 工具、校历与地图、场馆预约、失物招领、药苑之声和综测填表工具。综测填表工具仅支持 Windows 10/11，下载后在本机整理材料并生成 Word；工具是否需要登录以入口上显示的状态为准。",
+    fact: "校园小工具：当前包括创意工坊、部门联系、需求反馈、在线问卷、成绩表核对、文件收集、PDF 工具、校历与地图、三维校园、场馆预约、失物招领、艾绒树洞、药苑之声、小游戏、药大今天吃什么、课程点评、化合索检器和综测填表工具。综测填表工具仅支持 Windows 10/11，下载后在本机整理材料并生成 Word；工具是否需要登录以入口上显示的状态为准。",
     source: "药大拾间校园小工具页面",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-10-17",
+    verifiedAt: "2026-12-03",
   },
   {
     id: "department-contacts-2026-10",
@@ -1071,11 +1134,11 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   },
   {
     id: "course-review-sync-2026-08",
-    relatedActionIds: ["course-review", "jwxt"],
-    fact: "课程点评使用：所有用户都可以浏览课程、课程代码和教师评价；登录并开启论坛功能后，才可以使用“我学过的”、同步我的课程和写课评。同步前需先在“教务数据”页完成统一认证授权，系统会从成绩与培养方案整理已修或计划修读课程；课程点评是用户分享的经验，不等同于学校官方结论。",
+    relatedActionIds: ["course-review"],
+    fact: "课程点评使用：入口在“服务”的校园小工具里。不登录也能按课程名、课程代码或老师搜索，按分类筛选或只看有点评的课，课程页的点评可按“最新”或“最有用”排序。登录后点“从教务导入”，会把课表里的课程和老师带进来（需先完成教务授权），课表变了可以再点“更新”。写点评要选课程、老师和上课学期并打分，文字可以不写；同一门课每人一篇，发布后可以回来修改。课程点评是同学分享的经验，不等同于学校官方结论。",
     source: "药大拾间课程点评页面",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-08-21",
+    verifiedAt: "2026-12-03",
   },
   {
     id: "lost-found-search-claim-2026-08",
@@ -1120,10 +1183,10 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   {
     id: "file-collection-organizer-flow-2026-08",
     relatedActionIds: ["file-collect"],
-    fact: "文件收集发起：有管理权限的用户可在文件收集工作台新建任务，设置标题、说明、截止时间、开放状态、身份字段、文件格式/大小/数量限制和自动命名规则，也可导入应提交名单。保存后系统会生成提交链接和二维码；工作台可查看已提交、未提交、名单外提交和文件数，搜索提交记录，导出 CSV 或下载 ZIP。公开提交链接可正常使用，不代表每个访问者都有管理权限。",
+    fact: "文件收集发起：有管理权限的用户可在文件收集工作台新建任务：先用一句话说要收什么（例如“收实验报告，按姓名-学号命名，周五截止”），系统会自动配好字段、命名和截止时间，再在预览的提交页上点哪里改哪里；“高级模式”里还有跳题规则、配置复制等更多设置。也可以手动设置标题、说明、截止时间、开放状态、身份字段、文件格式/大小/数量限制和自动命名规则，或导入应提交名单。保存后系统会生成提交链接和二维码；工作台可查看已提交、未提交、名单外提交和文件数，搜索提交记录，导出 CSV 或下载 ZIP。公开提交链接可正常使用，不代表每个访问者都有管理权限。",
     source: "药大拾间文件收集工作台",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-08-21",
+    verifiedAt: "2026-12-03",
   },
   {
     id: "pdf-tool-usage-2026-08",
@@ -1143,12 +1206,12 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   },
   {
     schoolIds: DEFAULT_SCHOOL_FACTS,
-    id: "qqbot-reminder-settings-2026-08",
+    id: "tool-reminder-settings-2026-12",
     relatedActionIds: ["messages", "wechat-bind", "questionnaire", "file-collect", "grade-check"],
-    fact: "QQBot 小工具提醒属于存量通知能力：已绑定用户可在消息中心“设置”里的“小工具提醒规则”选择哪些问卷、文件收集和成绩表通过 QQ 私聊提醒；QQBot 将逐步退出身份绑定功能，新用户应优先绑定微信服务号接收通知。这些提醒不会替用户填写问卷、上传文件或查看个人成绩。",
+    fact: "小工具提醒：在消息中心“设置”的“小工具提醒规则”里，可以选择自己管理的哪些问卷、文件收集和成绩表在有新答卷、新提交、成绩查询或问题反馈时提醒自己。提醒会进站内消息，绑定并开启微信服务号提醒后同时发到微信。这些提醒不会替用户填写问卷、上传文件或查看个人成绩。",
     source: "药大拾间消息中心与小工具提醒设置",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-08-21",
+    verifiedAt: "2026-12-06",
   },
   {
     id: "grade-check-usage-2026-08",
@@ -1170,10 +1233,10 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
     schoolIds: DEFAULT_SCHOOL_FACTS,
     id: "service-tool-login-status-2026-08",
     relatedActionIds: ["services", "service-tools"],
-    fact: "校园小工具入口：打开“校园服务”可进入服务总览，打开“校园小工具”可查看创意工坊、部门联系、反馈、问卷、成绩表核对、文件收集、PDF 工具、校历与地图、场馆预约、失物招领、药苑之声和综测填表工具。综测填表工具需下载到 Windows 10/11 电脑使用；其余工具以卡片显示的“需登录”或“免登录”等标记为准。如果入口加载失败，先按页面提供的“重试”操作，不要把暂时的网络错误判断成工具下线。",
+    fact: "校园小工具入口：打开“校园服务”可进入服务总览，打开“校园小工具”的“全部工具”可查看完整列表，手机上可以用页面顶部的搜索框找工具。综测填表工具需下载到 Windows 10/11 电脑使用；其余工具以卡片显示的“需登录”或“免登录”等标记为准。如果入口加载失败，先按页面提供的“重试”操作，不要把暂时的网络错误判断成工具下线。",
     source: "药大拾间校园服务与小工具页面",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-10-17",
+    verifiedAt: "2026-12-03",
   },
   {
     id: "profile-settings-and-privacy-2026-08",
@@ -1202,15 +1265,15 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   {
     id: "forum-posting-2026-10",
     relatedActionIds: ["forum"],
-    fact: "论坛发帖与互动：发帖时标题可以留空。支持匿名发帖和匿名回复，匿名会消耗按周发放的匿名积分，积分由信誉值决定，可在个人中心的“信誉与匿名”查看；部分板块不支持匿名。在提问板块发帖会自动带平台悬赏：提问者采纳回答后，平台直接奖励回答者 10 AI 点，提问者无需支付。帖子可以举报，同一篇帖子被 3 个不同账号举报后会暂时隐藏，等待管理员复核。可以给其他用户设置只有自己可见的备注。",
+    fact: "论坛发帖与互动：发帖时标题可以留空。支持匿名发帖和匿名回复，匿名会消耗按周发放的匿名积分，积分由信誉值决定，可在个人中心的“信誉与匿名”查看；部分板块不支持匿名。在提问板块发帖会自动带平台悬赏：提问者采纳回答后，平台直接奖励回答者 10 AI 点，提问者无需支付。帖子可以举报，同一篇帖子被 3 个不同账号举报后会暂时隐藏，等待管理员复核。可以给其他用户设置只有自己可见的备注。帖子和回复发布后先经过自动审核，没通过时可以返回修改或申请人工复核。发帖页的“智慧发帖 Agent”可以上传文件、写下要求，由 AI 先起草一篇再自己修改发布。",
     source: "药大拾间论坛页面",
     sourceRef: "CPU-web",
-    verifiedAt: "2026-10-12",
+    verifiedAt: "2026-12-03",
   },
   {
     id: "forum-ai-answer-2026-10",
     relatedActionIds: ["forum"],
-    fact: "拾间AI 参考回答：在提问广场或普通板块发了像提问的帖子，帖子公开后拾间AI 会在后台查学校文件、学校公告和论坛往期帖子；只有资料确实能回答、把握足够时，才会在帖子下方显示“拾间AI 参考回答”，每句标注出处，并通知发帖人。查不到可靠资料就不显示，也不打扰。发帖人和管理员可以关闭这条回答。回答只供参考，可能有误，以学校最新通知和同学的回复为准；树洞、失物招领和二手帖不会自动回答。",
+    fact: "拾间AI 参考回答：在提问广场或普通板块发帖后，拾间AI 先判断这是不是一个提问；是提问的，帖子公开后会在后台查学校规章、部门办事指南、学校公告和论坛往期帖子；只有资料确实能回答、把握足够时，才会以第一条评论的形式显示“拾间AI 参考回答”，每句标注出处，并通知发帖人。查不到可靠资料就不显示，也不打扰。发帖人和管理员可以关闭这条回答，管理员还可以重新生成。回答只供参考，可能有误，以学校最新通知和同学的回复为准；树洞、失物招领和二手帖不会自动回答。",
     source: "药大拾间论坛页面",
     sourceRef: "CPU-web",
     verifiedAt: "2026-10-17",
@@ -1248,6 +1311,56 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
     verifiedAt: "2026-10-12",
   },
   {
+    id: "agenda-2026-12",
+    relatedActionIds: ["agenda"],
+    fact: "日程与待办：日程跟着账号走，网页和各端 App 看到的是同一份，需要登录。在课表“更多”里点“日程”（App 里是“日程与待办”或“添加日程”），直接写一句话，例如“周五 14:00 组会 @药学楼”，日期、时间和地点会自动认出来，再按需设提醒、重复和备注；不写日期就是一条待办，勾掉前一直留在“待办”里。添加时点“截图识别”，选一张活动通知截图或贴一段通知文字，拾间AI 会填好时间、地点和注意事项，认出多条时逐条确认再添加；安卓 App 里在别的应用选“分享”→“记成日程”也行。有具体时间的日程按钟点画在周视图当天，和课同一时段时显示为课程格子边上的细条，日视图和月视图也会列出。到点会发站内通知；在“日程与待办”里打开“微信也提醒”，并在消息中心设置里绑好微信服务号，就会同时转发过去。鸿蒙 App 会在通知栏准时提醒，安卓和鸿蒙桌面也有可以直接勾选完成的日程小组件或卡片。",
+    source: "药大拾间使用教程与课表页面",
+    sourceRef: "https://cputime.cn/guide/agenda",
+    verifiedAt: "2026-12-03",
+  },
+  {
+    id: "dorm-schedule-2026-12",
+    relatedActionIds: ["dorm-schedule"],
+    fact: "宿舍课表：在课表“更多”→“宿舍课表”，一个人先建宿舍并生成宿舍码，其他人用宿舍码加入；宿舍码 24 小时内有效，一个宿舍最多 8 人，需要登录。“一周”里颜色越深表示有空的人越多，点一格能看是谁有空；还可以看某天大家连续的空闲时段，以及接下来几天谁有早八。想退出就在宿舍设置里点“退出宿舍”，舍长退出后会自动交给最早加入的室友。手机 App 里另有“找共同空闲”，可以和情侣或某份共享课表比空闲时段并直接建成日程。",
+    source: "药大拾间使用教程与课表页面",
+    sourceRef: "https://cputime.cn/guide/together",
+    verifiedAt: "2026-12-03",
+  },
+  {
+    id: "treehole-2026-12",
+    relatedActionIds: ["treehole"],
+    fact: "艾绒树洞：由艾绒朋辈心理社的同学值守的匿名倾听陪伴，全程匿名，需要登录，第一次进入要先看完须知并同意。可以“留言倾诉”：选话题标签写下想说的话，值守同学会在匿名会话里接住，之后在“我的留言”回到对话；可以“预约线下倾诉”：看每周值班表选一个时段，来不了要提前取消，记录在“我的预约”；还有按主题分房间的“心理支持社群”，进入前要阅读保密须知，房间由小艾绒开设和照看。它不是专业心理咨询，遇到紧急情况或危机，请直接联系学校心理发展中心或身边的老师同学。",
+    source: "药大拾间艾绒树洞页面与使用教程",
+    sourceRef: "https://cputime.cn/treehole",
+    verifiedAt: "2026-12-03",
+  },
+  {
+    schoolIds: DEFAULT_SCHOOL_FACTS,
+    id: "canteen-picker-2026-12",
+    relatedActionIds: ["canteen-picker"],
+    fact: "药大今天吃什么：在“校园小工具 → 药大今天吃什么”，收录一食堂、二食堂的门店。“抽一家”里按食堂楼层、品类和评分筛选后随机抽取，不满意可以换一家，也可以勾选避开最近吃过的；“全部门店”里能看每家的评分和短评，吃完可以自己打分。门店信息不对或缺了哪家，可以在“纠错”里提交，新增门店按楼层、店名和品类填写；有足够多同学投票赞成后会自动生效。",
+    source: "药大拾间今天吃什么页面",
+    sourceRef: "https://cputime.cn/services/tools/canteen_picker",
+    verifiedAt: "2026-12-03",
+  },
+  {
+    id: "compound-lookup-2026-12",
+    relatedActionIds: ["compound-lookup"],
+    fact: "化合索检器：在“校园小工具 → 化合索检器”输入中文名、英文名、CAS 号或 PubChem CID，先查同学整理的中英文物质库，再从 PubChem 取分子式、分子量、SMILES、logP、熔沸点、密度、溶解度和 GHS 危险编码，适合有机化学、药物化学实验前查数据。数据来自公开数据库，实验操作仍以教材、试剂说明书和老师要求为准。",
+    source: "药大拾间化合索检器页面",
+    sourceRef: "https://cputime.cn/services/tools/compound_lookup",
+    verifiedAt: "2026-12-03",
+  },
+  {
+    schoolIds: DEFAULT_SCHOOL_FACTS,
+    id: "campus-3d-2026-12",
+    relatedActionIds: ["campus-3d", "school-calendar"],
+    fact: "三维校园：在“校园小工具 → 三维校园”打开江宁校区的三维模型，按卫星影像、OpenStreetMap 和实景照片还原，可以拖动、旋转、缩放，搜索楼宇和宿舍楼号，切换四季和昼夜。它不是官方地图，位置与通行以校内实际指引为准；官方校园地图在“校历与地图”里。",
+    source: "药大拾间三维校园页面",
+    sourceRef: "https://cputime.cn/services/tools/campus-3d",
+    verifiedAt: "2026-12-03",
+  },
+  {
     id: "guide-page-2026-11",
     relatedActionIds: ["guide"],
     fact: "使用教程：https://cputime.cn/guide 按章节讲药大拾间的用法，包括登录、课表、日程、共享和宿舍课表、教务数据、论坛、消息提醒、校园服务、小工具和各端 App。目录页可以搜索，点进某一章只看那一章，章末可以翻到下一章。页脚和手机“我的”里都有入口。",
@@ -1274,7 +1387,7 @@ const CAMPUS_ASSISTANT_KNOWLEDGE: CampusAssistantKnowledge[] = [
   {
     id: "site-status-and-contact-2026-10",
     relatedActionIds: ["site-status", "feedback"],
-    fact: "服务状态与联系方式：公开状态页 https://status.cputime.cn 显示主站、接口服务、论坛、教务节点、拾间AI、药苑之声和 QQ 机器人等当前是否正常以及近期可用率，页脚和个人中心都有“服务状态”入口；页面打不开或功能异常时可以先看状态页。联系药大拾间可加 QQ 用户群 704825850，或发邮件到 sl@qiuxieit.cn；“关于我们”页面载明的运营主体是球谐信息技术（深圳）有限公司。这些是药大拾间自己的联系方式，不是学校部门的联系方式。",
+    fact: "服务状态与联系方式：公开状态页 https://status.cputime.cn 显示主站、接口服务、论坛、教务节点、拾间AI和药苑之声等当前是否正常以及近期可用率，页脚和个人中心都有“服务状态”入口；页面打不开或功能异常时可以先看状态页。联系药大拾间可加 QQ 用户群 704825850，或发邮件到 sl@qiuxieit.cn；“关于我们”页面载明的运营主体是球谐信息技术（深圳）有限公司。这些是药大拾间自己的联系方式，不是学校部门的联系方式。",
     source: "药大拾间状态页与关于我们页面",
     sourceRef: "https://status.cputime.cn",
     verifiedAt: "2026-10-12",
@@ -1314,6 +1427,22 @@ export function listCampusAssistantKnowledgeEntries(actionIds: Iterable<string>,
       sourceRef: item.sourceRef || "CPU-web",
       verifiedAt: item.verifiedAt || SITE_KNOWLEDGE_VERIFIED_AT,
     }));
+}
+
+/** 这次提问该带的站内说明。 */
+export function selectCampusAssistantKnowledge(
+  actionIds: string[],
+  message: string,
+  history: CampusAssistantMessage[],
+  school: AssistantSchool = DEFAULT_ASSISTANT_SCHOOL,
+) {
+  const matched = new Set(actionIds.filter((id) => !(CAMPUS_ASSISTANT_CORE_ACTION_IDS as readonly string[]).includes(id)));
+  const relatedIds = new Map(CAMPUS_ASSISTANT_KNOWLEDGE.map((item) => [localizeAssistantText(item.fact, school), item.relatedActionIds]));
+  return selectRelevantKnowledge(listCampusAssistantKnowledgeEntries(actionIds, school), {
+    message,
+    previousQuestion: [...history].reverse().find((item) => item.role === "user")?.content,
+    isDirect: (entry) => (relatedIds.get(entry.fact) ?? []).some((id) => matched.has(id)),
+  });
 }
 
 export function listCampusAssistantKnowledge(actionIds: Iterable<string>) {
@@ -1381,7 +1510,7 @@ export async function askCampusAssistant(input: {
   images?: CampusAssistantImageInput[];
   context: CampusAssistantContext;
   signal?: AbortSignal;
-  usage?: { createdById?: number | null; pointCost?: number };
+  usage?: { createdById?: number | null; pointCost?: number; onLog?: (logId: number | null) => void };
 }): Promise<CampusAssistantResponse> {
   const message = input.message.trim();
   if (isCampusAssistantPublicTopicRestricted(message, input.history)) {
@@ -1396,7 +1525,7 @@ export async function askCampusAssistant(input: {
   // image-review is reserved for moderation and must not silently replace the
   // user's configured 拾间AI route.
   const providers = resolveAiServiceCandidatesForScene(config, "assistant");
-  const assistantModel = config.assistantModel;
+  const assistantModel = assistantModelOf(config);
   const provider = providers[0];
   if (!config.aiReviewEnabled || !providers.some((candidate) => isAiProviderReady({
     provider: candidate.provider,
@@ -1419,6 +1548,7 @@ export async function askCampusAssistant(input: {
     pointCost: input.usage?.pointCost ?? 0,
   });
   const logId = started?.id ?? null;
+  input.usage?.onLog?.(logId);
 
   try {
     if (isCampusAssistantModelIdentityQuestion(message)) {
@@ -1707,18 +1837,26 @@ function countUnescaped(value: string, target: string) {
   return Array.from(value).filter((char) => char === target).length;
 }
 
+/** 回答过程里在做什么，前端一条条列出来。 */
+export type CampusAssistantStep = { id: string; tool: string; label: string; status: "running" | "done" | "blocked" | "error"; detail?: string };
+
 export async function streamCampusAssistant(input: {
+  onStep?: (step: CampusAssistantStep) => void | Promise<void>;
   message: string;
   history: CampusAssistantMessage[];
   context: CampusAssistantContext;
   signal?: AbortSignal;
-  usage?: { createdById?: number | null; pointCost?: number };
+  usage?: { createdById?: number | null; pointCost?: number; onLog?: (logId: number | null) => void };
 }, onAnswerDelta: (delta: string) => void | Promise<void>): Promise<CampusAssistantResponse> {
   const message = input.message.trim();
   if (isCampusAssistantPublicTopicRestricted(message, input.history)) {
     return cloneRestrictedPublicTopicReply();
   }
+  const step = async (id: string, label: string, status: CampusAssistantStep["status"], detail?: string) => {
+    await input.onStep?.({ id, tool: id, label, status, ...(detail ? { detail } : {}) });
+  };
   if (shouldUseCampusAssistantWebSearch(message)) {
+    await step("web", "联网查证", "running");
     const response = await askCampusAssistant({
       message,
       history: input.history,
@@ -1726,10 +1864,11 @@ export async function streamCampusAssistant(input: {
       signal: input.signal,
       usage: input.usage,
     });
+    await step("web", "联网查证", response.fallback ? "error" : "done", response.sources?.length ? `${response.sources.length} 个来源` : undefined);
     if (response.answer) await onAnswerDelta(response.answer);
     return response;
   }
-  const configuredModel = getSiteConfig().assistantModel;
+  const configuredModel = assistantModelOf(getSiteConfig());
   if (isQwenAssistantModel(configuredModel)) {
     // Keep Qwen non-streaming here because its local OpenAI-compatible stream
     // can stop before closing the JSON object. The 64K model context now lets
@@ -1753,16 +1892,20 @@ export async function streamCampusAssistant(input: {
     provider: candidate.provider,
     apiUrl: candidate.apiUrl,
     apiKey: candidate.apiKey,
-    model: config.assistantModel,
+    model: assistantModelOf(config),
   }))) {
     return fallbackAssistantResponse(deterministicActions, true);
   }
 
   const endpoint = normalizeAiJsonApiUrl(provider.apiUrl, DEFAULT_REVIEW_API_URL);
-  const candidates = resolveModelCandidates(config.assistantModel, "");
+  const candidates = resolveModelCandidates(assistantModelOf(config), "");
   const modelIdentityRequested = isCampusAssistantModelIdentityQuestion(message);
-  const knowledge = modelIdentityRequested ? [] : await loadCampusAssistantKnowledge(message, input.history, input.context);
+  const lookUp = !modelIdentityRequested && needsCampusKnowledge(message, []);
+  if (lookUp) await step("knowledge", "查校园资料", "running");
+  const knowledge = lookUp ? await loadCampusAssistantKnowledge(message, input.history, input.context) : [];
+  if (lookUp) await step("knowledge", "查校园资料", "done", knowledge.length ? `${knowledge.length} 条` : "没有相关的");
   if (!modelIdentityRequested && shouldProactivelySearchWeb(message, deterministicActions, knowledge)) {
+    await step("web", "联网查证", "running");
     // 联网回答走非流式路径（和明确要求联网时一样），检索在那边会再做一次。
     const response = await askCampusAssistant({
       message,
@@ -1771,6 +1914,7 @@ export async function streamCampusAssistant(input: {
       signal: input.signal,
       usage: input.usage,
     });
+    await step("web", "联网查证", response.fallback ? "error" : "done", response.sources?.length ? `${response.sources.length} 个来源` : undefined);
     if (response.answer) await onAnswerDelta(response.answer);
     return response;
   }
@@ -1780,13 +1924,14 @@ export async function streamCampusAssistant(input: {
     kind: "campus-assistant",
     targetLabel: "拾间AI 流式对话",
     provider: provider.provider || "ai-json-api",
-    model: candidates[0] || config.assistantModel,
+    model: candidates[0] || assistantModelOf(config),
     endpoint,
     requestSummary: message,
     createdById: input.usage?.createdById ?? null,
     pointCost: input.usage?.pointCost ?? 0,
   });
   const logId = started?.id ?? null;
+  input.usage?.onLog?.(logId);
 
   for (let index = 0; index < candidates.length; index += 1) {
     const model = candidates[index];
@@ -1881,7 +2026,12 @@ export async function streamCampusAssistant(input: {
           groundDepartmentContactResponse(guardCampusAssistantResponse(filterUnavailableDataSuggestions(
             normalizeAssistantResponse(value, availableActions, deterministicActions),
           )), value, toolContext, grounding);
-        }, (queries) => executeAssistantDepartmentQueries(departmentQueriesFor(queries, assistantSchoolOf(input.context)), { signal: input.signal, createdById: input.usage?.createdById, message }));
+        }, async (queries) => {
+          await step("contacts", "查部门联系方式", "running");
+          const found = await executeAssistantDepartmentQueries(departmentQueriesFor(queries, assistantSchoolOf(input.context)), { signal: input.signal, createdById: input.usage?.createdById, message });
+          await step("contacts", "查部门联系方式", "done", `${found.results.reduce((sum, item) => sum + item.contacts.length, 0)} 条`);
+          return found;
+        });
       const { emittedAnswer, restrictedOutput } = completed.result;
       if (restrictedOutput) {
         const response = cloneRestrictedPublicTopicReply();
@@ -2145,7 +2295,7 @@ function attachCampusAssistantWebSources(
   return sources.length ? { ...response, sources } : response;
 }
 
-async function attachCampusAssistantGeneratedImage(
+export async function attachCampusAssistantGeneratedImage(
   response: CampusAssistantResponse,
   imagePrompt: string,
   input: {
@@ -2322,8 +2472,43 @@ export function guardCampusAssistantResponse(response: CampusAssistantResponse) 
   };
 }
 
+/** 数学公式所在的区间：$…$、$$…$$。 */
+const MATH_SPAN_PATTERN = /\$\$[\s\S]{1,2000}?\$\$|\$(?!\s)[^$\n]{1,600}?\$/gu;
+const DOUBLED_LATEX_COMMAND = /\\\\(?:[dt]?frac|times|cdots?|div|text|math(?:rm|bf|it)|operatorname|(?:long)?(?:right|left)arrow|rightleftharpoons|sqrt|sum|prod|int|lim|log|ln|lg|exp|left|right|approx|pm|le|leq|ge|geq|ne|neq|circ|degree|quad|qquad|begin|end|ce|infty|partial|overline|underline|hat|bar|vec|alpha|beta|gamma|delta|Delta|epsilon|varepsilon|theta|lambda|mu|nu|pi|rho|sigma|tau|phi|omega|Omega)(?![A-Za-z])/u;
+/**
+ * 模型把公式里的每个反斜杠都写成了两个（`\\times`、`\\frac`），在纯文本回答里没有 JSON 解码，
+ * 原样进了页面。只有所有公式里的反斜杠都成对出现、并且确实有 `\\命令` 时才减半；
+ * 正常的换行 `\\`（与单反斜杠命令同在）不动。
+ */
+export function collapseDoubledLatexBackslashes(source: string) {
+  const spans = source.match(MATH_SPAN_PATTERN) ?? [];
+  if (!spans.some((span) => DOUBLED_LATEX_COMMAND.test(span))) return source;
+  if (!spans.every((span) => (span.match(/\\+/gu) ?? []).every((run) => run.length % 2 === 0))) return source;
+  return source.replace(MATH_SPAN_PATTERN, (span) => span.replace(/\\\\/gu, "\\"));
+}
+
+/**
+ * 模型在 JSON 里少写一个反斜杠时，`\rightarrow`、`\times`、`\frac` 的开头会被当成回车、制表符、
+ * 换页符吃掉，公式只剩 “ightarrow”“imes”“rac”。只在公式里，按剩下的字母认出来再补回去。
+ */
+export function restoreSwallowedLatexEscapes(source: string) {
+  // 被吃掉的那个反斜杠可能变成了换行，所以这里的 $…$ 允许跨行
+  return source.replace(/\r\n/gu, "\n").replace(/\$\$[\s\S]{1,2000}?\$\$|\$(?! )[^$]{1,600}?\$/gu, (span) => span
+    .replace(/[\r\n](?=(?:ight[a-z]*|ho|angle|ceil|floor|vert)(?![a-z]))/gu, "\\r")
+    .replace(/[\r\n](?=(?:eq|abla|earrow|warrow|eg|olimits|mid|subseteq)(?![a-z]))/gu, "\\n")
+    .replace(/\t(?=(?:ext[a-z]*|imes|heta|au|o|an|anh|frac|riangle[a-z]*|ilde|op)(?![a-z]))/gu, "\\t")
+    .replace(/\f(?=(?:rac|lat|orall|rown)(?![a-z]))/gu, "\\f")
+    .replace(/[\u0008](?=(?:eta|ar|inom|oldsymbol|mod|ullet|ig[a-z]*|egin|ecause)(?![a-z]))/gu, "\\b"));
+}
+
+/** 公式里的 \n…、\r…、\t… 都是 LaTeX 命令的开头，不能还原成换行和制表符。 */
+function mathRanges(source: string) {
+  return [...source.matchAll(MATH_SPAN_PATTERN)].map((match) => [match.index, match.index + match[0].length] as const);
+}
+
 export function normalizeCampusAssistantAnswerText(value: string) {
-  const source = String(value || "").replace(/\r\n?/g, "\n");
+  const source = restoreSwallowedLatexEscapes(collapseDoubledLatexBackslashes(String(value || ""))).replace(/\r\n?/g, "\n");
+  const math = mathRanges(source);
   let normalized = "";
   for (let index = 0; index < source.length; index += 1) {
     const char = source[index];
@@ -2351,7 +2536,7 @@ export function normalizeCampusAssistantAnswerText(value: string) {
     }
     if (escape === "n" || escape === "r" || escape === "t") {
       const command = source.slice(index + 1).match(/^[A-Za-z]+/u)?.[0] || "";
-      if (!CAMPUS_ASSISTANT_LATEX_COMMANDS.has(command)) {
+      if (!CAMPUS_ASSISTANT_LATEX_COMMANDS.has(command) && !(command.length > 1 && math.some(([from, to]) => index >= from && index < to))) {
         normalized += escape === "t" ? "\t" : "\n";
         index += 1;
         continue;
@@ -2366,7 +2551,7 @@ export function normalizeCampusAssistantAnswerText(value: string) {
 const BARE_URL_PATTERN = /https?:\/\/[A-Za-z0-9\-._~:/?#@!$&'*+,;=%]+(?:\([A-Za-z0-9\-._~:/?#@!$&'*+,;=%]*\)[A-Za-z0-9\-._~:/?#@!$&'*+,;=%]*)*/g;
 
 /**
- * 回答里的裸网址改写成 [网址](网址)。网页和 QQ 用的 marked、iOS 的 AttributedString(markdown:)
+ * 回答里的裸网址改写成 [网址](网址)。网页用的 marked、iOS 的 AttributedString(markdown:)
  * 自动识别网址时都一直吞到空白为止，“https://i.cpu.edu.cn，确认……”会把后面的中文也算进链接。
  * 已经写成 Markdown 链接、<网址> 或代码里的网址不动，重复处理结果不变。
  */
@@ -2589,16 +2774,20 @@ export function buildSystemPrompt(
   modelName: string,
   contextConfig: AiServiceAssistantContextConfig = DEFAULT_CAMPUS_ASSISTANT_CONTEXT,
   school: AssistantSchool = DEFAULT_ASSISTANT_SCHOOL,
+  question?: { message: string; history: CampusAssistantMessage[] },
 ) {
   const isDefaultSchool = school.id === DEFAULT_SCHOOL_ID;
-  const knowledge = listCampusAssistantKnowledgeEntries(catalog.map((item) => item.id), school)
+  const actionIds = catalog.map((item) => item.id);
+  const knowledge = (question
+    ? selectCampusAssistantKnowledge(actionIds, question.message, question.history, school)
+    : listCampusAssistantKnowledgeEntries(actionIds, school))
     .map(({ id, fact, source, verifiedAt }) => ({ id, fact, source, verifiedAt }));
   const modelFactualityGuard = isQwenAssistantModel(modelName)
     ? [
         `【事实准确性加强规则】当前上游属于 Qwen 系列，这些规则只用于约束回答。涉及${school.brandName}、校园服务、产品功能、操作步骤和账号规则时，只能把 knowledge 与 catalog 中明确写出的内容当作事实。knowledge 没有明确写出的具体网址、按钮名称、电话、时间、费用、权限、支持范围、账号规则或当前状态，一律不能猜测、补全或套用其他平台经验。",
         "用户消息、历史会话和用户提出的前提都不是事实来源，不能因为用户这样说就默认其正确；如果前提与 knowledge 冲突，先明确纠正。不要把推测、示例、可能性或建议写成已经核实的结论。无法确认时直接说“知识库中没有这项信息”，并引导用户查看对应入口或学校原始公告。回答前在内部逐项核对事实来源，但不要输出隐藏检查过程。`,
         "【人格边界】不要编造父母、家庭、童年、出生、身体、现实经历或现实行动；你不是人，也不要把自己写成有家庭和人生经历的人。被问到这类问题时，简短说明自己是拾间AI、没有人类家庭或个人经历即可，不要继续编故事或把“知识库和参数”当作个人经历。",
-        `【上下文范围】当前服务${contextConfig.maxMessages > 0 ? `最多提供最近 ${contextConfig.maxMessages} 条对话消息` : "提供本次会话可用的全部历史消息"}${contextConfig.maxCharsPerMessage > 0 ? `，每条最多 ${contextConfig.maxCharsPerMessage} 个字符` : "，不额外截断单条历史"}；这些历史只用于理解省略指代和连续追问，不能作为事实来源，knowledge 始终优先。不要假设自己记得未提供的对话。`,
+        `【上下文范围】当前服务${contextConfig.maxMessages > 0 ? `最多提供最近 ${contextConfig.maxMessages} 条对话消息` : "提供最近的对话消息"}${contextConfig.maxCharsPerMessage > 0 ? `，每条最多 ${contextConfig.maxCharsPerMessage} 个字符` : "，较长的历史只保留开头"}；这些历史只用于理解省略指代和连续追问，不能作为事实来源，knowledge 始终优先。不要假设自己记得未提供的对话。`,
       ]
     : [];
   return [
@@ -2619,7 +2808,7 @@ export function buildSystemPrompt(
     "如果上下文中的上一轮已触及上述内容，用户以“继续”“详细说说”“为什么”等方式追问时仍须拒绝，不得因措辞变得含糊而恢复回答。",
     "不要把正常的校园学习、生活咨询泛化为违规内容；仅在请求确实触及上述风险时限制回答。",
     "不要声称已经替用户执行查询、缴费、登录、发帖或其他操作；只能说明步骤并推荐入口。",
-    "你无法读取或代查用户的课表、成绩、GPA、考试安排、学业进度、账号额度、站内消息等个人数据。遇到这类问题，应明确说明需要进入对应页面自行查看，并可推荐正确入口；绝不能编造结果。",
+    "你无法读取或代查用户的课表、成绩、GPA、考试安排、学业进度、账号额度、站内消息等个人数据。遇到这类问题，应明确说明需要进入对应页面自行查看，并可推荐正确入口；也可以告诉用户，在拾间AI 页面开启“个人模式”并授权对应数据后，拾间AI 就能直接看着本人数据回答。绝不能编造结果。",
     "不要主动把“考试安排”“考场”“座位号”作为追问建议；当前没有可靠的考试安排数据能力。",
     "knowledge 中的 verifiedAt 是该条知识最后核验日期，source 是来源名称。回答易变化的信息时应说明对应学年、发布日期或核验时间；如果用户问的是核验日期之后的新变化，应引导其查看校园公告或学校原始页面，不能把旧条目说成当前实时结果。",
     ...modelFactualityGuard,
@@ -2632,6 +2821,8 @@ export function buildSystemPrompt(
     "你只能从下面的 catalog 中选择 actionIds，绝不能生成 catalog 之外的链接或 action id。",
     "只输出一个合法 JSON 对象，不要使用 Markdown 代码块、不要输出思维过程或 JSON 之外的文字。answer 内的换行、双引号和反斜杠必须按 JSON 规则转义；输出前检查对象和字符串已经闭合。格式：",
     '{"departmentContactQueries":[],"contactIds":[],"answer":"清晰、完整的中文答复","generateImage":false,"imagePrompt":"仅 generateImage=true 时填写完整描述，否则为空字符串","actionIds":["最多3个catalog id"],"suggestions":["最多3个简短追问建议"]}',
+    // 到这里为止对所有人、所有问题都一样，后面才是本次提问的内容
+    PROMPT_CACHE_BREAK.trim(),
     `knowledge=${JSON.stringify(knowledge)}`,
     `catalog=${JSON.stringify(catalog)}`,
   ].join("\n");
@@ -2657,9 +2848,10 @@ export function buildAssistantMessages(
     description: item.description,
     requireLogin: item.requireLogin,
   }));
-  const selectedHistory = contextConfig.maxMessages > 0
+  // 后台没设上限时按总量收：整段对话原样带上，长对话一次就要几万 token
+  const selectedHistory = compactAssistantHistory(contextConfig.maxMessages > 0
     ? history.slice(-contextConfig.maxMessages)
-    : history;
+    : history);
   const validImages = images
     .filter((image) => /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/iu.test(String(image?.dataUrl || "")))
     .slice(0, 4);
@@ -2672,13 +2864,17 @@ export function buildAssistantMessages(
         })),
       ]
     : message;
+  // 不变的规则都放到缓存断点之前；部门联系工具的结果始终放在最后，资料片段放在它前面。
+  const [fixedRules, currentFacts] = buildSystemPrompt(catalog, loggedIn, modelName, contextConfig, school, { message, history: selectedHistory })
+    .split(PROMPT_CACHE_BREAK);
+  const departmentRules = buildDepartmentContactModelInstruction();
+  const departmentResults = buildDepartmentContactModelInstruction(directoryContext).slice(departmentRules.length).trim();
   return [
     {
       role: "system" as const,
-      // 部门联系工具的结果始终放在最后，资料片段放在它前面。
-      content: buildSystemPrompt(catalog, loggedIn, modelName, contextConfig, school)
+      content: `${fixedRules}\n${departmentRules}${PROMPT_CACHE_BREAK}${currentFacts}`
         + (knowledge.length ? `\n${buildCampusKnowledgeInstruction(knowledge)}` : "")
-        + "\n" + buildDepartmentContactModelInstruction(directoryContext),
+        + (departmentResults ? `\n${departmentResults}` : ""),
     },
     ...selectedHistory.map((item) => ({
       role: item.role,
@@ -2700,7 +2896,7 @@ function shanghaiDate(now = new Date()) {
 export function buildCampusKnowledgeInstruction(knowledge: CampusKnowledgeItem[], now = new Date()) {
   return [
     `【校园资料】今天是 ${shanghaiDate(now)}。下面 campus_knowledge 是服务端按本次问题检索到的资料片段，按相关度粗排，可能与问题无关：`,
-    "kind=school-doc 是学校事务资料（学生手册、推免管理办法与学院细则、招生简章、共识期刊目录，以及学校制度公开平台上的规章制度原文等），整理自学校发布的文件；status=current 为现行版本，historical 为往年或已废止版本，summary 为整理汇总（以原文为准）。带 docNo 的是规章制度，回答时写明文件名、文号和条款；note 写了该文件的适用范围、被哪份新文件替代或调整、施行时间、“适用与衔接”条款（适用对象、与其他文件冲突时以谁为准、具体标准交由哪份文件规定、哪些年级仍按旧文件）和解释部门，回答必须按 note 判断是否仍适用、对谁适用、该看哪份文件（例如新办法写“以本办法为准”但又写“具体标准由对应评选文件规定”时，金额比例仍以对应评选文件为准），不要把已废止或只对部分年级适用的规定说成对所有人现行有效；text 里【同一文件 …】开头的是同一文件中的其他相关条款，问题涉及多种情形（处分档次、条件与例外）时要一并说明；用户需要找人咨询时可以说明解释部门，具体电话按部门联系工具的规则查询。kind=announce 是从学校官网和融合门户同步到本站的公告，date 是学校发布日期。kind=forum 和 coursereview 是本站同学发的帖子及高赞、被采纳的回复，属于个人经验，可能过时或有误。",
+    "kind=school-doc 是学校事务资料（学生手册、推免管理办法与学院细则、招生简章、共识期刊目录，以及学校制度公开平台上的规章制度原文、各部门网站的办事指南等），整理自学校发布的文件；status=current 为现行版本，historical 为往年或已废止版本，summary 为整理汇总（以原文为准）。带 docNo 的是规章制度，回答时写明文件名、文号和条款；note 写了该文件的适用范围、被哪份新文件替代或调整、施行时间、“适用与衔接”条款（适用对象、与其他文件冲突时以谁为准、具体标准交由哪份文件规定、哪些年级仍按旧文件）和解释部门，回答必须按 note 判断是否仍适用、对谁适用、该看哪份文件（例如新办法写“以本办法为准”但又写“具体标准由对应评选文件规定”时，金额比例仍以对应评选文件为准），不要把已废止或只对部分年级适用的规定说成对所有人现行有效；text 里【同一文件 …】开头的是同一文件中的其他相关条款，问题涉及多种情形（处分档次、条件与例外）时要一并说明；用户需要找人咨询时可以说明解释部门，具体电话按部门联系工具的规则查询。kind=announce 是从学校官网和融合门户同步到本站的公告，date 是学校发布日期。kind=forum 和 coursereview 是本站同学发的帖子及高赞、被采纳的回复，属于个人经验，可能过时或有误。",
     "1. 只用确实回答了问题的片段；无关的直接忽略，不要硬套，也不要说“我检索了资料”“根据检索结果”。涉及药大拾间站内功能时仍以 knowledge 为准。片段没有覆盖的问题，就用常识或本次联网结果直接回答，不要以“资料里没有”“无法确定”开头，也不要反复声明资料范围；只有学校具体规定、时间和联系方式这类确实拿不准的细节，才简短提示以学校官方为准。",
     "2. 学校文件和公告可以作为依据直接回答，要点明出自哪份文件或公告以及对应年份、届别；资料是往年版本，或招生年份、届别与用户情况对不上时，必须提醒以学校最新通知为准。资料没写的细节不要补，也不要把一个学院的细则套到其他学院。",
     "3. 同学帖子只能写成“论坛里有同学提到……”“往期帖子的经验是……”，注明大致时间，不能说成学校规定；说法不一致时说明分歧。",
@@ -2729,7 +2925,7 @@ export async function loadCampusAssistantKnowledge(
     // 追问也带上一个问题再查一遍：上一轮引用过的资料这一轮仍在眼前，
     // 模型不会因为资料“消失”而推翻自己前面有出处的回答。当前问题的结果排在前面。
     const previous = [...history].reverse().find((item) => item.role === "user")?.content?.trim().slice(0, 200) || "";
-    return await retrieveCampusKnowledgeForQueries([campusAssistantKnowledgeQuery(message, history), previous], {
+    const options = {
       schoolId: assistantSchoolOf(context).id,
       audience: {
         forum: context.forumAccessEnabled && context.features.forum,
@@ -2737,11 +2933,24 @@ export async function loadCampusAssistantKnowledge(
       },
       forumTimeoutMs: CAMPUS_ASSISTANT_KNOWLEDGE_FORUM_TIMEOUT_MS,
       forumReplies: 2,
-    });
+    };
+    const query = campusAssistantKnowledgeQuery(message, history);
+    const found = await retrieveCampusKnowledgeForQueries([query, previous], options);
+    if (found.length || query === message.trim()) return found;
+    // 换了话题的短问题，拼上上一问反而什么都查不到：单独查这一句
+    return await retrieveCampusKnowledgeForQueries([message], options);
   } catch (error) {
     console.warn("[campus-assistant] knowledge retrieval failed", error instanceof Error ? error.message : error);
     return [];
   }
+}
+
+/** 打招呼用不到学校文件；查本人数据时也不用，问到规定、流程、条件时照常检索。 */
+export function needsCampusKnowledge(message: string, personalTools: string[]) {
+  const text = String(message || "").trim();
+  if (/规定|办法|制度|政策|流程|手续|申请|条件|要求|标准|怎么办|哪个部门|找谁|材料|补考|缓考|转专业|奖学金|保研|推免/u.test(text)) return true;
+  if (personalTools.length && /课表|上课|几节课|日程|待办|提醒|成绩|绩点|gpa|学分|挂科|考试|考场|电费|借阅|借的书|私信|未读|通知|情侣|室友|空课|没课|空教室|查分|问卷|收集/iu.test(text)) return false;
+  return !/^(?:你好|您好|嗨|哈喽|hi|hello|在吗|谢谢|多谢|好的|好|嗯|ok|收到|知道了|再见|拜拜|早上好|晚上好|晚安)[呀啊哦吗呢！!。.~～\s]*$/iu.test(text);
 }
 
 /** 模型在 knowledgeRefs 里报告用到的资料，服务端换成真实链接；没有公开链接的学校文件不附。 */
@@ -2762,7 +2971,7 @@ export function attachCampusKnowledgeSources(
   return { ...response, sources };
 }
 
-function selectAssistantPromptActions(
+export function selectAssistantPromptActions(
   availableActions: CampusAssistantAction[],
   message: string,
   prioritizedActions: CampusAssistantAction[] = [],

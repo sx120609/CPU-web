@@ -1,6 +1,14 @@
+import { aiCostConfigSchema, getAiCostOverview, saveAiCostConfig } from "../../services/aiCost";
+import { agentTaskConfigSchema, getAgentTaskConfig, saveAgentTaskConfig } from "../../services/agentTask/config";
+import { describeAgentTaskSetup, listAgentTasksForAdmin } from "../../services/agentTask/service";
+import { listModelEffortsForAdmin, updateModelEffortForAdmin } from "../../services/agentTask/effortProbe";
+import { getRelayCatalog } from "../../services/agentTask/relayCatalog";
+import { isChatModelId } from "../../services/agentTask/keys";
+import { REASONING_EFFORTS } from "../../services/modelEffort";
 import { holidayPreviewSchema, previewRequestedHolidays } from "../../services/publicHolidayCalendar";
 import { ensureApnsChannels } from "../../services/apnsChannels";
 import { getApnsConfig, normalizeApnsConfig, saveApnsConfig } from "../../services/apnsConfig";
+import { describeTesters, getHarmonyLiveViewConfig, saveHarmonyLiveViewConfig } from "../../services/harmonyPush";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
@@ -130,7 +138,6 @@ import { getAndroidClientDiagnostic, getAndroidClientStats } from "../../service
 import { getHarmonyClientStats } from "../../services/harmonyClientStats";
 import { getDesktopInstallReports, parseDesktopInstallReportRange } from "../../services/desktopInstallReports";
 import { migrateLegacyDataAvatars } from "../../services/userAvatarStorage";
-import { qqBotAdminRouter } from "./qqbot";
 import { backfillAdminDailyLoginsFromLastLogin, getChinaDayRange, listAdminDailyLoginSeries } from "../../services/adminStats";
 import { IOS_ANALYTICS_CLIENTS } from "../../utils/loginClient";
 import { config } from "../../config";
@@ -244,7 +251,6 @@ function requestOrigin(req: any) {
   return host ? `${proto}://${host}` : "";
 }
 
-adminRouter.use("/qqbot", adminOnly, qqBotAdminRouter);
 adminRouter.use("/wechat", adminOnly, wechatAdminRouter);
 
 const apnsConfigSchema = z.object({
@@ -274,6 +280,32 @@ adminRouter.patch("/apns-config", adminOnly, validate(apnsConfigSchema), async (
 adminRouter.post("/apns-config/channels", adminOnly, async (_req, res, next) => {
   try { ok(res, await ensureApnsChannels()); }
   catch (error) { next(Errors.badRequest(error instanceof Error ? error.message : "频道创建失败")); }
+});
+
+const harmonyLiveViewConfigSchema = z.object({
+  mode: z.enum(["off", "admin", "on"]),
+  keyPath: z.string().trim().max(500),
+  testMessage: z.boolean(),
+  testers: z.array(z.string().trim().max(64)).max(50).optional(),
+}).strict();
+
+adminRouter.get("/harmony-live-view", adminOnly, async (_req, res, next) => {
+  try {
+    const [config, devices, failing] = await Promise.all([
+      getHarmonyLiveViewConfig(),
+      prisma.harmonyLiveViewDevice.count({ where: { enabled: true } }),
+      prisma.harmonyLiveViewDevice.findFirst({ where: { lastError: { not: null } }, orderBy: { updatedAt: "desc" }, select: { lastError: true, updatedAt: true } }),
+    ]);
+    ok(res, { ...config, testers: await describeTesters(config.testers), devices, lastError: failing?.lastError ?? null, lastErrorAt: failing?.updatedAt ?? null });
+  } catch (error) { next(error); }
+});
+
+adminRouter.patch("/harmony-live-view", adminOnly, validate(harmonyLiveViewConfigSchema), async (req, res, next) => {
+  try {
+    const config = await saveHarmonyLiveViewConfig(req.body);
+    ok(res, { ...config, testers: await describeTesters(config.testers) });
+  }
+  catch (error) { next(Errors.badRequest(error instanceof Error ? error.message : "实况窗配置无效")); }
 });
 
 const jwxtAgentConfigSchema = z.object({
@@ -2997,20 +3029,6 @@ const siteConfigPatchSchema = z.object({
   aiReviewModel: z.string().trim().max(80).optional(),
   aiReviewFallbackModels: z.string().trim().max(400).optional(),
   aiReviewApiKey: z.string().trim().max(240).optional(),
-  qqGroupAdReviewServiceId: z.string().trim().max(48).optional(),
-  qqGroupAdReviewEnabled: z.boolean().optional(),
-  qqGroupAdReviewProvider: z.string().trim().max(40).optional(),
-  qqGroupAdReviewApiUrl: z.string().trim().max(240).optional(),
-  qqGroupAdReviewModel: z.string().trim().max(80).optional(),
-  qqGroupAdReviewFallbackModels: z.string().trim().max(400).optional(),
-  qqGroupAdReviewApiKey: z.string().trim().max(240).optional(),
-  qqGroupAdReviewPeakEnabled: z.boolean().optional(),
-  qqGroupAdReviewPeakStart: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).optional(),
-  qqGroupAdReviewPeakEnd: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).optional(),
-  qqGroupAdReviewPeakServiceId: z.string().trim().max(48).optional(),
-  qqGroupAdReviewPeakModel: z.string().trim().max(80).optional(),
-  qqGroupAdReviewSystemPrompt: z.string().max(8000).optional(),
-  qqGroupAdReviewUserPrompt: z.string().max(12000).optional(),
   imageReviewServiceId: z.string().trim().max(48).optional(),
   imageReviewProvider: z.string().trim().max(40).optional(),
   imageReviewEnabled: z.boolean().optional(),
@@ -3033,7 +3051,6 @@ const siteConfigPatchSchema = z.object({
   videoReviewUserPrompt: z.string().max(12000).optional(),
   videoReviewConcurrency: z.number().int().min(1).max(2).optional(),
   aiReviewThreshold: z.number().int().min(0).max(100).optional(),
-  qqGroupAdReviewThreshold: z.number().int().min(0).max(100).optional(),
   imageReviewThreshold: z.number().int().min(0).max(100).optional(),
   videoReviewThreshold: z.number().int().min(0).max(100).optional(),
   aiReviewAutoPassScore: z.number().int().min(0).max(100).optional(),
@@ -3096,20 +3113,6 @@ adminRouter.patch("/site-config", adminOnly, validate(siteConfigPatchSchema), as
       req.body.aiReviewModel !== undefined ||
       req.body.aiReviewFallbackModels !== undefined ||
       req.body.aiReviewApiKey !== undefined ||
-      req.body.qqGroupAdReviewServiceId !== undefined ||
-      req.body.qqGroupAdReviewEnabled !== undefined ||
-      req.body.qqGroupAdReviewProvider !== undefined ||
-      req.body.qqGroupAdReviewApiUrl !== undefined ||
-      req.body.qqGroupAdReviewModel !== undefined ||
-      req.body.qqGroupAdReviewFallbackModels !== undefined ||
-      req.body.qqGroupAdReviewApiKey !== undefined ||
-      req.body.qqGroupAdReviewPeakEnabled !== undefined ||
-      req.body.qqGroupAdReviewPeakStart !== undefined ||
-      req.body.qqGroupAdReviewPeakEnd !== undefined ||
-      req.body.qqGroupAdReviewPeakServiceId !== undefined ||
-      req.body.qqGroupAdReviewPeakModel !== undefined ||
-      req.body.qqGroupAdReviewSystemPrompt !== undefined ||
-      req.body.qqGroupAdReviewUserPrompt !== undefined ||
       req.body.imageReviewServiceId !== undefined ||
       req.body.imageReviewProvider !== undefined ||
       req.body.imageReviewEnabled !== undefined ||
@@ -3132,7 +3135,6 @@ adminRouter.patch("/site-config", adminOnly, validate(siteConfigPatchSchema), as
       req.body.videoReviewUserPrompt !== undefined ||
       req.body.videoReviewConcurrency !== undefined ||
       req.body.aiReviewThreshold !== undefined ||
-      req.body.qqGroupAdReviewThreshold !== undefined ||
       req.body.imageReviewThreshold !== undefined ||
       req.body.videoReviewThreshold !== undefined ||
       req.body.aiReviewAutoPassScore !== undefined ||
@@ -3577,6 +3579,66 @@ adminRouter.get("/ai-review/logs", adminOnly, async (req, res, next) => {
       prisma.aiReviewLog.count({ where }),
     ]);
     ok(res, { page, size, total, list });
+  } catch (e) { next(e); }
+});
+
+adminRouter.get("/ai-agent-tasks", adminOnly, async (_req, res, next) => {
+  try {
+    const [config, tasks, setup] = await Promise.all([getAgentTaskConfig(), listAgentTasksForAdmin(60), describeAgentTaskSetup()]);
+    const site = getSiteConfig();
+    ok(res, {
+      config,
+      tasks,
+      setup,
+      // 选线路用：只给编号和名字，不带地址和密钥
+      services: site.aiServices.map((service) => ({ id: service.id, name: service.name, disabled: service.disabled === true })),
+      assistantModel: site.assistantModel,
+    });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put("/ai-agent-tasks/config", adminOnly, validate(agentTaskConfigSchema), async (req, res, next) => {
+  try {
+    const config = await saveAgentTaskConfig(req.body);
+    ok(res, { config, setup: await describeAgentTaskSetup() });
+  } catch (e) { next(e); }
+});
+
+// 推理强度档位：中转站目录里每个模型现在用哪几档（管理员覆盖 / 实测 / 默认表），可以手动覆盖或清掉实测结果
+adminRouter.get("/ai-agent-tasks/model-efforts", adminOnly, async (_req, res, next) => {
+  try {
+    const catalog = await getRelayCatalog((await getAgentTaskConfig()).relay).catch(() => null);
+    const models = catalog ? [...catalog.models.entries()]
+      .filter(([id, info]) => isChatModelId(id) && !info.endpoints.includes("image-generation"))
+      .map(([id]) => id) : [];
+    ok(res, { levels: REASONING_EFFORTS, rows: await listModelEffortsForAdmin(models) });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put(
+  "/ai-agent-tasks/model-efforts",
+  adminOnly,
+  validate(z.object({
+    model: z.string().trim().min(1).max(200),
+    override: z.array(z.enum(REASONING_EFFORTS)).max(REASONING_EFFORTS.length).nullable().optional(),
+    clearProbe: z.boolean().optional(),
+  }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, await updateModelEffortForAdmin(req.body));
+    } catch (e) { next(e); }
+  },
+);
+
+adminRouter.get("/ai-cost", adminOnly, async (_req, res, next) => {
+  try {
+    ok(res, { ...await getAiCostOverview(), pointsPerYuan: (await getSponsorConfig()).assistantPointsPerYuan });
+  } catch (e) { next(e); }
+});
+
+adminRouter.put("/ai-cost", adminOnly, validate(aiCostConfigSchema), async (req, res, next) => {
+  try {
+    ok(res, await saveAiCostConfig(req.body).catch((error) => { throw Errors.badRequest(error instanceof Error ? error.message : "保存失败"); }));
   } catch (e) { next(e); }
 });
 

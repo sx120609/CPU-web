@@ -1,6 +1,6 @@
 <template>
   <!-- 课表里的「日程与待办」：一句话记下、没日期或过了日期还没做完的待办、接下来一周的安排，
-       以及「微信和 QQ 也提醒」。具体某一天的日程直接画在课表上，编辑用课表页的同一个编辑器。 -->
+       以及「微信也提醒」。具体某一天的日程直接画在课表上，编辑用课表页的同一个编辑器。 -->
   <el-drawer
     :model-value="open"
     :direction="narrow ? 'btt' : 'rtl'"
@@ -80,12 +80,12 @@
         <section class="ap-card">
           <label class="ap-switch">
             <span>
-              <b>微信和 QQ 也提醒</b>
-              <small>设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信和 QQ。iOS 和鸿蒙 App 也会在通知栏提醒。</small>
+              <b>微信也提醒</b>
+              <small>设了提醒的日程到点时，服务器发一条站内通知，并转到你绑定的微信服务号。iOS 和鸿蒙 App 也会在通知栏提醒。</small>
             </span>
             <el-switch :model-value="agenda.relay" @change="(on: string | number | boolean) => agenda.setRelay(Boolean(on))" />
           </label>
-          <router-link class="ap-link" to="/messages?tab=settings">绑定微信、QQ</router-link>
+          <router-link class="ap-link" to="/messages?tab=settings">绑定微信服务号</router-link>
         </section>
 
         <p class="ap-foot">

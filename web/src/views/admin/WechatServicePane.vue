@@ -9,7 +9,7 @@
         <div class="section-head">
           <div>
             <h3>服务号接入</h3>
-            <p>用于微信授权绑定、站内通知和拾间AI图片问答；QQ群管理仍由 QQBot 负责。</p>
+            <p>用于微信授权绑定、站内通知和拾间AI图片问答。</p>
           </div>
           <el-tag :type="config.enabled ? 'success' : 'info'">{{ config.enabled ? "已启用" : "未启用" }}</el-tag>
         </div>

@@ -1,3 +1,4 @@
+import { freeAiUnavailableMessage } from "../services/aiCost";
 import { Router, type Request, type Response } from "express";
 import { config } from "../config";
 import { prisma } from "../prisma";
@@ -428,6 +429,8 @@ siteRouter.post(
         res.setHeader("Cache-Control", "no-store");
         return res.json(learningAssistantAiResponse(cached.outputText, cached.meta));
       }
+      const unavailable = await freeAiUnavailableMessage();
+      if (unavailable) throw Errors.forbidden(unavailable);
       const controller = new AbortController();
       timeout = setTimeout(() => controller.abort(new Error("AI 请求超过 120 秒，已取消")), 120_000);
       res.on("close", () => {

@@ -3,7 +3,7 @@
     <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
       <div>
         <h2 class="text-2xl font-black text-zinc-100 tracking-tight">发送主站通知</h2>
-        <p class="text-xs text-zinc-500 mt-1">通知将进入药大拾间消息中心，并由用户绑定的 QQBot 即时推送</p>
+        <p class="text-xs text-zinc-500 mt-1">通知将进入药大拾间消息中心，并按用户的通知设置转到微信服务号</p>
       </div>
     </div>
 

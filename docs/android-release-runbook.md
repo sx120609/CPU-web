@@ -202,7 +202,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Release promotion failed; stop here' }
 
 - verified Linux deployment bundle 对应预期完整 SHA；
 - Build source 为 verified CI artifact；
-- 必要的连接排空、QQBot 重连与旧实例回收完成；
+- 必要的连接排空与旧实例回收完成；
 - Deployment complete 和 Recorded successful deployment commit 对应本次提交。
 
 “部署中”、按钮已点击、甚至公开版本已切换，都不等于整个部署完成。长连接未排空时不得杀旧进程来制造成功。不要重复点部署；可刷新日志观察进度。
@@ -214,7 +214,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Public release verification failed' }
 Invoke-RestMethod https://cputime.cn/api/ready
 ```
 
-公开验证会检查版本接口和稳定入口跳转后实际 APK 的哈希。核对 `/api/ready` 就绪、转交请求数为 0、应在线的 QQBot 已连接；结合部署日志判断 SHA。单纯前端热更新可能保留旧后端 SHA，不能仅凭后端 SHA 不变就擅自重启服务。
+公开验证会检查版本接口和稳定入口跳转后实际 APK 的哈希。核对 `/api/ready` 就绪、转交请求数为 0；结合部署日志判断 SHA。单纯前端热更新可能保留旧后端 SHA，不能仅凭后端 SHA 不变就擅自重启服务。
 
 最后打开下载页，确认显示新版本，保存可审阅的发布结果。返回版本号、下载链接/本地签名 APK、校验结果和实际测试限制。没连接测试手机就说未做本轮真机验收，不能把 CI 当作真机结果。真实安装恢复场景见 [android-release.md](android-release.md#真机验收)。
 

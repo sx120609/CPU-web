@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { normalizeAdjacentStrongDelimiters, normalizeBareUrlBoundaries } from "./markdownNormalize";
+import { doubleTildeStrikethroughOnly, normalizeAdjacentStrongDelimiters, normalizeBareUrlBoundaries } from "./markdownNormalize";
 
 type KatexRenderer = typeof import("katex").default;
 
@@ -37,6 +37,7 @@ export function ensureMarkdownMathStyles(html: string) {
 }
 
 marked.setOptions({ breaks: true, gfm: true });
+marked.use(doubleTildeStrikethroughOnly);
 marked.use({
   extensions: [
     {
@@ -61,7 +62,8 @@ marked.use({
         return source.indexOf("$");
       },
       tokenizer(source: string) {
-        const match = /^\$(?!\$)((?:\\.|[^$\\\n])+?)\$/.exec(source);
+        // 写在句子或列表里的 $$…$$ 按行内公式排
+        const match = /^\$\$((?:\\.|[^$\\\n])+?)\$\$/.exec(source) ?? /^\$(?!\$)((?:\\.|[^$\\\n])+?)\$/.exec(source);
         if (!match) return undefined;
         return { type: "mathInline", raw: match[0], text: match[1].trim() };
       },
@@ -98,9 +100,13 @@ export function renderMarkdown(md: string): string {
       "data-image-count",
       "data-forward-depth",
       "align",
+      "viewBox",
+      "preserveAspectRatio",
+      "d",
     ],
     // 允许学校公告中常见的表格相关标签
-    ADD_TAGS: ["table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col", "sub", "sup", "video", "source"],
+    // svg、path 给 KaTeX 画根号和可伸长的箭头
+    ADD_TAGS: ["svg", "path", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col", "sub", "sup", "video", "source"],
   });
   ensureMarkdownMathStyles(sanitized);
   return normalizeRenderedMarkup(sanitized);
@@ -190,6 +196,34 @@ function normalizeFormulaTokens(value: string) {
   return normalized.replace(/e\^\(([^)]+)\)/g, "e^{$1}");
 }
 
+// 正文只认内容自己的类名：编辑器图片/视频、QQ 转发卡片、图片审核占位、代码高亮和 KaTeX。
+// 从页面上复制粘贴进来的站点类名（如 reply-author-line）会吃到站点布局样式，把正文叠到别处去。
+const CONTENT_CLASS_PATTERN = /^(?:md-|qq-|image-review-|video-review-|language-|katex)/;
+
+function filterContentClasses(root: ParentNode) {
+  root.querySelectorAll<HTMLElement>("*").forEach((element) => {
+    // Vue 作用域属性（data-v-xxxx）同样会让站点组件的样式命中正文。
+    Array.from(element.attributes).forEach(({ name }) => {
+      if (name.startsWith("data-v-")) element.removeAttribute(name);
+    });
+    if (!element.hasAttribute("class")) return;
+    // KaTeX 排版结果内部有大量自有类名（mord、vlist 等），整棵保留。
+    if (element.parentElement?.closest(".katex")) return;
+    const kept = Array.from(element.classList).filter((name) => CONTENT_CLASS_PATTERN.test(name));
+    if (kept.length) element.setAttribute("class", kept.join(" "));
+    else element.removeAttribute("class");
+  });
+}
+
+/** 去掉用户正文里不属于内容本身的类名。 */
+export function stripForeignContentClasses(html: string) {
+  if (!html || typeof document === "undefined" || !/\b(?:class|data-v-)/.test(html)) return html;
+  const container = document.createElement("div");
+  container.innerHTML = html;
+  filterContentClasses(container);
+  return container.innerHTML;
+}
+
 export function normalizeSafeBlankTargets(html: string) {
   if (!html || typeof document === "undefined") return html;
   const container = document.createElement("div");
@@ -235,5 +269,6 @@ function normalizeRenderedMarkup(html: string) {
     }
     element.removeAttribute("align");
   });
+  filterContentClasses(container);
   return normalizeSafeBlankTargets(container.innerHTML);
 }

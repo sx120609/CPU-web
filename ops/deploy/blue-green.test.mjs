@@ -6,7 +6,7 @@ import { createServer, request } from 'node:http'
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { atomicWrite, cutover, memoryHeadroomMb, probe, replaceConfig, replaceUpstream, runtimeEnvironment, selectPrunableReleases } from './blue-green-core.mjs'
+import { atomicWrite, cutover, drainPrevious, memoryHeadroomMb, probe, replaceConfig, replaceUpstream, runtimeEnvironment, selectPrunableReleases } from './blue-green-core.mjs'
 import { hasSchemaChanges, linkSharedDirectory, collectWorkshopPackages, SHARED_SERVER_DIRECTORIES, configSnapshots, restoreConfigs, findProxyConfig, resolveProxyConfigs, publishWebAssets, pruneReleases, verifyWeb } from './blue-green.mjs'
 
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)))
@@ -84,6 +84,33 @@ test('drain timeout leaves both instances alive and never enables a second backg
   assert.ok(!f.events.includes('activate'))
 })
 
+test('a release whose connections never close is retired once the hard limit passes', async () => {
+  const waits = []
+  const never = async seconds => { waits.push(seconds); return false }
+  assert.equal(await drainPrevious({ wait: never, drainSeconds: 120, forceSeconds: 300 }), 'forced')
+  assert.deepEqual(waits, [120, 180])
+
+  // A limit shorter than the normal wait adds no second wait.
+  waits.length = 0
+  assert.equal(await drainPrevious({ wait: never, drainSeconds: 120, forceSeconds: 60 }), 'forced')
+  assert.deepEqual(waits, [120])
+
+  // 0 keeps the old behaviour: both releases stay and the deployment is unfinished.
+  waits.length = 0
+  assert.equal(await drainPrevious({ wait: never, drainSeconds: 120, forceSeconds: 0 }), 'retained')
+  assert.deepEqual(waits, [120])
+})
+
+test('connections that close in time are never cut', async () => {
+  assert.equal(await drainPrevious({ wait: async () => true, drainSeconds: 120, forceSeconds: 300 }), 'drained')
+  let calls = 0
+  const messages = []
+  const late = async () => ++calls === 2
+  assert.equal(await drainPrevious({ wait: late, drainSeconds: 120, forceSeconds: 300, log: message => messages.push(message) }), 'drained')
+  assert.equal(calls, 2)
+  assert.equal(messages.length, 1)
+})
+
 test('nginx rewrites only the intended literal loopback upstream', () => {
   const text = '# proxy_pass http://127.0.0.1:23333;\nlocation / { proxy_pass http://127.0.0.1:23333/; }\nlocation /other { proxy_pass http://127.0.0.1:23335; }'
   const output = replaceUpstream(text, 23333, 23433)
@@ -116,17 +143,17 @@ test('proxy selection reuses every verified config from the active deployment st
   t.after(() => rm(root, { recursive: true, force: true }))
   const site = path.join(root, 'site.conf')
   const main = path.join(root, 'main.conf')
-  const qqbot = path.join(root, 'qqbot.conf')
-  await writeFile(site, `include ${main};\ninclude ${qqbot};`)
+  const second = path.join(root, 'second.conf')
+  await writeFile(site, `include ${main};\ninclude ${second};`)
   await writeFile(main, 'proxy_pass http://127.0.0.1:23434;')
-  await writeFile(qqbot, 'proxy_pass http://127.0.0.1:23434;')
+  await writeFile(second, 'proxy_pass http://127.0.0.1:23434;')
   if (process.platform !== 'win32') await assert.rejects(findProxyConfig(site, 23434), /found 2/)
   assert.deepEqual(await resolveProxyConfigs(site, 23434, {
-    previous: { configs: [{ nginxConfig: main }, { nginxConfig: qqbot }] },
-  }), [main, qqbot])
-  await writeFile(qqbot, 'proxy_pass http://127.0.0.1:19999;')
+    previous: { configs: [{ nginxConfig: main }, { nginxConfig: second }] },
+  }), [main, second])
+  await writeFile(second, 'proxy_pass http://127.0.0.1:19999;')
   await assert.rejects(resolveProxyConfigs(site, 23434, {
-    previous: { configs: [{ nginxConfig: main }, { nginxConfig: qqbot }] },
+    previous: { configs: [{ nginxConfig: main }, { nginxConfig: second }] },
   }), /No literal/)
 })
 
@@ -185,7 +212,7 @@ test('multi-file routing restores partial switches and refuses external edits be
   const root = await mkdtemp(path.join(os.tmpdir(), 'cpu-proxy-set-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const configs = []
-  for (const name of ['main', 'qqbot']) {
+  for (const name of ['main', 'second']) {
     const nginxConfig = path.join(root, `${name}.conf`), configBackup = path.join(root, `${name}.bak`)
     const text = `location /${name} { proxy_pass http://127.0.0.1:23333; }`
     await writeFile(nginxConfig, text)

@@ -277,7 +277,7 @@ test("keeps fixed replies concise and lets ordinary text continue to the assista
   assert.doesNotMatch(helpReply, /生成绑定码|发送：绑定/);
 });
 
-test("formats WeChat assistant answers for the QQBot image renderer", () => {
+test("formats WeChat assistant answers for the reply image renderer", () => {
   const response = {
     answer: "今天是第 3 教学周。",
     actions: [{ id: "schedule", label: "我的课表", description: "", url: "/schedule", icon: "", owner: "", requireLogin: true }],

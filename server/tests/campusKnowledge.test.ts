@@ -9,7 +9,7 @@ import {
   normalizeKnowledgeText,
   rankKnowledgeEntries,
 } from "../src/services/knowledgeText";
-import { searchSchoolDocs, setSchoolDocsForTests } from "../src/services/schoolDocsKnowledge";
+import { citationTitleKey, searchSchoolDocs, setSchoolDocsForTests } from "../src/services/schoolDocsKnowledge";
 import { readCampusKnowledgeRefs, type CampusKnowledgeItem } from "../src/services/campusKnowledge";
 import {
   attachCampusKnowledgeSources,
@@ -23,14 +23,16 @@ import {
 import { groundDepartmentContactResponse } from "../src/services/departmentContactsAssistant";
 import {
   buildForumAiAnswerMessages,
+  buildForumAiTriageMessages,
   isForumAiAnswerCandidate,
-  looksLikeForumQuestion,
+  resolveForumAiTriage,
   resolveForumAiAnswer,
   siteKnowledgeItems,
 } from "../src/services/forumAiAnswer";
 
 const schoolDocsFile = path.resolve(__dirname, "../assets/knowledge/school-docs.json");
 const schoolRegulationsFile = path.resolve(__dirname, "../assets/knowledge/school-regulations.json");
+const schoolGuidesFile = path.resolve(__dirname, "../assets/knowledge/school-guides.json");
 
 function entry(title: string, body: string) {
   const titleKey = normalizeKnowledgeText(title);
@@ -227,7 +229,32 @@ test("near-duplicate passages from different files take one slot", async () => {
   }
 });
 
-for (const file of [schoolDocsFile, schoolRegulationsFile]) {
+test("a document named in 《》 by a hit is attached, so the answer is not just \"see that rule\"", async () => {
+  assert.equal(citationTitleKey("中国药科大学学业预警工作管理办法(2021 年修订)"), citationTitleKey("中国药科大学学业预警工作管理办法"));
+  assert.equal(citationTitleKey("《中国药科大学本科生转专业实施办法（试行）》"), citationTitleKey("中国药科大学本科生转专业实施办法"));
+  const doc = (id: string, title: string, docNo: string) => ({ id, title, docNo, category: "测试", status: "current" as const, date: "2023-01-01", sourceUrl: null, extracted: null });
+  setSchoolDocsForTests([{
+    version: 1,
+    source: "t",
+    documents: [doc("R1", "中国药科大学全日制本科生学分制管理办法", "药大教〔2023〕211号"), doc("R2", "中国药科大学学业预警工作管理办法", "药大教〔2021〕80号")],
+    chunks: [
+      { d: 0, h: "第十一条", t: "第十一条必修课程考核总评成绩不及格的，安排一次补考；补考仍不及格的必须重修。因学籍预警留级的，按《中国药科大学学业预警工作管理办法(2021 年修订)》执行。" },
+      { d: 1, h: "第三条", t: "第三条学业预警分为黄色预警、橙色预警、红色预警和退学警示：必修课程未获学分累计≥5学分给予黄色预警。" },
+      { d: 1, h: "第七条", t: "第七条各院系定期检查学业预警工作。" },
+    ],
+  }]);
+  try {
+    const hits = await searchSchoolDocs("补考仍不及格 重修");
+    assert.ok(!hits.some((hit) => hit.documentId === "R2"), "R2 must come in through the citation");
+    assert.equal(hits[0]?.docNo, "药大教〔2023〕211号");
+    const cited = hits[0].related?.find((item) => item.heading.includes("学业预警工作管理办法"));
+    assert.ok(cited, JSON.stringify(hits[0].related));
+  } finally {
+    setSchoolDocsForTests();
+  }
+});
+
+for (const file of [schoolDocsFile, schoolRegulationsFile, schoolGuidesFile]) {
   test(`${path.basename(file)} carries no student numbers or name lists`, async () => {
     const data = JSON.parse(readFileSync(file, "utf8")) as {
       documents: Array<{ id: string; title: string }>;
@@ -298,16 +325,33 @@ test("phones and emails quoted from retrieved documents pass the contact groundi
   assert.equal(grounded.answer, response.answer);
 });
 
-test("only question-like posts on answerable boards get an AI answer", async () => {
+test("posts on answerable boards go to the model, which decides whether they are questions", async () => {
   const base = { hidden: false, author: { role: "user" } };
   assert.ok(isForumAiAnswerCandidate({ ...base, title: "研究生换导师要走什么流程", content: "", board: { type: "question", slug: "question" } }));
   assert.ok(isForumAiAnswerCandidate({ ...base, title: "宿舍空调坏了怎么报修", content: "", board: { type: "normal", slug: "life" } }));
-  assert.ok(!isForumAiAnswerCandidate({ ...base, title: "今天食堂的鸡腿真好吃", content: "分享一下", board: { type: "normal", slug: "life" } }));
+  // 不是提问由模型的 isQuestion 判断，这里不再按词表拦。
+  assert.ok(isForumAiAnswerCandidate({ ...base, title: "今天食堂的鸡腿真好吃", content: "分享一下", board: { type: "normal", slug: "life" } }));
+  assert.ok(!isForumAiAnswerCandidate({ ...base, title: "嗯", content: "", board: { type: "normal", slug: "life" } }));
   assert.ok(!isForumAiAnswerCandidate({ ...base, title: "有人和我一样难过吗", content: "", board: { type: "normal", slug: "treehole" } }));
   assert.ok(!isForumAiAnswerCandidate({ ...base, title: "出二手自行车，有人要吗", content: "", board: { type: "market", slug: "market" } }));
   assert.ok(!isForumAiAnswerCandidate({ ...base, hidden: true, title: "补考什么时候", content: "", board: { type: "question", slug: "question" } }));
   assert.ok(!isForumAiAnswerCandidate({ ...base, author: { role: "bot" }, title: "关于补考安排的通知？", content: "", board: { type: "normal", slug: "life" } }));
-  assert.ok(looksLikeForumQuestion("求问", "第二批预推免还能报名吗"));
+  assert.ok(isForumAiAnswerCandidate({ ...base, title: "大一挂科会怎样啊😔😔", content: "大一挂科会怎样啊😔😔", board: { type: "normal", slug: "general" } }));
+});
+
+test("forum triage output is validated before it steers retrieval", () => {
+  assert.equal(resolveForumAiTriage(null), null);
+  assert.equal(resolveForumAiTriage({ queries: ["x"] }), null);
+  assert.deepEqual(resolveForumAiTriage({ isQuestion: false, queries: [], reason: "分享" }), { isQuestion: false, queries: [], reason: "分享" });
+  const triage = resolveForumAiTriage({
+    isQuestion: true,
+    queries: ["本科生课程考核不及格  补考 重修", "本科生课程考核不及格  补考 重修", "", "本科生不及格 推荐免试", "本科生不及格 学士学位"],
+    reason: "问挂科后果",
+  });
+  assert.deepEqual(triage?.queries, ["本科生课程考核不及格 补考 重修", "本科生不及格 推荐免试", "本科生不及格 学士学位"]);
+  const messages = buildForumAiTriageMessages({ boardName: "灌水广场", title: "大一挂科会怎样啊😔😔", content: "大一挂科会怎样啊😔😔" });
+  assert.match(messages[0].content, /isQuestion/u);
+  assert.match(messages[1].content, /大一挂科会怎样啊/u);
 });
 
 test("course time questions get the jwxt course search as site knowledge", async () => {

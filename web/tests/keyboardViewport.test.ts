@@ -10,6 +10,7 @@ import {
   reduceKeyboardGeometry,
   settleKeyboardGeometryClose,
   unfittedVisualScale,
+  viewportScrolledAway,
   type KeyboardViewportState,
   type ViewportSample,
 } from "../src/utils/keyboardViewport";
@@ -180,4 +181,25 @@ test("a narrow Android phone's designed fit is not a zoom: the keyboard is still
   state = step(state, scaled(360), { editableFocused: true }).state;
   assert.equal(state.geometryOpen, true);
   assert.equal(measureKeyboardInset(state, scaled(360)), 318);
+});
+
+test("the iOS app's page counts as scrolled away when WebKit leaves a full-height page no viewport", () => {
+  const focused = { editableFocused: true };
+  // 4.21 with the app's own bars: the view is 345 high, WebKit reserves the keyboard's 403 inside it.
+  assert.equal(viewportScrolledAway({ innerHeight: 0, frameHeight: 345, scrollHeight: 345 }, focused), true);
+  // 拾间AI full screen: 409 − 403 leaves six pixels.
+  assert.equal(viewportScrolledAway({ innerHeight: 6, frameHeight: 409, scrollHeight: 409, visualScale: 1 }, focused), true);
+  // Back in view after the recovery scroll, and the ordinary keyboard-up size.
+  assert.equal(viewportScrolledAway({ innerHeight: 409, frameHeight: 409, scrollHeight: 409 }, focused), false);
+  assert.equal(viewportScrolledAway({ innerHeight: 345, frameHeight: 345, scrollHeight: 345 }, focused), false);
+  // A document that scrolls (the post editor) keeps its viewport and its scroll position.
+  assert.equal(viewportScrolledAway({ innerHeight: 409, frameHeight: 409, scrollHeight: 686 }, focused), false);
+  assert.equal(viewportScrolledAway({ innerHeight: 6, frameHeight: 409, scrollHeight: 686 }, focused), false);
+  // An iPad's shortcut bar over a hardware keyboard is no keyboard.
+  assert.equal(viewportScrolledAway({ innerHeight: 965, frameHeight: 1020, scrollHeight: 1020 }, focused), false);
+  // Focus zoom shrinks innerHeight too and is not a displaced page.
+  assert.equal(viewportScrolledAway({ innerHeight: 250, frameHeight: 409, scrollHeight: 409, visualScale: 1.6 }, focused), false);
+  // A WebView with no size and no keyboard (a tab not laid out yet) is left alone.
+  assert.equal(viewportScrolledAway({ innerHeight: 0, frameHeight: 0, scrollHeight: 0 }, { editableFocused: false }), false);
+  assert.equal(viewportScrolledAway({ innerHeight: Number.NaN, frameHeight: 345, scrollHeight: 345 }, focused), true);
 });

@@ -3,11 +3,41 @@
  * 模型经常生成这种写法；先转换成等价 HTML，最终仍由 Markdown 渲染层的 DOMPurify 清洗。
  */
 export function normalizeAdjacentStrongDelimiters(markdown: string) {
-  return String(markdown || "").replace(
-    /\*\*([^\n*]+?\S)\s*\*\*(?=[\p{L}\p{N}])/gu,
-    "<strong>$1</strong>",
-  );
+  return String(markdown || "").split("\n").map(normalizeStrongInLine).join("\n");
 }
+
+/** 按行把 ** 从左到右两两配对；前一对的结尾不能再当下一对的开头。 */
+function normalizeStrongInLine(line: string) {
+  if (!line.includes("**") || line.includes("***")) return line;
+  const masked = line.replace(/(`+)[^`]*\1/gu, (code) => " ".repeat(code.length));
+  const marks = [...masked.matchAll(/\*\*/gu)].map((match) => match.index);
+  let output = "";
+  let from = 0;
+  for (let i = 0; i + 1 < marks.length; i += 2) {
+    const [open, close] = [marks[i], marks[i + 1]];
+    const inner = line.slice(open + 2, close);
+    output += line.slice(from, open);
+    output += inner.trim() && !inner.includes("*") && /^[\p{L}\p{N}]/u.test(line.slice(close + 2))
+      ? `<strong>${inner.trimEnd()}</strong>`
+      : line.slice(open, close + 2);
+    from = close + 2;
+  }
+  return output + line.slice(from);
+}
+
+/**
+ * GFM 把单个波浪线也当删除线：`周一~周五 7:30~23:00` 会把中间一段划掉。
+ * 中文里单个 ~ 是“到”或语气符号，只有成对的 ~~ 才是删除线。
+ * 用法：marked.use(doubleTildeStrikethroughOnly)。
+ */
+export const doubleTildeStrikethroughOnly = {
+  tokenizer: {
+    // 返回 false 交回 marked 自带规则，返回 undefined 表示这里不是删除线
+    del(source: string): false | undefined {
+      return source.startsWith("~~") ? false : undefined;
+    },
+  },
+};
 
 // CJK punctuation, fullwidth forms (～，（）！), curly quotes, dashes, ellipsis and
 // the middle dot never belong to a bare URL.
@@ -176,12 +206,47 @@ const AI_TEXT_LATEX_COMMANDS = new Set([
   "vartheta", "vec", "xi", "zeta",
 ]);
 
+/** 数学公式所在的区间：$…$、$$…$$。 */
+const MATH_SPAN_PATTERN = /\$\$[\s\S]{1,2000}?\$\$|\$(?!\s)[^$\n]{1,600}?\$/gu;
+const DOUBLED_LATEX_COMMAND = /\\\\(?:[dt]?frac|times|cdots?|div|text|math(?:rm|bf|it)|operatorname|(?:long)?(?:right|left)arrow|rightleftharpoons|sqrt|sum|prod|int|lim|log|ln|lg|exp|left|right|approx|pm|le|leq|ge|geq|ne|neq|circ|degree|quad|qquad|begin|end|ce|infty|partial|overline|underline|hat|bar|vec|alpha|beta|gamma|delta|Delta|epsilon|varepsilon|theta|lambda|mu|nu|pi|rho|sigma|tau|phi|omega|Omega)(?![A-Za-z])/u;
+/**
+ * 模型把公式里的每个反斜杠都写成了两个（`\\times`、`\\frac`），在纯文本回答里没有 JSON 解码，
+ * 原样进了页面。只有所有公式里的反斜杠都成对出现、并且确实有 `\\命令` 时才减半；
+ * 正常的换行 `\\`（与单反斜杠命令同在）不动。
+ */
+export function collapseDoubledLatexBackslashes(source: string) {
+  const spans = source.match(MATH_SPAN_PATTERN) ?? [];
+  if (!spans.some((span) => DOUBLED_LATEX_COMMAND.test(span))) return source;
+  if (!spans.every((span) => (span.match(/\\+/gu) ?? []).every((run) => run.length % 2 === 0))) return source;
+  return source.replace(MATH_SPAN_PATTERN, (span) => span.replace(/\\\\/gu, "\\"));
+}
+
+/**
+ * 模型在 JSON 里少写一个反斜杠时，`\rightarrow`、`\times`、`\frac` 的开头会被当成回车、制表符、
+ * 换页符吃掉，公式只剩 “ightarrow”“imes”“rac”。只在公式里，按剩下的字母认出来再补回去。
+ */
+export function restoreSwallowedLatexEscapes(source: string) {
+  // 被吃掉的那个反斜杠可能变成了换行，所以这里的 $…$ 允许跨行
+  return source.replace(/\r\n/gu, "\n").replace(/\$\$[\s\S]{1,2000}?\$\$|\$(?! )[^$]{1,600}?\$/gu, (span) => span
+    .replace(/[\r\n](?=(?:ight[a-z]*|ho|angle|ceil|floor|vert)(?![a-z]))/gu, "\\r")
+    .replace(/[\r\n](?=(?:eq|abla|earrow|warrow|eg|olimits|mid|subseteq)(?![a-z]))/gu, "\\n")
+    .replace(/\t(?=(?:ext[a-z]*|imes|heta|au|o|an|anh|frac|riangle[a-z]*|ilde|op)(?![a-z]))/gu, "\\t")
+    .replace(/\f(?=(?:rac|lat|orall|rown)(?![a-z]))/gu, "\\f")
+    .replace(/[\u0008](?=(?:eta|ar|inom|oldsymbol|mod|ullet|ig[a-z]*|egin|ecause)(?![a-z]))/gu, "\\b"));
+}
+
+/** 公式里的 \n…、\r…、\t… 都是 LaTeX 命令的开头，不能还原成换行和制表符。 */
+function mathRanges(source: string) {
+  return [...source.matchAll(MATH_SPAN_PATTERN)].map((match) => [match.index, match.index + match[0].length] as const);
+}
+
 /**
  * 部分 OpenAI 兼容上游会把 answer 再序列化一次，导致 `\n`、`\r\n`
  * 等控制字符以普通文本进入页面。恢复这些字符，同时保留常见 LaTeX 命令。
  */
 export function normalizeAiTextControlEscapes(value: string) {
-  const source = String(value || "").replace(/\r\n?/g, "\n");
+  const source = restoreSwallowedLatexEscapes(collapseDoubledLatexBackslashes(String(value || ""))).replace(/\r\n?/g, "\n");
+  const math = mathRanges(source);
   let normalized = "";
   for (let index = 0; index < source.length; index += 1) {
     const char = source[index];
@@ -209,7 +274,7 @@ export function normalizeAiTextControlEscapes(value: string) {
     }
     if (escape === "n" || escape === "r" || escape === "t") {
       const command = source.slice(index + 1).match(/^[A-Za-z]+/u)?.[0] || "";
-      if (!AI_TEXT_LATEX_COMMANDS.has(command)) {
+      if (!AI_TEXT_LATEX_COMMANDS.has(command) && !(command.length > 1 && math.some(([from, to]) => index >= from && index < to))) {
         normalized += escape === "t" ? "\t" : "\n";
         index += 1;
         continue;

@@ -32,6 +32,20 @@ export type Preferences = {
   // 脚本改了再回传存这里。脚本自带的配置面板已被隐藏，用户改不到，
   // 配置必须由客户端界面接管，否则那些开关等于不存在。
   scriptConfig: Record<string, unknown>;
+  personalNode: PersonalNodePreferences;
+};
+
+/** 拾间节点（personal-node.ts）的设置。 */
+export type PersonalNodePreferences = {
+  enabled: boolean;
+  /** 工作文件夹；空串表示用默认的「文档/拾间AI」。 */
+  workspace: string;
+  /** 这台设备的节点编号，第一次开启时生成，之后不变。 */
+  nodeId: string;
+  /** 允许任务在节点浏览器里点击、填写、提交。关掉后只能打开、读取和下载。 */
+  interactive: boolean;
+  /** 完全权限：允许任务运行命令、读写工作文件夹以外的文件。默认关，开启要过系统确认框。 */
+  fullAccess: boolean;
 };
 
 const DEFAULTS: Preferences = {
@@ -52,7 +66,8 @@ const DEFAULTS: Preferences = {
   },
   // 空对象表示"沿用脚本自己的默认值"。客户端界面只覆盖用户显式改过的项，
   // 不把脚本的整套默认值抄一份过来 —— 抄了就得跟着脚本升级同步维护。
-  scriptConfig: {}
+  scriptConfig: {},
+  personalNode: { enabled: false, workspace: "", nodeId: "", interactive: true, fullAccess: false }
 };
 
 const MODES: CampusMode[] = ["pppoe", "campus", "auto"];
@@ -87,6 +102,18 @@ const mergeCampusNet = (raw: unknown, current: CampusNetSettings): CampusNetSett
   };
 };
 
+const mergePersonalNode = (raw: unknown, current: PersonalNodePreferences): PersonalNodePreferences => {
+  const patch = (raw ?? {}) as Partial<PersonalNodePreferences>;
+  return {
+    enabled: asBoolean(patch.enabled, current.enabled),
+    // 工作文件夹可以被清空（恢复默认），所以只认字符串，不看真值
+    workspace: typeof patch.workspace === "string" ? patch.workspace.trim().slice(0, 500) : current.workspace,
+    nodeId: typeof patch.nodeId === "string" && /^[\w-]{8,64}$/.test(patch.nodeId) ? patch.nodeId : current.nodeId,
+    interactive: asBoolean(patch.interactive, current.interactive),
+    fullAccess: asBoolean(patch.fullAccess, current.fullAccess)
+  };
+};
+
 const filePath = (): string => path.join(app.getPath("userData"), "preferences.json");
 
 let cache: Preferences | undefined;
@@ -112,10 +139,17 @@ export const readPreferences = async (): Promise<Preferences> => {
         Object.entries(asRecord(raw.rememberLearning)).map(([key, value]) => [key, value === true]),
       ),
       campusNet: mergeCampusNet(raw.campusNet, DEFAULTS.campusNet),
-      scriptConfig: asRecord(raw.scriptConfig)
+      scriptConfig: asRecord(raw.scriptConfig),
+      personalNode: mergePersonalNode(raw.personalNode, DEFAULTS.personalNode)
     };
   } catch {
-    cache = { ...DEFAULTS, campusNet: { ...DEFAULTS.campusNet }, rememberLearning: {}, scriptConfig: {} };
+    cache = {
+      ...DEFAULTS,
+      campusNet: { ...DEFAULTS.campusNet },
+      rememberLearning: {},
+      scriptConfig: {},
+      personalNode: { ...DEFAULTS.personalNode }
+    };
   }
   return cache;
 };
@@ -139,7 +173,10 @@ export const writePreferences = async (patch: Partial<Preferences>): Promise<Pre
     // 逐键合并：客户端界面只提交它改动的那几项，不该把没提交的项抹成默认
     scriptConfig: patch.scriptConfig === undefined
       ? current.scriptConfig
-      : { ...current.scriptConfig, ...asRecord(patch.scriptConfig) }
+      : { ...current.scriptConfig, ...asRecord(patch.scriptConfig) },
+    personalNode: patch.personalNode === undefined
+      ? current.personalNode
+      : mergePersonalNode(patch.personalNode, current.personalNode)
   };
   cache = next;
   await mkdir(app.getPath("userData"), { recursive: true });

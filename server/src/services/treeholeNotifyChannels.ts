@@ -1,7 +1,7 @@
 import { prisma } from "../prisma";
 
-// 树洞上线时把 treehole 分类加进 QQ 私聊和微信服务号的转发名单，只做一次；
-// 之后管理员在后台取消勾选，不会被改回来。QQ 群通知只允许系统和公告两类，树洞消息不会进群。
+// 树洞上线时把 treehole 分类加进微信服务号的转发名单，只做一次；
+// 之后管理员在后台取消勾选，不会被改回来。
 
 export const TREEHOLE_NOTIFY_CATEGORY = "treehole";
 const BACKFILL_MARKER_KEY = "treehole.notifyChannelsBackfilled";
@@ -25,10 +25,6 @@ export async function backfillTreeholeNotifyCategories() {
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BACKFILL_LOCK}::int, 1::int)`;
     if (await tx.siteSetting.findUnique({ where: { key: BACKFILL_MARKER_KEY } })) return;
-    for (const row of await tx.qqBotConfig.findMany({ select: { id: true, notifyCategories: true } })) {
-      const next = withTreeholeNotifyCategory(row.notifyCategories);
-      if (next) await tx.qqBotConfig.update({ where: { id: row.id }, data: { notifyCategories: next } });
-    }
     for (const row of await tx.wechatServiceConfig.findMany({ select: { id: true, notifyCategories: true } })) {
       const next = withTreeholeNotifyCategory(row.notifyCategories);
       if (next) await tx.wechatServiceConfig.update({ where: { id: row.id }, data: { notifyCategories: next } });

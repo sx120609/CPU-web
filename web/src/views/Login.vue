@@ -102,7 +102,7 @@ import AuthShell from "@/components/common/AuthShell.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useSiteStore } from "@/stores/site";
 import { loadCreds } from "@/utils/credCrypto";
-import { isOAuthAuthorizationRedirect, isServerHandledRedirect, resolveLoginRedirect } from "@/utils/redirect";
+import { isOAuthAuthorizationRedirect, resolveLoginRedirect } from "@/utils/redirect";
 import PrivacyConsent from "@/components/common/PrivacyConsent.vue";
 import AppIcon from "@/components/common/AppIcon.vue";
 import { siteApi, type SchoolSummary } from "@/api/site";
@@ -202,13 +202,6 @@ function redirectTarget() {
 function finishLoginRedirect() {
   const target = redirectTarget();
   if (isOAuthAuthorizationRedirect(target)) {
-    window.location.replace(target);
-    return;
-  }
-  // QQ Bot administrator report links are server-rendered action pages. A
-  // client-side route change would fall through to the Vue 404 page after
-  // login instead of returning to the signed report link.
-  if (isServerHandledRedirect(target)) {
     window.location.replace(target);
     return;
   }

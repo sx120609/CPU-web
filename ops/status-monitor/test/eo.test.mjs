@@ -37,24 +37,24 @@ function fixture(overrides = {}) {
   return {store, options, advance: ms => clock += ms, tick: () => runTick(options)};
 }
 
-test('all eleven checks use the approved 4s timeout, retaining 3s retry and 60s interval', async () => {
+test('all ten checks use the approved 4s timeout, retaining 3s retry and 60s interval', async () => {
   const f = fixture(); const seen = [];
   f.options.probe = async check => { seen.push(check.id); assert.equal(check.timeoutMs,4000); assert.equal(check.retryDelayMs,3000); assert.equal(check.intervalSeconds,60); return clone(up); };
-  assert.equal((await f.tick()).checks,11);
+  assert.equal((await f.tick()).checks,10);
   assert.deepEqual(seen, config.checks.map(c=>c.id));
   const saved=await loadCheckpoint(f.store);
   assert.equal(saved.state.release.value,'abc123');
-  assert.equal(Object.keys(saved.state.checks).length,11);
+  assert.equal(Object.keys(saved.state.checks).length,10);
   assert.ok(saved.state.certificates['cputime.cn']);
 });
 
 test('retry preserves two consecutive failures, one incident, then immediate recovery', async () => {
   const f=fixture({probe:async()=>clone(down)}); let count=0;
   f.options.probe=async()=>{count++;return clone(down)};
-  await f.tick(); assert.equal(count,22);
+  await f.tick(); assert.equal(count,20);
   assert.equal((await loadCheckpoint(f.store)).state.incidents.length,0);
   f.advance(60000); await f.tick();
-  assert.equal((await loadCheckpoint(f.store)).state.incidents.length,11);
+  assert.equal((await loadCheckpoint(f.store)).state.incidents.length,10);
   f.advance(60000); f.options.probe=async()=>clone(up); await f.tick();
   const state=(await loadCheckpoint(f.store)).state;
   assert.equal(state.checks.web.status,'up'); assert.ok(state.incidents.every(i=>i.resolvedAt));
@@ -127,8 +127,8 @@ test('failed notifications remain in the durable outbox, acknowledged deliveries
   f.options.config.notify=[{name:'test',events:['down','recovered'],format:'generic',url:'https://example.invalid'}];
   f.options.send=async()=>[{ok:false}];
   await f.tick();f.advance(60000);await f.tick();
-  assert.equal((await loadCheckpoint(f.store)).outbox.length,11);
-  f.options.send=async(_channel,events)=>{assert.equal(events.length,11);return [{ok:true}]};
+  assert.equal((await loadCheckpoint(f.store)).outbox.length,10);
+  f.options.send=async(_channel,events)=>{assert.equal(events.length,10);return [{ok:true}]};
   f.advance(60000);await f.tick();assert.equal((await loadCheckpoint(f.store)).outbox.length,0);
 });
 
@@ -144,7 +144,7 @@ test('public routes show real state without exposing probe config, secrets or in
   const handler=createHandler({config,getStore:()=>f.store,now:()=>start,secret:'secret-never-public'.repeat(3)});
   const response=await handler(new Request('https://status.example/api/status'),'status');
   const body=await response.text();assert.equal(response.status,200);
-  assert.equal(JSON.parse(body).groups.flatMap(g=>g.checks).length,11);
+  assert.equal(JSON.parse(body).groups.flatMap(g=>g.checks).length,10);
   assert.doesNotMatch(body,/api\/ready|api\/boards|Authorization|secret-never-public|retentionDay|outbox/);
   const html=await handler(new Request('https://status.example/'),'page');
   assert.match(await html.text(),/所有服务运行正常/);

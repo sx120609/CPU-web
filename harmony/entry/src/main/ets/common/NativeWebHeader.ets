@@ -7,6 +7,12 @@ export class NativeWebHeaderState {
   authenticated: boolean = false;
   unread: number = 0;
   directUnread: number = 0;
+  // The page's own colour (#rrggbb), so that the header and the status bar carry on from it.
+  background: string = '';
+}
+
+export function webPageColor(state: NativeWebHeaderState): ResourceColor {
+  return /^#[0-9a-f]{6}$/.test(state.background ?? '') ? state.background : $r('app.color.app_background');
 }
 
 @Component
@@ -38,7 +44,7 @@ export struct NativeWebHeader {
       }
       this.iconButton($r('sys.symbol.square_grid_2x2'), '更多', 'more')
     }.width('100%').height(56).padding({ left: 6, right: 8 })
-      .backgroundColor($r('app.color.app_background'))
+      .backgroundColor(webPageColor(this.state))
   }
 
   @Builder

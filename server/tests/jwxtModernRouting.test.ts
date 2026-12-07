@@ -82,6 +82,17 @@ test("undergraduate academic data is read only from jwxt.cpu.edu.cn", async () =
         </script>
       `, { status: 200 });
     }
+    if (url.hostname === "jwxt.cpu.edu.cn" && url.pathname === "/jsxsd/kscj/qzcjcx_list_10316") {
+      assert.equal(url.searchParams.get("kksj"), "2025-2026-2");
+      return new Response(JSON.stringify({
+        code: 0,
+        count: 2,
+        data: [
+          { xnxq01id: "2025-2026-2", kch: "C001", kcmc: "药理学", jsxm: "王老师", xf: 3, kclb: "必修", kcxz: "专业基础课", khfs: "考试", qzcj: 65, cj0703id: "MID-001" },
+          { xnxq01id: "2025-2026-2", kch: "C002", kcmc: "生物化学", xf: 2, kclb: "必修", cj0703id: "MID-002" },
+        ],
+      }), { status: 200 });
+    }
     if (url.hostname === "jwxt.cpu.edu.cn" && url.pathname === "/jsxsd/xsks/xsksap_query") {
       return new Response('<select id="xnxqid"><option value="2025-2026-2" selected>2025-2026-2</option></select>', { status: 200 });
     }
@@ -126,7 +137,7 @@ test("undergraduate academic data is read only from jwxt.cpu.edu.cn", async () =
       ["modern", "modern", "modern", "modern", "modern", "modern"],
     );
     assert.equal(grades.list[0]?.score, "70");
-    assert.equal(midterm.list[0]?.score, "70");
+    assert.equal(midterm.list[0]?.score, "");
     assert.deepEqual(
       {
         usual: grades.list[0]?.usual,
@@ -146,6 +157,9 @@ test("undergraduate academic data is read only from jwxt.cpu.edu.cn", async () =
       },
     );
     assert.equal(midterm.list[0]?.midterm, "65");
+    assert.equal(midterm.list[0]?.teacher, "王老师");
+    assert.equal(midterm.list[1]?.midterm, undefined);
+    assert.equal("cj0703id" in (midterm.list[0] as unknown as Record<string, unknown>), false);
     assert.equal(gradeDetailRequests, 2);
     assert.equal(grades.list[1]?.score, "60");
     assert.equal(grades.list[1]?.usual, undefined);

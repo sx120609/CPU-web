@@ -136,7 +136,7 @@ test('the timetable saves, deletes and reads sentences through the page', () => 
   assert.equal(outcome.title, '组会');
   assert.equal(store.agendaAvailable, true);
 
-  // 微信和 QQ 也提醒 shows at once.
+  // 微信也提醒 shows at once.
   model.setRelay(false);
   assert.equal(store.agendaRelay, false);
   assert.deepEqual({ ...sent[5].payload }, { action: 'relay', on: false });

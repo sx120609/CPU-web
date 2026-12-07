@@ -7,6 +7,7 @@ const shell = window.cpuShell;
 const el = (id) => document.querySelector(`#${id}`);
 const tabsBar = el("tabs");
 const workspace = el("workspace");
+const browser = el("browser");
 const offline = el("offline");
 const statusLine = el("status-line");
 
@@ -105,6 +106,14 @@ const tabIcon = (tab) => {
     holder.append(icon("tools"));
     return holder;
   }
+  if (tab.kind === "assistant") {
+    holder.append(icon("spark"));
+    return holder;
+  }
+  if (tab.kind === "agent") {
+    holder.append(icon("globe"));
+    return holder;
+  }
   const platformId = tab.kind === "workbench" ? "zhihuishu" : tab.platformId;
   return platformMark(platformId, tab.title, "tab-icon");
 };
@@ -121,7 +130,8 @@ const renderTabs = () => {
     item.setAttribute("aria-selected", String(active));
     item.dataset.active = String(active);
     item.dataset.kind = tab.kind;
-    item.title = tab.title;
+    if (tab.kind === "agent") item.dataset.busy = String(Boolean(tab.busy));
+    item.title = tab.kind === "agent" && tab.busy ? `${tab.title} · 拾间AI 正在操作` : tab.title;
 
     item.append(tabIcon(tab));
     const title = document.createElement("span");
@@ -181,14 +191,113 @@ const renderTabs = () => {
   if (!onTools) offline.hidden = !(active?.kind === "site" && offline.dataset.armed === "1");
   else offline.hidden = true;
 
-  const navigable = active?.kind === "learning" || active?.kind === "site";
+  const onAgent = active?.kind === "agent";
+  browser.hidden = !onAgent;
+  if (onAgent) renderBrowser(active);
+
+  const navigable = ["learning", "site", "assistant", "agent"].includes(active?.kind);
   el("chip-reload").disabled = !navigable;
   el("chip-back").disabled = !active?.canGoBack;
 };
 
+/* ------------------------------------------------------------ AI 浏览器 */
+
+let browserError = "";
+
+/** 地址栏里给人看的写法：中文不显示成一串百分号。点进去编辑时换回原样。 */
+const readableUrl = (url) => {
+  if (!url) return "";
+  try {
+    return decodeURI(url);
+  } catch {
+    return url;
+  }
+};
+
+const renderBrowser = (tab) => {
+  const input = el("browser-url");
+  // 正在打字时不替用户改地址栏
+  if (document.activeElement !== input) input.value = readableUrl(tab.url);
+  el("browser-address-icon").setAttribute("href", (tab.url || "").startsWith("https://") ? "#i-lock" : "#i-globe");
+  el("browser-back").disabled = !tab.canGoBack;
+  el("browser-forward").disabled = !tab.canGoForward;
+  const reload = el("browser-reload");
+  reload.disabled = !tab.loading && !tab.url;
+  reload.title = tab.loading ? "停止加载" : "重新加载";
+  reload.setAttribute("aria-label", reload.title);
+  el("browser-reload-icon").setAttribute("href", tab.loading ? "#i-close" : "#i-reload");
+  el("browser-external").disabled = !tab.url;
+  el("browser-progress").hidden = !tab.loading;
+  browser.dataset.busy = String(Boolean(tab.busy));
+  el("browser-activity").hidden = !tab.busy;
+  el("browser-activity-text").textContent = tab.activity ? `拾间AI 正在${tab.activity}` : "拾间AI 正在操作";
+  el("browser-start").hidden = !tab.blank;
+  const error = tab.error || "";
+  el("browser-error").hidden = !(tab.blank && error);
+  el("browser-error").textContent = error ? `刚才那个网页没打开（${error}）。检查一下网址，或者换个说法再搜。` : "";
+  // 页面盖着起始页时看不到那行字，用底部提示说一声；同一个错误只说一次
+  if (error && error !== browserError && !tab.blank) say(`这个网页没打开（${error}）`, true);
+  browserError = error;
+};
+
+const bindBrowser = () => {
+  const activeId = () => tabState.activeId;
+  const go = async (field) => {
+    const text = field.value.trim();
+    if (!text) return;
+    try {
+      const result = await shell.personalNode.openBrowser(text);
+      if (result && !result.ok) {
+        say(result.message || "这个网址打不开。", true);
+        return;
+      }
+      field.blur();
+      if (field.id === "browser-start-url") field.value = "";
+    } catch (error) {
+      say(errorText(error, "这个网址打不开。"), true);
+    }
+  };
+  el("browser-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    void go(el("browser-url"));
+  });
+  el("browser-start-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    void go(el("browser-start-url"));
+  });
+  el("browser-url").addEventListener("focus", () => {
+    const tab = tabState.tabs.find((item) => item.id === activeId());
+    el("browser-url").value = tab?.url || "";
+    el("browser-url").select();
+  });
+  el("browser-url").addEventListener("blur", () => {
+    const tab = tabState.tabs.find((item) => item.id === activeId());
+    // 没改就离开：换回给人看的写法
+    if (tab && el("browser-url").value === (tab.url || "")) el("browser-url").value = readableUrl(tab.url);
+  });
+  el("browser-url").addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const tab = tabState.tabs.find((item) => item.id === activeId());
+    el("browser-url").value = tab?.url || "";
+    el("browser-url").blur();
+  });
+  el("browser-back").addEventListener("click", () => void shell.tabs.goBack(activeId()));
+  el("browser-forward").addEventListener("click", () => void shell.tabs.goForward(activeId()));
+  el("browser-reload").addEventListener("click", () => {
+    const tab = tabState.tabs.find((item) => item.id === activeId());
+    if (tab?.loading) void shell.tabs.stop(tab.id);
+    else void shell.tabs.reload(activeId());
+  });
+  el("browser-external").addEventListener("click", () => {
+    const tab = tabState.tabs.find((item) => item.id === activeId());
+    if (tab?.url) void shell.openExternal(tab.url);
+  });
+  el("browser-node-settings").addEventListener("click", () => openTools("node"));
+};
+
 /* ------------------------------------------------------------ 工具页分区 */
 
-const PANES = ["overview", "assistant", "campus", "account", "general", "about"];
+const PANES = ["overview", "assistant", "node", "campus", "account", "general", "about"];
 const PANE_KEY = "cpu-desktop:tools-pane";
 
 const readStoredPane = () => {
@@ -877,6 +986,119 @@ const bindCampus = () => {
   });
 };
 
+/* ------------------------------------------------------------ 拾间节点 */
+
+const NODE_PHASE = {
+  off: ["未开启", ""],
+  "signed-out": ["等待登录", "warn"],
+  connecting: ["正在连接", "warn"],
+  online: ["已连接", "ok"],
+  unavailable: ["暂未开放", "bad"],
+  outdated: ["需要更新", "bad"],
+  replaced: ["已让给另一台电脑", "warn"],
+  retrying: ["正在重连", "warn"]
+};
+const NODE_HINT = {
+  online: "现在可以在拾间AI 里发起任务了",
+  "signed-out": "在首页登录后会自动连接"
+};
+
+const renderNodeState = (state) => {
+  if (!state) return;
+  const [label, tone] = NODE_PHASE[state.phase] || NODE_PHASE.off;
+  el("node-enabled").checked = Boolean(state.enabled);
+  el("node-body").hidden = !state.enabled;
+  el("node-pill").textContent = label;
+  el("node-pill").dataset.state = tone;
+  el("node-hint").textContent = state.enabled ? state.message || NODE_HINT[state.phase] || "" : "";
+  el("node-reconnect").hidden = state.phase !== "replaced";
+  el("node-open-assistant").hidden = !(state.enabled && state.phase === "online");
+  // AI 浏览器起始页底下那一行
+  el("browser-node-dot").dataset.state = !state.enabled ? "" : state.phase === "online" ? "online" : "offline";
+  el("browser-node-text").textContent = !state.enabled
+    ? "拾间节点未开启，任务还用不了这个浏览器"
+    : state.phase === "online"
+      ? "拾间节点已连接，任务可以用这个浏览器"
+      : `拾间节点${label}${state.message ? `：${state.message}` : ""}`;
+  el("node-workspace").textContent = state.workspace || "—";
+  el("node-workspace-reset").hidden = Boolean(state.usingDefaultWorkspace);
+  el("node-interactive").checked = state.interactive !== false;
+  const full = state.fullAccess === true;
+  el("node-full-access").checked = full;
+  el("node-full-hint").textContent = full
+    ? "已开启：任务可以在这台电脑上运行命令、读写任何你能打开的文件"
+    : "关着时，任务只能用 AI 浏览器和下面的工作文件夹";
+  el("node-workspace-hint").textContent = full
+    ? "任务存文件、运行命令默认在这个文件夹里；开着完全权限时，别处的文件它也能读写"
+    : "任务只能在这个文件夹里读写文本、存放下载的文档，不会覆盖已有的文件";
+  const recent = Array.isArray(state.recent) ? state.recent : [];
+  el("node-recent").textContent = recent.length
+    ? recent.map((entry) => `${new Date(entry.at).toLocaleTimeString("zh-CN", { hour12: false })}  ${entry.ok ? "" : "没成功：" }${entry.text}`).join("\n")
+    : "还没有任务用过这台电脑。";
+};
+
+const bindNode = () => {
+  const act = (id, run, failure) => el(id).addEventListener("click", async () => {
+    try {
+      await run();
+    } catch (error) {
+      say(errorText(error, failure), true);
+    }
+  });
+  el("node-enabled").addEventListener("change", async () => {
+    const enabled = el("node-enabled").checked;
+    el("node-body").hidden = !enabled;
+    try {
+      renderNodeState(await shell.personalNode.setEnabled(enabled));
+      say(enabled ? "拾间节点已开启。" : "拾间节点已关闭。");
+    } catch (error) {
+      el("node-enabled").checked = !enabled;
+      say(errorText(error, "没改成，请再试一次。"), true);
+    }
+  });
+  el("node-interactive").addEventListener("change", async () => {
+    const enabled = el("node-interactive").checked;
+    try {
+      renderNodeState(await shell.personalNode.setInteractive(enabled));
+      say(enabled ? "已允许任务操作网页。" : "任务不能再操作网页，只能打开、读取和下载。");
+    } catch (error) {
+      el("node-interactive").checked = !enabled;
+      say(errorText(error, "没改成，请再试一次。"), true);
+    }
+  });
+  el("node-full-access").addEventListener("change", async () => {
+    const enabled = el("node-full-access").checked;
+    try {
+      // 打开要过系统确认框；用户点了取消，回来的状态里还是关着
+      const state = await shell.personalNode.setFullAccess(enabled);
+      renderNodeState(state);
+      if (enabled && !state.fullAccess) return;
+      say(enabled ? "完全权限已开启。" : "完全权限已关闭，任务回到只用浏览器和工作文件夹。");
+    } catch (error) {
+      el("node-full-access").checked = !enabled;
+      say(errorText(error, "没改成，请再试一次。"), true);
+    }
+  });
+  act("node-reconnect", async () => { await shell.personalNode.reconnect(); }, "没连上，请再试一次。");
+  act("node-open-assistant", () => shell.tabs.openAssistant(), "拾间AI 打不开。");
+  act("node-workspace-choose", async () => renderNodeState(await shell.personalNode.chooseWorkspace()), "没换成，请再试一次。");
+  act("node-workspace-reset", async () => renderNodeState(await shell.personalNode.resetWorkspace()), "没改成，请再试一次。");
+  act("node-workspace-open", () => shell.personalNode.openWorkspace(), "文件夹打不开。");
+  const openBrowser = async (url) => {
+    const result = await shell.personalNode.openBrowser(url);
+    if (result && !result.ok) say(result.message || "这个网址打不开。", true);
+  };
+  act("node-browser-open", () => openBrowser(el("node-url").value), "浏览器打不开。");
+  act("node-browser-show", () => openBrowser(""), "浏览器打不开。");
+  el("node-url").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") el("node-browser-open").click();
+  });
+  act("node-browser-clear", async () => {
+    await shell.personalNode.clearBrowserData();
+    say("AI 浏览器里的登录都已退出。");
+  }, "没清掉，请再试一次。");
+};
+
 const renderAssistantState = (state) => {
   const labels = {chaoxing:"学习通",multiplatform:"多平台",weban:"安全微伴",zhihuishu:"智慧树"};
   el("assistant-update-status").textContent = `${labels[state.kind] || "助手"} · ${state.message}`;
@@ -1105,6 +1327,9 @@ const afterOnboarding = async () => {
     renderCampusLogs(await shell.campusNet.getLogs(120));
   } catch { /* 忽略 */ }
   try {
+    renderNodeState(await shell.personalNode.getState());
+  } catch { /* 忽略 */ }
+  try {
     scriptConfig = await shell.script.getConfig();
     renderScriptConfig();
     renderScriptActivity(await shell.script.getActivity(80));
@@ -1127,6 +1352,8 @@ const boot = async () => {
   bindChrome();
   bindAuth();
   bindCampus();
+  bindNode();
+  bindBrowser();
   bindScript();
   bindManualUpdate();
   bindOffline();
@@ -1139,8 +1366,13 @@ const boot = async () => {
     if (active?.kind === "tools" && previousActive !== tabState.activeId) {
       void refreshQuotaRules().finally(() => refreshAuth({ sync: true }));
     }
+    // 刚切到还没打开网页的 AI 浏览器：光标直接放进输入框
+    if (active?.kind === "agent" && active.blank && previousActive !== tabState.activeId) el("browser-start-url").focus();
   });
+  // 主站页面里点了“去设置”：切到工具页对应的分区
+  shell.tools?.onShowPane?.((pane) => { if (PANES.includes(pane)) showPane(pane); });
   shell.campusNet.onState(renderCampusState);
+  shell.personalNode.onState(renderNodeState);
   // 主站登录后会静默换到新 token，这里不用轮询，等推送即可
   shell.auth.onChange?.(renderAuth);
   shell.learningCredentials.onState(renderLearningPlatforms);

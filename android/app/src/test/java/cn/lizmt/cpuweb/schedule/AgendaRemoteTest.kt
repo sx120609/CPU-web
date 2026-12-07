@@ -100,7 +100,7 @@ class AgendaRemoteTest {
         assertEquals(listOf("remove", "meeting00001"), listOf(sent.last().getString("action"), sent.last().getString("id")))
         assertTrue(remote.items.isEmpty())
 
-        // 微信和 QQ 也提醒 shows the change at once.
+        // 微信也提醒 shows the change at once.
         remote.updateRelay(false)
         assertFalse(remote.relay)
         assertEquals(false, sent.last().getBoolean("on"))

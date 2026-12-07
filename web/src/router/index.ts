@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
-import type { NavigationGuard, RouteLocationNormalized } from "vue-router";
+import type { NavigationGuard, RouteLocationNormalized, RouteLocationRaw } from "vue-router";
 import { ElMessage } from "element-plus";
 import { useAuthStore } from "@/stores/auth";
 import { useSiteStore } from "@/stores/site";
@@ -8,8 +8,11 @@ import type { FeatureKey } from "@/api/site";
 import { boardApi } from "@/api/board";
 import { topicApi } from "@/api/topic";
 import {
+  getDesktopBridge,
+  hasDesktopAssistantTab,
   hidesClientDownloads,
   hidesNativeCommerce,
+  isDesktopAssistantSurface,
   openNativeIosSponsor,
   isLikelyIosDevice,
   isNativeForumIntranetOnlyAccount,
@@ -60,6 +63,8 @@ export function preloadEducationViews() {
 }
 
 const CACHE_FIRST_EDUCATION_ROUTES = new Set(["jwxt", "schedule"]);
+/** iOS 原生壳（CpuTime）的 UA 标记；安卓 NEXT 也有原生拾间AI，但仍走原生 */
+const IOS_SHELL_UA = /\bCPUWebIOSApp\//i;
 const FORUM_LIST_ROUTES = new Set(["forum", "forum-hot", "forum-latest", "market", "board"]);
 const HOME_ROUTES = new Set(["home", "native-restricted-home"]);
 
@@ -195,9 +200,9 @@ export const router = createRouter({
         { path: "treehole", name: "treehole", component: () => import("@/views/treehole/Index.vue"), meta: { title: "艾绒树洞" } },
         { path: "treehole/new", name: "treehole-new", component: () => import("@/views/treehole/NewSession.vue"), meta: { title: "留言倾诉" } },
         { path: "treehole/bookings", name: "treehole-bookings", component: () => import("@/views/treehole/Bookings.vue"), meta: { title: "预约线下倾诉" } },
-        { path: "treehole/rooms", name: "treehole-rooms", component: () => import("@/views/treehole/Rooms.vue"), meta: { title: "主题宣泄室" } },
+        { path: "treehole/rooms", name: "treehole-rooms", component: () => import("@/views/treehole/Rooms.vue"), meta: { title: "心理支持社群" } },
         { path: "treehole/session/:id", name: "treehole-session", component: () => import("@/views/treehole/SessionChat.vue"), meta: { title: "艾绒树洞", fullHeightContent: true, fullWidthContent: true, chatPage: true } },
-        { path: "treehole/room/:id", name: "treehole-room", component: () => import("@/views/treehole/RoomChat.vue"), meta: { title: "宣泄室", fullHeightContent: true, fullWidthContent: true, chatPage: true } },
+        { path: "treehole/room/:id", name: "treehole-room", component: () => import("@/views/treehole/RoomChat.vue"), meta: { title: "心理支持社群", fullHeightContent: true, fullWidthContent: true, chatPage: true } },
         { path: "treehole/host", name: "treehole-host", component: () => import("@/views/treehole/HostConsole.vue"), meta: { title: "洞主工作台" } },
         { path: "treehole/admin", name: "treehole-admin", component: () => import("@/views/treehole/AdminConsole.vue"), meta: { title: "树洞后台" } },
         { path: "coursereview", name: "coursereview", component: () => import("@/views/coursereview/Index.vue"), meta: { title: "课程点评", public: true } },
@@ -246,7 +251,7 @@ export const router = createRouter({
         { path: "services/tools/yaoda-can-fly/yaoda-mines", name: "service-yaoda-mines", component: () => import("@/views/services/games/YaodaMines.vue"), meta: { nativeChrome: "page", title: "清扫药大雷", public: true, fullWidthContent: true, miniGame: true, immersive: true } },
         { path: "services/tools/voicehub", name: "service-voicehub", component: () => import("@/views/services/VoiceHubLaunch.vue"), meta: { nativeChrome: "page", title: "药苑之声", public: true, fullWidthContent: true } },
         { path: "services/tools/manage", name: "service-tools-manage", component: () => import("@/views/services/ToolManage.vue"), meta: { title: "小工具管理" } },
-        { path: "services/tools/qqbot-reminders", redirect: "/messages/qqbot-reminders" },
+        { path: "services/tools/qqbot-reminders", redirect: "/messages/tool-reminders" },
         { path: "services/tools/filestore", name: "service-filestore", component: () => import("@/views/services/filestore/Workspace.vue"), meta: { title: "文件收集" } },
         { path: "services/tools/filestore/submit/:slug", name: "service-filestore-submit", component: () => import("@/views/services/filestore/Submit.vue"), meta: { title: "文件提交", public: true } },
         { path: "services/tools/filestore/status/:slug", name: "service-filestore-status", component: () => import("@/views/services/filestore/Status.vue"), meta: { title: "成功名单", public: true } },
@@ -261,7 +266,7 @@ export const router = createRouter({
         { path: "library", name: "library", component: () => import("@/views/Library.vue"), meta: { title: "图书馆借阅" } },
         { path: "announcements", name: "announcements", component: () => import("@/views/announcements/Index.vue"), meta: { title: "校园公告", public: true } },
         { path: "jwxt", name: "jwxt", component: loadJwxtView, meta: { title: "教务数据", public: true } },
-        { path: "schedule", name: "schedule", component: loadScheduleView, meta: { title: "课表", public: true, hideChrome: true } },
+        { path: "schedule", name: "schedule", component: loadScheduleView, meta: { title: "课表", public: true, hideChrome: true, desktopHeader: true } },
         // 旧版 iOS 把邀请链接拼在了 /home 后面（/home/schedule?couple=1&code=…），已发出去的链接照样要能打开。
         { path: "home/schedule/:rest(.*)*", redirect: (to) => ({ path: to.path.replace(/^\/home/, ""), query: to.query, hash: to.hash }) },
         // 情侣课表已并入课表页；旧链接和邀请链接跳转到课表并打开情侣课表弹窗。
@@ -278,14 +283,26 @@ export const router = createRouter({
         { path: "schedule/share/:code", name: "schedule-share", component: () => import("@/views/ScheduleShare.vue"), meta: { title: "共享课表", public: true } },
         // 使用教程：目录页只列章节，点进去才是那一章（views/guide/chapters.ts）。
         { path: "guide/:chapter?", name: "guide", component: () => import("@/views/guide/Page.vue"), meta: { title: "使用教程", public: true } },
+        // 拾小间：拾间AI 里全天候替你留意的那个模式（与 /search 同一个页面组件，切换不重建）。
+        {
+          path: "xiaojian",
+          name: "xiaojian",
+          component: () => import("@/views/search/Result.vue"),
+          meta: { title: "拾小间", fullHeightContent: true, chatPage: true, nativeChrome: "page" },
+        },
         { path: "changelog", name: "changelog", component: () => import("@/views/changelog/Index.vue"), meta: { title: "更新日志", public: true } },
         { path: "download", name: "download", component: () => import("@/views/Download.vue"), meta: { title: "客户端下载", public: true } },
         { path: "downloads", redirect: "/download" },
         {
           path: "search",
           name: "search",
+          // iOS 壳只把 /search 当成原生 AI 拦下来；/search/ai 是同一个网页版拾间AI，给 iOS 用
+          alias: "search/ai",
           component: () => import("@/views/search/Result.vue"),
-          meta: { title: "拾间AI", public: true, fullHeightContent: true },
+          // 手机上像聊天页一样：不叠站点顶栏和底部标签栏，只留拾间AI 自己那一条。
+          // nativeChrome: "page" 让安卓壳（含 NEXT）收起原生顶栏和底栏；鸿蒙壳看网页里没有站点顶栏也会收起；
+          // iOS 壳按路径前缀 /search/ai 收（ShellTab.swift）。
+          meta: { title: "拾间AI", public: true, fullHeightContent: true, chatPage: true, nativeChrome: "page" },
         },
         {
           path: "search/results",
@@ -294,7 +311,8 @@ export const router = createRouter({
           meta: { title: "站内搜索", public: true },
         },
         { path: "messages", name: "messages", component: () => import("@/views/messages/Index.vue"), meta: { title: "消息中心" } },
-        { path: "messages/qqbot-reminders", name: "message-qqbot-reminders", component: () => import("@/views/services/QqBotReminders.vue"), meta: { title: "小工具提醒规则" } },
+        { path: "messages/tool-reminders", name: "message-tool-reminders", component: () => import("@/views/services/ToolReminders.vue"), meta: { title: "小工具提醒规则" } },
+        { path: "messages/qqbot-reminders", redirect: "/messages/tool-reminders" },
         { path: "profile", name: "profile", component: loadProfileView, meta: { title: "我的" } },
         { path: "profile/privacy", name: "privacy", component: () => import("@/views/profile/Privacy.vue"), meta: { title: "账号与隐私", public: true } },
         { path: "profile/storage", name: "storage", component: () => import("@/views/profile/Storage.vue"), meta: { title: "存储与缓存", public: true } },
@@ -309,6 +327,47 @@ export const router = createRouter({
     { path: "/:pathMatch(.*)*", component: () => import("@/views/NotFound.vue"), meta: { public: true } },
   ],
 });
+
+/**
+ * 新版桌面端里“拾间AI”是单独的常驻标签：它只显示拾间AI，别的页面交给主站标签；
+ * 主站标签里去拾间AI 整页的导航则切到那个标签。悬浮的拾间AI 小窗是页面里的组件，不走路由，不受影响。
+ * 旧版桌面端和普通浏览器没有这些桥，返回 undefined，照常走后面的守卫。
+ */
+function routeForDesktopTabs(to: RouteLocationNormalized, from: RouteLocationNormalized): RouteLocationRaw | false | undefined {
+  const initial = from.matched.length === 0;
+  if (isDesktopAssistantSurface()) {
+    // 拾小间是拾间AI 的一个模式（同一个页面组件），也留在这个标签里
+    if (to.name === "search" || to.name === "xiaojian") return undefined;
+    // 拾间AI 页自己被后面的守卫改去了别处（本校没开、功能关着）：就在这个标签里显示那一页。
+    // 再送回 /search 只会被同一条守卫再改走，来回转个不停。
+    if (to.redirectedFrom?.name === "search") return undefined;
+    const bridge = getDesktopBridge();
+    if (typeof bridge?.openInSite !== "function") return undefined;
+    try {
+      bridge.openInSite(to.fullPath);
+    } catch {
+      return undefined;
+    }
+    return initial ? { name: "search", replace: true } : false;
+  }
+  if (to.name === "search" && hasDesktopAssistantTab()) {
+    try {
+      getDesktopBridge()?.openAssistant?.(to.fullPath);
+    } catch {
+      return undefined;
+    }
+    // 登录页带着 redirect=/search 回来时不能停在登录页上
+    return initial || from.name === "login" ? { name: "home", replace: true } : false;
+  }
+  return undefined;
+}
+
+// 桌面端两个标签之间的交接单独挂一条守卫，排在主守卫前面。主守卫的源码被几处测试整段取出来单独运行，
+// 不能引用它外面的函数。
+function installDesktopTabRouting(target: typeof router) {
+  target.beforeEach((to, from) => routeForDesktopTabs(to, from));
+}
+installDesktopTabRouting(router);
 
 // Registered ahead of the guard below, so a layout flip while that guard awaits never cancels the navigation.
 installForumListLayoutSync(router, forumListRouteOptions);
@@ -377,6 +436,8 @@ router.beforeEach(async (to, from) => {
     return { name: "services", replace: true };
   }
   if (to.path === "/search" && isNativeScheduleShell() && typeof nativeShell?.openAssistant === "function") {
+    // iOS 先用网页版拾间AI（任务、主动找我、个人模式都在网页上），不交给原生界面
+    if (IOS_SHELL_UA.test(navigator.userAgent)) return { path: "/search/ai", query: to.query, hash: to.hash, replace: true };
     nativeShell.openAssistant();
     return false;
   }

@@ -3,7 +3,7 @@ type CpuWebTarget =
   | 'login'
   | 'profile'
   | 'messages'
-  | 'qqbot-binding'
+  | 'notification-settings'
   | 'module-permissions'
 
 const TARGET_PATHS: Record<CpuWebTarget, string> = {
@@ -11,7 +11,7 @@ const TARGET_PATHS: Record<CpuWebTarget, string> = {
   login: '/login',
   profile: '/profile',
   messages: '/messages',
-  'qqbot-binding': '/messages?tab=settings',
+  'notification-settings': '/messages?tab=settings',
   'module-permissions': '/admin?tab=users'
 }
 

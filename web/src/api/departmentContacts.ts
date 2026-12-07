@@ -10,9 +10,11 @@ export interface DepartmentContact {
   checkedAt: string; evidenceStatus: string; verification: string; note: string;
   recordType: string; onlineUrl: string | null; detailUrl: string; warnings: string[]; status: string;
   sources: DepartmentSource[]; suggestedDefaultDisplay: boolean; lastLiveTestedAt: string | null;
+  /** 命中分：部门名 60 以上、窗口名 45、业务 25，只碰到地址等是 10 */
+  relevanceScore?: number;
 }
 export interface DepartmentQueryResult {
-  exactMatch?: boolean; searchMode?: "ai";
+  exactMatch?: boolean; searchMode?: "ai"; degraded?: boolean;
   query: string; intent: string | null; campus: string; clarification: string | null;
   total: number; offset: number; limit: number; hiddenSpecialCount: number;
   contacts: DepartmentContact[]; categories: string[]; campuses: string[];

@@ -33,12 +33,13 @@
         <div class="th-row-copy">
           <div class="th-row-title">
             {{ session.alias }}
-            <em class="th-chip">{{ session.mode === "live" ? "实时" : "留言" }}</em>
+            <em class="th-chip" :class="{ 'is-brand': session.startedBy === 'host' }">{{ session.startedBy === "host" ? "私聊" : session.mode === "live" ? "实时" : "留言" }}</em>
             <em v-if="session.tag && session.tag !== 'normal'" class="th-chip" :class="tagTone(session.tag)">{{ tagLabel(session.tag) }}</em>
-            <em class="th-chip" :class="claimStatusTone(session.claimStatus, session.status !== 'active')">{{ claimStatusLabel(session.claimStatus, session.status !== "active") }}</em>
+            <em v-if="session.startedBy !== 'host'" class="th-chip" :class="claimStatusTone(session.claimStatus, session.status !== 'active')">{{ claimStatusLabel(session.claimStatus, session.status !== "active") }}</em>
+            <em v-else-if="session.status !== 'active'" class="th-chip">已结束</em>
             <em v-for="topic in session.topics" :key="topic" class="th-chip">#{{ topic }}</em>
           </div>
-          <p class="th-meta"><span>{{ session.host ? `${session.host.name} 接待` : "无人认领" }}</span><span>开始于 {{ timeText(session.createdAt) }}</span><span>最近 {{ timeText(session.lastMessageAt) }}</span></p>
+          <p class="th-meta"><span v-if="session.startedBy === 'host'">{{ session.host?.name || "小艾绒" }} 在{{ session.fromRoom ? `「${session.fromRoom.name}」` : "社群" }}发起</span><span v-else>{{ session.host ? `${session.host.name} 接待` : "无人认领" }}</span><span>开始于 {{ timeText(session.createdAt) }}</span><span>最近 {{ timeText(session.lastMessageAt) }}</span></p>
         </div>
       </router-link>
     </div>

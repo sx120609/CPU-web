@@ -21,6 +21,7 @@ import { getGraduateSchedule as getGraduateScheduleLive } from "./graduateSchedu
 import {
   parseExams,
   parseGradeBreakdown,
+  parseModernMidtermGrades,
   parseGrades,
   parseProgress,
   parsePyfa,
@@ -235,7 +236,11 @@ export async function getGrades(token: string, args: { semester?: string } = {})
 }
 
 export async function getMidtermGrades(token: string, args: { semester?: string } = {}) {
-  return fromModern(() => getCachedModernGrades(token, args.semester ?? ""));
+  return fromModern(async () => parseModernMidtermGrades(await fetchModernPagedList(token, "/jsxsd/kscj/qzcjcx_list_10316", {
+    kksj: String(args.semester ?? "").trim(),
+    kcxz: "",
+    kcmc: "",
+  })));
 }
 
 export async function getExams(token: string, args: { semester?: string; type?: string } = {}) {

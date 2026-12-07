@@ -38,7 +38,7 @@ class AgendaRemote(
     /** The site answers for a signed-in account; false before the first answer and when signed out. */
     var available by mutableStateOf(false)
         private set
-    /** 微信和 QQ 也提醒, as the site last said. */
+    /** 微信也提醒, as the site last said. */
     var relay by mutableStateOf(false)
         private set
     private var account = readCache(context).first
@@ -137,7 +137,7 @@ class AgendaRemote(
         return AgendaExtract.parse(request(payload))
     }
 
-    /** 微信和 QQ 也提醒: shown at once, then saved through the page. */
+    /** 微信也提醒: shown at once, then saved through the page. */
     fun updateRelay(on: Boolean) {
         relay = on
         if (frozen) return

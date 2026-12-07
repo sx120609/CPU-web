@@ -5,6 +5,7 @@ import { z } from "zod";
 import { config } from "../config";
 import { authOptional } from "../middleware/auth";
 import { prisma } from "../prisma";
+import { createAiMeter, runWithAiMeter } from "../services/aiCost";
 import {
   consumeCampusAssistantQuota,
   getCampusAssistantQuotaStatus,
@@ -34,6 +35,7 @@ import { Errors, ok } from "../utils/response";
 import { isServiceOAuthClientId, serviceOAuthClient, oauthClientIsValid, oauthScopesAllowed } from "../services/oauthClients";
 import { buildCpudateUserInfo } from "../services/cpudateOAuth";
 import { getSiteOrigin } from "../services/siteSettings";
+import { registerPersonalNodeRoutes } from "./personalNode";
 
 export const oauthRouter = Router();
 
@@ -268,11 +270,11 @@ oauthRouter.post("/v1/responses", securityRateLimit("oauth-ai", 20, 60_000), asy
     res.on("close", () => {
       if (!responseCompleted) controller.abort();
     });
-    const aiResult = await requestLearningAssistantAi(body, token.clientId, controller.signal, {
+    const aiResult = await runWithAiMeter(createAiMeter(quotaReservation?.source === "points"), () => requestLearningAssistantAi(body, token.clientId, controller.signal, {
       createdById: token.userId,
       targetLabel: "学习通答题 · 已登录客户端",
       pointCost: quotaReservation?.source === "points" ? (quotaReservation.pointCost ?? requestedPointCost) : 0,
-    });
+    }));
     res.status(aiResult.status);
     res.setHeader("Content-Type", aiResult.contentType);
     res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -299,6 +301,8 @@ oauthRouter.post("/v1/responses", securityRateLimit("oauth-ai", 20, 60_000), asy
     next(error);
   }
 });
+
+registerPersonalNodeRoutes(oauthRouter, loadAccessToken);
 
 export function buildOAuthAiRequestBody(body: LearningAssistantAiBody, model: string, endpoint: string) {
   return buildLearningAssistantAiRequestBody(body, model, endpoint);

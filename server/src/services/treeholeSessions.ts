@@ -11,6 +11,7 @@ import {
 import {
   claimStatusOf,
   hostDisplayName,
+  quoteExcerpt,
   roomCategoryLabel,
   treeholeSessionRole,
   type TreeholeSessionRole,
@@ -21,6 +22,7 @@ import {
 export const SESSION_INCLUDE = {
   host: { include: { shifts: true } },
   crisis: { select: { id: true, status: true } },
+  room: { select: { id: true, name: true } },
 } as const;
 
 export type SessionWithHost = Prisma.TreeholeSessionGetPayload<{ include: typeof SESSION_INCLUDE }>;
@@ -58,6 +60,9 @@ export function serializeSession(session: SessionWithHost, role: TreeholeSession
     topics: session.topics,
     claimStatus: claimStatusOf(session),
     claimedAt: session.claimedAt,
+    // 群管理员从社群里发起的私聊：startedBy 为 host，fromRoom 是来源社群。
+    startedBy: session.startedBy === "host" ? "host" as const : "visitor" as const,
+    fromRoom: session.startedBy === "host" && session.room ? { id: session.room.id, name: session.room.name } : null,
     // 留言待认领时还没有洞主
     host: host && presence ? {
       id: host.id,
@@ -106,10 +111,24 @@ async function roomInviteStates(messages: SessionMessageRow[], role: TreeholeSes
 }
 
 export async function serializeMessages(messages: SessionMessageRow[], role: TreeholeSessionRole, visitorId: number) {
-  const [images, rooms] = await Promise.all([
+  const quotedIds = [...new Set(messages.map((message) => message.replyToId).filter((id): id is number => typeof id === "number"))];
+  const [images, rooms, quoted] = await Promise.all([
     imageSummaries(messages.map((message) => message.imageId)),
     roomInviteStates(messages, role, visitorId),
+    quotedIds.length
+      ? prisma.treeholeMessage.findMany({
+        where: { id: { in: quotedIds }, sessionId: { in: [...new Set(messages.map((message) => message.sessionId))] } },
+        select: { id: true, sessionId: true, sender: true, kind: true, content: true },
+      })
+      : [],
   ]);
+  const quotedMap = new Map(quoted.map((row) => [row.id, row]));
+  // 引用只认同一段对话里的消息，别的对话的内容不会被带出来。
+  const quoteOf = (message: SessionMessageRow) => {
+    const source = message.replyToId ? quotedMap.get(message.replyToId) : null;
+    if (!source || source.sessionId !== message.sessionId) return null;
+    return { id: source.id, sender: source.sender, mine: source.sender === role, text: quoteExcerpt(source) };
+  };
   return messages.map((message) => ({
     id: message.id,
     sender: message.sender,
@@ -118,6 +137,7 @@ export async function serializeMessages(messages: SessionMessageRow[], role: Tre
     content: message.content,
     image: message.imageId ? images.get(message.imageId) ?? null : null,
     room: message.roomId ? rooms.get(message.roomId) ?? null : null,
+    quote: quoteOf(message),
     createdAt: message.createdAt,
   }));
 }
@@ -155,7 +175,7 @@ async function unreadBySession(sessions: Array<{ id: number; visitorReadId: numb
 function messagePreview(message: { kind: string; content: string } | undefined) {
   if (!message) return "";
   if (message.kind === "image") return "[图片]";
-  if (message.kind === "room-invite") return "[宣泄室邀请]";
+  if (message.kind === "room-invite") return "[社群邀请]";
   return message.content.replace(/\s+/gu, " ").slice(0, 40);
 }
 

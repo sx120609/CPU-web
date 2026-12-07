@@ -53,6 +53,24 @@ export async function probe(url, { commit, attempts = 30, delayMs = 1000, fetche
 
 // Persist the intent BEFORE reloading nginx. A killed deployment must leave
 // enough information to retain both processes and recover on the next run.
+/**
+ * Waits for the previous release's connections to end, without ever leaving a deployment unable to finish.
+ * `wait(seconds)` resolves true once the release is idle. After the normal window it waits until the hard
+ * limit, then answers "forced": the caller retires the release anyway. What is still connected by then
+ * started before traffic moved and has outlived every ordinary request, so it is a long-lived stream whose
+ * client reconnects to the new release. `forceSeconds` 0 restores the old behaviour ("retained").
+ */
+export async function drainPrevious({ wait, drainSeconds, forceSeconds, log = () => {} }) {
+  if (await wait(drainSeconds)) return 'drained'
+  if (!(forceSeconds > 0)) return 'retained'
+  const extra = Math.max(0, forceSeconds - drainSeconds)
+  if (extra > 0) {
+    log(`Old connections are still open after ${drainSeconds}s; waiting up to ${extra}s more before retiring the previous release anyway`)
+    if (await wait(extra)) return 'drained'
+  }
+  return 'forced'
+}
+
 export async function cutover({ previous, candidate, prepare, ready, switchRoute, verify, rollbackRoute, persist, retire, activate }) {
   await prepare()
   await ready()

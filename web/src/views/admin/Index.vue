@@ -108,14 +108,13 @@
       <el-tab-pane name="vip-gift-codes" v-if="isPlatformAdmin"><template #label><AppIcon name="gift" /> VIP 礼品码</template><VipGiftCodesPane v-if="tab === 'vip-gift-codes'" /></el-tab-pane>
       <el-tab-pane name="epay" v-if="isPlatformAdmin"><template #label><AppIcon name="card" /> 支付对接</template><EpayPane v-if="tab === 'epay'" /></el-tab-pane>
       <el-tab-pane name="sponsor" v-if="isPlatformAdmin"><template #label><AppIcon name="star" /> 赞助</template><SponsorPane v-if="tab === 'sponsor'" /></el-tab-pane>
-      <el-tab-pane name="qqbot" v-if="isPlatformAdmin"><template #label><AppIcon name="bot" /> QQBot</template><QqBotPane v-if="tab === 'qqbot'" /></el-tab-pane>
       <el-tab-pane name="wechat" v-if="isPlatformAdmin"><template #label><AppIcon name="forum" /> 微信服务号</template><WechatServicePane v-if="tab === 'wechat'" /></el-tab-pane>
       <el-tab-pane name="ai" v-if="isPlatformAdmin"><template #label><AppIcon name="ai" /> AI 管理</template><AiManagementPane v-if="tab === 'ai'" /></el-tab-pane>
       <el-tab-pane name="deployment" v-if="isPlatformAdmin"><template #label><AppIcon name="promotion" /> 更新部署</template><DeploymentPane v-if="tab === 'deployment'" /></el-tab-pane>
       <el-tab-pane name="database" v-if="isPlatformAdmin"><template #label><AppIcon name="database" /> 数据备份</template><DatabasePane v-if="tab === 'database'" /></el-tab-pane>
       <el-tab-pane name="ios-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="chart" /> iOS 客户端</template><IosClientsPane v-if="tab === 'ios-clients'" /></el-tab-pane>
       <el-tab-pane name="android-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 安卓客户端</template><AndroidClientsPane v-if="tab === 'android-clients'" /></el-tab-pane>
-      <el-tab-pane name="harmony-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 鸿蒙客户端</template><HarmonyClientsPane v-if="tab === 'harmony-clients'" /></el-tab-pane>
+      <el-tab-pane name="harmony-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 鸿蒙客户端</template><template v-if="tab === 'harmony-clients'"><HarmonyClientsPane /><HarmonyLiveViewPane /></template></el-tab-pane>
       <el-tab-pane name="desktop-installs" v-if="isPlatformAdmin"><template #label><AppIcon name="desktop" /> 桌面端安装</template><DesktopInstallsPane v-if="tab === 'desktop-installs'" /></el-tab-pane>
       <el-tab-pane name="cloud-usage" v-if="isPlatformAdmin"><template #label><AppIcon name="chart" /> 云资源用量</template><CloudUsagePane v-if="tab === 'cloud-usage'" /></el-tab-pane>
       <el-tab-pane name="media-storage" v-if="isPlatformAdmin"><template #label><AppIcon name="folder" /> 媒体存储</template><MediaStoragePane v-if="tab === 'media-storage'" /></el-tab-pane>
@@ -154,7 +153,6 @@ const ForumAdsPane = defineAsyncComponent(() => import("./ForumAdsPane.vue"));
 const VipGiftCodesPane = defineAsyncComponent(() => import("./VipGiftCodesPane.vue"));
 const EpayPane = defineAsyncComponent(() => import("./EpayPane.vue"));
 const SponsorPane = defineAsyncComponent(() => import("./SponsorPane.vue"));
-const QqBotPane = defineAsyncComponent(() => import("./QqBotPane.vue"));
 const WechatServicePane = defineAsyncComponent(() => import("./WechatServicePane.vue"));
 const AiManagementPane = defineAsyncComponent(() => import("./AiManagementPane.vue"));
 const DeploymentPane = defineAsyncComponent(() => import("./DeploymentPane.vue"));
@@ -163,6 +161,7 @@ const CloudUsagePane = defineAsyncComponent(() => import("./CloudUsagePane.vue")
 const IosClientsPane = defineAsyncComponent(() => import("./IosClientsPane.vue"));
 const AndroidClientsPane = defineAsyncComponent(() => import("./AndroidClientsPane.vue"));
 const HarmonyClientsPane = defineAsyncComponent(() => import("./HarmonyClientsPane.vue"));
+const HarmonyLiveViewPane = defineAsyncComponent(() => import("./HarmonyLiveViewPane.vue"));
 const DesktopInstallsPane = defineAsyncComponent(() => import("./DesktopInstallsPane.vue"));
 const MediaStoragePane = defineAsyncComponent(() => import("./MediaStoragePane.vue"));
 const FilestoreSettingsPane = defineAsyncComponent(() => import("./FilestoreSettingsPane.vue"));
@@ -207,7 +206,7 @@ function switchManagedSchool(value: string) {
   // 各个面板各自缓存了数据，整页重新载入最稳。
   window.location.reload();
 }
-const PLATFORM_ADMIN_TABS = new Set(["navigation", "feeds", "jwxt-agents", "apns", "announcements", "vip-gift-codes", "epay", "sponsor", "qqbot", "wechat", "ai", "deployment", "database", "ios-clients", "android-clients", "harmony-clients", "desktop-installs", "cloud-usage", "media-storage", "filestore-settings", "features"]);
+const PLATFORM_ADMIN_TABS = new Set(["navigation", "feeds", "jwxt-agents", "apns", "announcements", "vip-gift-codes", "epay", "sponsor", "wechat", "ai", "deployment", "database", "ios-clients", "android-clients", "harmony-clients", "desktop-installs", "cloud-usage", "media-storage", "filestore-settings", "features"]);
 
 function allowedAdminTab(value: string) {
   if (PLATFORM_ADMIN_TABS.has(value)) return isPlatformAdmin.value;

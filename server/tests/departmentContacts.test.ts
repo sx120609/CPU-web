@@ -36,7 +36,7 @@ test("Chinese intent search uses actual card department records and requires cam
 
 test("repair intent uses standing property office, never summer apartment duty", () => {
   const result = departmentContactsTool.execute({ q: "玄武门宿舍漏水报修" });
-  assert.deepEqual(result.contacts.map((record) => record.id), ["CPU-0024"]);
+  assert.deepEqual(result.contacts.map((record) => record.id), ["CPU-0024", "CPU-0026"]);
   assert.equal(result.contacts[0].phones[0].number, "025-83271470");
   assert.equal(result.contacts[0].purpose, "物业服务中心");
   assert.equal(result.contacts[0].sourceDate, null);

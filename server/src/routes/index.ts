@@ -26,7 +26,6 @@ import { compoundLookupRouter } from "./compoundLookup";
 import { paymentsRouter } from "./payments";
 import { schoolsRouter } from "./schools";
 import { requireSchoolModule, schoolModuleForRoute } from "../schools/modules";
-import { qqBotRouter } from "./qqbot";
 import { storageRouter } from "./storage";
 import { courseBotRouter } from "./courseBot";
 import { lostFoundRouter } from "./lostFound";
@@ -50,6 +49,7 @@ import { privacyRouter } from "./privacy";
 import { revokedCredentialGate } from "../middleware/revokedCredential";
 import { scheduleShareRouter } from "./scheduleShares";
 import { liveActivityRouter } from "./liveActivities";
+import { harmonyLiveViewRouter } from "./harmonyLiveView";
 import { appClientRouter } from "./appClients";
 import { coupleRouter } from "./couple";
 import { dormRouter } from "./dorm";
@@ -91,6 +91,7 @@ function mount(path: string, ...handlers: RequestHandler[]) {
 mount("/privacy", privacyRouter);
 mount("/schedule-shares", scheduleShareRouter);
 mount("/live-activities", liveActivityRouter);
+mount("/harmony-live-view", harmonyLiveViewRouter);
 mount("/app-clients", authOptional, appClientRouter);
 
 // 公开路径
@@ -121,7 +122,6 @@ mount("/tools/department-contacts", departmentContactsRouter);
 mount("/tools/compounds", compoundLookupRouter);
 mount("/tools", toolsRouter);
 mount("/payments", paymentsRouter);
-mount("/qqbot", qqBotRouter);
 mount("/wechat", wechatRouter);
 mount("/course-bot", authRequired, courseBotRouter);
 mount("/lost-found", lostFoundRouter);

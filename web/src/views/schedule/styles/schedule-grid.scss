@@ -1,6 +1,8 @@
+@use "./desktop-dark-course";
+
 .day-timeline {
   width: 100%;
-  max-width: 720px;
+  max-width: var(--schedule-content-width, 720px);
   margin: 0 auto;
   touch-action: pan-y;
 }
@@ -86,7 +88,7 @@
 }
 .week-overview {
   width: 100%;
-  max-width: 720px;
+  max-width: var(--schedule-content-width, 720px);
   // 显示设置里的格子高度：100% 时刚好铺满一屏。
   min-height: calc(100% * var(--sd-row-scale, 1));
   margin: 0 auto;
@@ -95,6 +97,7 @@
   touch-action: pan-y;
 }
 .week-grid-head,
+.week-allday-row,
 .week-grid-body {
   display: grid;
   grid-template-columns: 44px repeat(var(--sd-columns, 7), minmax(0, 1fr));
@@ -651,11 +654,18 @@ body[data-cpu-native-app="1"] .schedule-page .week-grid-head {
 }
 
 /* 这一天有没做完的全天日程或待办。 */
-.agenda-head-dot {
-  display: block;
-  width: 4px;
-  height: 4px;
-  margin: 2px auto 0;
-  border-radius: 50%;
-  background: var(--schedule-accent);
+.week-allday-row {
+  margin-bottom: 6px;
+  align-items: start;
+}
+.week-allday-axis {
+  min-width: 0;
+  align-self: center;
+  color: var(--schedule-text-secondary);
+  font-size: 11px;
+  text-align: center;
+}
+
+.schedule-page {
+  @include desktop-dark-course.cards;
 }

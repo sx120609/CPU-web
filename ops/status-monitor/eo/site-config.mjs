@@ -146,21 +146,6 @@ export default {
           "expect": {
             "contains": "药苑之声"
           }
-        },
-        {
-          "id": "qqbot",
-          "name": "QQ 机器人",
-          "url": "https://cputime.cn/api/ready",
-          "expect": {
-            "status": [
-              200,
-              503
-            ],
-            "json": {
-              "data.qqbot.connected": true
-            }
-          },
-          "failureText": "机器人未连接"
         }
       ]
     },

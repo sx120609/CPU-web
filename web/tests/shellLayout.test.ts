@@ -151,3 +151,48 @@ test("the footer reserves the floating buttons only when they are shown", () => 
   assert.match(footer, /@include compact-layout \{/u);
   assert.equal(/@media \(max-width: 768px\)/u.test(footer), false);
 });
+
+test("拾间AI owns the whole screen inside the native shells", () => {
+  const router = readFileSync(new URL("../src/router/index.ts", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/views/search/sjTheme.css", import.meta.url), "utf8");
+  const iosChrome = readFileSync(new URL("../../ios_next/CpuTime/CpuTime/ShellTab.swift", import.meta.url), "utf8");
+  // Android (and NEXT) hide their bars on this meta flag; HarmonyOS hides them when the site top bar is not rendered.
+  assert.match(router, /name: "search",[\s\S]*?meta: \{[^}]*chatPage: true, nativeChrome: "page" \}/u);
+  assert.match(layout, /'layout-root--chat-chrome': mobileChatChrome && \(!useNativeShell \|\| shellHidesChatBars\)/u);
+  assert.match(script, /&& route\.meta\?\.nativeChrome === "page" && !chatPage\.value\)\);/u);
+  assert.match(layout, /!mobileChatChrome && !immersivePage/u);
+  // iOS decides by path prefix; the page shows its own back button when the shell marks page navigation.
+  assert.match(iosChrome, /"\/search\/ai",\s*\]/u);
+  assert.match(theme, /html\[data-cpu-ios-next\]\[data-cpu-page-navigation\] \.layout-root--assistant \.sj \.sj-exit \{ display: grid; \}/u);
+  // The HarmonyOS clearance still counts the hidden tab bar: only the gesture bar is kept clear.
+  assert.match(theme, /calc\(var\(--cpu-harmony-bottom-clearance, 72px\) - 72px\)/u);
+});
+
+test("the iOS app's keyboard is measured from the WebView it shrinks, not from visualViewport", () => {
+  // SwiftUI lifts the WebView above the keyboard and WebKit takes the keyboard off visualViewport again:
+  // sized to visualViewport, 拾间AI collapsed to a strip with its composer gone.
+  assert.match(script, /visualHeight: shellResizesForKeyboard\(\) \? window\.innerHeight : viewport\?\.height \?\? window\.innerHeight,/u);
+  assert.match(script, /function shellResizesForKeyboard\(\) \{\s*return useIosNextShell\.value;\s*\}/u);
+  assert.equal((script.match(/innerHeightIgnoresKeyboard: ff\.value\.appleTouch && !shellResizesForKeyboard\(\),/gu) ?? []).length, 2);
+  assert.match(layout, /\.layout-root--ios-next\.layout-root--full-height\.keyboard-geometry-open \{\s*height: var\(--layout-viewport-height, 100dvh\);/u);
+  assert.match(layout, /\.layout-root--ios-next\.keyboard-open \.main\.main--assistant \{\s*padding-bottom: 0 !important;/u);
+});
+
+test("the iOS app's page is brought back when WebKit scrolls it out of the lifted WebView", () => {
+  // WebKit reserves the keyboard's height a second time inside the WebView the app already shortened:
+  // innerHeight reads 0 (or a few pixels) and the whole of 拾间AI leaves the screen. scrollTo(0, 0) alone changes nothing.
+  assert.match(script, /function recoverShellKeyboardScroll\(\) \{\s*if \(!shellKeyboardDisplacesPage\(\)\) return false;/u);
+  // The Android app sends the same shell token and has no such scroll: none of this runs there.
+  assert.match(script, /function shellKeyboardDisplacesPage\(\) \{\s*return useIosNextShell\.value && !isAndroidNativeApp\(\);\s*\}/u);
+  assert.match(script, /function watchShellKeyboardScroll\(\) \{\s*if \(!shellKeyboardDisplacesPage\(\)\) return;/u);
+  assert.match(script, /window\.scrollTo\(0, 1\);\s*window\.scrollTo\(0, 0\);/u);
+  // A WebView that stays without height is not on screen; it is not scrolled for ever.
+  assert.match(script, /if \(shellScrollRecoveries >= SHELL_SCROLL_RECOVERY_LIMIT\) return false;/u);
+  // Every viewport event and every focus on a field keeps watching while the keyboard animates.
+  assert.match(script, /function handleViewportMetricsChange\(\) \{\s*watchShellKeyboardScroll\(\);/u);
+  assert.match(script, /if \(editableFocused\.value\) watchShellKeyboardScroll\(\);/u);
+  // A page that is out of the view measures nothing and must not resize the layout to zero.
+  assert.match(script, /if \(shellKeyboardDisplacesPage\(\) && shellViewportScrolledAway\(\)\) return;/u);
+  // Measured against the WebView's own height, so the six pixels left of a full-screen page count too.
+  assert.match(script, /frameHeight: root\.clientHeight,\s*scrollHeight: root\.scrollHeight,/u);
+});

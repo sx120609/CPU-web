@@ -1,3 +1,4 @@
+import type { AgentTaskEffort, AgentTaskEffortSource } from "./agentTask";
 import { request, type RequestOptions } from "./request";
 import type { TopNavigationItem } from "./site";
 import type { ForumAdPlacement } from "./forumAds";
@@ -62,7 +63,7 @@ export type AiRouteTest = {
   message: string;
 };
 
-export type AiServiceScene = "assistant" | "learning-assistant" | "smart-post" | "song-review" | "text-review" | "qq-group-ad" | "image-review" | "video-review";
+export type AiServiceScene = "assistant" | "learning-assistant" | "smart-post" | "song-review" | "text-review" | "image-review" | "video-review";
 export type AiServiceFallbackRoute = {
   serviceId: string;
   model: string;
@@ -105,20 +106,6 @@ export type SiteConfig = {
   aiReviewModel: string;
   aiReviewFallbackModels: string;
   aiReviewApiKey: string;
-  qqGroupAdReviewServiceId: string;
-  qqGroupAdReviewEnabled: boolean;
-  qqGroupAdReviewProvider: string;
-  qqGroupAdReviewApiUrl: string;
-  qqGroupAdReviewModel: string;
-  qqGroupAdReviewFallbackModels: string;
-  qqGroupAdReviewApiKey: string;
-  qqGroupAdReviewPeakEnabled: boolean;
-  qqGroupAdReviewPeakStart: string;
-  qqGroupAdReviewPeakEnd: string;
-  qqGroupAdReviewPeakServiceId: string;
-  qqGroupAdReviewPeakModel: string;
-  qqGroupAdReviewSystemPrompt: string;
-  qqGroupAdReviewUserPrompt: string;
   imageReviewServiceId: string;
   imageReviewProvider: string;
   imageReviewEnabled: boolean;
@@ -141,7 +128,6 @@ export type SiteConfig = {
   videoReviewUserPrompt: string;
   videoReviewConcurrency: number;
   aiReviewThreshold: number;
-  qqGroupAdReviewThreshold: number;
   imageReviewThreshold: number;
   videoReviewThreshold: number;
   aiEditSimilarityThreshold: number;
@@ -775,8 +761,6 @@ export type MediaStorageCleanupResult = {
 
 export type SitePromptDefaults = Pick<
   SiteConfig,
-  | "qqGroupAdReviewSystemPrompt"
-  | "qqGroupAdReviewUserPrompt"
   | "imageReviewSystemPrompt"
   | "imageReviewUserPrompt"
   | "videoReviewSystemPrompt"
@@ -789,7 +773,111 @@ export type SitePromptDefaults = Pick<
   | "aiEditSimilarityUserPrompt"
 >;
 
+export interface AiCostConfig {
+  prices: Array<{ match: string; input: number; cached: number; output: number }>;
+  imageYuan: number;
+  webSearchYuan: number;
+  freeDailyYuan: number;
+  hardDailyYuan: number;
+  tokensPerQuota: number;
+  maxUnitsPerQuestion: number;
+}
+
+export interface AgentTaskAdminRelay {
+  name: string;
+  baseUrl: string;
+  /** 用户去注册的链接：填自己的邀请链接。 */
+  signupUrl: string;
+  keyUrl: string;
+  topupUrl: string;
+  defaultModel: string;
+  models: string[];
+  restrictModels: boolean;
+}
+
+export interface AgentTaskAdminConfig {
+  audience: "off" | "admin" | "all";
+  relay: AgentTaskAdminRelay;
+  platformForAdmins: boolean;
+  serviceId: string;
+  model: string;
+  /** 0 表示“不设上限”这个选项。 */
+  tokenLimitChoices: number[];
+  maxSteps: number;
+  maxMinutes: number;
+  maxConcurrent: number;
+  dailyTasksPerUser: number;
+  maxSchedulesPerUser: number;
+}
+
+export interface AgentTaskAdminSetup {
+  relay: AgentTaskAdminRelay;
+  platform: { ready: boolean; model: string; serviceName: string };
+  savedKeys: number;
+  activeSchedules: number;
+}
+
+export interface AgentTaskAdminRow {
+  id: string;
+  user: { id: number; nickname: string };
+  title: string;
+  status: string;
+  pauseReason: string;
+  keySource: "own" | "platform";
+  model: string;
+  tokenLimit: number;
+  usedTokens: number;
+  /** 只有站内线路的任务有：上游账单口径。 */
+  costYuan: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  modelCalls: number;
+  stepCount: number;
+  usesNode: boolean;
+  scheduled: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+/** 推理强度档位：每个模型现在用哪几档、依据是什么。 */
+export interface ModelEffortAdminRow {
+  model: string;
+  levels: AgentTaskEffort[] | null;
+  source: AgentTaskEffortSource;
+  /** 代码里按官方文档写的默认表 */
+  builtin: AgentTaskEffort[] | null;
+  probed: AgentTaskEffort[] | null;
+  /** ok：实测可信；lenient：上游什么都收，测不出来；空：没测过 */
+  probeStatus: string;
+  probedAt: string | null;
+  override: AgentTaskEffort[] | null;
+}
+export interface ModelEffortAdminList { levels: AgentTaskEffort[]; rows: ModelEffortAdminRow[] }
+
+export interface AgentTaskAdminOverview {
+  config: AgentTaskAdminConfig;
+  setup: AgentTaskAdminSetup;
+  tasks: AgentTaskAdminRow[];
+  services: Array<{ id: string; name: string; disabled: boolean }>;
+  assistantModel: string;
+}
+
+export interface AiCostOverview {
+  config: AiCostConfig;
+  rows: Array<{ dateKey: string; scene: string; model: string; paid: boolean; calls: number; inputTokens: number; cachedTokens: number; outputTokens: number; costMicros: number }>;
+  state: { freePaused: boolean; stopped: boolean; freeYuan: number; totalYuan: number };
+  today: string;
+  days: number;
+  paidYuan: number;
+  pointsSpent: number;
+  pointsPerYuan: number;
+}
+
 export type AiReviewLogRow = {
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  costMicros?: number | null;
   id: number;
   kind: string;
   targetId?: number | null;
@@ -1007,61 +1095,6 @@ export type SponsorConfig = {
   }>;
 };
 
-export type QqBotConfig = {
-  id: number;
-  enabled: boolean;
-  botQqId: string;
-  connectionMode: "outbound" | "inbound";
-  napcatBaseUrl: string;
-  hasAccessToken: boolean;
-  accessTokenMasked: string;
-  connectionStatus: "disabled" | "http" | "inbound" | "idle" | "connecting" | "connected" | "error";
-  connectionError: string;
-  webhookSecret: string;
-  defaultBoardSlug: string;
-  allowPrivatePost: boolean;
-  allowGroupPost: boolean;
-  notificationEnabled: boolean;
-  qrCodeSendingEnabled: boolean;
-  notifyCategories: string[];
-  superAdminQqIds: string[];
-  peerBotQqIds: string[];
-  webhookPath: string;
-  inboundWebSocketPath: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type QqBotGroup = {
-  id: number;
-  groupId: string;
-  name?: string | null;
-  enabled: boolean;
-  allowPosting: boolean;
-  defaultBoardSlug?: string | null;
-  notificationEnabled: boolean;
-  notifyCategories: Array<"system" | "school-feed">;
-  notifyAudiences: Array<"public" | "staff">;
-  memberWelcomeEnabled: boolean;
-  memberWelcomeMessage: string;
-  adFilterEnabled: boolean;
-  assistantProactiveReplyEnabled: boolean;
-  assistantReplyQrCodeEnabled: boolean;
-  adFilterGroupNoticeEnabled: boolean;
-  adFilterBlockQrCodeEnabled: boolean;
-  adFilterBlockGroupCardEnabled: boolean;
-  adFilterWhitelistBlockQrCodeEnabled: boolean;
-  adFilterWhitelistBlockGroupCardEnabled: boolean;
-  adFilterReportThreshold: number;
-  joinReviewEnabled: boolean;
-  joinAutoApproveKeywords: string[];
-  allowMute: boolean;
-  allowKick: boolean;
-  allowKickAndBlock: boolean;
-  commandUserQqIds: string[];
-  createdAt: string;
-  updatedAt: string;
-};
 
 export type JwxtAgentConnection = {
   configured: boolean;
@@ -1438,7 +1471,35 @@ export interface AdminSchoolList {
 
 export type AdminSchoolInput = Partial<Pick<AdminSchool, "id" | "name" | "shortName" | "brandName" | "tagline" | "enabled">>;
 
+export interface HarmonyLiveViewTester {
+  id: number;
+  username: string;
+  nickname: string;
+}
+
+export interface HarmonyLiveViewSettings {
+  mode: "off" | "admin" | "on";
+  testers: HarmonyLiveViewTester[];
+  keyPath: string;
+  testMessage: boolean;
+  configured: boolean;
+  devices: number;
+  lastError: string | null;
+  lastErrorAt: string | null;
+}
+
 export const adminApi = {
+  aiCost: () => request.get<AiCostOverview>("/admin/ai-cost", undefined, { cacheTtlMs: 0 }),
+  saveAiCost: (config: AiCostConfig) => request.put<AiCostConfig>("/admin/ai-cost", config),
+  aiAgentTasks: () => request.get<AgentTaskAdminOverview>("/admin/ai-agent-tasks", undefined, { cacheTtlMs: 0 }),
+  aiModelEfforts: () => request.get<ModelEffortAdminList>("/admin/ai-agent-tasks/model-efforts", undefined, { cacheTtlMs: 0 }),
+  saveAiModelEffort: (input: { model: string; override?: AgentTaskEffort[] | null; clearProbe?: boolean }) =>
+    request.put<{ levels: AgentTaskEffort[] | null; source: AgentTaskEffortSource }>("/admin/ai-agent-tasks/model-efforts", input),
+  saveAiAgentTaskConfig: (config: AgentTaskAdminConfig) =>
+    request.put<{ config: AgentTaskAdminConfig; setup: AgentTaskAdminSetup }>("/admin/ai-agent-tasks/config", config),
+  harmonyLiveView: (options?: RequestOptions) => request.get<HarmonyLiveViewSettings>("/admin/harmony-live-view", undefined, options),
+  updateHarmonyLiveView: (payload: Pick<HarmonyLiveViewSettings, "mode" | "keyPath" | "testMessage"> & { testers: string[] }) =>
+    request.patch<Partial<HarmonyLiveViewSettings>>("/admin/harmony-live-view", payload),
   apnsConfig: (options?: RequestOptions) => request.get<ApnsConfig>("/admin/apns-config", undefined, options),
   updateApnsConfig: (payload: Pick<ApnsConfig, "keyPath" | "keyID" | "teamID" | "bundleID" | "tickSeconds">) =>
     request.patch<ApnsConfig>("/admin/apns-config", payload, { timeout: 75000 }),
@@ -1683,20 +1744,6 @@ export const adminApi = {
     aiReviewModel?: string;
     aiReviewFallbackModels?: string;
     aiReviewApiKey?: string;
-    qqGroupAdReviewServiceId?: string;
-    qqGroupAdReviewEnabled?: boolean;
-    qqGroupAdReviewProvider?: string;
-    qqGroupAdReviewApiUrl?: string;
-    qqGroupAdReviewModel?: string;
-    qqGroupAdReviewFallbackModels?: string;
-    qqGroupAdReviewApiKey?: string;
-    qqGroupAdReviewPeakEnabled?: boolean;
-    qqGroupAdReviewPeakStart?: string;
-    qqGroupAdReviewPeakEnd?: string;
-    qqGroupAdReviewPeakServiceId?: string;
-    qqGroupAdReviewPeakModel?: string;
-    qqGroupAdReviewSystemPrompt?: string;
-    qqGroupAdReviewUserPrompt?: string;
     imageReviewServiceId?: string;
     imageReviewProvider?: string;
     imageReviewEnabled?: boolean;
@@ -1719,7 +1766,6 @@ export const adminApi = {
     videoReviewUserPrompt?: string;
     videoReviewConcurrency?: number;
     aiReviewThreshold?: number;
-    qqGroupAdReviewThreshold?: number;
     imageReviewThreshold?: number;
     videoReviewThreshold?: number;
     aiEditSimilarityThreshold?: number;
@@ -1819,63 +1865,6 @@ export const adminApi = {
     request.patch<any>(`/admin/sponsor-orders/${id}`, payload),
   sponsorLogs: (params: { q?: string; signOk?: "0" | "1"; page?: number; size?: number }) =>
     request.get<{ page: number; size: number; total: number; list: any[] }>("/admin/sponsor-logs", params),
-  // QQBot / NapCat
-  qqBotConfig: (options?: RequestOptions) => request.get<QqBotConfig>("/admin/qqbot/config", undefined, options),
-  updateQqBotConfig: (payload: Partial<{
-    enabled: boolean;
-    botQqId: string;
-    connectionMode: "outbound" | "inbound";
-    napcatBaseUrl: string;
-    accessToken: string;
-    clearAccessToken: boolean;
-    webhookSecret: string;
-    defaultBoardSlug: string;
-    allowPrivatePost: boolean;
-    allowGroupPost: boolean;
-    notificationEnabled: boolean;
-    qrCodeSendingEnabled: boolean;
-    notifyCategories: string[];
-    superAdminQqIds: string[];
-    peerBotQqIds: string[];
-  }>) => request.patch<QqBotConfig>("/admin/qqbot/config", payload),
-  qqBotBindings: (params?: { q?: string }, options?: RequestOptions) => request.get<any[]>("/admin/qqbot/bindings", params, options),
-  updateQqBotBinding: (id: number, payload: { enabled: boolean }) => request.patch<any>(`/admin/qqbot/bindings/${id}`, payload),
-  deleteQqBotBinding: (id: number) => request.delete<{ ok: true }>(`/admin/qqbot/bindings/${id}`),
-  qqBotGroups: (options?: RequestOptions) => request.get<QqBotGroup[]>("/admin/qqbot/groups", undefined, options),
-  upsertQqBotGroup: (payload: {
-    groupId: string;
-    name?: string;
-    enabled?: boolean;
-    allowPosting?: boolean;
-    defaultBoardSlug?: string | null;
-    notificationEnabled?: boolean;
-    notifyCategories?: Array<"system" | "school-feed">;
-    notifyAudiences?: Array<"public" | "staff">;
-    memberWelcomeEnabled?: boolean;
-    memberWelcomeMessage?: string;
-    adFilterEnabled?: boolean;
-    assistantProactiveReplyEnabled?: boolean;
-    assistantReplyQrCodeEnabled?: boolean;
-    adFilterGroupNoticeEnabled?: boolean;
-    adFilterBlockQrCodeEnabled?: boolean;
-    adFilterBlockGroupCardEnabled?: boolean;
-    adFilterWhitelistBlockQrCodeEnabled?: boolean;
-    adFilterWhitelistBlockGroupCardEnabled?: boolean;
-    adFilterReportThreshold?: number;
-    joinReviewEnabled?: boolean;
-    joinAutoApproveKeywords?: string[];
-    allowMute?: boolean;
-    allowKick?: boolean;
-    allowKickAndBlock?: boolean;
-    commandUserQqIds?: string[];
-  }) => request.post<QqBotGroup>("/admin/qqbot/groups", payload),
-  deleteQqBotGroup: (id: number) => request.delete<{ ok: true }>(`/admin/qqbot/groups/${id}`),
-  qqBotLogs: (params: { status?: string; eventType?: string; page?: number; size?: number }, options?: RequestOptions) =>
-    request.get<{ page: number; size: number; total: number; list: any[] }>("/admin/qqbot/logs", params, options),
-  sendQqBotTestMessage: (payload: { qqId?: string; groupId?: string; message: string }) =>
-    request.post<{ ok: true }>("/admin/qqbot/test-message", payload),
-  dispatchQqBotNotifications: () => request.post<{ sent: number }>("/admin/qqbot/dispatch-notifications"),
-  createQqBotBindToken: () => request.post<{ token: string; expiresAt: string }>("/qqbot/bind-token"),
   wechatConfig: (options?: RequestOptions) => request.get<WechatServiceConfig>("/admin/wechat/config", undefined, options),
   updateWechatConfig: (payload: Partial<{
     enabled: boolean;

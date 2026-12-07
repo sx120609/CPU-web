@@ -31,7 +31,6 @@ export const DEFAULT_TOP_NAVIGATION: TopNavigationItem[] = [
   { id: "jwxt", label: "教务", fullLabel: "教务数据", to: "/jwxt", icon: "academic", enabled: true, primary: true, showInDrawer: true, audience: "all", feature: "", requireForumAccess: false, openInNewTab: false },
   { id: "schedule", label: "课表", fullLabel: "课表", to: "/schedule", icon: "schedule", enabled: true, primary: true, showInDrawer: true, audience: "all", feature: "", requireForumAccess: false, openInNewTab: false },
   { id: "services", label: "服务", fullLabel: "校园服务", to: "/services", icon: "service", enabled: true, primary: true, showInDrawer: true, audience: "all", feature: "", requireForumAccess: false, openInNewTab: false },
-  { id: "coursereview", label: "课评", fullLabel: "课程点评", to: "/coursereview", icon: "course", enabled: true, primary: false, showInDrawer: true, audience: "all", feature: "coursereview", requireForumAccess: true, openInNewTab: false },
   { id: "market", label: "二手", fullLabel: "二手交流", to: "/forum/b/market", icon: "market", enabled: true, primary: false, showInDrawer: true, audience: "all", feature: "market", requireForumAccess: true, openInNewTab: false },
 ];
 
@@ -93,11 +92,7 @@ export type SchoolSummary = {
   featuredLinks?: Array<{ name: string; summary: string; icon: string; tone: string; url: string; hiddenInStoreApps?: boolean }>;
   /** 这所学校的默认作息（节次从 1 起连续编号）。 */
   periods?: Array<{ no: number; name: string; start: string; end: string }>;
-  /** 校庆期内才有：建校年份、校庆日（北京时间 YYYY-MM-DD）、主题口号、校庆主题提供到哪天。 */
-  celebration?: SchoolCelebration | null;
 };
-
-export type SchoolCelebration = { founded: number; date: string; motto: string; until: string };
 
 /** 当前访问者所属学校：开着哪些功能，以及网页路径、服务卡片各归哪个功能。 */
 export type SchoolInfo = SchoolSummary & {

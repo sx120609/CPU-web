@@ -1,6 +1,7 @@
 import path from "node:path";
 import { prisma } from "../prisma";
 import { uploadOriginalNameRepairCandidate } from "../utils/uploadFilename";
+import { filestoreNamingData, parseFilestoreAnswersForNaming } from "./filestoreNaming";
 
 export type FileCollectFilenameRepairResult = {
   total: number;
@@ -93,7 +94,7 @@ export async function repairFileCollectTaskFilenames(taskId: number): Promise<Fi
         continue;
       }
 
-      const storedName = renderStoredName(task.renameTemplate, data, candidate.repaired, index + 1, total);
+      const storedName = renderStoredName(task.renameTemplate, filestoreNamingData(data, parseFilestoreAnswersForNaming(submission.answers)), candidate.repaired, index + 1, total);
       await prisma.fileCollectFile.update({
         where: { id: file.id },
         data: {

@@ -186,17 +186,11 @@
           <SchedulePane :data="schedule" :loading="tabLoading" :source="isGraduateIdentity ? 'graduate' : 'jwxt'" />
           <ScheduleUsageNotice v-if="tab === 'schedule'" />
         </el-tab-pane>
-        <el-tab-pane v-if="!isGraduateIdentity" name="grades" lazy>
+        <el-tab-pane v-if="!isGraduateIdentity && availableDataTabs.includes('grades')" name="grades" lazy>
           <template #label><AppIcon name="chart" /> 成绩</template>
           <GradesTab :data="grades" :loading="tabLoading" :active="tab === 'grades'" />
         </el-tab-pane>
-        <!-- 期中功能暂时停用，保留组件和接入代码，恢复时同步启用 jwxtPrewarm.ts 中的预加载。
-        <el-tab-pane v-if="!isGraduateIdentity" name="midterm" lazy>
-          <template #label><AppIcon name="document" /> 期中成绩</template>
-          <MidtermGradesPane :data="midtermGrades" :loading="tabLoading" />
-        </el-tab-pane>
-        -->
-        <el-tab-pane v-if="!isGraduateIdentity" name="progress" lazy>
+        <el-tab-pane v-if="!isGraduateIdentity && availableDataTabs.includes('progress')" name="progress" lazy>
           <template #label><AppIcon name="school" /> 学业</template>
           <ProgressTab :data="progress" :loading="tabLoading" :active="tab === 'progress'" />
         </el-tab-pane>
@@ -245,7 +239,6 @@ import PrivacyConsent from "@/components/common/PrivacyConsent.vue";
 import { useInjectedJwxtPage } from "./jwxtPage";
 const SchedulePane = defineAsyncComponent(() => import("@/components/jwxt/SchedulePane.vue"));
 const GradesTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/GradesTab.vue"));
-// const MidtermGradesPane = defineAsyncComponent(() => import("@/components/jwxt/MidtermGradesPane.vue"));
 const ProgressTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/ProgressTab.vue"));
 const PyfaPane = defineAsyncComponent(() => import("@/components/jwxt/PyfaPane.vue"));
 const SelectionTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/SelectionTab.vue"));
@@ -275,6 +268,7 @@ const {
   snapping,
   snapResult,
   isDev,
+  availableDataTabs,
   showPyfaTab,
   showSelectionTab,
   showLookupTab,

@@ -39,6 +39,8 @@ import {
   type SessionMessageRow,
 } from "../services/treeholeSessions";
 import {
+  canEndSession,
+  canQuoteSessionMessage,
   generateVisitorAlias,
   hostDisplayName,
   normalizeTopics,
@@ -55,7 +57,7 @@ import { treeholeRoomRouter } from "./treeholeRooms";
 import { treeholeAdminRouter } from "./treeholeAdmin";
 import { treeholeBookingRouter } from "./treeholeBookings";
 
-// 艾绒树洞：来访者、洞主共用的一对一会话接口；宣泄室和后台在各自的文件里。
+// 艾绒树洞：来访者、洞主共用的一对一会话接口；社群和后台在各自的文件里。
 
 export const treeholeRouter = Router();
 
@@ -250,13 +252,13 @@ treeholeRouter.post("/sessions", validate(createSessionSchema), async (req, res,
       if (!user?.studentSso) throw Errors.forbidden(`树洞仅面向在校同学，请先用学校统一身份认证登录${getSchool(user?.schoolId).brandName}`);
     }
     if (!body.content && !body.imageId) throw Errors.badRequest("先说点什么吧");
-    const open = await prisma.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active" }, select: { id: true } });
+    const open = await prisma.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active", startedBy: "visitor" }, select: { id: true } });
     if (open) throw Errors.conflict("你还有一条留言没有结束，可以接着在里面说，或者先结束它再写新的");
     takeTreeholeRate(`session:${viewer.userId}`, 6, 24 * 60 * 60_000, "今天写的留言有点多了，可以接着之前的留言说");
 
     const session = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${-71000}::int, ${viewer.userId}::int)`;
-      const active = await tx.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active" }, select: { id: true } });
+      const active = await tx.treeholeSession.findFirst({ where: { visitorId: viewer.userId, status: "active", startedBy: "visitor" }, select: { id: true } });
       if (active) throw Errors.conflict("你还有一条留言没有结束，可以接着在里面说，或者先结束它再写新的");
       const now = new Date();
       const created = await tx.treeholeSession.create({
@@ -457,10 +459,12 @@ function counterpartUserId(session: { visitorId: number; host: { userId: number 
   return senderRole === "visitor" ? session.host?.userId ?? null : session.visitorId;
 }
 
-function messageReminder(session: { id: number; alias: string }, senderRole: "visitor" | "host") {
-  return senderRole === "visitor"
-    ? { title: "树洞有新消息", content: `${session.alias} 给你发来了新消息。`, link: `/treehole/session/${session.id}`, type: "treehole-message", extra: { sessionId: session.id } }
-    : { title: "小艾绒回复你了", content: "你在艾绒树洞的倾诉有了新回复。", link: `/treehole/session/${session.id}`, type: "treehole-message", extra: { sessionId: session.id } };
+function messageReminder(session: { id: number; alias: string; startedBy: string }, senderRole: "visitor" | "host") {
+  const base = { link: `/treehole/session/${session.id}`, type: "treehole-message", extra: { sessionId: session.id } };
+  if (senderRole === "visitor") return { ...base, title: "树洞有新消息", content: `${session.alias} 给你发来了新消息。` };
+  return session.startedBy === "host"
+    ? { ...base, title: "小艾绒给你发了新消息", content: "你和小艾绒的私聊有了新消息。" }
+    : { ...base, title: "小艾绒回复你了", content: "你在艾绒树洞的倾诉有了新回复。" };
 }
 
 async function remindIfStillUnread(sessionId: number, senderRole: "visitor" | "host", messageId: number) {
@@ -488,6 +492,7 @@ async function remindIfStillUnread(sessionId: number, senderRole: "visitor" | "h
 const sendSchema = z.object({
   content: z.string().trim().max(2000, "单条消息不能超过 2000 字").optional().default(""),
   imageId: z.number().int().positive().nullable().optional().default(null),
+  replyToId: z.number().int().positive().nullable().optional().default(null),
 });
 
 treeholeRouter.post("/sessions/:id/messages", validate(sendSchema), async (req, res, next) => {
@@ -498,12 +503,16 @@ treeholeRouter.post("/sessions/:id/messages", validate(sendSchema), async (req, 
     if (role === "admin") throw Errors.forbidden("核心管理员只能查阅，不能在会话里发言");
     if (session.status !== "active") throw Errors.badRequest("这次倾诉已经结束了");
     if (!body.content && !body.imageId) throw Errors.badRequest("消息不能为空");
+    if (body.replyToId) {
+      const quoted = await prisma.treeholeMessage.findFirst({ where: { id: body.replyToId, sessionId: session.id }, select: { kind: true, sender: true } });
+      if (!canQuoteSessionMessage(quoted)) throw Errors.badRequest("引用的那条消息不在这段对话里，去掉引用再发吧");
+    }
     takeTreeholeRate(`message:${viewer.userId}`, 40, 60_000, "发得太快了，慢一点也没关系");
 
     const result = await prisma.$transaction(async (tx) => {
       const image = body.imageId ? await claimTreeholeImage(tx, body.imageId, viewer.userId) : null;
       const message = await tx.treeholeMessage.create({
-        data: { sessionId: session.id, sender: role, kind: image ? "image" : "text", content: body.content, imageId: image?.id ?? null },
+        data: { sessionId: session.id, sender: role, kind: image ? "image" : "text", content: body.content, imageId: image?.id ?? null, replyToId: body.replyToId },
       });
       const fresh = await tx.treeholeSession.findUniqueOrThrow({ where: { id: session.id } });
       const now = new Date();
@@ -541,12 +550,15 @@ treeholeRouter.post("/sessions/:id/end", async (req, res, next) => {
   try {
     const viewer = viewerOf(res);
     const { session, role } = await loadSessionFor(parseTreeholeId(req.params.id, "会话编号"), viewer);
-    if (role !== "visitor") throw Errors.forbidden("只有来访者本人可以结束这次倾诉");
+    if (!canEndSession(role, session.startedBy)) throw Errors.forbidden("只有来访者本人可以结束这次倾诉");
     if (session.status !== "active") throw Errors.badRequest("这次倾诉已经结束了");
+    const notice = session.startedBy !== "host"
+      ? "来访者结束了本次倾诉，这个虚拟 ID 已失效。"
+      : role === "host" ? "小艾绒结束了这段私聊。" : "同学结束了这段私聊。";
     await prisma.$transaction(async (tx) => {
       const now = new Date();
-      await tx.treeholeMessage.create({ data: { sessionId: session.id, sender: "system", kind: "notice", content: "来访者结束了本次倾诉，这个虚拟 ID 已失效。" } });
-      await tx.treeholeSession.update({ where: { id: session.id }, data: { status: "ended", endedAt: now, endedBy: "visitor", lastMessageAt: now } });
+      await tx.treeholeMessage.create({ data: { sessionId: session.id, sender: "system", kind: "notice", content: notice } });
+      await tx.treeholeSession.update({ where: { id: session.id }, data: { status: "ended", endedAt: now, endedBy: role, lastMessageAt: now } });
     });
     ok(res, { ended: true });
   } catch (error) {
@@ -677,10 +689,10 @@ treeholeRouter.post("/sessions/:id/room-invites", validate(inviteSchema), async 
   try {
     const viewer = viewerOf(res);
     const { session, role } = await loadSessionFor(parseTreeholeId(req.params.id, "会话编号"), viewer);
-    if (role !== "host") throw Errors.forbidden("只有接待这次会话的洞主可以推荐宣泄室");
+    if (role !== "host") throw Errors.forbidden("只有接待这次会话的洞主可以推荐社群");
     if (session.status !== "active") throw Errors.badRequest("这次倾诉已经结束了");
     const room = await prisma.treeholeRoom.findUnique({ where: { id: req.body.roomId } });
-    if (!room || room.schoolId !== viewer.schoolId || room.status !== "active") throw Errors.badRequest("这个宣泄室已关闭");
+    if (!room || room.schoolId !== viewer.schoolId || room.status !== "active") throw Errors.badRequest("这个社群已关闭");
     const message = await prisma.$transaction(async (tx) => {
       const created = await tx.treeholeMessage.create({
         data: { sessionId: session.id, sender: "host", kind: "room-invite", content: room.name, roomId: room.id },

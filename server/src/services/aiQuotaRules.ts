@@ -1,3 +1,4 @@
+import { getAiCostConfig } from "./aiCost";
 import { getSiteConfig } from "./siteSettings";
 import { getSponsorConfig } from "./sponsor";
 import { nextCampusAssistantResetAt } from "./campusAssistantQuota";
@@ -46,13 +47,15 @@ export type AiQuotaRules = {
   };
   /** 赞助 1 元换多少 AI 点数；0 表示当前关闭该奖励 */
   assistantPointsPerYuan: number;
+  /** 先扣一次，跑完按实际用量补扣：多少折算 token 算一次，一次提问最多扣几次。 */
+  usage: { tokensPerQuota: number; maxUnitsPerQuestion: number };
   /** 下一次日额度重置的时刻（北京时间次日 00:00） */
   nextResetAt: string;
 };
 
 export async function getAiQuotaRules(): Promise<AiQuotaRules> {
   const site = getSiteConfig();
-  const sponsor = await getSponsorConfig();
+  const [sponsor, cost] = await Promise.all([getSponsorConfig(), getAiCostConfig()]);
 
   return {
     learningAssistant: {
@@ -84,6 +87,7 @@ export async function getAiQuotaRules(): Promise<AiQuotaRules> {
         site.accountAgePointsCap + site.postPointsCap + site.replyPointsCap,
     },
     assistantPointsPerYuan: sponsor.assistantPointsPerYuan,
+    usage: { tokensPerQuota: cost.tokensPerQuota, maxUnitsPerQuestion: cost.maxUnitsPerQuestion },
     nextResetAt: nextCampusAssistantResetAt().toISOString(),
   };
 }

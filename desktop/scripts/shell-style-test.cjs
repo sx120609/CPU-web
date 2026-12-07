@@ -48,6 +48,17 @@ const chromeHeight = Number(tabs.match(/export const CHROME_HEIGHT = (\d+);/)?.[
 assert.ok(chromeHeight > 0, "应能读到 CHROME_HEIGHT");
 assert.match(css, new RegExp(`--chrome-height:\\s*${chromeHeight}px;`), "外壳 --chrome-height 必须与 tabs.ts 的 CHROME_HEIGHT 一致");
 assert.match(main, /titleBarStyle:\s*"hidden"/, "主窗口应隐藏系统标题栏，由外壳标签栏代替");
+
+// AI 浏览器的地址栏由外壳画、内容视图让位，两边高度必须一致；拾间AI 标签不随标签栏伸缩
+const browserBarHeight = Number(tabs.match(/export const BROWSER_BAR_HEIGHT = (\d+);/)?.[1]);
+assert.ok(browserBarHeight > 0, "应能读到 BROWSER_BAR_HEIGHT");
+assert.match(css, new RegExp(`--browser-bar-height:\\s*${browserBarHeight}px;`), "外壳 --browser-bar-height 必须与 tabs.ts 的 BROWSER_BAR_HEIGHT 一致");
+assert.match(css, /\.browser-bar\s*\{[\s\S]*?height:\s*var\(--browser-bar-height\)/, "地址栏高度必须取 --browser-bar-height");
+assert.match(tabs, /private agentBounds\(\): Electron\.Rectangle/, "AI 浏览器的页面大小只跟窗口走：任务操作时不得缩放页面，否则量好的元素位置会失效");
+assert.match(css, /\.tab\[data-kind="assistant"\]\s*\{\s*flex:\s*none;/, "拾间AI 标签不得随标签栏伸缩");
+assert.match(html, /id="browser-url"/, "AI 浏览器必须有地址栏");
+assert.match(renderer, /shell\.personalNode\.openBrowser\(text\)/, "地址栏里输入的网址必须交给主进程按节点的网址规则检查后再打开");
+assert.doesNotMatch(main, /new BrowserWindow\([^)]*拾间节点浏览器/, "AI 浏览器不再另开窗口");
 assert.match(main, /isMac[\s\S]*?trafficLightPosition[\s\S]*?titleBarOverlay: titleBarOverlay\(\)/, "macOS 把红绿灯放进标签栏，Windows 用系统窗口按钮覆盖层");
 assert.match(main, /setTitleBarOverlay\(titleBarOverlay\(\)\)[\s\S]*?nativeTheme\.on\("updated", applyTheme\)/,"系统切换深浅色时窗口按钮颜色要跟着换");
 assert.match(main, /shell:boot[\s\S]*?platform: process\.platform/, "启动信息必须带平台，关于页据此区分 Windows 与 macOS");

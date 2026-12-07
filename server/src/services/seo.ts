@@ -234,7 +234,7 @@ const PRIVATE_PAGES: Array<[RegExp, string]> = [
   [/^\/workshop\/(?:mine|review)$/, "创意工坊"],
   [/^\/workshop\/[^/]+\/run$/, "创意工坊"],
   [/^\/services\/tools\/yaoda-can-fly\/workshop\/[^/]+$/, "创意工坊"],
-  [/^\/services\/tools\/(?:manage|filestore|filestore-beta|qqbot-reminders)(?:\/|$)/, "校园小工具"],
+  [/^\/services\/tools\/(?:manage|filestore|filestore-beta|reminders|qqbot-reminders)(?:\/|$)/, "校园小工具"],
   [/^\/services\/tools\/(?:questionnaires|grade-checks|file-collections)\/[^/]+$/, "校园小工具"],
   [/^\/market(?:\/|$)/, "二手交流"],
   [/^\/coursereview\/[^/]+$/, "课程"],
@@ -551,7 +551,6 @@ export function renderRobotsTxt(origin = resolveSiteOrigin()) {
     "Allow: /",
     // 页面靠 /api 渲染内容，搜索引擎渲染时要能请求它，所以不屏蔽 /api。
     "Disallow: /admin",
-    "Disallow: /qqbot/",
     "Disallow: /filestore/",
     "Disallow: /search/results",
     "",

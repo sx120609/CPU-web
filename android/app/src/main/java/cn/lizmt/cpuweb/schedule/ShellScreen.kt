@@ -195,32 +195,37 @@ private fun ShellScaffold(activity: MainActivity) {
     val scope = rememberCoroutineScope()
     val gated = shell.requiresLogin || !activity.welcomeSeen
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        if (!onSchedule && !pageNavigation && !gated) {
-            NativeTopBar(
-                header = web.header,
-                authenticated = web.authState.authenticated || web.header.authenticated,
-                unread = web.unreadCount,
-                onHome = { shell.userSelected(ShellTab.Home) },
-                onBack = { web.headerAction("back", tab.path) },
-                onRefresh = { web.refresh() },
-                onMessages = { shell.openWeb("/messages", ShellTab.Profile) },
-                onLogin = { shell.openWeb("/login") },
-                onMore = {
-                    scope.launch { web.refreshAuthCapability() }
-                    quickEntryOpen = true
-                },
-            )
-        }
+    Column(Modifier.fillMaxSize()) {
+        // The native timetable runs up under the status bar; the pages keep clear of it.
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            NativeWebViewport(activity,
-                covered = showNativeSchedule || gated || activity.imagePreview != null || web.failureMessage != null ||
-                    (!shell.isAuthResolved && activity.schedule.result == null),
-                showPost = tab == ShellTab.Home && web.currentPath.substringBefore('?').let { it == "/home" || it == "/" } && !imeVisible,
-            )
-            if (!onSchedule && !gated) {
-                web.failureMessage?.let { message ->
-                    ServiceUnavailable(message) { web.retry() }
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                if (!onSchedule && !pageNavigation && !gated) {
+                    NativeTopBar(
+                        header = web.header,
+                        authenticated = web.authState.authenticated || web.header.authenticated,
+                        unread = web.unreadCount,
+                        onHome = { shell.userSelected(ShellTab.Home) },
+                        onBack = { web.headerAction("back", tab.path) },
+                        onRefresh = { web.refresh() },
+                        onMessages = { shell.openWeb("/messages", ShellTab.Profile) },
+                        onLogin = { shell.openWeb("/login") },
+                        onMore = {
+                            scope.launch { web.refreshAuthCapability() }
+                            quickEntryOpen = true
+                        },
+                    )
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    NativeWebViewport(activity,
+                        covered = showNativeSchedule || gated || activity.imagePreview != null || web.failureMessage != null ||
+                            (!shell.isAuthResolved && activity.schedule.result == null),
+                        showPost = tab == ShellTab.Home && web.currentPath.substringBefore('?').let { it == "/home" || it == "/" } && !imeVisible,
+                    )
+                    if (!onSchedule && !gated) {
+                        web.failureMessage?.let { message ->
+                            ServiceUnavailable(message) { web.retry() }
+                        }
+                    }
                 }
             }
             ScheduleLayer(visible = showNativeSchedule) { NativeScheduleScreen(activity) }

@@ -15,7 +15,7 @@ export function createDeploymentRelay(options = {
   }
   const proxy = httpProxy.createProxyServer({ target: `http://127.0.0.1:${port}` });
   const middleware: RequestHandler = (req, res, next) => {
-    if (!/^\/(?:api(?:\/|$)|qqbot\/|filestore(?:\/|$))/.test(req.url)
+    if (!/^\/(?:api(?:\/|$)|filestore(?:\/|$))/.test(req.url)
       || /^\/api\/(?:ready|health)(?:\?|$)/.test(req.url)
       || ownsBackgroundWork(options.marker, options.release)) return next();
     inFlight++;

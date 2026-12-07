@@ -201,123 +201,6 @@
           </div>
         </div>
       </div>
-    </section>
-
-    <section class="settings-card" :class="{ 'is-config-disabled': Boolean(configLoadError) }" v-loading="loadingConfig">
-      <div class="section-head">
-        <div>
-          <h3 class="section-title">QQ群广告过滤</h3>
-          <p class="section-desc">用于 QQ 用户群的实时广告过滤。命中后会尝试自动撤回消息，适合处理引流、招代理、兼职刷单和营销灌水。</p>
-        </div>
-      </div>
-
-      <div class="ai-form">
-        <div class="ai-row ai-row--switch">
-          <span class="ai-label">启用广告过滤</span>
-          <el-switch v-model="form.qqGroupAdReviewEnabled" inline-prompt active-text="开" inactive-text="关" />
-        </div>
-        <div class="ai-row ai-row--stretch">
-          <span class="ai-label">模型备选</span>
-          <el-input v-model="form.qqGroupAdReviewFallbackModels" maxlength="400" placeholder="逗号分隔，例如 gpt-4.1, gpt-4o-mini" />
-        </div>
-        <div class="ai-row">
-          <span class="ai-label">拦截阈值</span>
-          <el-input-number v-model="form.qqGroupAdReviewThreshold" :min="0" :max="100" />
-        </div>
-        <div class="ai-row ai-row--switch">
-          <span class="ai-label">高峰增强模式</span>
-          <el-switch v-model="form.qqGroupAdReviewPeakEnabled" inline-prompt active-text="开" inactive-text="关" />
-        </div>
-        <div class="ai-row">
-          <span class="ai-label">高峰开始</span>
-          <el-time-picker
-            v-model="form.qqGroupAdReviewPeakStart"
-            format="HH:mm"
-            value-format="HH:mm"
-            placeholder="00:30"
-            :clearable="false"
-          />
-        </div>
-        <div class="ai-row">
-          <span class="ai-label">高峰结束</span>
-          <el-time-picker
-            v-model="form.qqGroupAdReviewPeakEnd"
-            format="HH:mm"
-            value-format="HH:mm"
-            placeholder="08:30"
-            :clearable="false"
-          />
-        </div>
-        <div class="ai-row ai-row--stretch">
-          <span class="ai-label">高峰模型服务</span>
-          <el-select
-            v-model="form.qqGroupAdReviewPeakServiceId"
-            placeholder="选择模型提供商"
-            @change="loadPeakModels"
-          >
-            <el-option
-              v-for="service in form.aiServices"
-              :key="`qq-group-ad-peak-service-${service.id}`"
-              :label="service.name"
-              :value="service.id"
-            />
-          </el-select>
-        </div>
-        <div class="ai-row ai-row--stretch">
-          <span class="ai-label">高峰强模型</span>
-          <el-select
-            v-model="form.qqGroupAdReviewPeakModel"
-            filterable
-            allow-create
-            clearable
-            default-first-option
-            placeholder="留空则沿用普通广告模型"
-            @focus="loadPeakModels"
-          >
-            <el-option
-              v-for="model in peakModelOptions()"
-              :key="`qq-group-ad-peak-${model}`"
-              :label="model"
-              :value="model"
-            />
-          </el-select>
-        </div>
-        <el-alert
-          type="warning"
-          :closable="false"
-          show-icon
-          title="按北京时间生效，支持跨午夜时段。增强模式会跳过本地快速放行、启用昵称冒充与导流组合风控，并切换到所选服务和高峰模型；白名单仍不进入普通广告审核。"
-        />
-        <el-alert
-          type="info"
-          :closable="false"
-          show-icon
-          title="群消息带图片时会优先使用“图片审核”模型；请配置支持视觉输入的模型。Spark/Codex 文本模型不会接收图片。"
-        />
-      </div>
-
-      <div class="prompt-card">
-        <button data-cpu-button="text" type="button" class="sub-toggle" :class="{ expanded: qqGroupAdPromptsExpanded }" @click="qqGroupAdPromptsExpanded = !qqGroupAdPromptsExpanded">
-          <div>
-            <div class="card-title">QQ群广告过滤 Prompt</div>
-            <div class="desc">可单独配置实时广告过滤的系统提示词和用户提示词。</div>
-          </div>
-          <span class="toggle-arrow" aria-hidden="true">▾</span>
-        </button>
-        <div class="prompt-actions">
-          <el-button text :disabled="loadingPromptDefaults || Boolean(configLoadError)" @click="resetQqGroupAdPrompts">重置广告过滤 Prompt</el-button>
-        </div>
-        <div v-if="qqGroupAdPromptsExpanded" class="prompt-grid">
-          <div class="ai-row ai-row--stretch">
-            <span class="ai-label">广告过滤 System Prompt</span>
-            <el-input v-model="form.qqGroupAdReviewSystemPrompt" type="textarea" :rows="4" />
-          </div>
-          <div class="ai-row ai-row--stretch">
-            <span class="ai-label">广告过滤 User Prompt</span>
-            <el-input v-model="form.qqGroupAdReviewUserPrompt" type="textarea" :rows="6" />
-          </div>
-        </div>
-      </div>
 
       <div class="actions-row cpu-button-row">
         <el-button type="primary" :loading="saving" :disabled="saving || Boolean(configLoadError)" @click="saveConfig">保存审核配置</el-button>
@@ -588,7 +471,6 @@ const promptDefaultsLoadError = ref("");
 const logsLoadError = ref("");
 const videosLoadError = ref("");
 const textPromptsExpanded = ref(false);
-const qqGroupAdPromptsExpanded = ref(false);
 const imagePromptsExpanded = ref(false);
 const videoPromptsExpanded = ref(false);
 const logs = ref<AiReviewLogRow[]>([]);
@@ -596,7 +478,6 @@ const lastImageSweepSummary = ref("");
 const lastVideoSweepSummary = ref("");
 const videoRows = ref<ForumVideoQueueRow[]>([]);
 const promptDefaults = ref<SitePromptDefaults | null>(null);
-const peakModels = ref<Record<string, string[]>>({});
 let configLoadSeq = 0;
 let promptDefaultsLoadSeq = 0;
 let logsLoadSeq = 0;
@@ -656,7 +537,6 @@ const form = reactive<SiteConfig>({
     "smart-post": [],
     "song-review": [],
     "text-review": [],
-    "qq-group-ad": [],
     "image-review": [],
     "video-review": [],
   },
@@ -681,20 +561,6 @@ const form = reactive<SiteConfig>({
   aiReviewModel: "deepseek-v4-flash",
   aiReviewFallbackModels: "",
   aiReviewApiKey: "",
-  qqGroupAdReviewServiceId: "default-main",
-  qqGroupAdReviewEnabled: false,
-  qqGroupAdReviewProvider: "deepseek",
-  qqGroupAdReviewApiUrl: "https://api.deepseek.com/chat/completions",
-  qqGroupAdReviewModel: "deepseek-v4-flash",
-  qqGroupAdReviewFallbackModels: "",
-  qqGroupAdReviewApiKey: "",
-  qqGroupAdReviewPeakEnabled: true,
-  qqGroupAdReviewPeakStart: "00:30",
-  qqGroupAdReviewPeakEnd: "08:30",
-  qqGroupAdReviewPeakServiceId: "default-main",
-  qqGroupAdReviewPeakModel: "",
-  qqGroupAdReviewSystemPrompt: "",
-  qqGroupAdReviewUserPrompt: "",
   imageReviewServiceId: "default-main",
   imageReviewProvider: "deepseek",
   imageReviewEnabled: false,
@@ -717,7 +583,6 @@ const form = reactive<SiteConfig>({
   videoReviewUserPrompt: "",
   videoReviewConcurrency: 1,
   aiReviewThreshold: 24,
-  qqGroupAdReviewThreshold: 85,
   imageReviewThreshold: 36,
   videoReviewThreshold: 36,
   aiEditSimilarityThreshold: 0,
@@ -767,24 +632,6 @@ async function loadConfig() {
   }
 }
 
-/** 高峰模型下拉里列出所选服务的模型目录；读不到时仍可手动输入。 */
-async function loadPeakModels() {
-  const service = form.aiServices.find((item) => item.id === form.qqGroupAdReviewPeakServiceId);
-  if (!service?.apiUrl.trim() || peakModels.value[service.id]) return;
-  const [probe] = await adminApi.probeAiServices(
-    [{ id: service.id, provider: service.provider, apiUrl: service.apiUrl, apiKey: service.apiKey }],
-    { timeout: 45_000, suppressErrorMessage: true, preserveResponseCache: true },
-  ).catch(() => []);
-  if (probe?.ok) peakModels.value = { ...peakModels.value, [service.id]: probe.models };
-}
-
-function peakModelOptions() {
-  return Array.from(new Set([
-    ...(peakModels.value[form.qqGroupAdReviewPeakServiceId] || []),
-    form.qqGroupAdReviewPeakModel,
-  ].filter(Boolean)));
-}
-
 async function loadPromptDefaults() {
   const seq = ++promptDefaultsLoadSeq;
   loadingPromptDefaults.value = true;
@@ -819,15 +666,6 @@ async function saveConfig() {
       forumAiAnswerMinConfidence: form.forumAiAnswerMinConfidence,
       aiReviewEnabled: form.aiReviewEnabled,
       aiReviewFallbackModels: form.aiReviewFallbackModels,
-      qqGroupAdReviewEnabled: form.qqGroupAdReviewEnabled,
-      qqGroupAdReviewFallbackModels: form.qqGroupAdReviewFallbackModels,
-      qqGroupAdReviewPeakEnabled: form.qqGroupAdReviewPeakEnabled,
-      qqGroupAdReviewPeakStart: form.qqGroupAdReviewPeakStart,
-      qqGroupAdReviewPeakEnd: form.qqGroupAdReviewPeakEnd,
-      qqGroupAdReviewPeakServiceId: form.qqGroupAdReviewPeakServiceId,
-      qqGroupAdReviewPeakModel: form.qqGroupAdReviewPeakModel,
-      qqGroupAdReviewSystemPrompt: form.qqGroupAdReviewSystemPrompt,
-      qqGroupAdReviewUserPrompt: form.qqGroupAdReviewUserPrompt,
       imageReviewEnabled: form.imageReviewEnabled,
       imageReviewFallbackModels: form.imageReviewFallbackModels,
       imageReviewSystemPrompt: form.imageReviewSystemPrompt,
@@ -840,7 +678,6 @@ async function saveConfig() {
       videoReviewUserPrompt: form.videoReviewUserPrompt,
       videoReviewConcurrency: form.videoReviewConcurrency,
       aiReviewThreshold: form.aiReviewThreshold,
-      qqGroupAdReviewThreshold: form.qqGroupAdReviewThreshold,
       imageReviewThreshold: form.imageReviewThreshold,
       videoReviewThreshold: form.videoReviewThreshold,
       aiEditSimilarityThreshold: form.aiEditSimilarityThreshold,
@@ -857,7 +694,7 @@ async function saveConfig() {
   }
 }
 
-function applyPromptDefaults(scope: "text" | "qq-group-ad" | "image" | "video" | "all") {
+function applyPromptDefaults(scope: "text" | "image" | "video" | "all") {
   if (!promptDefaults.value) {
     ElMessage.warning(promptDefaultsLoadError.value || "默认 Prompt 暂不可用");
     return;
@@ -871,10 +708,6 @@ function applyPromptDefaults(scope: "text" | "qq-group-ad" | "image" | "video" |
     form.aiEditSimilaritySystemPrompt = defaults.aiEditSimilaritySystemPrompt;
     form.aiEditSimilarityUserPrompt = defaults.aiEditSimilarityUserPrompt;
   }
-  if (scope === "qq-group-ad" || scope === "all") {
-    form.qqGroupAdReviewSystemPrompt = defaults.qqGroupAdReviewSystemPrompt;
-    form.qqGroupAdReviewUserPrompt = defaults.qqGroupAdReviewUserPrompt;
-  }
   if (scope === "image" || scope === "all") {
     form.imageReviewSystemPrompt = defaults.imageReviewSystemPrompt;
     form.imageReviewUserPrompt = defaults.imageReviewUserPrompt;
@@ -885,13 +718,11 @@ function applyPromptDefaults(scope: "text" | "qq-group-ad" | "image" | "video" |
   }
   const scopeLabel = scope === "text"
     ? "文字"
-    : scope === "qq-group-ad"
-      ? "QQ群广告过滤"
-      : scope === "image"
-        ? "图片"
-        : scope === "video"
-          ? "视频"
-          : "全部";
+    : scope === "image"
+      ? "图片"
+      : scope === "video"
+        ? "视频"
+        : "全部";
   ElMessage.success(scope === "all" ? "已恢复全部默认 Prompt，记得保存审核配置" : `已恢复${scopeLabel}默认 Prompt，记得保存审核配置`);
 }
 
@@ -903,11 +734,6 @@ async function resetTextPrompts() {
 async function resetImagePrompts() {
   if (!promptDefaults.value) await loadPromptDefaults();
   applyPromptDefaults("image");
-}
-
-async function resetQqGroupAdPrompts() {
-  if (!promptDefaults.value) await loadPromptDefaults();
-  applyPromptDefaults("qq-group-ad");
 }
 
 async function resetVideoPrompts() {

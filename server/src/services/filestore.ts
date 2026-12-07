@@ -13,6 +13,8 @@ import { hasToolContentManagePermission, hasToolManagerPermission } from "./serv
 import { getSiteFilingNumber, getSiteOrigin } from "./siteSettings";
 import { verifyToken } from "../utils/jwt";
 import { requestAiJson } from "./topicAiReview";
+import { filestoreNamingData } from "./filestoreNaming";
+import { buildTaskDraftMessages, parseTaskDraft } from "./filestoreTaskDraft";
 import {
   createRemoteMediaUploadSession,
   deleteMediaAsset,
@@ -28,7 +30,7 @@ import {
 } from "./oneDriveChina";
 import { getMediaStorageRuntimeConfig } from "./storageConfig";
 import { repairFileCollectTaskFilenames } from "./fileCollectFilenameRepair";
-import { notifyFileCollectSubmissionForQqBot } from "./toolQqReminders";
+import { notifyFileCollectSubmission } from "./toolReminders";
 import {
   buildOfficeViewerUrl,
   canUseOfficeWebViewer,
@@ -1123,7 +1125,7 @@ async function rerenameFilestoreTaskFiles(taskId: number, renameTemplate: string
     const total = submission.files.length;
     for (let index = 0; index < submission.files.length; index += 1) {
       const file = submission.files[index];
-      const storedName = renderStoredName(renameTemplate, data, file.originalName, index + 1, total);
+      const storedName = renderStoredName(renameTemplate, filestoreNamingData(data, parseJsonAnswers(submission.answers)), file.originalName, index + 1, total);
       if (storedName === file.storedName) {
         result.unchanged += 1;
         continue;
@@ -1671,7 +1673,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
       const fileRows = [];
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index];
-        const storedName = renderStoredName(task.renameTemplate, data, file.originalname, index + 1, files.length);
+        const storedName = renderStoredName(task.renameTemplate, filestoreNamingData(data, answers), file.originalname, index + 1, files.length);
         const relativePath = directFileIndexes.has(index)
           ? buildFileCollectRemoteRelativePath(task.id, submission.id, index + 1, storedName)
           : buildFileCollectRelativePath(task.id, `${submission.id}-${index + 1}-${randomUUID()}-${safeStoredFilename(storedName)}`);
@@ -1854,7 +1856,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
         return oldPaths;
       });
       await Promise.all(stalePaths.map((item) => unlinkFileCollectPath(item)));
-      await notifyFileCollectSubmissionForQqBot({
+      await notifyFileCollectSubmission({
         task: submission.task,
         submission: {
           id: submission.id,
@@ -1863,7 +1865,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
           data: submission.data,
         },
         fileCount: submission.files.length,
-      }).catch((error) => console.warn("[filestore] qqbot reminder failed", error));
+      }).catch((error) => console.warn("[filestore] reminder failed", error));
       res.json({
         ok: true,
         id: submission.id,
@@ -1928,7 +1930,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
         const fileRows = [];
         for (let index = 0; index < uploadedFiles.length; index += 1) {
           const file = uploadedFiles[index];
-          const storedName = renderStoredName(task.renameTemplate, data, file.originalname, index + 1, uploadedFiles.length);
+          const storedName = renderStoredName(task.renameTemplate, filestoreNamingData(data, answers), file.originalname, index + 1, uploadedFiles.length);
           const physicalName = `${submission.id}-${index + 1}-${randomUUID()}-${safeStoredFilename(storedName)}`;
           const relativePath = buildFileCollectRelativePath(task.id, physicalName);
           await saveUploadedFileCollectAsset(relativePath, file);
@@ -1954,7 +1956,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
         return { submission, files: fileRows, oldPaths };
       });
       await Promise.all(result.oldPaths.map((item) => unlinkFileCollectPath(item)));
-      await notifyFileCollectSubmissionForQqBot({
+      await notifyFileCollectSubmission({
         task,
         submission: {
           id: result.submission.id,
@@ -1963,7 +1965,7 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
           data: result.submission.data,
         },
         fileCount: result.files.length,
-      }).catch((error) => console.warn("[filestore] qqbot reminder failed", error));
+      }).catch((error) => console.warn("[filestore] reminder failed", error));
       res.json({
         ok: true,
         id: result.submission.id,
@@ -2170,6 +2172,33 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
       displayName: item.nickname || item.username,
       role: item.role,
     })));
+    return true;
+  }
+  if (req.method === "POST" && target === "/api/platform/ai/task-draft") {
+    if (!user?.userId) {
+      res.status(401).json({ error: "请先登录平台账号" });
+      return true;
+    }
+    await new Promise<void>((resolve, reject) => {
+      express.json()(req, res, (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+    const prompt = String(req.body?.prompt || "").trim();
+    if (!prompt) {
+      res.status(400).json({ error: "先说说你要收什么" });
+      return true;
+    }
+    try {
+      const { content } = await requestAiJson(buildTaskDraftMessages(prompt), {
+        maxTokens: 1200,
+        promptCacheScope: "filestore-task-draft",
+      });
+      res.json(parseTaskDraft(content, prompt));
+    } catch (error: any) {
+      res.status(502).json({ error: "AI 暂时没响应，可以先自己填，或稍后再试" });
+    }
     return true;
   }
   if (req.method === "POST" && target === "/api/platform/ai/regex") {
