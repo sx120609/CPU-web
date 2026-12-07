@@ -457,7 +457,7 @@ export function preferredGptModel(models: readonly string[], catalog?: Pick<Rela
 }
 
 /** 没选过模型的默认用这个（2026-12-07 起，用户要求）。 */
-export const DEFAULT_RELAY_MODEL = "deepseek-v4.1-flash";
+export const DEFAULT_RELAY_MODEL = "deepseek-v4.1-flash-1017";
 
 /**
  * 密钥里没有 DEFAULT_RELAY_MODEL 时的替补：版本号最高的 DeepSeek Flash，同一版本优先不带日期后缀的。

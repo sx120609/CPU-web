@@ -158,11 +158,12 @@ test("停在旧默认（列表第一个）上的老记录当作没选过；之�
   assert.equal(isLegacyDefaultModel({ model: "", updatedAt: before }, models), false);
 });
 
-test("默认用 DeepSeek V4.1 Flash；密钥里没有就用最新的 Flash，再没有才用 GPT", () => {
+test("默认用 DeepSeek V4.1 Flash 1017；密钥里没有就用最新的 Flash，再没有才用 GPT", () => {
   const models = ["deepseek-v4-flash-0731", "deepseek-v4-pro", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017", "gpt-6.2-sol"];
-  assert.equal(pickDefaultRelayModel(models, { defaultModel: "" }), "deepseek-v4.1-flash");
+  assert.equal(pickDefaultRelayModel(models, { defaultModel: "" }), "deepseek-v4.1-flash-1017");
+  assert.equal(pickDefaultRelayModel(["deepseek-v4-flash-0731", "deepseek-v4.1-flash", "gpt-6.2-sol"], { defaultModel: "" }), "deepseek-v4.1-flash", "没有 1017 用同代的 Flash");
   assert.equal(preferredDeepSeekFlash(["deepseek-v4-flash-0731", "deepseek-v4.1-flash-1017"]), "deepseek-v4.1-flash-1017");
-  assert.equal(preferredDeepSeekFlash(["deepseek-v4.1-flash-1017", "deepseek-v4.2-flash", "deepseek-v4.2-flash-1201"]), "deepseek-v4.2-flash", "同一版本先不带日期的");
+  assert.equal(preferredDeepSeekFlash(["deepseek-v4.1-flash", "deepseek-v4.2-flash", "deepseek-v4.2-flash-1201"]), "deepseek-v4.2-flash", "同一版本先不带日期的");
   assert.equal(preferredDeepSeekFlash(["deepseek-v4-pro", "gpt-6.2-sol"]), "");
   assert.equal(pickDefaultRelayModel(["deepseek-v4-pro", "gpt-6.2-sol"], { defaultModel: "" }), "gpt-6.2-sol");
   assert.equal(pickDefaultRelayModel(models, { defaultModel: "gpt-6.2-sol" }), "gpt-6.2-sol", "后台指定的优先");
@@ -170,7 +171,7 @@ test("默认用 DeepSeek V4.1 Flash；密钥里没有就用最新的 Flash，再
 });
 
 test("系统给的默认跟着换，用户自己选的不动；老记录停在 GPT 默认上的当作没选过", () => {
-  const models = ["deepseek-v4.1-flash", "claude-fable-5", "gpt-6.2-sol"];
+  const models = ["deepseek-v4.1-flash-1017", "claude-fable-5", "gpt-6.2-sol"];
   const at = new Date("2026-12-07T12:00:00+08:00");
   assert.equal(isAutoPickedModel({ model: "gpt-6.2-sol", updatedAt: at, modelPicked: true }, models), false);
   assert.equal(isAutoPickedModel({ model: "claude-fable-5", updatedAt: at, modelPicked: false }, models), true);

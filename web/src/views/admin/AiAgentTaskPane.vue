@@ -55,7 +55,7 @@
             <el-input v-model="modelsText" type="textarea" :rows="4" placeholder="claude-sonnet-5-5&#10;gpt-6-sol&#10;deepseek-v4-pro" />
           </label>
           <div class="field-stack">
-            <label><span>默认模型（空着用 DeepSeek V4.1 Flash，密钥里没有就用最新一代的 GPT）</span><el-input v-model="form.relay.defaultModel" maxlength="120" /></label>
+            <label><span>默认模型（空着用 deepseek-v4.1-flash-1017，密钥里没有就用最新的 DeepSeek Flash，再没有用最新一代的 GPT）</span><el-input v-model="form.relay.defaultModel" maxlength="120" /></label>
             <el-checkbox v-model="form.relay.restrictModels">只许用推荐列表里的模型</el-checkbox>
           </div>
         </div>
