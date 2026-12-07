@@ -810,7 +810,10 @@ async function runAssistantWake(userId: number, input: WakeInput): Promise<WakeD
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { nickname: true, role: true, schoolId: true } });
   if (!user || !agentTaskAllowedFor(config, isPlatformAdmin(user))) return null;
   const saved = await getUserRelayKey(userId);
-  if (!saved?.model) return null;
+  if (!saved) return null;
+  const models = await listUserRelayModels(userId).catch(() => null);
+  if (models) saved.model = await settleUserRelayModel(userId, saved, models, config.relay, await getRelayCatalog(config.relay));
+  if (!saved.model) return null;
   const resolved = await resolveTaskRoute({ userId, keySource: "own", model: saved.model });
   // 自己醒来看一眼是小事：用户没给这个模型选过档位时用它最低的一档，省时间也省钱
   const effort = resolved.effort ?? modelEffortLevels(saved.model)?.[0];
@@ -1146,10 +1149,14 @@ async function resolveTaskSource(actor: AgentTaskActor, config: AgentTaskConfig,
     return { keySource: "platform", model: platform.model };
   }
   if (!saved) throw Errors.badRequest(`先填上你在${config.relay.name}的密钥，任务用它来调用模型`);
-  const model = (input.model || saved.model || "").trim();
-  if (!model) throw Errors.badRequest("先选一个模型");
   // 模型列表取得到就核对一下；中转站一时连不上不拦着，真用不了任务会停下来说明
   const models = await listUserRelayModels(actor.userId).catch(() => null);
+  // 没指定模型（拾小间、定时任务）：系统给的默认跟着现在的默认走
+  const fallback = !input.model?.trim() && models
+    ? await settleUserRelayModel(actor.userId, saved, models, config.relay, await getRelayCatalog(config.relay))
+    : saved.model;
+  const model = (input.model || fallback || "").trim();
+  if (!model) throw Errors.badRequest("先选一个模型");
   if (models && !models.includes(model)) throw Errors.badRequest("这个密钥用不了这个模型，换一个");
   return { keySource: "own", model };
 }

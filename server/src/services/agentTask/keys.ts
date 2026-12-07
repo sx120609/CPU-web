@@ -296,7 +296,15 @@ export async function fetchRelayKeyStatus(relay: AgentTaskRelay, key: string): P
   return describeRelayKeyStatus(usage, billing, catalog?.quotaPerUnit ?? DEFAULT_QUOTA_PER_UNIT);
 }
 
-export interface UserRelayKey { key: string; model: string; hint: string; updatedAt: Date; efforts: Record<string, ReasoningEffort> }
+export interface UserRelayKey {
+  key: string;
+  model: string;
+  /** 模型是用户自己选的（true）、系统给的默认（false），还是分不清的老记录（null）。 */
+  modelPicked: boolean | null;
+  hint: string;
+  updatedAt: Date;
+  efforts: Record<string, ReasoningEffort>;
+}
 
 /** 存着的每个模型的推理强度；坏数据和这个模型不认的档位都丢掉。 */
 export function parseModelEfforts(raw: string | null | undefined): Record<string, ReasoningEffort> {
@@ -321,7 +329,7 @@ export async function getUserRelayKey(userId: number): Promise<UserRelayKey | nu
   if (!row) return null;
   try {
     const { value } = decryptJwxtSensitiveJson<{ key: string }>(PURPOSE, contextOf(userId), row.keyCipher);
-    return value?.key ? { key: value.key, model: row.model, hint: row.hint, updatedAt: row.updatedAt, efforts: parseModelEfforts(row.efforts) } : null;
+    return value?.key ? { key: value.key, model: row.model, modelPicked: row.modelPicked, hint: row.hint, updatedAt: row.updatedAt, efforts: parseModelEfforts(row.efforts) } : null;
   } catch {
     // 加密密钥轮换过、解不开：当作没存，让用户重新贴一次
     return null;
@@ -448,7 +456,32 @@ export function preferredGptModel(models: readonly string[], catalog?: Pick<Rela
   return best?.id ?? "";
 }
 
-/** 用哪个模型：用户选过的 → 后台指定的默认 → GPT → 列表里的第一个。 */
+/** 没选过模型的默认用这个（2026-12-07 起，用户要求）。 */
+export const DEFAULT_RELAY_MODEL = "deepseek-v4.1-flash";
+
+/**
+ * 密钥里没有 DEFAULT_RELAY_MODEL 时的替补：版本号最高的 DeepSeek Flash，同一版本优先不带日期后缀的。
+ * 中转站以后上了更新的 Flash、下了旧的，都不用改代码。
+ */
+export function preferredDeepSeekFlash(models: readonly string[]) {
+  if (models.includes(DEFAULT_RELAY_MODEL)) return DEFAULT_RELAY_MODEL;
+  let best: { id: string; version: number; dated: boolean } | null = null;
+  for (const id of models) {
+    const match = /^deepseek-v(\d+(?:\.\d+)?)-flash(-\d+)?$/iu.exec(id);
+    if (!match) continue;
+    const version = Number(match[1]);
+    const dated = Boolean(match[2]);
+    if (!best
+      || version > best.version
+      || (version === best.version && best.dated && !dated)
+      || (version === best.version && best.dated === dated && id.localeCompare(best.id) > 0)) {
+      best = { id, version, dated };
+    }
+  }
+  return best?.id ?? "";
+}
+
+/** 用哪个模型：用户选过的 → 后台指定的默认 → DeepSeek Flash → GPT → 列表里的第一个。 */
 export function pickDefaultRelayModel(
   models: string[],
   relay: Pick<AgentTaskRelay, "defaultModel">,
@@ -457,7 +490,7 @@ export function pickDefaultRelayModel(
 ) {
   if (preferred && models.includes(preferred)) return preferred;
   if (relay.defaultModel && models.includes(relay.defaultModel)) return relay.defaultModel;
-  return preferredGptModel(models, catalog) || (models[0] ?? "");
+  return preferredDeepSeekFlash(models) || preferredGptModel(models, catalog) || (models[0] ?? "");
 }
 
 /**
@@ -470,18 +503,42 @@ export function isLegacyDefaultModel(saved: Pick<UserRelayKey, "model" | "update
   return Boolean(saved.model) && saved.updatedAt.getTime() < LEGACY_DEFAULT_BEFORE && saved.model === models[0];
 }
 
-/** 这个用户现在该用的模型。停在旧默认上的老记录顺手改成新的默认，只改这一次。 */
+/**
+ * 存着的模型是不是系统给的默认（默认改了要跟着换）。新记录看 modelPicked；
+ * 分不清的老记录：停在更早的默认（列表第一个）或 GPT 默认上的，当作没选过。
+ */
+export function isAutoPickedModel(
+  saved: Pick<UserRelayKey, "model" | "updatedAt" | "modelPicked">,
+  models: readonly string[],
+  catalog?: Pick<RelayCatalog, "models"> | null,
+) {
+  if (saved.modelPicked === true) return false;
+  if (saved.modelPicked === false) return true;
+  if (!saved.model) return true;
+  return isLegacyDefaultModel(saved, models) || saved.model === preferredGptModel(models, catalog);
+}
+
+/** 这个用户现在该用的模型。用户自己选的不动；系统给的默认跟着现在的默认走，顺手写回去。 */
 export async function settleUserRelayModel(
   userId: number,
-  saved: Pick<UserRelayKey, "model" | "updatedAt">,
+  saved: Pick<UserRelayKey, "model" | "updatedAt" | "modelPicked">,
   models: string[],
   relay: Pick<AgentTaskRelay, "defaultModel">,
   catalog?: Pick<RelayCatalog, "models"> | null,
 ) {
-  if (!isLegacyDefaultModel(saved, models)) return pickDefaultRelayModel(models, relay, saved.model, catalog);
+  if (!models.length) return saved.model;
+  if (!isAutoPickedModel(saved, models, catalog)) {
+    if (saved.modelPicked === null) {
+      await prisma.userAiKey.update({ where: { userId }, data: { modelPicked: true } }).catch(() => undefined);
+      saved.modelPicked = true;
+    }
+    return pickDefaultRelayModel(models, relay, saved.model, catalog);
+  }
   const next = pickDefaultRelayModel(models, relay, "", catalog);
-  if (next && next !== saved.model) {
-    await prisma.userAiKey.update({ where: { userId }, data: { model: next } }).catch(() => undefined);
+  if (next && (next !== saved.model || saved.modelPicked !== false)) {
+    await prisma.userAiKey.update({ where: { userId }, data: { model: next, modelPicked: false } }).catch(() => undefined);
+    saved.model = next;
+    saved.modelPicked = false;
   }
   return next || saved.model;
 }
@@ -504,12 +561,13 @@ export async function saveUserRelayKey(userId: number, rawKey: string, model = "
   const models = arrangeRelayModels(available, config.relay, { limits, catalog });
   if (!models.length) throw Errors.badRequest(`这个密钥在${config.relay.name}里没有可用的对话模型：到那边看看密钥的分组和模型限制`);
   const chosen = pickDefaultRelayModel(models, config.relay, model.trim(), catalog);
+  const modelPicked = Boolean(model.trim()) && chosen === model.trim();
   const keyCipher = encryptJwxtSensitiveJson(PURPOSE, contextOf(userId), { key });
   const hint = relayKeyHint(key);
   await prisma.userAiKey.upsert({
     where: { userId },
-    create: { userId, keyCipher, hint, model: chosen },
-    update: { keyCipher, hint, model: chosen },
+    create: { userId, keyCipher, hint, model: chosen, modelPicked },
+    update: { keyCipher, hint, model: chosen, modelPicked },
   });
   modelCache.set(userId, { at: Date.now(), models: available, limits });
   recentGroupsCache.delete(userId);
@@ -520,7 +578,7 @@ export async function setUserRelayModel(userId: number, model: string) {
   const models = await listUserRelayModels(userId);
   const wanted = model.trim();
   if (!models.includes(wanted)) throw Errors.badRequest("这个密钥用不了这个模型，换一个");
-  await prisma.userAiKey.update({ where: { userId }, data: { model: wanted } });
+  await prisma.userAiKey.update({ where: { userId }, data: { model: wanted, modelPicked: true } });
   return { model: wanted };
 }
 
