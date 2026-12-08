@@ -43,6 +43,9 @@ import {
 } from "../services/academicIdentityDetection";
 import { I_SERVICE_ICON_PATH_PATTERN } from "../services/jwxtClient";
 import { JWXT_TRANSCRIPT_VARIANTS, jwxtRecordsArgsSchema, shanghaiToday } from "../services/jwxtRecords";
+import { JWXT_SOURCE_CACHE_REVISION, jwxtRecordsCacheKey, jwxtTokenCacheId } from "../services/jwxtCacheKeys";
+import { loadStudentExams, parseGroupParams, saveClassExamChoice } from "../services/studentExams";
+import { findClassExamSchedule, listScheduleClasses } from "../services/classExamSchedule";
 import {
   beginLogin,
   submitLogin,
@@ -51,7 +54,6 @@ import {
   getSchedule,
   getGrades,
   getMidtermGrades,
-  getExams,
   getProgress,
   getPyfa,
   getRecords,
@@ -82,7 +84,6 @@ const JWXT_STATUS_CACHE_TTL_MS = 60_000;
 const JWXT_IDENTITY_CACHE_TTL_MS = 5 * 60_000;
 const JWXT_GRADES_CACHE_TTL_MS = 30 * 60_000;
 const JWXT_MIDTERM_CACHE_TTL_MS = 30 * 60_000;
-const JWXT_EXAMS_CACHE_TTL_MS = 30 * 60_000;
 const JWXT_PROGRESS_CACHE_TTL_MS = 30 * 60_000;
 const JWXT_PYFA_CACHE_TTL_MS = 6 * 60 * 60_000;
 const JWXT_IAPPS_CACHE_TTL_MS = 60 * 60_000;
@@ -90,7 +91,6 @@ const JWXT_RECORDS_CACHE_TTL_MS = 30 * 60_000;
 const JWXT_FREE_ROOMS_CACHE_TTL_MS = 5 * 60_000;
 const JWXT_IAPP_ICON_CACHE_TTL_MS = 7 * 24 * 60 * 60_000;
 const JWXT_IDENTITY_CACHE_REVISION = "probe-v4";
-const JWXT_SOURCE_CACHE_REVISION = "source-v8";
 // 期中成绩改读新站“课程期中成绩查询”（qzcjcx_list_10316）后换一版缓存。
 const JWXT_MIDTERM_CACHE_REVISION = "qzcjcx-10316";
 const GRAD_SCHEDULE_DEBUG_BINDTERM_CANDIDATES = [
@@ -116,10 +116,6 @@ function getToken(req: any): string | null {
   // 回 401 会让客户端清掉授权、去重新登录。文案里不能有“失效”“重新授权”这类字眼。
   if (!token && req.browserSessionUnavailable) throw Errors.unavailable("教务会话暂时无法读取，请稍后重试");
   return token;
-}
-
-function jwxtTokenCacheId(token: string) {
-  return crypto.createHash("sha256").update(token).digest("hex").slice(0, 24);
 }
 
 // 服务端只存着会话，并不知道学校那边是不是已经过期；状态检查以前只看存储，
@@ -807,19 +803,64 @@ jwxtRouter.get("/midterm-grades", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/** 考试（GET 接口，内部 POST 查询） */
-jwxtRouter.get("/exams", async (req, res, next) => {
+/**
+ * 考试安排：教务“考试安排查询”的结果，加上学校公布的按班级考试日程里对到本人的（见 services/studentExams.ts）。
+ * classId、group（“课程编号:分级班”，可多个）是客户端记着的班级和分级班选择，优先于账号存过的。
+ */
+jwxtRouter.get("/exams", authOptional, async (req: any, res, next) => {
   try {
     const t = getToken(req);
     if (!t) throw Errors.unauthorized("请先登录教务系统");
     const semester = req.query.semester ? String(req.query.semester) : "";
     const type = req.query.type ? String(req.query.type) : "";
-    const cacheId = jwxtTokenCacheId(t);
-    const parsed = await withCache("jwxt-exams", [JWXT_SOURCE_CACHE_REVISION, cacheId, semester || "_", type || "_"], JWXT_EXAMS_CACHE_TTL_MS, async () => getExams(t, { semester, type }));
-    res.setHeader("Cache-Control", "private, max-age=1800, stale-while-revalidate=604800");
+    const parsed = await loadStudentExams({
+      token: t,
+      schoolId: requestSchoolId(req),
+      userId: req.user?.userId ?? null,
+      semester,
+      type,
+      classCode: queryText(req.query.classId) ?? null,
+      groups: parseGroupParams(req.query.group),
+      refresh: req.query.refresh === "1" || req.query.refresh === "true",
+    });
+    // 按班级的部分会随选择变化，浏览器只短暂缓存。
+    res.setHeader("Cache-Control", parsed.classSchedule ? "private, max-age=60" : "private, max-age=1800, stale-while-revalidate=604800");
     ok(res, { parsed, source: parsed.source });
   } catch (e) { next(e); }
 });
+
+/** 按班级考试日程里的全部班级，给学生手动选班用。日程是学校公开发布的，不需要教务会话。 */
+jwxtRouter.get("/exams/classes", authOptional, async (req, res, next) => {
+  try {
+    const schedule = findClassExamSchedule(getSchool(requestSchoolId(req)).classExamSchedules, String(req.query.schedule ?? ""));
+    if (!schedule) throw Errors.notFound("这份考试安排已经下线");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    ok(res, { id: schedule.id, classes: listScheduleClasses(schedule) });
+  } catch (e) { next(e); }
+});
+
+/** 记下学生选的班级和分级班（classId 为 null 表示改回自动识别），拾间AI、考前提醒和其他设备也照这个排。 */
+jwxtRouter.put(
+  "/exams/class-choice",
+  authRequired,
+  validate(z.object({
+    scheduleId: z.string().trim().min(1).max(64),
+    classId: z.string().trim().regex(/^\d{8}$/).nullable(),
+    groups: z.record(z.string().max(20), z.string().max(8)).optional(),
+  })),
+  async (req: any, res, next) => {
+    try {
+      const choice = await saveClassExamChoice({
+        schoolId: requestSchoolId(req),
+        userId: req.user.userId,
+        scheduleId: req.body.scheduleId,
+        classCode: req.body.classId,
+        groups: req.body.groups,
+      });
+      ok(res, { classId: choice.classCode, groups: choice.groups });
+    } catch (e) { next(e); }
+  },
+);
 
 /** Phase 2 用：登录后批量抓取若干预设页面，全部落盘 .debug/。
  *  开发期供本人手动跑，用于摸清页面结构。
@@ -970,18 +1011,7 @@ jwxtRouter.get("/records", authOptional, securityRateLimit("jwxt-records", 90, 6
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const parsed = await withCache(
       "jwxt-records",
-      [
-        JWXT_SOURCE_CACHE_REVISION,
-        jwxtTokenCacheId(t),
-        args.kind,
-        args.semester || "_",
-        args.date || "_",
-        args.scope || "_",
-        args.keyword || "_",
-        args.grade || "_",
-        args.major || "_",
-        args.classId || "_",
-      ],
+      jwxtRecordsCacheKey(t, args),
       args.kind === "free-rooms" ? JWXT_FREE_ROOMS_CACHE_TTL_MS : JWXT_RECORDS_CACHE_TTL_MS,
       async () => getRecords(t, args),
       { refresh },

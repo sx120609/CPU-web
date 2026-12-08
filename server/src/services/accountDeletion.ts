@@ -15,6 +15,9 @@ import { eraseWorkshopAccountData, lockWorkshopAuthor, revokeWorkshopAccountWork
 import { removeWorkshopPackage } from "./workshopPackage";
 import { deleteTreeholeImageFile } from "./treehole";
 import { schoolDriverFor } from "../schools/drivers";
+import { listSchools } from "../schools/registry";
+import { deleteCachedKeys } from "./cache";
+import { classExamChoiceKey } from "./jwxtCacheKeys";
 
 export const ACCOUNT_DELETION_CONFIRMATION = "删除我的账户";
 type DeletionPayload = { username: string; schoolId?: string; tokens: string[]; sessionKeys: string[]; mediaPaths: string[]; receipt: string; workshopPackageKeys?: string[]; treeholeImageKeys?: string[] };
@@ -249,6 +252,10 @@ export async function processAccountDeletion(id: string, dependencies: CleanupDe
     await dependencies.deleteVoiceHub(job.id, payload.receipt);
     cleanupStep = "cache";
     await invalidateForumCaches({ includeCourses: true });
+    // 考试安排里记在账号上的班级和分级班选择。
+    const choiceKeys = listSchools().flatMap((school) => (school.classExamSchedules ?? [])
+      .map((schedule) => classExamChoiceKey(school.id, job!.userId, schedule.id)));
+    if (choiceKeys.length) await deleteCachedKeys(...choiceKeys);
     await prisma.accountDeletionJob.update({ where: { id }, data: { status: "completed", phase: "completed", encryptedPayload: null, lastError: null, completedAt: new Date() } });
   } catch {
     await prisma.accountDeletionJob.update({ where: { id }, data: { status: "retry", lastError: cleanupStep, nextAttemptAt: new Date(Date.now() + Math.min(60, 2 ** Math.min(job.attempts, 6)) * 60_000) } });

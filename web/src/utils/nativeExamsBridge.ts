@@ -6,6 +6,7 @@ import { useSiteStore } from "@/stores/site";
 import { academicViewSet } from "@/utils/academicSystem";
 import { isNativeScheduleShell } from "@/utils/clientInfo";
 import { nativeScheduleAccountKey } from "@/utils/iosNextScheduleBridge";
+import { examClassChoiceParams, readExamClassChoice } from "@/components/jwxt/examClassChoice";
 
 /**
  * 原生 App 把考试安排画进课表用的入口：`window.CPUTimeNativeExams(request)`。
@@ -17,7 +18,8 @@ import { nativeScheduleAccountKey } from "@/utils/iosNextScheduleBridge";
  * - 本校教务没有考试安排（`academicViews` 里没有 `exams`）时 `supported: false`，原生不显示入口。
  * - 没登录教务时 `authenticated: false`、`list` 为空；教务暂时取不到时带 `error`，原生保留已有的。
  *
- * 和「考试安排」页走同一个接口（`GET /api/jwxt/exams`），没有新的服务端数据，也不落库。
+ * 和「考试」页走同一个接口（`GET /api/jwxt/exams`），带上本机记着的班级选择，结果一致；
+ * 学校公布的按班级考试日程排出来的考试也在 `list` 里。
  * 页面的登录状态还没恢复时先等它（最多 8 秒），等不到返回 `{ missing: true }`，和没有这个桥的
  * 旧网页一样。
  */
@@ -57,7 +59,9 @@ export function installNativeExamsBridge() {
     const account = nativeScheduleAccountKey();
     const semester = text(request?.semester, 40);
     try {
-      const result = await jwxt.withSessionRetry(() => jwxtApi.exams(semester ? { semester } : undefined, { silent: true }));
+      const choice = examClassChoiceParams(readExamClassChoice(auth.user?.id ? `u${auth.user.id}` : "guest"));
+      const params = { ...(semester ? { semester } : {}), ...choice };
+      const result = await jwxt.withSessionRetry(() => jwxtApi.exams(Object.keys(params).length ? params : undefined, { silent: true }));
       const parsed = (result?.parsed ?? {}) as { list?: unknown; currentSemester?: unknown };
       const list = (Array.isArray(parsed.list) ? parsed.list : []).slice(0, 200).flatMap((row) => {
         const item = row && typeof row === "object" ? row as Record<string, unknown> : {};

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getSchool } from "../src/schools/registry";
+import { applySchoolRows, getSchool } from "../src/schools/registry";
 import { completeSchoolPeriods } from "../src/schools/periods";
 import { normalizeAgendaItem, type AgendaItem } from "../src/shared/agenda";
 import { courseEditKey, type EditableScheduleCell } from "../src/shared/scheduleEdits";
@@ -105,13 +105,20 @@ test("runWithJwxtSession does not attach the SSO reauth card for site-only accou
 });
 
 test("exam lookup is gated on the school's academic views before touching the session", async () => {
-  assert.equal(schoolHasAcademicView({ schoolId: "cpu" }, "exams"), false);
+  // 药大的考试安排来自教务处公布的按班级考试日程。
+  assert.equal(schoolHasAcademicView({ schoolId: "cpu" }, "exams"), true);
   assert.equal(schoolHasAcademicView({ schoolId: "njmu" }, "exams"), true);
-  const tool = academicTools.find((item) => item.name === "academic_exams_and_midterm")!;
-  // 没有教务会话也不该请求静默恢复：药大不提供考试安排，只问考试时直接说明。
-  const result = await tool.execute({ includeMidterm: false }, makeCtx({ jwxtToken: null })) as { ok: boolean; errorCode: string };
-  assert.equal(result.ok, false);
-  assert.equal(result.errorCode, "UNSUPPORTED");
+  applySchoolRows([{ id: "plain", name: "某校", shortName: "某校", brandName: "某校拾间", tagline: "", enabled: true }], []);
+  try {
+    assert.equal(schoolHasAcademicView({ schoolId: "plain" }, "exams"), false);
+    const tool = academicTools.find((item) => item.name === "academic_exams_and_midterm")!;
+    // 没有教务会话也不该请求静默恢复：学校不提供考试安排时，只问考试就直接说明。
+    const result = await tool.execute({ includeMidterm: false }, makeCtx({ schoolId: "plain", jwxtToken: null })) as { ok: boolean; errorCode: string };
+    assert.equal(result.ok, false);
+    assert.equal(result.errorCode, "UNSUPPORTED");
+  } finally {
+    applySchoolRows([], []);
+  }
 });
 
 // ============ 成绩 ============

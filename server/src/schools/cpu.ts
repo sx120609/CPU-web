@@ -1,5 +1,6 @@
 import { SCHOOL_MODULE_KEYS } from "./catalog";
 import type { SchoolProfile } from "./registry";
+import { cpuClassExamSchedules } from "./cpu/classExams";
 
 export const cpuSchool: SchoolProfile = {
   id: "cpu",
@@ -31,11 +32,12 @@ export const cpuSchool: SchoolProfile = {
     { no: 11, name: "第11节", start: "20:20", end: "21:05" },
     { no: 12, name: "第12节", start: "21:15", end: "22:00" },
   ],
-  // 药大教务的考试接口各学期都是空的，不列考试安排。
+  // 药大教务的考试接口各学期都是空的，考试安排按教务处公布的期末考试日程和学生所在班级排出来（classExamSchedules）。
   academicViews: [
-    "schedule", "grades", "midtermGrades", "levelExams", "transcript", "progress", "graduationAudit", "retake", "studentStatus",
+    "schedule", "grades", "midtermGrades", "levelExams", "exams", "transcript", "progress", "graduationAudit", "retake", "studentStatus",
     "pyfa", "selection", "freeRooms", "timetableSearch",
   ],
+  classExamSchedules: cpuClassExamSchedules,
   academicPortals: {
     undergraduate: "https://jwxt.cpu.edu.cn/jsxsd/sso.jsp",
     graduate: "http://ygl.cpu.edu.cn/gmis5/oauthLogin/zgyk",

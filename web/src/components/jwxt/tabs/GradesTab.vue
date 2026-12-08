@@ -5,7 +5,6 @@
     <template #level-exams="{ active: shown }">
       <RecordPane :sources="levelExamSources" :active="shown" empty-text="没有等级考试记录" />
     </template>
-    <template #exams><ExamsPane :data="null" /></template>
     <template #transcript="{ active: shown }"><TranscriptPane :active="shown" /></template>
   </JwxtSubViews>
 </template>
@@ -20,18 +19,16 @@ const GradesPane = defineAsyncComponent(() => import("@/components/jwxt/GradesPa
 const MidtermGradesPane = defineAsyncComponent(() => import("@/components/jwxt/MidtermGradesPane.vue"));
 const RecordPane = defineAsyncComponent(() => import("@/components/jwxt/records/RecordPane.vue"));
 const TranscriptPane = defineAsyncComponent(() => import("@/components/jwxt/records/TranscriptPane.vue"));
-const ExamsPane = defineAsyncComponent(() => import("@/components/jwxt/ExamsPane.vue"));
 
 defineProps<{ data: unknown; loading?: boolean; active?: boolean }>();
 
-// 子视图按学校档案里的教务视图清单显示。
+// 子视图按学校档案里的教务视图清单显示；考试安排单独放在「考试」标签。
 const academicViews = useAcademicViews();
 const views = computed(() => [
   { key: "courses", label: "课程成绩" },
   ...(academicViews.value.has("midtermGrades") ? [{ key: "midterm", label: "期中成绩" }] : []),
   ...(academicViews.value.has("transcript") ? [{ key: "transcript", label: "成绩单" }] : []),
   ...(academicViews.value.has("levelExams") ? [{ key: "level-exams", label: "等级考试" }] : []),
-  ...(academicViews.value.has("exams") ? [{ key: "exams", label: "考试安排" }] : []),
 ]);
 const emptyHint = computed(() => (
   academicViews.value.has("midtermGrades") ? "教务还没有公布期末成绩，已出的期中成绩可以在上方「期中成绩」里查看" : ""

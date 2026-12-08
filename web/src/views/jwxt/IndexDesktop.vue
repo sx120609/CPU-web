@@ -190,6 +190,10 @@
           <template #label><AppIcon name="chart" /> 成绩</template>
           <GradesTab :data="grades" :loading="tabLoading" :active="tab === 'grades'" />
         </el-tab-pane>
+        <el-tab-pane v-if="!isGraduateIdentity && showExamsTab" name="exams" lazy>
+          <template #label><AppIcon name="edit" /> 考试</template>
+          <ExamsPane :data="null" />
+        </el-tab-pane>
         <el-tab-pane v-if="!isGraduateIdentity && availableDataTabs.includes('progress')" name="progress" lazy>
           <template #label><AppIcon name="school" /> 学业</template>
           <ProgressTab :data="progress" :loading="tabLoading" :active="tab === 'progress'" />
@@ -240,6 +244,7 @@ import { useInjectedJwxtPage } from "./jwxtPage";
 const SchedulePane = defineAsyncComponent(() => import("@/components/jwxt/SchedulePane.vue"));
 const GradesTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/GradesTab.vue"));
 const ProgressTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/ProgressTab.vue"));
+const ExamsPane = defineAsyncComponent(() => import("@/components/jwxt/ExamsPane.vue"));
 const PyfaPane = defineAsyncComponent(() => import("@/components/jwxt/PyfaPane.vue"));
 const SelectionTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/SelectionTab.vue"));
 const LookupTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/LookupTab.vue"));
@@ -270,6 +275,7 @@ const {
   isDev,
   availableDataTabs,
   showPyfaTab,
+  showExamsTab,
   showSelectionTab,
   showLookupTab,
   hasJwxtTabs,

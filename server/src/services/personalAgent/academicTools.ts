@@ -3,9 +3,10 @@ import { z } from "zod";
 import { getSchool, type AcademicView } from "../../schools/registry";
 import { HttpError } from "../../utils/response";
 import { withCache } from "../cache";
+import { JWXT_SOURCE_CACHE_REVISION } from "../jwxtCacheKeys";
+import { loadStudentExams, type ClassScheduleSummary } from "../studentExams";
 import { classifyJwxtError, JWXT_AUTH_EXPIRED_CODE } from "../jwxtErrors";
 import {
-  getExams,
   getGrades,
   getMidtermGrades,
   getProgress,
@@ -27,11 +28,9 @@ import {
   type PersonalAgentToolDefinition,
 } from "./types";
 
-const JWXT_SOURCE_CACHE_REVISION = "source-v8";
 // 期中成绩改读新站“课程期中成绩查询”后换一版缓存，和 routes/jwxt.ts 保持一致。
 const JWXT_MIDTERM_CACHE_REVISION = "qzcjcx-10316";
 const GRADES_TTL_MS = 30 * 60_000;
-const EXAMS_TTL_MS = 30 * 60_000;
 const PROGRESS_TTL_MS = 30 * 60_000;
 const PYFA_TTL_MS = 6 * 60 * 60_000;
 const RECORDS_TTL_MS = 30 * 60_000;
@@ -152,6 +151,16 @@ function extractDateFromExamTime(examTime?: string): string | null {
   const match = examTime.match(/(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})/u);
   if (!match) return null;
   return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+}
+
+/** 按班级考试日程排出来的考试要说明来源；没认出班级时提示用户去「考试」里选。 */
+function classScheduleNoticeFor(summary: ClassScheduleSummary | undefined) {
+  if (!summary) return "";
+  const source = `考试安排按${summary.publisher} ${summary.publishedAt} 公布的《${summary.title}》日程`;
+  if (!summary.class) {
+    return `${source}按班级排，但还不知道用户在哪个班（教务课程里认不出来），只列出了能确定的部分；请提示用户到教务页「考试」标签选一下自己的班级。`;
+  }
+  return `${source}按用户的班级（${summary.class.name}）排出；arrangedFor 是对上的班级，“重修（补修）”的考场以任课老师确认为准。`;
 }
 
 function diffCalendarDays(fromYmd: string, toYmd: string): number {
@@ -352,12 +361,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
         const today = shanghaiNowParts(ctx.now).date;
         const [examsSettled, midtermSettled] = await Promise.allSettled([
           examsSupported
-            ? withCache(
-              "jwxt-exams",
-              [JWXT_SOURCE_CACHE_REVISION, cacheId, semester || "_", "_"],
-              EXAMS_TTL_MS,
-              () => getExams(token, { semester }),
-            )
+            ? loadStudentExams({ token, schoolId: ctx.schoolId, userId: ctx.userId, semester })
             : Promise.resolve(null),
           wantMidterm
             ? withCache(
@@ -373,7 +377,8 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
           midterm: wantMidterm ? midtermSettled : null,
         });
 
-        const examRows = examsSettled.status === "fulfilled" && examsSettled.value ? examsSettled.value.list : [];
+        const examsResult = examsSettled.status === "fulfilled" ? examsSettled.value : null;
+        const examRows = examsResult?.list ?? [];
         const annotatedExams = examRows.map((exam) => {
           const examDate = extractDateFromExamTime(exam.examTime);
           return {
@@ -382,12 +387,18 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
               semester: exam.semester || semester || "",
               courseName: exam.courseName,
               examTime: exam.examTime || "待定",
-              location: exam.location || "待定",
+              location: exam.location || (
+                exam.arrangement === "pending" ? "按分级教学班安排，本人还没在教务页「考试」里选分级班"
+                  : exam.arrangement === "pendingClass" ? "各班考场不同，本人还没在教务页「考试」里选班级"
+                  : "待定"
+              ),
               seat: exam.seat || "",
               examType: exam.examType || exam.examName || "",
+              arrangedFor: exam.arrangedFor || "",
             }),
           };
         });
+        const classScheduleNotice = classScheduleNoticeFor(examsResult?.classSchedule);
         const present = (item: (typeof annotatedExams)[number]) => ({ ...item.exam, daysUntil: item.daysUntil });
         const upcoming = annotatedExams
           .filter((item) => item.daysUntil === null || item.daysUntil >= 0)
@@ -410,6 +421,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
               upcomingExams: upcoming.slice(0, limit),
               finishedExamsCount: finished.length,
               recentFinishedExams: finished.slice(0, Math.min(limit, 5)),
+              ...(classScheduleNotice ? { classScheduleNotice } : {}),
             }
             : { examsNotice: "本校教务系统不提供考试安排查询，请提示用户以学院或教务处通知为准，不要猜测考试时间。" }),
           ...(wantMidterm

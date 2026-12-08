@@ -282,10 +282,24 @@ export const jwxtApi = {
       },
       ...(options?.silent ? ({ suppressErrorMessage: true } as any) : undefined),
     }),
-  exams: (params?: { semester?: string; type?: string }, options?: { silent?: boolean }) =>
+  /** classId、group（“课程编号:分级班”，逗号隔开）是本机记着的按班级考试安排的选择。 */
+  exams: (
+    params?: { semester?: string; type?: string; classId?: string; group?: string; refresh?: string },
+    options?: { silent?: boolean },
+  ) =>
     inst.get<unknown, JwxtDataResponse>("/exams", {
       params,
       ...(options?.silent ? ({ suppressErrorMessage: true } as any) : undefined),
+    }),
+  /** 按班级考试日程里的全部班级，手动选班用。 */
+  examClasses: (schedule: string) =>
+    inst.get<unknown, { id: string; classes: Array<{ code: string; name: string; grade: string }> }>("/exams/classes", {
+      params: { schedule },
+    }),
+  /** 把选的班级和分级班记到账号上（classId 为 null 表示改回自动识别）。 */
+  saveExamClassChoice: (body: { scheduleId: string; classId: string | null; groups: Record<string, string> }) =>
+    inst.put<unknown, { classId: string | null; groups: Record<string, string> }>("/exams/class-choice", body, {
+      ...({ suppressErrorMessage: true } as any),
     }),
   progress: (options?: { silent?: boolean }) => inst.get<unknown, JwxtDataResponse>("/progress", {
     ...(options?.silent ? ({ suppressErrorMessage: true } as any) : undefined),

@@ -80,6 +80,7 @@
           >
             <template v-if="visitedTabs.has(item.name)">
               <GradesTab v-if="item.name === 'grades'" :data="grades" :loading="tabLoading && tab === 'grades'" :active="tab === 'grades'" />
+              <ExamsPane v-else-if="item.name === 'exams'" :data="null" />
               <ProgressTab v-else-if="item.name === 'progress'" :data="progress" :loading="tabLoading && tab === 'progress'" :active="tab === 'progress'" />
               <PyfaPane v-else-if="item.name === 'pyfa'" :data="pyfa" :loading="tabLoading && tab === 'pyfa'" />
               <SelectionTab v-else-if="item.name === 'selection'" :active="tab === 'selection'" />
@@ -230,6 +231,7 @@ import {
   CircleCloseFilled,
   Clock,
   DataAnalysis,
+  EditPen,
   InfoFilled,
   Lock,
   Reading,
@@ -245,6 +247,7 @@ import PrivacyConsent from "@/components/common/PrivacyConsent.vue";
 import { useInjectedJwxtPage, type DataTab, type ExtraTab, type JwxtTab } from "./jwxtPage";
 const GradesTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/GradesTab.vue"));
 const ProgressTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/ProgressTab.vue"));
+const ExamsPane = defineAsyncComponent(() => import("@/components/jwxt/ExamsPane.vue"));
 const PyfaPane = defineAsyncComponent(() => import("@/components/jwxt/PyfaPane.vue"));
 const SelectionTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/SelectionTab.vue"));
 const LookupTab = defineAsyncComponent(() => import("@/components/jwxt/tabs/LookupTab.vue"));
@@ -266,6 +269,7 @@ const {
   forgetBusy,
   reauthorizeBusy,
   availableDataTabs,
+  showExamsTab,
   showSelectionTab,
   showLookupTab,
   academicDataUnavailable,
@@ -287,10 +291,11 @@ const {
   useManualCredentials,
 } = useInjectedJwxtPage();
 
-// 移动端课表在独立课表页，这里提供成绩、学业、培养方案、选课和全校查询。
+// 移动端课表在独立课表页，这里提供成绩、考试、学业、培养方案、选课和全校查询。
 type MobileTab = Exclude<DataTab, "schedule"> | ExtraTab;
 const tabMeta: Record<MobileTab, { label: string; icon: unknown }> = {
   grades: { label: "成绩", icon: DataAnalysis },
+  exams: { label: "考试", icon: EditPen },
   progress: { label: "学业", icon: School },
   pyfa: { label: "培养", icon: Reading },
   selection: { label: "选课", icon: Tickets },
@@ -299,6 +304,7 @@ const tabMeta: Record<MobileTab, { label: string; icon: unknown }> = {
 const visibleTabs = computed(() => {
   const names: MobileTab[] = availableDataTabs.value
     .filter((name): name is Exclude<DataTab, "schedule"> => name !== "schedule");
+  if (showExamsTab.value) names.splice(names.includes("grades") ? names.indexOf("grades") + 1 : 0, 0, "exams");
   if (showSelectionTab.value) names.push("selection");
   if (showLookupTab.value) names.push("lookup");
   return names.map((name) => ({ name, ...tabMeta[name] }));

@@ -17,9 +17,9 @@ import {
 } from "@/utils/jwxtTabCache";
 
 export type DataTab = Exclude<JwxtDataTab, "midterm">; // 期中成绩是成绩标签里的子视图，自己按需读取。
-// 选课、全校查询两个标签（以及成绩、学业里新增的视图）由各自的面板按需读取，不走这里的整页缓存。
-// 成绩、学业、选课是“我的”数据；开课查询、空教室查的是全校，单独放在“全校查询”。
-export type ExtraTab = "selection" | "lookup";
+// 考试、选课、全校查询几个标签（以及成绩、学业里新增的视图）由各自的面板按需读取，不走这里的整页缓存。
+// 成绩、考试、学业、选课是“我的”数据；开课查询、空教室查的是全校，单独放在“全校查询”。
+export type ExtraTab = "exams" | "selection" | "lookup";
 export type JwxtTab = DataTab | ExtraTab | "debug";
 
 export type JwxtPageLayout = "desktop" | "mobile";
@@ -91,6 +91,8 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     if (views.has("pyfa")) tabs.push("pyfa");
     return tabs;
   });
+  // 考试安排：教务的考试查询，加上学校公布的按班级考试日程（服务端合在一起）。
+  const showExamsTab = computed(() => academicViews.value.has("exams") && availableDataTabs.value.includes("grades"));
   const showSelectionTab = computed(() => (
     (academicViews.value.has("selection") || academicViews.value.has("retake"))
     && availableDataTabs.value.includes("grades")
@@ -252,8 +254,11 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
       if (!isDev.value) tab.value = firstVisibleTab();
       return;
     }
-    if (tab.value === "selection" || tab.value === "lookup") {
-      if (!(tab.value === "lookup" ? showLookupTab.value : showSelectionTab.value)) tab.value = firstVisibleTab();
+    if (tab.value === "exams" || tab.value === "selection" || tab.value === "lookup") {
+      const visible = tab.value === "exams" ? showExamsTab.value
+        : tab.value === "lookup" ? showLookupTab.value
+        : showSelectionTab.value;
+      if (!visible) tab.value = firstVisibleTab();
       return;
     }
     if (!availableDataTabs.value.includes(tab.value as DataTab)) {
@@ -569,6 +574,7 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     isDev,
     availableDataTabs,
     showPyfaTab,
+    showExamsTab,
     showSelectionTab,
     showLookupTab,
     hasJwxtTabs,
