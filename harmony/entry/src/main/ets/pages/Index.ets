@@ -342,10 +342,11 @@ struct Index {
         this.scheduleStore.backgroundDarkOpacity = Number(await prefs.get('opacityDark', -1));
         this.customHue = Number(await prefs.get('customHue', 173));
         this.customLight = Number(await prefs.get('customLight', 31));
-        // 打开课表时先看: each launch opens this view (default 周), as iOS 4.22 does.
-        const opening = String(await prefs.get('defaultView', 'week'));
-        this.scheduleStore.defaultView = ['day', 'week', 'month'].includes(opening) ? opening : 'week';
-        this.scheduleStore.setViewMode(this.scheduleStore.defaultView);
+        // 打开课表时先看: a chosen view opens on every launch; the default ('') keeps the one left last time,
+        // so nobody's timetable changes view on the update.
+        const opening = String(await prefs.get('defaultView', ''));
+        this.scheduleStore.defaultView = ['day', 'week', 'month'].includes(opening) ? opening : '';
+        if (this.scheduleStore.defaultView) this.scheduleStore.setViewMode(this.scheduleStore.defaultView);
         // 2026-11 起推广「简约」：存着的「经典」（原来的默认）一次性换成简约；之后再选经典就保留，其他风格不动。
         let storedStyle = String(await prefs.get('style', 'minimal'));
         if (!Boolean(await prefs.get('minimalPromoted', false))) {
@@ -2242,24 +2243,26 @@ struct Index {
           Row({ space: 12 }) {
             Stack() {
             SymbolGlyph(this.scheduleStore.defaultView === 'day' ? $r('sys.symbol.list_bullet')
-              : this.scheduleStore.defaultView === 'month' ? $r('sys.symbol.calendar') : $r('sys.symbol.square_grid_2x2'))
+              : this.scheduleStore.defaultView === 'month' ? $r('sys.symbol.calendar')
+              : this.scheduleStore.defaultView === 'week' ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.clock'))
               .fontSize(18).fontColor([Color.White])
             }.width(32).height(32).borderRadius(9).backgroundColor('#2563EB')
             Column({ space: 2 }) {
               Text('打开课表时先看').fontSize(16).fontWeight(600).fontColor($r('app.color.app_text_primary')).width('100%')
               Text(this.scheduleStore.defaultView === 'day' ? '按时间查看一天的课程和日程。'
-                : this.scheduleStore.defaultView === 'month' ? '按月查看安排，再点进某一天。' : '并排查看一周课程，方便找空档。')
+                : this.scheduleStore.defaultView === 'month' ? '按月查看安排，再点进某一天。'
+                : this.scheduleStore.defaultView === 'week' ? '并排查看一周课程，方便找空档。' : '上次离开时看的是哪个，就打开哪个。')
                 .fontSize(12).fontColor($r('app.color.app_text_secondary')).width('100%')
             }.layoutWeight(1)
           }.width('100%')
           Row({ space: 2 }) {
-            ForEach(['day', 'week', 'month'], (mode: string) => {
-              Text(mode === 'day' ? '日' : mode === 'month' ? '月' : '周')
+            ForEach(['', 'day', 'week', 'month'], (mode: string) => {
+              Text(mode === 'day' ? '日' : mode === 'month' ? '月' : mode === 'week' ? '周' : '上次的')
                 .fontSize(13).layoutWeight(1).height(30).textAlign(TextAlign.Center).borderRadius(8)
-                .fontWeight((this.scheduleStore.defaultView || 'week') === mode ? 600 : 400)
-                .fontColor((this.scheduleStore.defaultView || 'week') === mode ? $r('app.color.app_text_primary') : $r('app.color.app_text_secondary'))
-                .backgroundColor((this.scheduleStore.defaultView || 'week') === mode ? $r('app.color.app_surface') : Color.Transparent)
-                .id('default-view-' + mode).accessibilitySelected((this.scheduleStore.defaultView || 'week') === mode)
+                .fontWeight(this.scheduleStore.defaultView === mode ? 600 : 400)
+                .fontColor(this.scheduleStore.defaultView === mode ? $r('app.color.app_text_primary') : $r('app.color.app_text_secondary'))
+                .backgroundColor(this.scheduleStore.defaultView === mode ? $r('app.color.app_surface') : Color.Transparent)
+                .id('default-view-' + (mode || 'last')).accessibilitySelected(this.scheduleStore.defaultView === mode)
                 .onClick(() => { this.scheduleStore.defaultView = mode; this.saveScheduleStyle(); })
             }, (mode: string) => mode)
           }.width('100%').padding(2).borderRadius(10).backgroundColor($r('app.color.app_divider'))
@@ -2610,7 +2613,7 @@ struct Index {
       await prefs.put('cropDark', this.scheduleStore.backgroundDarkCrop);
       await prefs.put('opacity', this.scheduleStore.backgroundOpacity);
       await prefs.put('opacityDark', this.scheduleStore.backgroundDarkOpacity);
-      await prefs.put('defaultView', this.scheduleStore.defaultView || 'week');
+      await prefs.put('defaultView', this.scheduleStore.defaultView);
       await prefs.put('customHue', this.customHue);
       await prefs.put('customLight', this.customLight);
       await prefs.put('style', this.scheduleStore.visualStyle);
