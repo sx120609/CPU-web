@@ -3,7 +3,33 @@ import { SCHEDULE_PALETTES, SchedulePalette } from './SchedulePalettes';
 export interface ScheduleCourseTone { top: string; bottom: string; border: string; text: string; }
 
 export function schedulePalette(key: string): SchedulePalette {
+  const custom = scheduleCustomColor(key);
+  if (custom) return customPalette(key, custom);
   return SCHEDULE_PALETTES.find((item: SchedulePalette) => item.key === key) ?? SCHEDULE_PALETTES[8];
+}
+
+/**
+ * A colour the user picked (iOS 4.22's 自定义) rides in the palette key itself, `custom-RRGGBB`, so
+ * everything that already follows the key follows the colour too. Only this device knows it.
+ */
+export const SCHEDULE_CUSTOM_PREFIX: string = 'custom-';
+
+/** `#RRGGBB` of a custom palette key, or '' for any other key. */
+export function scheduleCustomColor(key: string): string {
+  return /^custom-[0-9A-Fa-f]{6}$/.test(key ?? '') ? '#' + key.substring(SCHEDULE_CUSTOM_PREFIX.length).toUpperCase() : '';
+}
+
+/** The palette key of a hue (0–359) at a lightness (percent), at the saturation of the built-in themes. */
+export function scheduleCustomPaletteKey(hue: number, lightness: number): string {
+  return SCHEDULE_CUSTOM_PREFIX + hsla(((hue % 360) + 360) % 360, 72, Math.max(20, Math.min(62, lightness))).substring(3).toUpperCase();
+}
+
+// Built like the Web single-colour themes: a near-white page tint, the colour as border and accent, a deep shade for text.
+function customPalette(key: string, brand: string): SchedulePalette {
+  const deep = mixScheduleColor(brand, '#000000', 0.62);
+  return { key, label: '自定义', accent: brand, accentStrong: deep, accentPale: mixScheduleColor('#FFFFFF', brand, 0.92),
+    accentBorder: mixScheduleColor('#FFFFFF', brand, 0.55), courseBg: mixScheduleColor('#FFFFFF', brand, 0.96),
+    courseBorder: brand, courseText: deep };
 }
 
 function byte(value: number): string {

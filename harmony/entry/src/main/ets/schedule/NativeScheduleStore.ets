@@ -130,6 +130,39 @@ export interface NativeScheduleAdjustment {
   note?: string;
 }
 
+/** One row of 调休安排: a date, 休 (off) or 班 (swap), and what happens that day. */
+export interface ScheduleAdjustmentRow {
+  date: string;
+  kind: string;
+  label: string;
+  detail: string;
+}
+
+const ADJUSTMENT_WEEKDAYS: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function adjustmentDay(date: string): string {
+  const parts = date.split('-').map((part: string) => Number(part));
+  if (parts.length < 3 || parts.some((part: number) => !Number.isFinite(part))) return date;
+  const weekday = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay();
+  return `${parts[1]}.${parts[2]} ${ADJUSTMENT_WEEKDAYS[weekday]}`;
+}
+
+/** The term's holidays and make-up days by date, the last entry for a date winning, as the timetable reads them (iOS 4.22). */
+export function scheduleAdjustmentRows(list: NativeScheduleAdjustment[]): ScheduleAdjustmentRow[] {
+  const byDate: Map<string, NativeScheduleAdjustment> = new Map<string, NativeScheduleAdjustment>();
+  list.forEach((item: NativeScheduleAdjustment) => {
+    if (item && item.date && (item.kind === 'off' || item.kind === 'swap')) byDate.set(item.date, item);
+  });
+  const rows: ScheduleAdjustmentRow[] = [];
+  byDate.forEach((item: NativeScheduleAdjustment) => {
+    const note = (item.note ?? '').trim();
+    const detail = item.kind === 'swap' && !item.source ? '补班，课程待确认'
+      : note ? note : item.kind === 'off' ? '放假，不上课' : `上 ${adjustmentDay(item.source ?? '')}的课`;
+    rows.push({ date: item.date, kind: item.kind, label: adjustmentDay(item.date), detail });
+  });
+  return rows.sort((a: ScheduleAdjustmentRow, b: ScheduleAdjustmentRow) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+
 // 桥接层规整过的节次时间（snapshot.periods）。
 export interface NativeSchedulePeriod {
   number: number;

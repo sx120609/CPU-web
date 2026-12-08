@@ -30,7 +30,7 @@ import { DormReply, DormRequest, NativeDormModel, NativeDormSheet } from '../sch
 import { PendingToggle, readCardBackground, readCardStyleChoice, saveCardBackground, saveCardStyleChoice,
   takePendingAgendaToggles } from '../common/ScheduleCardExtras';
 import { agendaImageDataUrl } from '../schedule/NativeAgendaImage';
-import { schedulePalette } from '../schedule/ScheduleVisuals';
+import { schedulePalette, scheduleCustomColor, scheduleCustomPaletteKey } from '../schedule/ScheduleVisuals';
 import common from '@ohos.app.ability.common';
 import webview from '@ohos.web.webview';
 import promptAction from '@ohos.promptAction';
@@ -60,7 +60,8 @@ import { NativeAgendaEditor, NativeAgendaEditorModel } from '../schedule/NativeA
 import { syncAgendaReminders, syncClassAlarms } from '../schedule/NativeAgendaReminders';
 import { ALARM_MORNING_LEADS, ALARM_NAP_LEADS, alarmMeetings, alarmSegmentText, planClassAlarms } from '../schedule/ScheduleClassAlarms';
 import { scheduleTodayDate } from '../schedule/ScheduleStyle';
-import { NativeAgendaItem, NativeAgendaPickEntry, NativeOccurrenceChange, NativeOccurrenceRequest, nativeScheduleStoreOf } from '../schedule/NativeScheduleStore';
+import { NativeAgendaItem, NativeAgendaPickEntry, NativeOccurrenceChange, NativeOccurrenceRequest, nativeScheduleStoreOf,
+  ScheduleAdjustmentRow, scheduleAdjustmentRows } from '../schedule/NativeScheduleStore';
 import { setNativeScheduleHostCallbacks, clearNativeScheduleHostCallbacks } from '../schedule/NativeScheduleHost';
 import { ScheduleCardView } from '../schedulewidget/ScheduleCardView';
 import { ScheduleWidgetBinding, initialScheduleWidgetBinding, readScheduleWidgetPreview, saveScheduleWidgetTheme, refreshAllScheduleForms, clearScheduleWidgetAccount, readScheduleWidgetSettings, saveLocalScheduleSnapshot,
@@ -134,6 +135,10 @@ struct Index {
   private agendaModel?: NativeAgendaModel;
   @State private examsModel: NativeExamsModel = new NativeExamsModel();
   @State private examsVisible: boolean = false;
+  // 自定义 theme colour (iOS 4.22): the last hue and lightness picked, kept for when 自定义 is chosen again.
+  @State private customHue: number = 173;
+  @State private customLight: number = 31;
+  @State private adjustmentsOpen: boolean = false;
   // 日程 are added, edited and listed in a panel over the timetable.
   @State private agendaEditor: NativeAgendaEditorModel = new NativeAgendaEditorModel();
   @State private scheduleStyleVisible: boolean = false;
@@ -333,6 +338,13 @@ struct Index {
         this.scheduleStore.backgroundCrop = String(await prefs.get('crop', ''));
         this.scheduleStore.backgroundDarkCrop = String(await prefs.get('cropDark', ''));
         this.scheduleStore.backgroundOpacity = Number(await prefs.get('opacity', 0.18));
+        this.scheduleStore.backgroundDarkOpacity = Number(await prefs.get('opacityDark', -1));
+        this.customHue = Number(await prefs.get('customHue', 173));
+        this.customLight = Number(await prefs.get('customLight', 31));
+        // 打开课表时先看: each launch opens this view (default 周), as iOS 4.22 does.
+        const opening = String(await prefs.get('defaultView', 'week'));
+        this.scheduleStore.defaultView = ['day', 'week', 'month'].includes(opening) ? opening : 'week';
+        this.scheduleStore.setViewMode(this.scheduleStore.defaultView);
         // 2026-11 起推广「简约」：存着的「经典」（原来的默认）一次性换成简约；之后再选经典就保留，其他风格不动。
         let storedStyle = String(await prefs.get('style', 'minimal'));
         if (!Boolean(await prefs.get('minimalPromoted', false))) {
@@ -2180,6 +2192,26 @@ struct Index {
               else { this.scheduleStore.palette = theme; this.saveScheduleStyle(); }
             })
         })
+        if (!widget) {
+          Button() {
+            Column({ space: 6 }) {
+              Stack() {
+                Circle().width(32).height(32).fill(Color.Transparent)
+                  .stroke(scheduleCustomColor(selected) ? $r('app.color.app_accent') : Color.Transparent).strokeWidth(1.5)
+                Column().width(24).height(24).borderRadius(12)
+                  .sweepGradient({ center: [12, 12], colors: [['#E5484D', 0], ['#F5A524', 0.17], ['#30A46C', 0.33], ['#0091FF', 0.5],
+                    ['#6E56CF', 0.67], ['#D6409F', 0.83], ['#E5484D', 1]] })
+              }.width(36).height(36)
+              Text('自定义').fontSize(10)
+                .fontColor(scheduleCustomColor(selected) ? $r('app.color.app_text_primary') : $r('app.color.app_text_secondary'))
+            }
+          }.type(ButtonType.Normal).width(48).height(64).padding(0).backgroundColor(Color.Transparent)
+            .accessibilityText('自定义配色').accessibilitySelected(!!scheduleCustomColor(selected))
+            .onClick(() => {
+              this.scheduleStore.palette = scheduleCustomPaletteKey(this.customHue, this.customLight);
+              this.saveScheduleStyle();
+            })
+        }
       }.padding({ left: 2, right: 2 })
     }.width('100%').height(70).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
   }
@@ -2189,6 +2221,32 @@ struct Index {
     Scroll() {
       Column({ space: 20 }) {
         Text('课表样式').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.app_text_primary')).width('100%')
+        Column({ space: 10 }) {
+          Row({ space: 12 }) {
+            Stack() {
+            SymbolGlyph(this.scheduleStore.defaultView === 'day' ? $r('sys.symbol.list_bullet')
+              : this.scheduleStore.defaultView === 'month' ? $r('sys.symbol.calendar') : $r('sys.symbol.square_grid_2x2'))
+              .fontSize(18).fontColor([Color.White])
+            }.width(32).height(32).borderRadius(9).backgroundColor('#2563EB')
+            Column({ space: 2 }) {
+              Text('打开课表时先看').fontSize(16).fontWeight(600).fontColor($r('app.color.app_text_primary')).width('100%')
+              Text(this.scheduleStore.defaultView === 'day' ? '按时间查看一天的课程和日程。'
+                : this.scheduleStore.defaultView === 'month' ? '按月查看安排，再点进某一天。' : '并排查看一周课程，方便找空档。')
+                .fontSize(12).fontColor($r('app.color.app_text_secondary')).width('100%')
+            }.layoutWeight(1)
+          }.width('100%')
+          Row({ space: 2 }) {
+            ForEach(['day', 'week', 'month'], (mode: string) => {
+              Text(mode === 'day' ? '日' : mode === 'month' ? '月' : '周')
+                .fontSize(13).layoutWeight(1).height(30).textAlign(TextAlign.Center).borderRadius(8)
+                .fontWeight((this.scheduleStore.defaultView || 'week') === mode ? 600 : 400)
+                .fontColor((this.scheduleStore.defaultView || 'week') === mode ? $r('app.color.app_text_primary') : $r('app.color.app_text_secondary'))
+                .backgroundColor((this.scheduleStore.defaultView || 'week') === mode ? $r('app.color.app_surface') : Color.Transparent)
+                .id('default-view-' + mode).accessibilitySelected((this.scheduleStore.defaultView || 'week') === mode)
+                .onClick(() => { this.scheduleStore.defaultView = mode; this.saveScheduleStyle(); })
+            }, (mode: string) => mode)
+          }.width('100%').padding(2).borderRadius(10).backgroundColor($r('app.color.app_divider'))
+        }.width('100%').padding(14).borderRadius(16).backgroundColor($r('app.color.app_control'))
         Column({ space: 8 }) {
           Text('课表风格').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_text_primary')).width('100%')
           Column() {
@@ -2324,7 +2382,57 @@ struct Index {
         Column({ space: 8 }) {
           Text('课程配色').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_text_primary')).width('100%')
           this.paletteChoices(this.scheduleStore.palette, false)
+          if (scheduleCustomColor(this.scheduleStore.palette)) {
+            Column() {
+              Row({ space: 12 }) {
+                Text('色相').fontSize(15).fontColor($r('app.color.app_text_primary')).layoutWeight(1)
+                Circle().width(18).height(18).fill(scheduleCustomColor(this.scheduleStore.palette))
+              }.width('100%').padding({ left: 14, right: 14, top: 10 })
+              Slider({ value: this.customHue, min: 0, max: 359, step: 1 })
+                .selectedColor(scheduleCustomColor(this.scheduleStore.palette)).width('100%').padding({ left: 8, right: 8 })
+                .accessibilityText('自定义颜色的色相')
+                .onChange((value: number) => this.pickCustomColor(value, this.customLight))
+              Text('深浅').fontSize(15).fontColor($r('app.color.app_text_primary')).width('100%').padding({ left: 14, right: 14 })
+              Slider({ value: this.customLight, min: 22, max: 58, step: 1 })
+                .selectedColor(scheduleCustomColor(this.scheduleStore.palette)).width('100%').padding({ left: 8, right: 8, bottom: 6 })
+                .accessibilityText('自定义颜色的深浅')
+                .onChange((value: number) => this.pickCustomColor(this.customHue, value))
+            }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control')).clip(true)
+            Text('自定义颜色只保存在本机。').fontSize(12).fontColor($r('app.color.app_text_tertiary')).width('100%')
+          }
         }.width('100%')
+        if (this.scheduleStore.calendar?.adjustments?.length) {
+          Column({ space: 8 }) {
+            Text('假期与调休').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_text_primary')).width('100%')
+            Column() {
+              Row({ space: 12 }) {
+                SymbolGlyph($r('sys.symbol.calendar')).fontSize(18).fontColor([$r('app.color.app_accent')])
+                Text('查看生效安排').fontSize(16).fontColor($r('app.color.app_text_primary')).layoutWeight(1)
+                Text(scheduleAdjustmentRows(this.scheduleStore.calendar?.adjustments ?? []).length + ' 天').fontSize(13)
+                  .fontColor($r('app.color.app_text_secondary'))
+                SymbolGlyph(this.adjustmentsOpen ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down')).fontSize(14)
+                  .fontColor([$r('app.color.app_text_tertiary')])
+              }.width('100%').padding({ left: 14, right: 14, top: 12, bottom: 12 })
+                .accessibilityGroup(true).accessibilityText('查看生效安排').id('style-adjustments')
+                .onClick(() => this.adjustmentsOpen = !this.adjustmentsOpen)
+              if (this.adjustmentsOpen) {
+                ForEach(scheduleAdjustmentRows(this.scheduleStore.calendar?.adjustments ?? []), (row: ScheduleAdjustmentRow) => {
+                  Row({ space: 12 }) {
+                    Text(row.kind === 'off' ? '休' : '班').fontSize(11).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+                      .width(22).height(22).textAlign(TextAlign.Center).borderRadius(6)
+                      .backgroundColor(row.kind === 'off' ? '#16A34A' : '#DC2626')
+                    Text(row.label).fontSize(15).fontColor($r('app.color.app_text_primary'))
+                    Text(row.detail).fontSize(13).fontColor($r('app.color.app_text_secondary')).layoutWeight(1)
+                      .textAlign(TextAlign.End).maxLines(2)
+                  }.width('100%').padding({ left: 14, right: 14, top: 9, bottom: 9 })
+                    .border({ width: { top: 0.5 }, color: $r('app.color.app_divider') })
+                    .accessibilityGroup(true).accessibilityText((row.kind === 'off' ? '放假 ' : '补班 ') + row.label + '，' + row.detail)
+                }, (row: ScheduleAdjustmentRow) => row.date)
+              }
+            }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control')).clip(true)
+            Text('本学期课表采用的放假和调休安排，只能查看。').fontSize(12).fontColor($r('app.color.app_text_tertiary')).width('100%')
+          }.width('100%')
+        }
         Column({ space: 12 }) {
           Text('背景图片').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_text_primary')).width('100%')
           Column() {
@@ -2335,10 +2443,16 @@ struct Index {
           Text('深色背景不设时，深色模式也用浅色背景。照片只保存在本机。').fontSize(12)
             .fontColor($r('app.color.app_text_tertiary')).width('100%')
           if (this.scheduleStore.backgroundPath) {
-            Text('背景可见度').fontSize(13).fontColor($r('app.color.app_text_secondary')).width('100%')
+            // 浅色、深色各自的浓淡（iOS 4.22）；深色没调过时跟浅色一样。
+            Text('浅色模式下背景可见度').fontSize(13).fontColor($r('app.color.app_text_secondary')).width('100%')
             Slider({ value: this.scheduleStore.backgroundOpacity * 100, min: 5, max: 35, step: 1 })
-              .selectedColor($r('app.color.app_accent'))
+              .selectedColor($r('app.color.app_accent')).accessibilityText('浅色模式下背景可见度')
               .onChange((value: number) => { this.scheduleStore.backgroundOpacity = value / 100; this.saveScheduleStyle(); })
+            Text('深色模式下背景可见度').fontSize(13).fontColor($r('app.color.app_text_secondary')).width('100%')
+            Slider({ value: (this.scheduleStore.backgroundDarkOpacity >= 0 ? this.scheduleStore.backgroundDarkOpacity
+              : this.scheduleStore.backgroundOpacity) * 100, min: 5, max: 35, step: 1 })
+              .selectedColor($r('app.color.app_accent')).accessibilityText('深色模式下背景可见度')
+              .onChange((value: number) => { this.scheduleStore.backgroundDarkOpacity = value / 100; this.saveScheduleStyle(); })
           }
         }.width('100%')
       }.width('100%').padding({ left: 20, right: 20, top: 32, bottom: 40 })
@@ -2425,6 +2539,13 @@ struct Index {
     }
   }
 
+  private pickCustomColor(hue: number, lightness: number): void {
+    this.customHue = Math.round(hue);
+    this.customLight = Math.round(lightness);
+    this.scheduleStore.palette = scheduleCustomPaletteKey(this.customHue, this.customLight);
+    this.saveScheduleStyle();
+  }
+
   private saveScheduleStyle(): void {
     const context = AppStorage.get<common.UIAbilityContext>('abilityContext');
     if (!context) return;
@@ -2435,6 +2556,10 @@ struct Index {
       await prefs.put('crop', this.scheduleStore.backgroundCrop);
       await prefs.put('cropDark', this.scheduleStore.backgroundDarkCrop);
       await prefs.put('opacity', this.scheduleStore.backgroundOpacity);
+      await prefs.put('opacityDark', this.scheduleStore.backgroundDarkOpacity);
+      await prefs.put('defaultView', this.scheduleStore.defaultView || 'week');
+      await prefs.put('customHue', this.customHue);
+      await prefs.put('customLight', this.customLight);
       await prefs.put('style', this.scheduleStore.visualStyle);
       await prefs.put('saturday', this.scheduleStore.showSaturday);
       await prefs.put('sunday', this.scheduleStore.showSunday);
