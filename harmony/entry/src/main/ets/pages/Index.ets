@@ -58,7 +58,8 @@ import { NativeExamsModel } from '../schedule/NativeExams';
 import { NativeExamsSheet } from '../schedule/NativeExamsSheet';
 import { NativeAgendaEditor, NativeAgendaEditorModel } from '../schedule/NativeAgendaEditor';
 import { syncAgendaReminders, syncClassAlarms } from '../schedule/NativeAgendaReminders';
-import { ALARM_MORNING_LEADS, ALARM_NAP_LEADS, alarmMeetings, alarmSegmentText, planClassAlarms } from '../schedule/ScheduleClassAlarms';
+import { ALARM_MORNING_FREE_DEFAULT, ALARM_MORNING_FREE_TIMES, ALARM_MORNING_LEADS, ALARM_NAP_FREE_DEFAULT, ALARM_NAP_FREE_TIMES,
+  ALARM_NAP_LEADS, alarmClockText, alarmMeetings, alarmRingsOn, alarmSegmentText, planClassAlarms } from '../schedule/ScheduleClassAlarms';
 import { scheduleTodayDate } from '../schedule/ScheduleStyle';
 import { NativeAgendaItem, NativeAgendaPickEntry, NativeOccurrenceChange, NativeOccurrenceRequest, nativeScheduleStoreOf,
   ScheduleAdjustmentRow, scheduleAdjustmentRows } from '../schedule/NativeScheduleStore';
@@ -378,6 +379,15 @@ struct Index {
         this.dormModel.restore(String(await prefs.get('dormSync', '')));
         this.scheduleStore.alarmMorning = Number(await prefs.get('alarmMorning', 0)) || 0;
         this.scheduleStore.alarmNap = Number(await prefs.get('alarmNap', 0)) || 0;
+        // 「没课」 rings for whoever turns an alarm on from now; an alarm already on keeps ringing on class days only.
+        if (!(await prefs.has('alarmMorningFree'))) {
+          await prefs.put('alarmMorningFree', this.scheduleStore.alarmMorning ? -1 : ALARM_MORNING_FREE_DEFAULT);
+          await prefs.put('alarmNapFree', this.scheduleStore.alarmNap ? -1 : ALARM_NAP_FREE_DEFAULT);
+          await prefs.flush();
+        }
+        this.scheduleStore.alarmMorningFree = Number(await prefs.get('alarmMorningFree', -1));
+        this.scheduleStore.alarmNapFree = Number(await prefs.get('alarmNapFree', -1));
+        this.scheduleStore.alarmHolidays = Boolean(await prefs.get('alarmHolidays', true));
         try { this.overlapSeen = JSON.parse(String(await prefs.get('overlapSeen', '[]'))) as string[]; } catch (_) { this.overlapSeen = []; }
         this.overlapLoaded = true;
         this.checkScheduleOverlap();
@@ -1030,8 +1040,15 @@ struct Index {
     const complete = store.completeSnapshot();
     if (!complete || !this.viewingCurrentSemester()) return;
     const term = nativeScheduleStoreOf(complete);
+    const start = term.calendar?.semesterStart ?? '';
+    const end = term.calendar?.semesterEnd ?? '';
     syncClassAlarms(context, planClassAlarms((date: string) => alarmMeetings(term, date), scheduleTodayDate(Date.now()),
-      store.alarmMorning, store.alarmNap, Date.now()));
+      store.alarmMorning, store.alarmNap, Date.now(), {
+        morningFree: store.alarmMorningFree, napFree: store.alarmNapFree,
+        // Only days of the term ring: a vacation is not a day without class.
+        rings: (date: string) => (!start || date >= start) && (!end || date <= end)
+          && alarmRingsOn(date, term.adjustmentOnDate(date)?.kind ?? '', store.alarmHolidays)
+      }));
   }
 
   private async loadCardOptions(): Promise<void> {
@@ -2481,6 +2498,42 @@ struct Index {
     }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 })
   }
 
+  @Builder
+  private alarmCardHead(title: string, detail: string, icon: Resource, tint: string) {
+    Row({ space: 12 }) {
+      Stack() {
+        SymbolGlyph(icon).fontSize(18).fontColor([Color.White])
+      }.width(32).height(32).borderRadius(9).backgroundColor(tint)
+      Column({ space: 2 }) {
+        Text(title).fontSize(16).fontWeight(600).fontColor($r('app.color.app_text_primary')).width('100%')
+        Text(detail).fontSize(12).fontColor($r('app.color.app_text_secondary')).width('100%')
+      }.layoutWeight(1)
+    }.width('100%').padding({ left: 14, right: 14, top: 12 })
+  }
+
+  // 「没课」: a day with no class in this half of the day rings at a set time, or not at all.
+  @Builder
+  private alarmFreeRow(title: string, times: number[], value: number, morning: boolean) {
+    Column({ space: 8 }) {
+      Text(title + '，几点响').fontSize(15).fontColor($r('app.color.app_text_primary')).width('100%')
+      Row({ space: 2 }) {
+        ForEach([-1].concat(times), (time: number) => {
+          Text(time < 0 ? '不响' : alarmClockText(time))
+            .fontSize(12).layoutWeight(1).height(30).textAlign(TextAlign.Center).borderRadius(8)
+            .fontColor(time === value ? $r('app.color.app_text_primary') : $r('app.color.app_text_secondary'))
+            .backgroundColor(time === value ? $r('app.color.app_surface') : Color.Transparent)
+            .id((morning ? 'alarm-morning-free-' : 'alarm-nap-free-') + time)
+            .onClick(() => {
+              if (morning) this.scheduleStore.alarmMorningFree = time; else this.scheduleStore.alarmNapFree = time;
+              this.saveScheduleStyle();
+              this.refreshClassAlarms();
+            })
+        }, (time: number) => String(time))
+      }.width('100%').padding(2).borderRadius(10).backgroundColor($r('app.color.app_divider'))
+    }.width('100%').padding({ left: 14, right: 14, top: 4, bottom: 10 })
+      .border({ width: { top: 0.5 }, color: $r('app.color.app_divider') })
+  }
+
   // One appearance's photo: choose, frame (调整范围) or remove. The dark one needs a light one first.
   @Builder
   private backgroundRow(title: string, dark: boolean) {
@@ -2574,6 +2627,9 @@ struct Index {
       await prefs.put('now', this.scheduleStore.showNowIndicator);
       await prefs.put('alarmMorning', this.scheduleStore.alarmMorning);
       await prefs.put('alarmNap', this.scheduleStore.alarmNap);
+      await prefs.put('alarmMorningFree', this.scheduleStore.alarmMorningFree);
+      await prefs.put('alarmNapFree', this.scheduleStore.alarmNapFree);
+      await prefs.put('alarmHolidays', this.scheduleStore.alarmHolidays);
       await prefs.flush();
     }).catch(() => promptAction.showToast({ message: '样式保存失败，请重试' }));
   }
@@ -2975,12 +3031,32 @@ struct Index {
         }.width('100%')
         Column({ space: 8 }) {
           Text('上课闹钟').fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.app_text_primary')).width('100%')
+          // One card per alarm, as iOS 4.22's alarm page: with a class, and on a day without one.
           Column() {
-            this.alarmRow('早上第一节前', ALARM_MORNING_LEADS, this.scheduleStore.alarmMorning, true)
-            Divider().color($r('app.color.app_divider')).margin({ left: 14 })
-            this.alarmRow('午休后第一节前', ALARM_NAP_LEADS, this.scheduleStore.alarmNap, false)
+            this.alarmCardHead('早起闹钟', '早课早起，没课多睡一会儿', $r('sys.symbol.alarm'), '#F59E0B')
+            this.alarmRow('上午有课 · 第一节前', ALARM_MORNING_LEADS, this.scheduleStore.alarmMorning, true)
+            if (this.scheduleStore.alarmMorning) {
+              this.alarmFreeRow('上午没课', ALARM_MORNING_FREE_TIMES, this.scheduleStore.alarmMorningFree, true)
+            }
           }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control')).clip(true)
-          Text('未来 7 天按课表响铃，放假、调休和单次停课、调课都已算进去；和日程提醒共用系统给每个应用的 30 条提醒。')
+          Column() {
+            this.alarmCardHead('午休闹钟', '休息一下，下午也有精神', $r('sys.symbol.moon'), '#6366F1')
+            this.alarmRow('下午有课 · 午休后第一节前', ALARM_NAP_LEADS, this.scheduleStore.alarmNap, false)
+            if (this.scheduleStore.alarmNap) {
+              this.alarmFreeRow('下午没课', ALARM_NAP_FREE_TIMES, this.scheduleStore.alarmNapFree, false)
+            }
+          }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control')).clip(true)
+          Row({ space: 12 }) {
+            Column({ space: 2 }) {
+              Text('节假日响铃').fontSize(16).fontColor($r('app.color.app_text_primary')).width('100%')
+              Text(this.scheduleStore.alarmHolidays ? '周末和放假的日子按「没课」的时间响' : '周末和放假不响，补班照常响')
+                .fontSize(12).fontColor($r('app.color.app_text_secondary')).width('100%')
+            }.layoutWeight(1)
+            Toggle({ type: ToggleType.Switch, isOn: this.scheduleStore.alarmHolidays }).selectedColor($r('app.color.app_accent'))
+              .accessibilityText('节假日响铃').id('alarm-holidays')
+              .onChange((value: boolean) => { this.scheduleStore.alarmHolidays = value; this.saveScheduleStyle(); this.refreshClassAlarms(); })
+          }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).borderRadius(16).backgroundColor($r('app.color.app_control'))
+          Text('闹钟按课表自动排好未来 7 天，放假、调休、停课和调课都会跟着变；响铃一分钟，可以「再睡 5 分钟」。和日程提醒共用系统给每个应用的 30 条提醒，闹钟优先。')
             .fontSize(12).fontColor($r('app.color.app_text_tertiary')).width('100%')
         }.width('100%')
       }.width('100%').padding({left: 20, right: 20, top: 32, bottom: 40})

@@ -356,6 +356,10 @@ export class NativeScheduleStore {
   // 上课闹钟: minutes before the first morning class and the first one after the noon break; 0 is off.
   alarmMorning: number = 0;
   alarmNap: number = 0;
+  // 「没课」 times (minutes since midnight, -1 off) and 节假日响铃 (iOS 4.22).
+  alarmMorningFree: number = -1;
+  alarmNapFree: number = -1;
+  alarmHolidays: boolean = true;
   // The acceptance harness's holiday (`--ps holiday 国庆快乐`): every free day greets with it.
   debugGreeting: string = '';
   // 只读：别人共享的课表。不加载也不保存个人修改，不写卡片和本地缓存。

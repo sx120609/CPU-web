@@ -34,6 +34,37 @@ test('上课闹钟 ring before the first morning class and the first class after
   assert.equal(alarms.planClassAlarms(date => days[date] ?? [], '2026-11-12', 45, 0, alarms.alarmMoment('2026-11-12', 500)).length, 1);
 });
 
+test('「没课」 alarms ring on free days of the term, and 节假日响铃 off keeps weekends and days off quiet', () => {
+  // 2026-11-12 is a Thursday; the 14th a Saturday, the 15th a Sunday made into a make-up day, the 16th a day off.
+  const days = {
+    '2026-11-12': [{ start: 480, end: 585, name: '药理学' }, { start: 1110, end: 1200, name: '晚课' }],
+    '2026-11-13': [{ start: 840, end: 930, name: '体育' }],
+  };
+  const adjustments = { '2026-11-15': 'swap', '2026-11-16': 'off' };
+  const plan = (holidays) => plain(alarms.planClassAlarms(date => days[date] ?? [], '2026-11-12', 45, 20,
+    alarms.alarmMoment('2026-11-11', 23 * 60), { morningFree: 510, napFree: 840,
+      rings: date => date <= '2026-11-16' && alarms.alarmRingsOn(date, adjustments[date] ?? '', holidays) }))
+    .map(item => [item.date, item.kind, item.title]);
+  assert.deepEqual(plan(true), [
+    // An evening class is not what a nap ends for: the free-afternoon alarm rings instead.
+    ['2026-11-12', 'morning', '早课：08:00「药理学」'], ['2026-11-12', 'nap', '午休结束，该醒啦'],
+    // The free-morning time falls clear of the afternoon class.
+    ['2026-11-13', 'morning', '早安，该起床了'], ['2026-11-13', 'nap', '午休结束：14:00「体育」'],
+    ['2026-11-14', 'morning', '早安，该起床了'], ['2026-11-14', 'nap', '午休结束，该醒啦'],
+    ['2026-11-15', 'morning', '早安，该起床了'], ['2026-11-15', 'nap', '午休结束，该醒啦'],
+    ['2026-11-16', 'morning', '早安，该起床了'], ['2026-11-16', 'nap', '午休结束，该醒啦']]);
+  assert.deepEqual(plan(false).map(item => item[0]).filter((date, index, list) => list.indexOf(date) === index),
+    ['2026-11-12', '2026-11-13', '2026-11-15']);
+  // 「不响」: a day without class stays quiet.
+  const quiet = plain(alarms.planClassAlarms(date => days[date] ?? [], '2026-11-12', 45, 0,
+    alarms.alarmMoment('2026-11-11', 23 * 60), { morningFree: -1, napFree: -1, rings: () => true }));
+  assert.deepEqual(quiet.map(item => item.date), ['2026-11-12']);
+  // A free time inside a class does not ring.
+  const busy = plain(alarms.planClassAlarms(() => [{ start: 800, end: 900, name: '下午课' }], '2026-11-12', 0, 20,
+    alarms.alarmMoment('2026-11-11', 23 * 60), { morningFree: -1, napFree: 840, rings: date => date === '2026-11-12' }));
+  assert.deepEqual(busy.map(item => item.title), ['午休结束：13:20「下午课」']);
+});
+
 test('class alarms take their share of the system\'s 30 reminders first', () => {
   assert.deepEqual(plain(reminders.reminderShares(14, 40)), [14, 16]);
   assert.deepEqual(plain(reminders.reminderShares(0, 40)), [0, 30]);
