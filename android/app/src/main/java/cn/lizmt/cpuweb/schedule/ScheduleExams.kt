@@ -64,7 +64,7 @@ internal fun ExamListSheet(activity: MainActivity, focus: String?, onDismiss: ()
             if (exams.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
         Text(
-            listOfNotNull(exams.semester.takeIf { it.isNotEmpty() }, "来自教务和学校公布的考试日程").joinToString(" · "),
+            listOfNotNull(exams.semester.takeIf { it.isNotEmpty() }?.let { RoutineAlarmRules.termName(it).trim() }, "来自教务和学校公布的考试日程").joinToString(" · "),
             fontSize = 13.sp, color = meta, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
         )
         if (exams.error.isNotEmpty()) {
