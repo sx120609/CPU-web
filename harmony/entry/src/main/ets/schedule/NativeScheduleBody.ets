@@ -626,9 +626,45 @@ export struct NativeScheduleBody {
         ForEach(this.view.weekColumns(), (day: number) => { this.styledColumn(day, false) }, (day: number) => String(day))
       }.alignItems(VerticalAlign.Top)
       if (this.nowMarkY('styledWeek', 0) >= 0) {
+        this.styledWeekNowLine()
         this.nowBadge('styledWeek')
       }
     }.width('100%')
+  }
+
+  // "Now" across the whole styled week, above the courses, as NapTable draws it in every style (iOS 4.22);
+  // its mark echoes the style: a dot clear of the line (minimal), a small bar (grid, table), a diamond in
+  // vermilion (paper), or a ring on a half-clear band of the canvas (board).
+  @Builder
+  private styledWeekNowLine() {
+    Stack({ alignContent: Alignment.Start }) {
+      if (this.store.visualStyle === 'board') {
+        Column().width('100%').height(3).backgroundColor(scheduleAlpha(this.canvasOrWhite(), 0.55))
+      }
+      Column().width('100%').height(this.nowCapThin() ? 1 : 1.5).backgroundColor(this.nowInk())
+      if (this.store.visualStyle === 'grid' || this.store.visualStyle === 'table') {
+        Column().width(3).height(7).backgroundColor(this.nowInk()).offset({ x: -1.5 })
+      } else if (this.store.visualStyle === 'paper') {
+        Column().width(4).height(4).backgroundColor(this.nowInk()).rotate({ angle: 45 }).offset({ x: -2 })
+      } else if (this.store.visualStyle === 'board') {
+        Circle().width(7).height(7).fill(this.canvasOrWhite()).stroke(this.nowInk()).strokeWidth(1.5).offset({ x: -7 })
+      } else {
+        Circle().width(7).height(7).fill(scheduleThemeFill(this.store.palette)).offset({ x: -7 })
+      }
+    }.width(this.styledWeekWidth()).height(7)
+      .position({ x: this.styledAxis() + scheduleStyleColumnGap(this.store.visualStyle),
+        y: this.nowMarkY('styledWeek', 0) - 3.5 })
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+  }
+  private nowCapThin(): boolean {
+    return this.store.visualStyle === 'grid' || this.store.visualStyle === 'table' || this.store.visualStyle === 'paper';
+  }
+  private nowInk(): string {
+    return this.store.visualStyle === 'paper' ? scheduleStyleAccent('paper', this.store.dark, this.themeText()) : this.themeText();
+  }
+  private styledWeekWidth(): number {
+    const gap = scheduleStyleColumnGap(this.store.visualStyle);
+    return Math.max(0, this.dayCount() * (this.columnWidth(false) + gap) - gap);
   }
 
   @Builder
@@ -687,13 +723,13 @@ export struct NativeScheduleBody {
           ForEach(this.view.slots(), (slot: number) => { this.styledCell(day, slot, dayRow) })
         }.width('100%')
         // Only the grid style runs the "now" line beneath its course tiles.
-        if (this.store.visualStyle === 'grid' && this.nowMarkY(dayRow ? 'dayColumn' : 'column', day) >= 0) {
-          this.nowLine(dayRow ? 'dayColumn' : 'column', day)
+        if (dayRow && this.store.visualStyle === 'grid' && this.nowMarkY('dayColumn', day) >= 0) {
+          this.nowLine('dayColumn', day)
         }
         ForEach(this.tiles(day, dayRow), (block: PlacedCourseBlock) => { this.styledTile(block, day, dayRow) })
         if (!dayRow) this.agendaColumn(day, true)
-        if (this.store.visualStyle !== 'grid' && this.nowMarkY(dayRow ? 'dayColumn' : 'column', day) >= 0) {
-          this.nowLine(dayRow ? 'dayColumn' : 'column', day)
+        if (dayRow && this.store.visualStyle !== 'grid' && this.nowMarkY('dayColumn', day) >= 0) {
+          this.nowLine('dayColumn', day)
         }
       }.width('100%').height(this.columnHeight(dayRow))
     }.width(this.columnWidth(dayRow)).backgroundColor(dayRow ? Color.Transparent : this.columnBackground(day))
@@ -1838,7 +1874,7 @@ export struct NativeScheduleBody {
   private panelColor(): string {
     const canvas = scheduleStyleCanvas(this.store.visualStyle, this.store.dark);
     if (canvas && !this.store.backgroundPath) return canvas;
-    return scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.backgroundOpacity);
+    return scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.shownOpacity());
   }
 
   private monthLabel(): string {

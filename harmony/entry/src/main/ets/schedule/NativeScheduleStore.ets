@@ -289,6 +289,10 @@ export class NativeScheduleStore {
   backgroundCrop: string = '';
   backgroundDarkCrop: string = '';
   backgroundOpacity: number = 0.18;
+  // How strongly the photo shows in dark mode; -1 follows the light one (iOS 4.22 sets them apart).
+  backgroundDarkOpacity: number = -1;
+  // 打开课表时先看: the view a launch opens on (day, week or month); '' keeps the one left last time.
+  defaultView: string = '';
   viewMode: string = 'week';
   errorMessage: string = '';
   lastUpdatedAt: number = 0;
@@ -397,12 +401,16 @@ export class NativeScheduleStore {
 
   shownBackgroundCrop(): string { return this.dark && this.backgroundDarkPath ? this.backgroundDarkCrop : this.backgroundCrop; }
 
+  /** The photo's strength in the current appearance. */
+  shownOpacity(): number { return this.dark && this.backgroundDarkOpacity >= 0 ? this.backgroundDarkOpacity : this.backgroundOpacity; }
+
   copyBackground(from: NativeScheduleStore): void {
     this.backgroundPath = from.backgroundPath;
     this.backgroundDarkPath = from.backgroundDarkPath;
     this.backgroundCrop = from.backgroundCrop;
     this.backgroundDarkCrop = from.backgroundDarkCrop;
     this.backgroundOpacity = from.backgroundOpacity;
+    this.backgroundDarkOpacity = from.backgroundDarkOpacity;
   }
 
   attachSnapshotListener(listener: NativeScheduleSnapshotListener): void { this.snapshotListener = listener; }
@@ -424,7 +432,8 @@ export class NativeScheduleStore {
       this.selectedSemester = saved.semester;
       this.selectedWeek = saved.week;
       this.selectedDay = saved.day >= 1 && saved.day <= 7 ? saved.day : (new Date().getDay() || 7);
-      this.viewMode = VIEW_MODES.includes(saved.viewMode) ? saved.viewMode : 'week';
+      this.viewMode = VIEW_MODES.includes(this.defaultView) ? this.defaultView
+        : VIEW_MODES.includes(saved.viewMode) ? saved.viewMode : 'week';
       this.applySnapshot(entry.snapshot, true);
       this.snapshotListener?.(entry.snapshot);
     } catch (_) { this.cache.clear(); }

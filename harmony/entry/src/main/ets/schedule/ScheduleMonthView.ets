@@ -428,6 +428,6 @@ export struct ScheduleMonthView {
   private panelColor(): string {
     const canvas = scheduleStyleCanvas(this.store.visualStyle, this.store.dark);
     if (canvas) return this.store.backgroundPath ? scheduleAlpha(canvas, 0.96) : canvas;
-    return scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.backgroundOpacity);
+    return scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.shownOpacity());
   }
 }

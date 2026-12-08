@@ -344,7 +344,7 @@ export struct ScheduleOverlayStrip {
   private panelColor(): string {
     const canvas = scheduleStyleCanvas(this.store.visualStyle, this.store.dark);
     if (canvas && !this.store.backgroundPath) return canvas;
-    return scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.backgroundOpacity);
+    return scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.shownOpacity());
   }
   private cellBorder(): string { return scheduleStyleCellBorder(this.store.dark); }
 }

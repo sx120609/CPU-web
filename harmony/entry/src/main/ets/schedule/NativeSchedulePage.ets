@@ -26,8 +26,8 @@ import { agendaHomework } from './NativeAgendaEditor';
 import { promptAction } from '@kit.ArkUI';
 
 const DAYS: string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-// Height of the styled day strip: the date header of the styled week views, a little taller.
-const STYLED_STRIP: number = 50;
+// Height of the styled day strip: NapTable's day picker, 54 vp in every style (iOS 4.22).
+const STYLED_STRIP: number = 54;
 
 @Component
 export struct NativeSchedulePage {
@@ -286,9 +286,9 @@ export struct NativeSchedulePage {
               .height(this.backgroundHeight() / backgroundCropRect(this.store.shownBackgroundCrop())[3])
               .position({ x: -backgroundCropRect(this.store.shownBackgroundCrop())[0] * this.pageWidth / backgroundCropRect(this.store.shownBackgroundCrop())[2],
                 y: -backgroundCropRect(this.store.shownBackgroundCrop())[1] * this.backgroundHeight() / backgroundCropRect(this.store.shownBackgroundCrop())[3] })
-          }.width('100%').height('100%').clip(true).opacity(this.store.backgroundOpacity)
+          }.width('100%').height('100%').clip(true).opacity(this.store.shownOpacity())
         } else {
-          Image(this.store.shownBackground()).width('100%').height('100%').objectFit(ImageFit.Cover).opacity(this.store.backgroundOpacity)
+          Image(this.store.shownBackground()).width('100%').height('100%').objectFit(ImageFit.Cover).opacity(this.store.shownOpacity())
         }
       }
     }.width('100%').height(this.pageHeight > 0 ? this.backgroundHeight() : '100%')
@@ -585,7 +585,7 @@ export struct NativeSchedulePage {
       })
     }.width('100%').height(STYLED_STRIP).margin({ top: 2 })
       .backgroundColor(this.store.visualStyle === 'table'
-        ? scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.backgroundOpacity) : Color.Transparent)
+        ? scheduleStylePanelSurface(!!this.store.backgroundPath, this.store.dark, this.store.shownOpacity()) : Color.Transparent)
       .border(this.stripBorder())
   }
 
