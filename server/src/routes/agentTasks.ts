@@ -25,6 +25,7 @@ import {
   listAgentTasks,
   requireAgentTaskEnabled,
   sendAgentTaskMessage,
+  sendAgentTaskToComputer,
   setAgentTaskTokenLimit,
   stopAgentTask,
   subscribeAgentTask,
@@ -37,6 +38,7 @@ import { approveAgentApproval, completeAgentApproval, denyAgentApproval } from "
 import { describeProactiveKinds, getProactivePrefs, PROACTIVE_KINDS, setProactivePrefs } from "../services/agentTask/proactive";
 import { clearAgentProfile, clearMeals, deleteRouteCorrection, describeProfileForView, getAgentProfile, PROFILE_FIELDS, setProfileField, type ProfileKey } from "../services/agentTask/profile";
 import { campusPlacesFor } from "../services/agentTask/campusRoute";
+import { getPersonalNodeState } from "../services/personalNode/hub";
 import { Errors, ok } from "../utils/response";
 import { onDeploymentDrain } from "../utils/deploymentDrain";
 
@@ -434,6 +436,30 @@ agentTaskRouter.post(
 );
 
 // 拾小间：它主动发的消息和跟它的对话。要写在 /:id 前面。
+/** 节点连没连上：只读内存里的连接表，新手引导页轮询它来显示“节点已连接”。 */
+agentTaskRouter.get("/node", securityRateLimit("agent-task-node", 60, 60_000), async (req, res, next) => {
+  try {
+    await requireAgentTaskEnabled(actorOf(req));
+    const state = getPersonalNodeState(actorOf(req).userId);
+    ok(res, { online: state.online, deviceName: state.deviceName || "", appVersion: state.appVersion || "", lastSeenAt: state.lastSeenAt || "" });
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.post(
+  "/send-to-computer",
+  securityRateLimit("agent-task-to-computer", 3, 10 * 60_000),
+  validate(z.object({ goal: z.string().trim().max(500).optional() }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, await sendAgentTaskToComputer(actorOf(req), { goal: req.body.goal }));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 agentTaskRouter.get("/xiaojian", async (req, res, next) => {
   try {
     ok(res, await getXiaojianThread(actorOf(req)));

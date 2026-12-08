@@ -231,6 +231,11 @@
                 <button v-if="message.id === lastAssistantMessageId && !assistantLoading" type="button" aria-label="重新回答" title="重新回答" :disabled="assistantQuotaExhausted" @click="rerunTurnFor(message.id, false, true)"><SjIcon name="repeat" /></button>
               </div>
 
+              <div v-if="taskHandoffText && !message.streaming && message.id === lastAssistantMessageId" class="sj-handoff">
+                <span>要连着做好几步的事，可以交给任务去做</span>
+                <button type="button" @click="handOffToTask">交给任务做</button>
+              </div>
+
               <div v-if="message.suggestions?.length && !message.streaming && message.id === lastAssistantMessageId" class="sj-followups">
                 <button v-for="suggestion in message.suggestions" :key="suggestion" type="button" :disabled="assistantLoading || assistantQuotaExhausted" @click="sendPrompt(suggestion, message.chem ? { mode: 'chem' } : {})">{{ suggestion }}</button>
               </div>
@@ -830,6 +835,22 @@ const assistantQuotaExhausted = computed(() => (
 const lastUserMessageId = computed(() => (
   [...messages.value].reverse().find((item) => item.role === "user")?.id ?? null
 ));
+// 问的是要连着做几步、要定时、要上网翻或者要整理文件的事：最新回答下面露一行“交给任务做”，把这句话带过去。
+const TASK_SHAPED = /(每天|每周|每晚|每早|定时|到点|提醒我|帮我(查|找|整理|下载|汇总|对比|比较|填|盯)|下载|整理成|汇总|表格|Excel|网页|批量|对比一下|一个个)/iu;
+const taskHandoffText = computed(() => {
+  if (embedded || !tasksAvailable.value || assistantLoading.value) return "";
+  const question = [...messages.value].reverse().find((item) => item.role === "user")?.content?.trim() || "";
+  return question.length >= 6 && TASK_SHAPED.test(question) ? question : "";
+});
+
+function handOffToTask() {
+  try {
+    window.sessionStorage.setItem("sj-task-handoff", taskHandoffText.value.slice(0, 2000));
+  } catch {
+    // 存不下就只打开任务
+  }
+  openTasks();
+}
 const canSend = computed(() => (
   (Boolean(keywordInput.value.trim()) || Boolean(pendingImage.value)) && !assistantQuotaExhausted.value && !imageBusy.value
 ));

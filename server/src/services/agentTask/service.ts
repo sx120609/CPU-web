@@ -28,9 +28,12 @@ import {
   getPersonalNodeState,
   onPersonalNodeChange,
   waitForPersonalNode,
+  countOnlinePersonalNodes,
 } from "../personalNode/hub";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
-import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
+import { AGENT_TASK_NOTICE_SOURCE, wechatReachable } from "./assistantTools";
+import { TOOL_NOTIFICATION_CATEGORY } from "../toolReminders";
+import { dispatchRecentWechatNotifications } from "../wechatService";
 import { buildAgentPersonalContext } from "./personalContext";
 import { getAgentWatchSettings, setAgentWatch, setWakeRunner, startProactiveWatch, type AgentWatchSettings, type WakeDecision, type WakeInput, type WatchLevel } from "./watch";
 import { buildWakePrompt, parseWakeDecision } from "./wake";
@@ -1153,6 +1156,35 @@ export async function getAgentTaskOptions(actor: AgentTaskActor) {
   };
 }
 
+/**
+ * “发到我的电脑”：给用户自己发一条站内通知（绑了微信服务号的同时推到微信），
+ * 里面是桌面客户端的下载页和用户想交给任务做的那句话，在电脑上打开就能接着做。
+ * 只写一行通知，不在服务器上跑任何东西。
+ */
+export async function sendAgentTaskToComputer(actor: AgentTaskActor, input: { goal?: string }) {
+  await requireAgentTaskEnabled(actor);
+  const goal = (input.goal || "").trim().slice(0, 500);
+  const lines = [
+    "在电脑上打开这条消息，按下载页装好拾间桌面版，用同一个账号登录，它会自动连上，不用配对。",
+    "装好后回到拾间AI 的“任务”，就能让它在你的电脑上读网页、下载文件、整理表格。",
+  ];
+  if (goal) lines.push(`你想交给它的事：${goal}`);
+  await prisma.notification.create({
+    data: {
+      userId: actor.userId,
+      category: TOOL_NOTIFICATION_CATEGORY,
+      level: "normal",
+      title: "在电脑上装拾间桌面版",
+      content: lines.join("\n"),
+      link: "/download",
+      source: AGENT_TASK_NOTICE_SOURCE,
+      payload: JSON.stringify({ type: "agent-task-to-computer" }),
+    },
+  });
+  void dispatchRecentWechatNotifications().catch((error) => console.warn("[agent-task] wechat dispatch failed", error instanceof Error ? error.message : error));
+  return { ok: true, wechat: await wechatReachable(actor.userId) };
+}
+
 /** 这个密钥现在能用哪些模型。中转站连不上或密钥失效时把原因带回去，页面照样能打开。 */
 export async function getAgentTaskModels(actor: AgentTaskActor, fresh = false) {
   const config = await requireAgentTaskEnabled(actor);
@@ -1421,15 +1453,21 @@ export async function describeAgentTaskSetup() {
   const config = await getAgentTaskConfig();
   const route = resolveAgentTaskRoute(config);
   const first = route?.providers[0];
-  const [keys, schedules] = await Promise.all([
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const [keys, schedules, taskUsers] = await Promise.all([
     prisma.userAiKey.count(),
     prisma.agentTaskSchedule.count({ where: { enabled: true } }),
+    prisma.agentTask.groupBy({ by: ["userId"], where: { createdAt: { gte: since } } }),
   ]);
   return {
     relay: config.relay,
     platform: { ready: Boolean(route), model: first?.model || route?.model || "", serviceName: first?.name || "" },
     savedKeys: keys,
     activeSchedules: schedules,
+    /** 这会儿连着的拾间节点（桌面客户端）数。 */
+    onlineNodes: countOnlinePersonalNodes(),
+    /** 最近 30 天建过任务的人数。 */
+    taskUsers30d: taskUsers.length,
   };
 }
 

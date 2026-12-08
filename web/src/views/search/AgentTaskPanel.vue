@@ -134,6 +134,18 @@
         <p v-if="!current && view === 'task'" class="at-stage at-plain">正在读取…</p>
         <div v-else-if="!current" class="at-stage">
           <h3 class="at-hello">交给拾间AI 一件事</h3>
+          <AgentTaskOnboarding
+            v-if="showOnboarding && options"
+            :relay-name="options.relay.name"
+            :key-ready="sourceReady"
+            :node-online="nodeOnlineAny"
+            :in-desktop="Boolean(nodeState)"
+            :enabling="nodeEnabling"
+            :draft="draft"
+            @settings="openSettings"
+            @enable-node="enableNode"
+            @online="loadOptions().catch(() => undefined)"
+          />
         </div>
 
         <!-- ------------------------------------------------------------ 对话 -->
@@ -228,7 +240,11 @@
                 <template v-else-if="current.pauseReason === 'node'">
                   <button v-if="nodeState && !nodeState.enabled" type="button" class="at-btn" :disabled="nodeEnabling" @click="enableNode">{{ nodeEnabling ? "等你确认…" : "开启这台电脑的节点" }}</button>
                   <button v-else-if="nodeState && !localNodeConnecting" type="button" class="at-btn" @click="desktopNode.openSettings">去设置</button>
-                  <span class="at-card-note">{{ nodeState && localNodeConnecting ? "正在连接这台电脑，连上后自动接着做" : "电脑连上后会自动接着做" }}</span>
+                  <template v-if="!nodeState">
+                    <a v-if="!onPhone" class="at-btn" href="/download" target="_blank" rel="noopener">下载桌面版</a>
+                    <button type="button" class="at-btn" :class="{ 'is-quiet': !onPhone }" :disabled="sendingToComputer" @click="sendTaskToComputer">{{ sendingToComputer ? "正在发…" : "发到我的电脑" }}</button>
+                  </template>
+                  <span class="at-card-note">{{ nodeState && localNodeConnecting ? "正在连接这台电脑，连上后自动接着做" : nodeState ? "电脑连上后会自动接着做" : "这一步要在你的电脑上做：装上拾间桌面版、登录同一个账号，连上后自动接着做" }}</span>
                   <button type="button" class="at-btn is-quiet" :disabled="busy" @click="resume()">不等了，先做能做的</button>
                 </template>
                 <template v-else>
@@ -271,7 +287,7 @@
 
           <AgentApprovals v-if="current" :task-id="current.id" :watch-key="steps.length" />
 
-          <div v-if="!sourceReady && !current" class="at-setup-hint">
+          <div v-if="!sourceReady && !current && !showOnboarding" class="at-setup-hint">
             <span>任务用你自己在{{ options.relay.name }}的额度调用模型，先把密钥接上。</span>
             <button type="button" class="at-btn" @click="openSettings('key')">去接上</button>
           </div>
@@ -303,7 +319,7 @@
         </div>
 
         <div v-if="!current" class="at-examples">
-          <button v-for="example in examples" :key="example" type="button" @click="useExample(example)">{{ example }}</button>
+          <button v-for="example in examples" :key="example.text" type="button" @click="useExample(example.text)">{{ example.text }}<em v-if="example.node" class="at-ex-tag">要电脑</em></button>
         </div>
         <div v-if="!current" class="at-fill"></div>
       </template>
@@ -335,6 +351,7 @@ import { useDesktopNode } from "@/utils/desktopNode";
 import SjIcon from "./SjIcon.vue";
 import RelayModelSheet from "./RelayModelSheet.vue";
 import AgentApprovals from "./AgentApprovals.vue";
+import AgentTaskOnboarding from "./AgentTaskOnboarding.vue";
 import { useRelayModels } from "./useRelayModels";
 
 const props = defineProps<{
@@ -369,11 +386,16 @@ type Menu = "" | "source" | "model" | "repeat" | "node";
 /** 正在做的那一段最多露出几行，再早的折起来。 */
 const LIVE_ROWS = 8;
 const quiet = { suppressErrorMessage: true } as const;
+/** node：要用户电脑上的节点（读网页、下载、整理文件）才做得了。 */
 const examples = [
-  "排一份这两周的期末复习计划",
-  "每天晚上把第二天的课发我",
-  "查三家药企的校招截止时间",
+  { text: "排一份这两周的期末复习计划", node: false },
+  { text: "每天晚上把第二天的课发我", node: false },
+  { text: "把我下周的考试和截止日期列出来", node: false },
+  { text: "查三家药企的校招截止时间", node: true },
+  { text: "把一个网页上的表格整理成 Excel", node: true },
 ];
+/** 从对话那边“交给任务做”带过来的话。 */
+const HANDOFF_KEY = "sj-task-handoff";
 
 const view = ref<"new" | "task">("new");
 const sideOpen = ref(false);
@@ -460,6 +482,38 @@ function syncNodeOptions(online: boolean, attempts: number) {
 
 async function enableNode() {
   await desktopNode.enable();
+}
+
+// ------------------------------------------------------------------ 新手引导
+// 还没接上密钥，或者还没做过任务：新任务页上显示两步引导。做过任务、密钥也在，就不再占地方。
+const nodeOnlineAny = computed(() => Boolean(options.value?.node.online) || localNodeOnline.value);
+const showOnboarding = computed(() => Boolean(options.value?.enabled) && (!sourceReady.value || tasks.value.length === 0));
+const onPhone = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse) and (max-width: 900px)").matches);
+const sendingToComputer = ref(false);
+
+/** 任务等着电脑：把下载页和这个任务的目标发到用户自己的通知和微信里，换到电脑上打开。 */
+async function sendTaskToComputer() {
+  sendingToComputer.value = true;
+  try {
+    const result = await agentTaskApi.sendToComputer(current.value?.goal || "", quiet);
+    ElMessage.success(result.wechat ? "已发到你的站内通知和微信" : "已发到你的站内通知");
+  } catch {
+    ElMessage.warning("没发出去，过一会儿再试");
+  } finally {
+    sendingToComputer.value = false;
+  }
+}
+
+function takeHandoff() {
+  try {
+    const text = window.sessionStorage.getItem(HANDOFF_KEY);
+    if (!text) return false;
+    window.sessionStorage.removeItem(HANDOFF_KEY);
+    draft.value = text.slice(0, 2000);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ------------------------------------------------------------------ 对话
@@ -1385,8 +1439,9 @@ onMounted(async () => {
   } else {
     // 有正在做或等着处理的就直接打开它，省一步
     const active = tasks.value.find((task) => isActive(task.status)) ?? tasks.value.find((task) => task.status === "paused" && task.pauseReason !== "node");
-    if (active) void openTask(active.id);
-    else void nextTick(focusComposer);
+    const handedOver = takeHandoff();
+    if (active && !handedOver) void openTask(active.id);
+    else void nextTick(() => { resizeInput(); focusComposer(); });
   }
   listTimer = window.setInterval(() => {
     if (schedules.value.some((item) => item.enabled) || tasks.value.some((task) => isActive(task.status) || (task.status === "paused" && task.pauseReason === "node"))) {

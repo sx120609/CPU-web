@@ -815,6 +815,8 @@ export interface AgentTaskAdminSetup {
   platform: { ready: boolean; model: string; serviceName: string };
   savedKeys: number;
   activeSchedules: number;
+  onlineNodes?: number;
+  taskUsers30d?: number;
 }
 
 export interface AgentTaskAdminRow {

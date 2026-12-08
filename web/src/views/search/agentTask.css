@@ -210,6 +210,7 @@ button.at-side-open { text-align: left; }
 .at-footnote { margin-top: 7px; color: var(--cpu-text-muted); font-size: 12px; line-height: 1.4; text-align: center; }
 .at.is-fresh .at-footnote:not(.is-note) { display: none; }
 .at-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: var(--at-column); box-sizing: border-box; margin: 0 auto; padding: 12px var(--at-pad) 0; }
+.at-examples .at-ex-tag { margin-left: 6px; color: var(--cpu-text-muted); font-size: 12px; font-style: normal; }
 .at-examples button { max-width: 100%; padding: 6px 14px; overflow: hidden; border-radius: 999px; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; transition: background-color 0.2s; }
 
 /* 输入框上的小菜单 */

@@ -277,6 +277,13 @@ const base = "/search/assistant/tasks";
 const quiet: RequestOptions = { cacheTtlMs: 0 };
 const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
+export interface AgentTaskNodeStatus {
+  online: boolean;
+  deviceName: string;
+  appVersion: string;
+  lastSeenAt: string;
+}
+
 export const agentTaskApi = {
   options: (options?: RequestOptions) => request.get<AgentTaskOptions>(`${base}/options`, undefined, { ...quiet, ...options }),
   list: (options?: RequestOptions) => request.get<{ tasks: AgentTask[] }>(base, undefined, { ...quiet, ...options }),
@@ -340,6 +347,10 @@ export const agentTaskApi = {
   forgetRoute: (key: string, options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile/route?key=${encodeURIComponent(key)}`, options),
   clearMeals: (options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile/meals`, options),
   clearProfile: (options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile`, options),
+  node: (options?: RequestOptions) =>
+    request.get<AgentTaskNodeStatus>(`${base}/node`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
+  sendToComputer: (goal: string, options?: RequestOptions) =>
+    request.post<{ ok: boolean; wechat: boolean }>(`${base}/send-to-computer`, { goal }, options),
 };
 
 /** 给人看的 token 数：8600、1.2 万、356 万。 */

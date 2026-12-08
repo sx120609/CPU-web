@@ -16,6 +16,11 @@
         <small>开着的定时任务 {{ data?.setup.activeSchedules ?? 0 }} 个</small>
       </div>
       <div class="overview-card">
+        <span>近 30 天用过任务的人</span>
+        <strong>{{ data?.setup.taskUsers30d ?? 0 }}</strong>
+        <small>这会儿连着的桌面节点 {{ data?.setup.onlineNodes ?? 0 }} 台</small>
+      </div>
+      <div class="overview-card">
         <span>最近 {{ rows.length }} 个任务用了</span>
         <strong>{{ tokens(totalTokens) }}</strong>
         <small>其中用户自带密钥 {{ tokens(ownTokens) }}</small>

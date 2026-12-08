@@ -51,7 +51,7 @@ const notifySchema = z.object({
   link: z.string().trim().max(200).optional().describe("点开消息去哪个站内页面，比如 /schedule；不填就是这个任务"),
 }).strict();
 
-async function wechatReachable(userId: number) {
+export async function wechatReachable(userId: number) {
   const binding = await prisma.wechatBinding.findFirst({ where: { userId, enabled: true, subscribed: true }, select: { userId: true } }).catch(() => null);
   return Boolean(binding);
 }

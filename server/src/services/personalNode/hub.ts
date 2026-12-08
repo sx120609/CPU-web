@@ -160,6 +160,11 @@ export function getPersonalNodeState(userId: number): PersonalNodeState {
   };
 }
 
+/** 现在连着的节点数，后台看覆盖面用；只读内存里的表。 */
+export function countOnlinePersonalNodes() {
+  return sessions.size;
+}
+
 export function personalNodeSupports(userId: number, action: PersonalNodeAction) {
   const session = sessions.get(userId);
   return Boolean(session && session.hello.features.includes(PERSONAL_NODE_ACTION_FEATURE[action]));
