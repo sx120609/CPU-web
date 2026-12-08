@@ -107,6 +107,9 @@ nonisolated struct ScheduleWatchAppearance: Codable, Equatable {
     var tints: [String: Int]? = nil
     /// The fields the complications show, as set for the widgets on the phone.
     var display: WatchWidgetDisplayOptions? = nil
+    /// The timetable's style as the phone stores it (`classic`, `minimal`,
+    /// `grid`, `table`, `paper`, `board`). The Watch takes its typeface from it.
+    var style: String? = nil
 
     /// Red, green and blue, each 0 to 1, of the colour sent for a course.
     func tint(named name: String) -> (red: Double, green: Double, blue: Double)? {

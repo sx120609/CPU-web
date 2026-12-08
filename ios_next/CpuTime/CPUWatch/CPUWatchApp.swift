@@ -96,6 +96,8 @@ struct WatchScheduleView: View {
             }
             // The screens are drawn white on black whatever the system would pick.
             .environment(\.colorScheme, .dark)
+            .environment(\.watchFontDesign, store.coordinator.repository.snapshot?.appearance?.fontDesign ?? .default)
+            .environment(\.watchCardRule, store.coordinator.repository.snapshot?.appearance?.cardRule ?? true)
         }
     }
 }

@@ -89,16 +89,23 @@ private struct ScheduleMonthNavigatorTitle: View {
 /// phone) that panel draws both.
 @available(iOS 17.0, *)
 private struct ScheduleMonthDayPanelSurface: ViewModifier {
+    @Environment(\.scheduleStyle) private var style
     let standalone: Bool
 
     func body(content: Content) -> some View {
         if standalone {
             content
+                // The ruled styles set it in their own face on their own surface.
+                .fontDesign(style.isRuled ? style.rowTextDesign : nil)
                 .background {
-                    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    NativeScheduleBackgroundSurface()
-                        .clipShape(shape)
-                        .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+                    if style.isRuled {
+                        ScheduleRuledCardSurface()
+                    } else {
+                        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        NativeScheduleBackgroundSurface()
+                            .clipShape(shape)
+                            .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+                    }
                 }
                 .modifier(ScheduleHolidayFireworks())
         } else {
@@ -1958,12 +1965,15 @@ struct NativeScheduleView: View {
         let details = [preferences.showLocation ? ScheduleStyleTime.location(block.course.location) : nil,
                        preferences.showTeacher ? block.course.teacher?.trimmedNonEmpty : nil,
                        slots].compactMap { $0 }.joined(separator: " · ")
+        // The ruled styles draw the course colour on the row's edge instead of a capsule beside the name.
+        let ruled = style.isRuled
+        let radius = style.rowCornerRadius(14)
         return HStack(spacing: 10) {
             VStack(alignment: .trailing, spacing: 3) {
                 Text(status.start(block))
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: style.timeDesign))
                 Text(status.end(block))
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(.system(size: 11, weight: .medium, design: style.timeDesign))
                     .foregroundStyle(.secondary)
             }
             .monospacedDigit()
@@ -1973,13 +1983,15 @@ struct NativeScheduleView: View {
             .accessibilityLabel("\(status.start(block)) 至 \(status.end(block))")
 
             HStack(spacing: 10) {
-                Capsule()
-                    .fill(accent.opacity(0.55))
-                    .frame(width: 3, height: 24)
+                if !ruled {
+                    Capsule()
+                        .fill(accent.opacity(0.55))
+                        .frame(width: 3, height: 24)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(block.course.name)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(.subheadline, design: style.rowTextDesign).weight(.semibold))
                             .strikethrough(block.cancelledOccurrence != nil)
                             .lineLimit(1)
                         if partner, let layer = coupleLayer {
@@ -1996,12 +2008,13 @@ struct NativeScheduleView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 12)
+            .padding(.leading, ruled ? 4 : 0)
             .frame(maxHeight: .infinity)
-            .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background { ScheduleStyledRowBackground(fill: fill, accent: accent, cornerRadius: 14) }
         }
         .contentShape(Rectangle())
         // The long press lifts the row with the card's corners.
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 
     /// A 日程 in the panel beside the day view, which lists no classes to set it among.

@@ -62,8 +62,10 @@ private struct ScheduleLiveActivityWidget: Widget {
                 }
             }
             .activitySystemActionForegroundColor(.white)
+            .fontDesign(ScheduleLiveActivityStyle.current.fontDesign)
         } dynamicIsland: { context in
             let state = context.state.resolvedForBroadcast(attributes: context.attributes)
+            let style = ScheduleLiveActivityStyle.current
             return DynamicIsland {
                 // The camera owns the centre of the expanded island. Put the
                 // title in the full-width bottom region rather than squeezing
@@ -88,6 +90,7 @@ private struct ScheduleLiveActivityWidget: Widget {
                         }
                         .padding(.leading, ScheduleLiveActivityIslandHeader.leadingInset)
                         .frame(maxWidth: .infinity, minHeight: ScheduleLiveActivityIslandHeader.height, alignment: .leading)
+                        .fontDesign(style.fontDesign)
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing, priority: 1) {
@@ -98,18 +101,21 @@ private struct ScheduleLiveActivityWidget: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if state.pairedCompanion != nil {
-                        ScheduleLiveActivityPairRows(state: state)
-                            .padding(.horizontal, 6)
-                            .padding(.bottom, 8)
-                            .padding(.top, 6)
-                    } else if state.phase == .idle {
-                        ScheduleLiveActivityFinishedRow(title: state.finishedTitle)
-                            .padding(.top, 6)
-                    } else {
-                        ScheduleLiveActivityExpandedDetails(state: state)
-                            .padding(.top, 6)
+                    Group {
+                        if state.pairedCompanion != nil {
+                            ScheduleLiveActivityPairRows(state: state)
+                                .padding(.horizontal, 6)
+                                .padding(.bottom, 8)
+                                .padding(.top, 6)
+                        } else if state.phase == .idle {
+                            ScheduleLiveActivityFinishedRow(title: state.finishedTitle)
+                                .padding(.top, 6)
+                        } else {
+                            ScheduleLiveActivityExpandedDetails(state: state)
+                                .padding(.top, 6)
+                        }
                     }
+                    .fontDesign(style.fontDesign)
                 }
             } compactLeading: {
                 ScheduleLiveActivityCompactLeading(state: state)
@@ -119,7 +125,7 @@ private struct ScheduleLiveActivityWidget: Widget {
                 ScheduleLiveActivityMinimalAdaptive(state: state)
             }
             .widgetURL(context.attributes.deepLinkURL)
-            .keylineTint(ScheduleLiveActivityPalette.brand)
+            .keylineTint(style.keyline ?? ScheduleLiveActivityPalette.brand)
         }
     }
 }
@@ -606,7 +612,7 @@ private struct ScheduleLiveActivityWatchCard: View {
         }
         // The Smart Stack card keeps a surface of its own, whatever the
         // phone's card is set to.
-        .activityBackgroundTint(ScheduleLiveActivityPalette.compactSurface)
+        .activityBackgroundTint(ScheduleLiveActivityStyle.current.canvas ?? ScheduleLiveActivityPalette.compactSurface)
         .activitySystemActionForegroundColor(.white)
     }
 
@@ -1169,6 +1175,29 @@ private struct ScheduleLiveActivityTimer: View {
     }
 }
 
+/// What the timetable's style brings to the Live Activity, after NapTable's
+/// `liveActivityStyle`: 经典, 简约, 格子 and 表格 keep the activity's own look;
+/// 素笺 and 站牌 bring their dark page as the solid surface (not over the
+/// glass), their accent as the island's keyline, and 素笺 its serif. The
+/// white text and the course colours stay, so the rows read as before.
+private struct ScheduleLiveActivityStyle {
+    var fontDesign: Font.Design = .default
+    var canvas: Color?
+    var keyline: Color?
+
+    static var current: Self {
+        guard #available(iOS 17.0, *) else { return Self() }
+        let style = WidgetStyle.load(from: UserDefaults(suiteName: AppWidgetConfiguration.appGroup))
+        switch style {
+        case .paper, .board:
+            return Self(fontDesign: style.fontDesign, canvas: style.canvasColor(dark: true),
+                        keyline: style.styleAccent(dark: true, fallback: ScheduleLiveActivityPalette.brand))
+        case .minimal, .table:
+            return Self()
+        }
+    }
+}
+
 private enum ScheduleLiveActivityPalette {
     static let brand = Color(red: 15 / 255, green: 143 / 255, blue: 127 / 255)
     static let accent = Color(red: 70 / 255, green: 216 / 255, blue: 187 / 255)
@@ -1520,7 +1549,7 @@ private struct ScheduleLiveActivitySurface: ViewModifier {
                 .activityBackgroundTint(.black.opacity(0.6))
                 .activitySystemActionForegroundColor(.white)
         } else {
-            content.activityBackgroundTint(ScheduleLiveActivityPalette.surface)
+            content.activityBackgroundTint(ScheduleLiveActivityStyle.current.canvas ?? ScheduleLiveActivityPalette.surface)
         }
     }
 }

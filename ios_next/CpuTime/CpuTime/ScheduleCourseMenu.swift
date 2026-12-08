@@ -263,7 +263,8 @@ struct ScheduleCoursePreviewCard: View {
     }
 
     var body: some View {
-        let outline = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        // The ruled styles keep their own square or nearly square corner.
+        let outline = RoundedRectangle(cornerRadius: style.rowCornerRadius(32), style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 if let owner {
@@ -281,7 +282,7 @@ struct ScheduleCoursePreviewCard: View {
                 }
                 Text(title)
                     .strikethrough(cancelled)
-                    .font(.system(.title2, design: style.fontDesign, weight: .bold))
+                    .font(.system(.title2, design: style.textDesign, weight: .bold))
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }

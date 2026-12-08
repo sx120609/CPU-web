@@ -12,6 +12,8 @@ private final class NativeWatchScheduleProvider: ScheduleDataProvider {
     /// The timetable's palette and the widgets' display options: the Watch follows both.
     var palette = "color-glass"
     var display = WatchWidgetDisplayOptions.load()
+    /// The timetable's style: the Watch sets its titles in the style's typeface.
+    var style = WidgetDisplayOptionsObservation.timetableStyle()
     var onSnapshot: ((Data) -> Void)?
     var onFailure: ((ScheduleFailure) -> Void)?
 
@@ -52,7 +54,7 @@ private final class NativeWatchScheduleProvider: ScheduleDataProvider {
                 tints[name] = channel(red) << 16 | channel(green) << 8 | channel(blue)
             }
         }
-        return ScheduleWatchAppearance(tints: tints.isEmpty ? nil : tints, display: display)
+        return ScheduleWatchAppearance(tints: tints.isEmpty ? nil : tints, display: display, style: style)
     }
 
     func refresh() {
@@ -152,11 +154,14 @@ final class PhoneWatchScheduleStore: ObservableObject {
         if let snapshot = store.latestSnapshot { provider.accept(snapshot) }
     }
 
-    /// The widgets' display options were saved: the Watch's complications follow them.
+    /// The widgets' display options or the timetable's style were saved: the
+    /// Watch's complications follow the one, its typeface the other.
     private func displayOptionsChanged() {
         let display = WatchWidgetDisplayOptions.load()
-        guard display != provider.display else { return }
+        let style = WidgetDisplayOptionsObservation.timetableStyle()
+        guard display != provider.display || style != provider.style else { return }
         provider.display = display
+        provider.style = style
         if let snapshot = nativeStore?.latestSnapshot { provider.accept(snapshot) }
     }
 
@@ -172,7 +177,8 @@ final class PhoneWatchScheduleStore: ObservableObject {
 }
 
 /// The widgets' display options live in the App Group, written by a settings
-/// page that knows nothing of the Watch: this tells when they change.
+/// page that knows nothing of the Watch: this tells when they change. The
+/// timetable's style is in the App Group as well, and is watched the same way.
 private final class WidgetDisplayOptionsObservation: NSObject {
     private let defaults = UserDefaults(suiteName: WatchScheduleWidgetConfiguration.appGroupIdentifier)
     private let onChange: @MainActor () -> Void
@@ -181,10 +187,19 @@ private final class WidgetDisplayOptionsObservation: NSObject {
         self.onChange = onChange
         super.init()
         defaults?.addObserver(self, forKeyPath: WatchScheduleWidgetConfiguration.displayOptionsKey, options: [], context: nil)
+        defaults?.addObserver(self, forKeyPath: Self.styleKey, options: [], context: nil)
     }
 
     deinit {
         defaults?.removeObserver(self, forKeyPath: WatchScheduleWidgetConfiguration.displayOptionsKey)
+        defaults?.removeObserver(self, forKeyPath: Self.styleKey)
+    }
+
+    /// `ScheduleStyle.storageKey`, spelled out: that type is the app's.
+    static let styleKey = "scheduleVisualStyle"
+
+    static func timetableStyle() -> String? {
+        UserDefaults(suiteName: WatchScheduleWidgetConfiguration.appGroupIdentifier)?.string(forKey: styleKey)
     }
 
     nonisolated override func observeValue(

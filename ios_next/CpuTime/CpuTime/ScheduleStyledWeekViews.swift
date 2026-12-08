@@ -117,71 +117,61 @@ struct ScheduleStyledDateHeader: View {
     let date: String
     let isToday: Bool
     let adjustmentKind: String?
-    /// `nil` in the week header. The day strip passes whether this is its
-    /// selected day: the same header then doubles as a button, and today and
-    /// the selection each keep a mark of their own.
-    var selected: Bool? = nil
+    /// Off where the whole day is washed from outside (the overlay strip):
+    /// today then only changes the colour of the text.
+    var decoratesToday = true
 
     private var today: Bool { isToday && !staticRendering }
-    private var picked: Bool { selected == true }
+    private var decoratedToday: Bool { today && decoratesToday }
     private var dark: Bool { scheme == .dark }
-    private var accent: Color { style.styleAccent(dark: dark, fallback: ThemePalette.of(brand).text(dark: dark)) }
-    /// The table fills one whole cell: today in the week header, the selected day in the strip.
-    private var filled: Bool { style == .table && (selected ?? today) }
-    /// The board inverts the selected day, as its month view does.
-    private var inked: Bool { style == .board && picked }
+    /// The board marks today in the theme colour; paper in its vermilion.
+    private var accent: Color {
+        let theme = ThemePalette.of(brand).text(dark: dark)
+        return style == .board ? theme : style.styleAccent(dark: dark, fallback: theme)
+    }
+    /// The table fills today's whole header cell with the theme colour.
+    private var inverse: Bool { style == .table && decoratedToday }
     private var ink: Color {
-        if filled { return ThemePalette.of(brand).onFill(dark: dark) }
-        if inked { return style.canvasColor(dark: dark) ?? .white }
+        if inverse { return ThemePalette.of(brand).onFill(dark: dark) }
         return today ? accent : style.inkColor(dark: dark)
     }
-    /// The strip is a control, so its dates are set a size up from the week header's.
-    private var dateSize: CGFloat { style == .paper || (selected != nil && style != .grid) ? 15 : 11 }
-    /// 「05」 on the board, like the dates of its month view.
-    private var dateText: String {
-        guard style == .board, let number = Int(date) else { return date }
-        return String(format: "%02d", number)
-    }
 
+    /// NapTable's last header for the table, paper and the board, the same
+    /// as minimal's: the day of the month at 24pt above the weekday, in the
+    /// style's own face, 休／班 in the top trailing corner.
     var body: some View {
         VStack(spacing: 3) {
-            if style == .grid {
-                Text(["一", "二", "三", "四", "五", "六", "日"][max(0, min(6, day - 1))])
-                    .font(.system(size: 16, weight: .bold, design: style.fontDesign))
-            } else {
-                Text(ScheduleStyleTime.weekday(day))
-                    .font(.system(size: 11, weight: .semibold, design: style.fontDesign))
-            }
-            HStack(spacing: 2) {
-                Text(dateText)
-                    .font(.system(size: dateSize, weight: style == .board ? .bold : .medium, design: style.fontDesign))
-                    .monospacedDigit()
-                    .padding(.horizontal, style == .paper ? 4 : 0)
-                    .overlay { if style == .paper && today { Capsule().stroke(accent, lineWidth: 1) } }
-                if let adjustmentKind { ScheduleStyledAdjustmentMark(kind: adjustmentKind, onInk: inked) }
-            }
+            Text(date)
+                .font(.system(size: 24, weight: .bold, design: style.fontDesign))
+                .monospacedDigit()
+                .foregroundStyle(ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 3)
+            Text(ScheduleStyleTime.weekday(day))
+                .font(.system(size: 11, weight: .semibold, design: style.fontDesign))
+                .foregroundStyle(today || inverse ? ink : ink.opacity(0.7))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .foregroundStyle(ink)
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
+        .padding(.top, ScheduleAdjustmentBadge.size)
+        .padding(.bottom, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            if filled {
+            if inverse {
                 Rectangle().fill(.themeFill)
-            } else if inked {
-                Rectangle().fill(style.inkColor(dark: dark))
-            } else if picked && style == .grid {
-                // A course tile of the grid: pale fill inside a border of the same colour.
-                let tile = RoundedRectangle(cornerRadius: style.layout.cornerRadius, style: .continuous)
-                tile.fill(.themeTint(dark ? 0.2 : 0.1))
-                    .overlay { tile.strokeBorder(.themeText, lineWidth: style.layout.borderWidth) }
-            } else if picked {
-                // Paper washes the selected day the way its week view washes today's column.
-                Rectangle().fill(accent.opacity(dark ? 0.16 : 0.08))
+            } else if style == .board && decoratedToday {
+                Rectangle().fill(.themeTint(dark ? 0.18 : 0.12))
             }
         }
         .overlay(alignment: .bottom) {
-            if style == .board && today && !picked { Rectangle().fill(accent).frame(height: 3) }
+            if style == .board && decoratedToday { Rectangle().fill(accent).frame(height: 3) }
+        }
+        .overlay(alignment: .topTrailing) {
+            if let adjustmentKind {
+                ScheduleStyledAdjustmentMark(kind: adjustmentKind, onInk: inverse).padding(.trailing, 2)
+            }
         }
     }
 }
@@ -275,14 +265,9 @@ struct ScheduleStyledWeekCell: View {
             // `ScheduleTableRules` strokes every shared edge once for the whole table.
             Rectangle().fill(today ? AnyShapeStyle(.themeTint(0.08)) : AnyShapeStyle(Color.clear))
         case .sessions:
-            // The heavy rule between morning, afternoon and evening always runs
-            // through; the hairline is left out inside a multi-period course.
-            Color.clear.overlay(alignment: .top) {
-                if startsSession || !joinsAbove {
-                    Rectangle().fill(style.inkColor(dark: dark).opacity(startsSession ? 0.65 : 0.12))
-                        .frame(height: startsSession ? 2 : 0.5)
-                }
-            }
+            // NapTable's last board: the course tiles and their extent brackets
+            // give the grid its structure, and the only line across it is "now".
+            Color.clear
         case .rows:
             Color.clear.overlay(alignment: .bottom) {
                 if !joinsBelow && !closesColumn {
@@ -302,15 +287,23 @@ struct ScheduleStyledCourseTile: View {
     @Environment(\.scheduleThemeBrand) private var brand
     @Environment(\.schedulePalette) private var palette
     @Environment(\.scheduleWeekDisplay) private var display
+    @Environment(\.scheduleCourseBadgeReserve) private var badgeReserve
     let course: NativeScheduleCourse
     var compact = false
     var start: String? = nil
+    /// When the last period ends; the board's week tile writes it when there is room.
+    var end: String? = nil
+    /// The periods the course spans; the board's week tile writes them above its bracket.
+    var periods: ClosedRange<Int>? = nil
     var current = false
     var showLocation = true
     var trailingInset: CGFloat = 0
     /// A full-width row of the day view: reading size, leading, centred vertically.
     var dayRow = false
 
+    /// NapTable's last board week tile: a neutral field with the course colour
+    /// on a bracket down its leading edge from the first period to the last.
+    private var showsPeriodExtent: Bool { style == .board && !dayRow && periods != nil }
     private var dark: Bool { scheme == .dark }
     private var centered: Bool { style.layout.centered && !dayRow }
     private var tint: ScheduleStyleCourseColor { ScheduleStyleCourseColor(name: course.name, palette: palette) }
@@ -318,6 +311,7 @@ struct ScheduleStyledCourseTile: View {
     private var inverse: Bool { style == .board && current && !staticRendering }
     private var ink: Color {
         if inverse { return style.canvasColor(dark: dark) ?? .white }
+        if showsPeriodExtent { return dark ? Color(white: 0.92) : Color(white: 0.12) }
         return style == .paper || style == .board ? style.inkColor(dark: dark) : accent
     }
     /// The course-colour bar on the leading edge; the text clears it by the same amount.
@@ -348,6 +342,8 @@ struct ScheduleStyledCourseTile: View {
                 )
                 .foregroundStyle(ink)
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
+            } else if showsPeriodExtent {
+                stationWeekContent(size: geometry.size)
             } else {
             VStack(alignment: centered ? .center : .leading, spacing: small ? 2 : 4) {
                 if style.layout.course == .departure {
@@ -363,10 +359,10 @@ struct ScheduleStyledCourseTile: View {
                 Text(course.name)
                     .font(.system(size: (dayRow ? 15 : (small ? 11 : 13)) * display.textScale, weight: .semibold,
                                   design: style.textDesign))
-                    .lineLimit(dayRow ? (short ? 1 : 2) : (short ? 2 : (compact ? 4 : 3)))
+                    .lineLimit(geometry.size.height < 34 ? 1 : (dayRow ? (short ? 1 : 2) : (short ? 2 : (compact ? 4 : 3))))
                     .minimumScaleFactor(0.8)
                     .layoutPriority(1)
-                if showLocation, let location = ScheduleStyleTime.location(course.location) {
+                if showLocation, geometry.size.height >= 34, let location = ScheduleStyleTime.location(course.location) {
                     Text("@\(location)")
                         .font(.system(size: (dayRow ? 12 : (small ? 9 : 11)) * display.textScale, weight: .medium,
                                       design: style.textDesign))
@@ -392,26 +388,90 @@ struct ScheduleStyledCourseTile: View {
             }
         }
         .background {
-            if inverse { Rectangle().fill(style.inkColor(dark: dark)) }
-            else if style.layout.course == .card || style.layout.course == .stripe {
+            if inverse {
+                // The class in session is the board's lit row: the same ink field in the
+                // week as on the day board, not a grey that belongs to neither.
+                Rectangle().fill(style.inkColor(dark: dark))
+            } else if showsPeriodExtent {
+                Rectangle().fill(ink.opacity(dark ? 0.055 : 0.035))
+            } else if style.layout.course == .card || style.layout.course == .stripe {
                 Rectangle().fill(tint.fill(dark: dark, hasBackground: hasBackground))
             } else if style.layout.course == .ink {
                 // Paper keeps its ink text; the course colour is only a faint wash.
                 Rectangle().fill(tint.fill(dark: dark, hasBackground: hasBackground).opacity(0.7))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: style.layout.cornerRadius, style: .continuous))
+        .overlay {
+            // The bracket follows the tile's own height, however short its text.
+            if showsPeriodExtent {
+                ScheduleBoardExtentBracket()
+                    .stroke(mark.opacity(inverse ? 0.8 : 0.6), lineWidth: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .leading) {
             if stripeWidth > 0 { Rectangle().fill(accent).frame(width: stripeWidth) }
         }
+        .clipShape(RoundedRectangle(cornerRadius: style.layout.cornerRadius, style: .continuous))
         .overlay {
             if style.layout.borderWidth > 0 {
                 RoundedRectangle(cornerRadius: style.layout.cornerRadius, style: .continuous)
                     .strokeBorder(current && !staticRendering ? ThemePalette.of(brand).text(dark: dark) : accent,
-                                  lineWidth: current && !staticRendering ? 2 : style.layout.borderWidth)
+                                  lineWidth: current && !staticRendering ? 1.5 : style.layout.borderWidth)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The board's week tile: the course set as in the other styles, then at
+    /// the foot the periods it spans and, on a tall tile, when it ends.
+    private func stationWeekContent(size: CGSize) -> some View {
+        let short = size.height < 64
+        let small = compact || short
+        let detailSize: CGFloat = (small ? 9 : 11) * display.textScale
+        let showsEnd = end != nil && size.height >= 160
+        return VStack(alignment: .leading, spacing: small ? 2 : 4) {
+            Text(course.name)
+                .font(.system(size: (small ? 11 : 13) * display.textScale, weight: .semibold, design: style.textDesign))
+                .lineLimit(size.height < 34 ? 1 : (short ? 2 : (compact ? 4 : 3)))
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+            if showLocation, size.height >= 34, let location = ScheduleStyleTime.location(course.location) {
+                Text("@\(location)")
+                    .font(.system(size: detailSize, weight: .medium, design: style.textDesign))
+                    .lineLimit(short ? 1 : 2)
+                    .minimumScaleFactor(0.8)
+            }
+            if !short {
+                Spacer(minLength: 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let periods {
+                        Text(periods.lowerBound == periods.upperBound
+                             ? "第\(periods.lowerBound)节" : "\(periods.lowerBound)–\(periods.upperBound)节")
+                            .font(.system(size: detailSize, weight: .medium, design: .monospaced))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    if showsEnd, let end {
+                        Text(end)
+                            .font(.system(size: detailSize, design: .monospaced))
+                            .foregroundStyle(ink.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .foregroundStyle(ink)
+        .padding(.trailing, trailingInset)
+        .padding(.leading, 3)
+        .padding(.horizontal, small ? 4 : 7)
+        .padding(.vertical, short ? 3 : 6)
+        // The periods at the foot stay clear of the 日程 count on the card's corner.
+        .padding(.bottom, short ? 0 : badgeReserve)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 
@@ -641,30 +701,63 @@ struct ScheduleOverlapBadge: View {
     }
 }
 
-/// "Now": a theme-colour line with a mark at its leading end.
+/// "Now": a theme-colour line with a mark at its leading end. In every styled
+/// week it crosses the whole week, as NapTable's does, its mark echoing the style.
 @available(iOS 17.0, *)
 struct ScheduleNowLine: View {
     /// The mark at the leading end.
     enum Cap {
-        /// A dot centred on the start of the line: the line of one day's column.
+        /// A dot centred on the start of the line: classic's line over one day's column.
         case centredDot
-        /// The minimal week, whose line crosses every day: a dot clear of the
-        /// line, in the gap before the first day.
+        /// The minimal week: a dot clear of the line, in the gap before the first day.
         case leadingDot
-        /// The grid week: a thinner line behind a small upright bar.
+        /// The grid and the table: a thinner line behind a small upright bar.
         case bar
+        /// Paper: a thin vermilion line from a small diamond.
+        case diamond
+        /// The board: a ring on the canvas, the line cut out of the grid by a
+        /// band of the canvas colour.
+        case ring
+
+        /// The mark of a styled week's line.
+        static func week(_ style: ScheduleStyle) -> Cap {
+            switch style {
+            case .grid, .table: .bar
+            case .paper: .diamond
+            case .board: .ring
+            // Classic's overlay strip keeps the dot it always had.
+            case .minimal, .classic: .leadingDot
+            }
+        }
     }
 
+    @Environment(\.scheduleStyle) private var style
+    @Environment(\.colorScheme) private var scheme
     let width: CGFloat
     var cap: Cap = .centredDot
 
+    private var ink: AnyShapeStyle {
+        style == .paper
+            ? AnyShapeStyle(style.styleAccent(dark: scheme == .dark, fallback: .primary))
+            : AnyShapeStyle(.themeText)
+    }
+
     var body: some View {
+        let canvas = style.canvasColor(dark: scheme == .dark) ?? .clear
         ZStack(alignment: .leading) {
-            Rectangle().fill(.themeText).frame(width: width, height: cap == .bar ? 1 : 1.5)
+            // A thin, half-clear band: enough to lift the line off the grid without
+            // striking through the course names it crosses.
+            if cap == .ring { Rectangle().fill(canvas.opacity(0.55)).frame(width: width, height: 3) }
+            Rectangle().fill(ink).frame(width: width, height: cap == .bar || cap == .diamond ? 1 : 1.5)
             switch cap {
             case .centredDot: Circle().fill(.themeFill).frame(width: 7, height: 7).offset(x: -3.5)
             case .leadingDot: Circle().fill(.themeFill).frame(width: 7, height: 7).offset(x: -7)
-            case .bar: Rectangle().fill(.themeText).frame(width: 3, height: 7).offset(x: -1.5)
+            case .bar: Rectangle().fill(ink).frame(width: 3, height: 7).offset(x: -1.5)
+            case .diamond:
+                Rectangle().fill(ink).frame(width: 4, height: 4).rotationEffect(.degrees(45)).offset(x: -2)
+            case .ring:
+                Circle().fill(canvas).overlay { Circle().strokeBorder(ink, lineWidth: 1.5) }
+                    .frame(width: 7, height: 7).offset(x: -7)
             }
         }
         .frame(width: width, height: 7, alignment: .leading)
@@ -867,6 +960,12 @@ struct NativeScheduleStyledDayColumn: View {
                 style.styleAccent(dark: colorScheme == .dark, fallback: .clear)
                     .opacity(colorScheme == .dark ? 0.10 : 0.07)
             }
+        case .board:
+            // Today's whole week column, empty periods included, on a theme wash.
+            if marksToday && drawsTodayBackground && !dayPresentation {
+                Rectangle().fill(.themeTint(colorScheme == .dark ? 0.16 : 0.09))
+                    .allowsHitTesting(false)
+            }
         default:
             EmptyView()
         }
@@ -977,6 +1076,9 @@ struct NativeScheduleStyledDayColumn: View {
             } else {
                 ScheduleStyledCourseTile(course: block.course, compact: narrow,
                                          start: tiny ? nil : clocks.first { $0.number == block.startSlot }?.start,
+                                         end: clocks.first { $0.number == block.endSlot }?.end,
+                                         periods: tiny || block.endSlot < block.startSlot
+                                             ? nil : block.startSlot...block.endSlot,
                                          current: !tiny && status.phase(block) == .current,
                                          showLocation: showLocation && !tiny,
                                          trailingInset: label != nil ? 80 : 0,
@@ -1124,11 +1226,8 @@ struct ScheduleStyledWeekRows: View {
 
     private var gap: CGFloat { CGFloat(style.columnGap) }
     private var headerHeight: CGFloat { showsDateHeader ? NativeScheduleStyledDayColumn.dateHeaderHeight : 0 }
-    /// Minimal and grid run the "now" line across every day, as NapTable does;
-    /// the ruled styles keep it to today's column.
-    private var nowSpansWeek: Bool { style == .minimal || style == .grid }
     private var tracksNow: Bool {
-        showsNow && !staticRendering && (days.contains { $0.isToday } || (nowSpansWeek && todayInWeek))
+        showsNow && !staticRendering && (days.contains { $0.isToday } || todayInWeek)
     }
 
     var body: some View {
@@ -1185,21 +1284,13 @@ struct ScheduleStyledWeekRows: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            // Above the courses. The axis keeps to the periods' own times.
+            // Above the courses, across every day, as NapTable draws it in each
+            // style. The axis keeps to the periods' own times.
             if let now, let y = Self.nowOffset(now, rows: rows, rowHeight: rowHeight) {
-                if nowSpansWeek {
-                    ScheduleNowLine(width: CGFloat(days.count) * (columnWidth + gap) - gap,
-                                    cap: style == .grid ? .bar : .leadingDot)
-                        .offset(x: Self.axisWidth + gap, y: headerHeight + y)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                } else if let todayIndex = days.firstIndex(where: \.isToday) {
-                    ScheduleNowLine(width: columnWidth)
-                        .offset(x: Self.axisWidth + gap + CGFloat(todayIndex) * (columnWidth + gap),
-                                y: headerHeight + y)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+                ScheduleNowLine(width: CGFloat(days.count) * (columnWidth + gap) - gap, cap: .week(style))
+                    .offset(x: Self.axisWidth + gap, y: headerHeight + y)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
     }

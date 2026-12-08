@@ -7,6 +7,7 @@ struct WatchCourseAgendaView: View {
     let courseName: String
     @ObservedObject private var store = WatchAgendaStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.watchFontDesign) private var design
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 22
     @State private var showsCompleted = false
 
@@ -72,7 +73,7 @@ struct WatchCourseAgendaView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(item.title(inCourse: courseName))
-                            .font(.system(.body, weight: .medium))
+                            .font(.system(.body, design: design, weight: .medium))
                             .foregroundStyle(item.done ? WatchInk.muted : .white)
                             .lineLimit(2)
                             .strikethrough(item.done)

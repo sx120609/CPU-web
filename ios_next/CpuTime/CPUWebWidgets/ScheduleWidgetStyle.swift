@@ -184,11 +184,12 @@ struct WidgetStyleColors: DynamicProperty {
     }
     var secondary: Color {
         if neutralDark { return Color(red: 0xAE / 255, green: 0xAE / 255, blue: 0xB2 / 255) }
-        return styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.72) : WidgetPalette.secondary
+        // NapTable's tiers on a styled page: three-quarter and two-thirds ink.
+        return styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.75) : WidgetPalette.secondary
     }
     var muted: Color {
         if neutralDark { return Color(red: 0x98 / 255, green: 0x98 / 255, blue: 0x9D / 255) }
-        return styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.6) : WidgetPalette.muted
+        return styled && style.inkColor(dark: dark) != nil ? primary.opacity(0.65) : WidgetPalette.muted
     }
 
     /// The course-colour bars are decoration: held back a little in full colour
@@ -214,6 +215,11 @@ struct WidgetStyleColors: DynamicProperty {
 
     func accent(for course: ScheduleCourse, theme: ScheduleWidgetTheme, colorScheme: ColorScheme) -> Color {
         guard style == .minimal || fullColor else { return .primary }
+        // A single-colour theme on paper or the board takes the style's own
+        // ink, as its header does (NapTable); 彩色玻璃 keeps each course's hue.
+        if style != .minimal, theme != .colorGlass {
+            return style.styleAccent(dark: colorScheme == .dark, fallback: WidgetPalette.accent(for: theme, dark: colorScheme == .dark))
+        }
         return WidgetPalette.accent(for: course, theme: theme, dark: colorScheme == .dark)
     }
 
@@ -233,7 +239,7 @@ struct WidgetStyleColors: DynamicProperty {
 }
 
 /// Decorations never take layout space, so small widgets keep their content
-/// budget. Only the large widgets draw them.
+/// budget. Only the large and extra-large widgets draw them.
 @available(iOS 17.0, *)
 struct WidgetCourseRule: View {
     @Environment(\.scheduleWidgetStyle) private var style
@@ -241,7 +247,7 @@ struct WidgetCourseRule: View {
     let color: Color
 
     var body: some View {
-        if family == .systemLarge {
+        if family == .systemLarge || family == .systemExtraLarge {
             switch style.rule {
             case .none:
                 EmptyView()

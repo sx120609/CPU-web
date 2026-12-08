@@ -370,6 +370,27 @@ extension ScheduleStyle {
         }
     }
 
+    /// The ruled styles: square-cornered or nearly so, set in their own face and ink.
+    var isRuled: Bool { self == .table || self == .paper || self == .board }
+
+    /// The corner of a card or list row that minimal draws at `preferred`
+    /// (the month's 当天安排, the whole-day sheet, a 日程 preview). Classic,
+    /// minimal and grid keep it; the ruled styles take their own corner, as
+    /// NapTable's `surfaceCornerRadius` gave them: the table square, paper and
+    /// the board 2pt.
+    func rowCornerRadius(_ preferred: CGFloat) -> CGFloat {
+        isRuled ? CGFloat(layout.cornerRadius) : preferred
+    }
+
+    /// The face of the clock times in those rows: rounded where minimal sets
+    /// them so, the style's own face in the ruled styles (the board's
+    /// monospaced, paper's serif, the table's system face).
+    var timeDesign: Font.Design { isRuled ? fontDesign : .rounded }
+
+    /// The face of a row's running text: the system face, except in paper,
+    /// which sets everything in its serif.
+    var rowTextDesign: Font.Design { self == .paper ? .serif : .default }
+
     private static func color(_ hex: UInt32) -> Color {
         Color(.sRGB, red: Double((hex >> 16) & 255) / 255,
               green: Double((hex >> 8) & 255) / 255,
@@ -477,6 +498,58 @@ struct ScheduleStyleCourseColor: Equatable {
         hue *= 60
         if hue < 0 { hue += 360 }
         return (hue, min(100, saturation * 100))
+    }
+}
+
+/// The board's mark for how long a class runs: a thin bracket down the
+/// leading edge from its first period to its last (NapTable's last board).
+@available(iOS 17.0, *)
+struct ScheduleBoardExtentBracket: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let bottom = max(rect.minY + 4, rect.maxY - 4)
+        path.move(to: CGPoint(x: rect.minX + 6, y: rect.minY + 4))
+        path.addLine(to: CGPoint(x: rect.minX + 2, y: rect.minY + 4))
+        path.addLine(to: CGPoint(x: rect.minX + 2, y: bottom))
+        path.addLine(to: CGPoint(x: rect.minX + 6, y: bottom))
+        return path
+    }
+}
+
+/// The surface of a class listed as a row (当天安排 under the month, the
+/// whole-day sheet). Classic, minimal and grid fill it with the course colour
+/// at `cornerRadius`; the ruled styles draw it the way their own course tiles
+/// are drawn: the table square with a 3pt course stripe, paper with a thinned
+/// wash and a 2pt stripe, the board as a faint ink field with the course
+/// colour on its extent bracket.
+@available(iOS 17.0, *)
+struct ScheduleStyledRowBackground: View {
+    @Environment(\.scheduleStyle) private var style
+    @Environment(\.colorScheme) private var scheme
+    /// The fill a card style gives the row.
+    let fill: Color
+    /// The course colour of the stripe or bracket.
+    let accent: Color
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: style.rowCornerRadius(cornerRadius), style: .continuous)
+        switch style == .classic ? .card : style.layout.course {
+        case .card:
+            shape.fill(fill)
+        case .stripe:
+            shape.fill(fill)
+                .overlay(alignment: .leading) { Rectangle().fill(accent).frame(width: 3) }
+                .clipShape(shape)
+        case .ink:
+            shape.fill(fill.opacity(0.7))
+                .overlay(alignment: .leading) { Rectangle().fill(accent).frame(width: 2) }
+                .clipShape(shape)
+        case .departure:
+            shape.fill(style.inkColor(dark: dark).opacity(dark ? 0.055 : 0.035))
+                .overlay { ScheduleBoardExtentBracket().stroke(accent.opacity(0.6), lineWidth: 1) }
+        }
     }
 }
 
@@ -637,6 +710,31 @@ struct ScheduleCardSurface: ShapeStyle {
     }
 }
 
+/// A card of its own in the ruled styles (the day's 日程 list, 当天安排
+/// under the month), drawn the way the style's day panel is: the table square
+/// with a 0.5pt rule, paper on its page colour inside its double rule, the
+/// board 2pt on its canvas with no frame and its 3pt ink bar down the leading
+/// edge. Over a photo the fill is the firm content surface, so text holds.
+@available(iOS 17.0, *)
+struct ScheduleRuledCardSurface: View {
+    @Environment(\.scheduleStyle) private var style
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = Rectangle()
+        ScheduleSurface(cornerRadius: CGFloat(style.layout.cornerRadius), isCard: true, showsBorder: style == .paper)
+            .overlay {
+                if style == .table {
+                    shape.strokeBorder(Color.scheduleCellBorder(dark: scheme == .dark), lineWidth: 0.5)
+                }
+            }
+            .overlay(alignment: .leading) {
+                if style == .board { shape.fill(style.inkColor(dark: scheme == .dark)).frame(width: 3) }
+            }
+            .allowsHitTesting(false)
+    }
+}
+
 /// One content surface of the styled timetable: a flat fill and a hairline.
 @available(iOS 17.0, *)
 struct ScheduleSurface: View {
@@ -668,7 +766,7 @@ struct ScheduleSurface: View {
             }
         }
         .overlay {
-            if style == .paper && isPanel {
+            if style == .paper && (isPanel || isCard) {
                 // Paper frames its panel with a heavy outer and a fine inner rule.
                 let ink = style.inkColor(dark: colorScheme == .dark)
                 shape.strokeBorder(ink.opacity(0.6), lineWidth: 1.2)

@@ -77,7 +77,9 @@ private struct ScheduleStylePreview: View {
     private static let width: CGFloat = 82
     private static var scale: CGFloat { width / canvas.width }
 
-    private var gap: CGFloat { style == .classic ? 4 : CGFloat(style.columnGap) }
+    /// NapTable's thumbnail keeps 4pt between days (a little under the week's 5);
+    /// the ruled styles' columns touch, as in their week view.
+    private var gap: CGFloat { style.isRuled ? 0 : 4 }
     private var columnWidth: CGFloat { (Self.canvas.width - 2 * Self.padding - 2 * gap) / 3 }
 
     var body: some View {
@@ -114,7 +116,8 @@ private struct ScheduleStylePreview: View {
             }
         }
         .padding(Self.padding)
-        .background { ScheduleSurface(cornerRadius: 12, isPanel: true, showsBorder: style.framesPanel) }
+        // The week panel itself: NapTable's 26pt corner for minimal and grid.
+        .background { ScheduleSurface(cornerRadius: style.weekPanelCornerRadius, isPanel: true, showsBorder: style.framesPanel) }
     }
 
     /// The classic look in miniature: glass cells and gradient cards with a coloured edge.

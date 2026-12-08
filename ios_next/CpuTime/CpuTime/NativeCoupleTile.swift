@@ -53,7 +53,7 @@ struct ScheduleCouplePersonTile: View {
     /// One of three or more side by side: the name and nothing else.
     var tiny = false
 
-    private var radius: CGFloat { style == .classic ? 9 : max(2, CGFloat(style.layout.cornerRadius)) }
+    private var radius: CGFloat { style == .classic ? 9 : CGFloat(style.layout.cornerRadius) }
 
     var body: some View {
         let tint = CoupleRules.personTone(color: partner ? layer.partnerColor : layer.myColor, dark: scheme == .dark)

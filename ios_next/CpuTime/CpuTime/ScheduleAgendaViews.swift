@@ -359,7 +359,8 @@ struct ScheduleAgendaStackCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        // The ruled styles keep their own corner, as their course cards do.
+        let shape = RoundedRectangle(cornerRadius: style.rowCornerRadius(20), style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
             if !entry.item.start.isEmpty {
                 Label("\(entry.item.start) \(NativeAgendaRules.timeKind(entry.item))", systemImage: "clock")
@@ -369,7 +370,7 @@ struct ScheduleAgendaStackCard: View {
             }
             Text(entry.item.title)
                 .strikethrough(entry.done)
-                .font(.system(.title3, design: style.fontDesign, weight: .bold))
+                .font(.system(.title3, design: style.textDesign, weight: .bold))
                 .foregroundStyle(.primary)
                 .lineLimit(2)
             Label(kind.0, systemImage: kind.1)
@@ -769,6 +770,7 @@ struct ScheduleAgendaHeaderDot: View {
 /// The day's 日程 above the day view: tick one off, open it on the Web page, or add one.
 @available(iOS 17.0, *)
 struct ScheduleAgendaDayList: View {
+    @Environment(\.scheduleStyle) private var style
     let entries: [NativeAgendaOccurrence]
     let onToggle: (NativeAgendaOccurrence) -> Void
     let onOpen: (NativeAgendaOccurrence) -> Void
@@ -811,6 +813,7 @@ struct ScheduleAgendaDayList: View {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(entry.timeText)
                                 .font(.caption.weight(.medium).monospacedDigit())
+                                .fontDesign(style.isRuled ? style.timeDesign : nil)
                                 .foregroundStyle(.secondary)
                                 .frame(minWidth: 76, alignment: .leading)
                             VStack(alignment: .leading, spacing: 1) {
@@ -841,11 +844,17 @@ struct ScheduleAgendaDayList: View {
             }
         }
         .padding(.bottom, 4)
+        // The ruled styles set it in their own face on their own surface.
+        .fontDesign(style.isRuled ? style.rowTextDesign : nil)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            NativeScheduleBackgroundSurface()
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+            if style.isRuled {
+                ScheduleRuledCardSurface()
+            } else {
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                NativeScheduleBackgroundSurface()
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+            }
         }
     }
 }

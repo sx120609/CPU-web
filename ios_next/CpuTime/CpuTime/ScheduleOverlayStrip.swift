@@ -338,7 +338,8 @@ struct ScheduleOverlayStrip<Axis: View, Column: View>: View {
                 } else {
                     VStack(spacing: 0) {
                         ScheduleStyledDateHeader(day: page.day, date: ScheduleOverlayStripDate.dayOfMonth(page.date) ?? "–",
-                                                 isToday: value.isToday, adjustmentKind: value.adjustmentKind)
+                                                 isToday: value.isToday, adjustmentKind: value.adjustmentKind,
+                                                 decoratesToday: false)
                         legend
                             .frame(height: Self.legendHeight)
                             .padding(.bottom, 2)
@@ -483,7 +484,7 @@ struct ScheduleOverlayStrip<Axis: View, Column: View>: View {
         if showsNow, let today, pages.contains(where: { $0.date == today }) {
             ScheduleMinuteTimeline { context in
                 if let y = nowOffset(context.date) {
-                    ScheduleNowLine(width: innerWidth - metrics.axisWidth, cap: style == .grid ? .bar : .leadingDot)
+                    ScheduleNowLine(width: innerWidth - metrics.axisWidth, cap: .week(style))
                         .offset(x: metrics.axisWidth, y: metrics.headerHeight + y)
                 }
             }
@@ -587,17 +588,22 @@ struct ScheduleOverlayHollowTile: View {
     var tiny = false
 
     private var dark: Bool { scheme == .dark }
-    private var radius: CGFloat { style == .classic ? 9 : max(2, CGFloat(style.layout.cornerRadius)) }
+    private var radius: CGFloat { style == .classic ? 9 : CGFloat(style.layout.cornerRadius) }
     private var centered: Bool { style == .classic || style.layout.centered }
     private var color: ScheduleStyleCourseColor { ScheduleStyleCourseColor(name: course.name, palette: palette) }
     private var stroke: Color {
         NativeSchedulePalette.hsl(color.hue, min(80, color.saturation + 6), dark ? 66 : 52).color
     }
-    /// Close to an empty cell's own surface, a little firmer over a photo so
-    /// the name never sits on the picture.
+    /// NapTable's hollow fill: an empty cell's own surface, a little firmer
+    /// over a photo so the name never sits on the picture.
+    /// Classic keeps the fill it always had.
     private var fill: Color {
-        if hasBackground { return dark ? Color.black.opacity(0.34) : Color.white.opacity(0.66) }
-        return dark ? Color.white.opacity(0.04) : Color.white.opacity(0.8)
+        if style == .classic {
+            if hasBackground { return dark ? Color.black.opacity(0.34) : Color.white.opacity(0.66) }
+            return dark ? Color.white.opacity(0.04) : Color.white.opacity(0.8)
+        }
+        if hasBackground { return dark ? Color.black.opacity(0.35) : Color.white.opacity(0.8) }
+        return .scheduleCellSurface(hasBackground: false, dark: dark)
     }
     /// Where the user's own cards are outlined too (classic, grid), the other
     /// person's outline is dashed so the two never read alike.
@@ -638,8 +644,10 @@ struct ScheduleOverlayHollowTile: View {
                 .overlay { shape.fill(stroke.opacity(dark ? 0.10 : 0.05)) }
         }
         .overlay {
+            // NapTable: a 1.2pt dash of 4 on 3 where the cards are outlined, else a plain 1pt edge.
             shape.strokeBorder(stroke.opacity(dark ? 0.85 : 0.75),
-                               style: StrokeStyle(lineWidth: 1.2, dash: dashed ? [4, 2.5] : []))
+                               style: StrokeStyle(lineWidth: dashed ? 1.2 : 1,
+                                                  dash: dashed ? (style == .classic ? [4, 2.5] : [4, 3]) : []))
         }
         .overlay(alignment: .topTrailing) {
             if together { ScheduleCoupleHeart(size: 7).padding(3) }

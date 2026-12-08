@@ -233,7 +233,9 @@ struct ScheduleStyledDayView: View {
         }
         // The frame is stroked on top: course rows fill their cells edge to
         // edge and would paint over a border drawn beneath them.
-        .background { ScheduleSurface(cornerRadius: 0, isPanel: true, showsBorder: false) }
+        // A page of running text, not of coloured blocks: over a photo it takes
+        // the firm content surface rather than the week panel's thin veil.
+        .background { ScheduleSurface(cornerRadius: 0, isCard: true, showsBorder: false) }
         .overlay {
             Rectangle().strokeBorder(Color.scheduleCellBorder(dark: scheme == .dark), lineWidth: 0.5)
                 .allowsHitTesting(false)
@@ -261,7 +263,8 @@ struct ScheduleStyledDayView: View {
             }
         }
         .padding(12)
-        .background { ScheduleSurface(cornerRadius: 2, isPanel: true) }
+        // Firm under a photo, as the table's; the double rule stays.
+        .background { ScheduleSurface(cornerRadius: 2, isCard: true) }
     }
 }
 
@@ -1252,7 +1255,8 @@ private struct ScheduleBoardDayView: View {
             }
         }
         .padding(.vertical, Self.verticalPadding)
-        .background { ScheduleSurface(cornerRadius: 0, isPanel: true, showsBorder: style.framesPanel) }
+        // Firm under a photo, so the ink rows read in the dark as well.
+        .background { ScheduleSurface(cornerRadius: 0, isCard: true, showsBorder: style.framesPanel) }
     }
 
     @ViewBuilder
@@ -1537,7 +1541,115 @@ struct ScheduleEmptyDayView: View {
     }
 
     var body: some View {
-        if compact { row } else { card }
+        if style.isRuled { ruled } else if compact { row } else { card }
+    }
+
+    // MARK: The ruled styles (NapTable's last table, paper and board)
+
+    private var ink: Color { style.inkColor(dark: dark) }
+    private var ruledTitle: String { finished ? "今天的课上完了" : (outsideTerm ? "不在当前学期" : "这天没有课程") }
+
+    /// Each ruled style's own rest: the table an empty 课程安排 sheet, paper a
+    /// page left blank with a leaf, the board a 休息站 between two stops.
+    private var ruled: some View {
+        Group {
+            switch style {
+            case .paper: paperRest
+            case .board: boardRest
+            default: tableRest
+            }
+        }
+        .fontDesign(style.fontDesign)
+        .foregroundStyle(ink)
+        .padding(.horizontal, compact ? 0 : 12)
+        .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity,
+               alignment: dynamicTypeSize.isAccessibilitySize && !compact ? .top : .center)
+        .modifier(ScheduleHolidayFireworks())
+    }
+
+    /// The style's own mark, or on a holiday the party popper in its place,
+    /// so the fireworks are a tap away in every style.
+    @ViewBuilder
+    private func ruledMark(_ mark: some View) -> some View {
+        if let greeting {
+            ScheduleHolidayCelebrationButton(greeting: greeting, compact: true, playsOnFirstAppearance: !compact)
+                .frame(width: compact ? 28 : 36, height: compact ? 28 : 36)
+        } else {
+            mark.accessibilityHidden(true)
+        }
+    }
+
+    private func ruledLabels() -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(ruledTitle)
+                .font(compact ? .subheadline.weight(.semibold) : .title3.weight(.semibold))
+            Text(compact ? rowDetail : cardDetail)
+                .font(compact ? .caption : .subheadline)
+                .opacity(0.65)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var paperRest: some View {
+        VStack(alignment: .leading, spacing: compact ? 12 : 22) {
+            HStack {
+                ruledMark(Image(systemName: outsideTerm && !finished ? "calendar" : "leaf")
+                    .font(.system(size: compact ? 18 : 24, weight: .light))
+                    .foregroundStyle(accent))
+                Spacer()
+                Text("留白").font(.system(size: 11, design: .serif)).tracking(3).opacity(0.55)
+                    .accessibilityHidden(true)
+            }
+            ruledLabels()
+            Rectangle().fill(ink.opacity(0.18)).frame(height: 0.5)
+        }
+        .padding(compact ? 16 : 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { ScheduleSurface(cornerRadius: 2, isCard: true) }
+    }
+
+    private var boardRest: some View {
+        VStack(alignment: .leading, spacing: compact ? 14 : 22) {
+            HStack(spacing: 10) {
+                ruledMark(Image(systemName: "tram.fill").font(.system(size: 16)))
+                Text("休息站").font(.system(size: 12, weight: .bold, design: .monospaced)).tracking(2)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            ruledLabels()
+            HStack(spacing: 0) {
+                Circle().strokeBorder(ink.opacity(0.65), lineWidth: 2).frame(width: 8, height: 8)
+                Rectangle().fill(ink.opacity(0.25)).frame(height: 1)
+                Circle().fill(ink).frame(width: 8, height: 8)
+            }
+            .accessibilityHidden(true)
+        }
+        .padding(compact ? 16 : 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { ScheduleSurface(cornerRadius: 2, isCard: true) }
+        .overlay(alignment: .leading) { Rectangle().fill(ink).frame(width: 3) }
+    }
+
+    private var tableRest: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("课程安排")
+                Spacer()
+                Text("0 门")
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(ink.opacity(0.05))
+            Rectangle().fill(ink.opacity(0.18)).frame(height: 0.5)
+            HStack(alignment: .top) {
+                ruledLabels()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if greeting != nil { ruledMark(EmptyView()) }
+            }
+            .padding(compact ? 14 : 24)
+        }
+        .background { ScheduleSurface(cornerRadius: 0, isCard: true) }
     }
 
     // MARK: Card (day view)

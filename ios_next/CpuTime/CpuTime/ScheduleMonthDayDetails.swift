@@ -61,6 +61,7 @@ struct ScheduleMonthDayAgendaRow: View {
     let onToggle: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scheduleStyle) private var style
 
     private var isExam: Bool { NativeExamRules.isExam(entry.item.id) }
     /// What kind of thing it is. An exam's title says 考试 already; it gives
@@ -77,7 +78,8 @@ struct ScheduleMonthDayAgendaRow: View {
     }
 
     var body: some View {
-        let radius: CGFloat = detailed ? 16 : 14
+        // The ruled styles keep their own square or nearly square corner.
+        let radius = style.rowCornerRadius(detailed ? 16 : 14)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         HStack(spacing: 10) {
             if !detailed { times(start: 14, end: 11, spacing: 3).frame(width: 46, alignment: .trailing) }
@@ -92,7 +94,7 @@ struct ScheduleMonthDayAgendaRow: View {
                                     .foregroundStyle(accent)
                             }
                             Text(entry.item.title)
-                                .font(detailed ? .body.weight(.semibold) : .subheadline.weight(.semibold))
+                                .font(.system(detailed ? .body : .subheadline, design: style.rowTextDesign).weight(.semibold))
                                 .strikethrough(entry.done)
                                 .foregroundStyle(.primary)
                                 .lineLimit(detailed ? 2 : 1)
@@ -133,10 +135,10 @@ struct ScheduleMonthDayAgendaRow: View {
     private func times(start: CGFloat, end: CGFloat, spacing: CGFloat) -> some View {
         VStack(alignment: .trailing, spacing: spacing) {
             Text(timed ? entry.item.start : "全天")
-                .font(.system(size: start, weight: .semibold, design: .rounded))
+                .font(.system(size: start, weight: .semibold, design: style.timeDesign))
             if timed, !entry.item.end.isEmpty {
                 Text(entry.item.end)
-                    .font(.system(size: end, weight: .medium, design: .rounded))
+                    .font(.system(size: end, weight: .medium, design: style.timeDesign))
                     .foregroundStyle(.secondary)
             }
         }
@@ -247,7 +249,7 @@ struct ScheduleMonthDayDetails: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(.title2, design: style == .minimal ? .default : style.fontDesign).weight(.bold))
+                    .font(.system(.title2, design: style.isRuled ? style.fontDesign : .default).weight(.bold))
                     .accessibilityAddTraits(.isHeader)
                 if !subtitle.isEmpty {
                     Text(subtitle)
@@ -277,21 +279,20 @@ struct ScheduleMonthDayDetails: View {
         let status = ScheduleStyledDayStatus(clocks: ScheduleSlot.all, now: nil, completedBefore: nil)
         let dark = colorScheme == .dark
         // Classic keeps the Web palette; the other styles use their own course colours.
-        let fill = style == .classic
-            ? NativeScheduleThemeColor.accent(for: block.course.name, palette: palette, scheme: colorScheme)
-                .opacity(dark ? 0.14 : 0.07)
-            : ScheduleStyleCourseColor(name: block.course.name, palette: palette).fill(dark: dark)
+        let classic = NativeScheduleThemeColor.accent(for: block.course.name, palette: palette, scheme: colorScheme)
+        let styled = ScheduleStyleCourseColor(name: block.course.name, palette: palette)
+        let fill = style == .classic ? classic.opacity(dark ? 0.14 : 0.07) : styled.fill(dark: dark)
         let slots = block.courseStartSlot == block.courseEndSlot
             ? "第 \(block.courseStartSlot) 节" : "第 \(block.courseStartSlot)–\(block.courseEndSlot) 节"
         let details = [preferences.showLocation ? ScheduleStyleTime.location(block.course.location) : nil,
                        preferences.showTeacher ? block.course.teacher?.trimmedNonEmpty : nil,
                        slots].compactMap { $0 }.joined(separator: " · ")
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: style.rowCornerRadius(16), style: .continuous)
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(block.course.name)
-                        .font(.body.weight(.semibold))
+                        .font(.system(.body, design: style.rowTextDesign).weight(.semibold))
                         .strikethrough(block.cancelledOccurrence != nil)
                         .foregroundStyle(.primary)
                         .lineLimit(2)
@@ -310,9 +311,9 @@ struct ScheduleMonthDayDetails: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(status.start(block))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold, design: style.timeDesign))
                 Text(status.end(block))
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: style.timeDesign))
                     .foregroundStyle(.secondary)
             }
             .monospacedDigit()
@@ -320,7 +321,10 @@ struct ScheduleMonthDayDetails: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(fill, in: shape)
+        .background {
+            ScheduleStyledRowBackground(fill: fill, accent: style == .classic ? classic : styled.accent(dark: dark),
+                                        cornerRadius: 16)
+        }
         .contentShape(shape)
         .contentShape(.contextMenuPreview, shape)
         .accessibilityElement(children: .combine)

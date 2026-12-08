@@ -12,6 +12,46 @@ enum WatchInk {
     static let radius: CGFloat = 22
 }
 
+private struct WatchFontDesignKey: EnvironmentKey {
+    static let defaultValue = Font.Design.default
+}
+
+private struct WatchCardRuleKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    /// The typeface of the screens' titles, times and captions, from the
+    /// phone's timetable style. The status line and the symbols keep the
+    /// system face, as on NapTable's watch.
+    var watchFontDesign: Font.Design {
+        get { self[WatchFontDesignKey.self] }
+        set { self[WatchFontDesignKey.self] = newValue }
+    }
+
+    /// Whether a raised card has a hairline round it. 简约 and 格子 have none,
+    /// as on NapTable's watch; 经典 and the others keep it.
+    var watchCardRule: Bool {
+        get { self[WatchCardRuleKey.self] }
+        set { self[WatchCardRuleKey.self] = newValue }
+    }
+}
+
+extension ScheduleWatchAppearance {
+    /// After NapTable's watch theme: rounded in 简约 and 格子, serif in 素笺.
+    /// 经典, 表格 and 站牌 keep the system face (the board's monospaced face
+    /// is for its tickets' times only), as does a phone that sends no style.
+    var fontDesign: Font.Design {
+        switch style {
+        case "minimal", "grid": .rounded
+        case "paper": .serif
+        default: .default
+        }
+    }
+
+    var cardRule: Bool { style != "minimal" && style != "grid" }
+}
+
 struct WatchCalendarPager: View {
     @ObservedObject var store: WatchScheduleStore
     let snapshot: ScheduleEnvelope
@@ -615,6 +655,7 @@ private struct WatchCourseCardList: View {
 }
 
 private struct WatchCourseCard: View {
+    @Environment(\.watchFontDesign) private var design
     let course: WatchCourse
     let clock: WatchCourseClock
     let tint: Color
@@ -637,7 +678,7 @@ private struct WatchCourseCard: View {
                         .minimumScaleFactor(0.8)
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(course.startTime)
-                            .font(.system(.title3, weight: .semibold))
+                            .font(.system(.title3, design: design, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                         Text("– \(course.endTime)")
                             .font(.caption2)
@@ -654,7 +695,7 @@ private struct WatchCourseCard: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(course.name)
-                    .font(.system(.headline, weight: .semibold))
+                    .font(.system(.headline, design: design, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -708,6 +749,7 @@ private enum WatchCourseViewport {
 
 /// Today's class that is on, or the next one, with the minutes left to it.
 private struct WatchFeaturedCourse: View {
+    @Environment(\.watchFontDesign) private var design
     @ScaledMetric(relativeTo: .largeTitle) private var countdownSize = 32
     @ScaledMetric(relativeTo: .headline) private var titleSize = 16
     @ScaledMetric(relativeTo: .caption2) private var captionSize = 14
@@ -721,14 +763,14 @@ private struct WatchFeaturedCourse: View {
         VStack(alignment: .leading, spacing: 6 * scale) {
             VStack(alignment: .leading, spacing: 4 * scale) {
                 Text(course.name)
-                    .font(.system(size: titleSize * scale, weight: .semibold))
+                    .font(.system(size: titleSize * scale, weight: .semibold, design: design))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .allowsTightening(true)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(course.room?.isEmpty == false ? course.room! : "地点待确认")
-                    .font(.system(size: captionSize * scale))
+                    .font(.system(size: captionSize * scale, design: design))
                     .foregroundStyle(WatchInk.muted)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -739,7 +781,7 @@ private struct WatchFeaturedCourse: View {
                 // The label beside the figures, not over them: a line less keeps the screen whole on 40 mm.
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(label)
-                        .font(.system(size: captionSize * scale))
+                        .font(.system(size: captionSize * scale, design: design))
                         .foregroundStyle(WatchInk.muted)
                         .lineLimit(1)
                         .fixedSize()
@@ -769,7 +811,7 @@ private struct WatchFeaturedCourse: View {
                     Spacer(minLength: 0)
                     Text(course.endTime).foregroundStyle(WatchInk.muted)
                 }
-                .font(.system(size: captionSize * scale, weight: .medium))
+                .font(.system(size: captionSize * scale, weight: .medium, design: design))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -786,8 +828,8 @@ private struct WatchFeaturedCourse: View {
 
     /// 「35 分钟」 under an hour, 「1 小时 20 分」 from there, the units set smaller than the figures.
     private func countdownDuration(_ remaining: Int) -> Text {
-        let numberFont = Font.system(size: countdownSize * scale, weight: .semibold)
-        let unitFont = Font.system(size: unitSize * scale, weight: .medium)
+        let numberFont = Font.system(size: countdownSize * scale, weight: .semibold, design: design)
+        let unitFont = Font.system(size: unitSize * scale, weight: .medium, design: design)
         if remaining >= 60 {
             let hours = Text(verbatim: "\(remaining / 60)").font(numberFont)
             let hourUnit = Text(verbatim: " 小时").font(unitFont)
@@ -804,6 +846,7 @@ private struct WatchFeaturedCourse: View {
 
 /// The first class of a day ahead, drawn to fill the screen.
 private struct WatchScheduledCourse: View {
+    @Environment(\.watchFontDesign) private var design
     @ScaledMetric(relativeTo: .title2) private var startTimeSize = 32
     @ScaledMetric(relativeTo: .headline) private var titleSize = 16
     @ScaledMetric(relativeTo: .caption2) private var captionSize = 11
@@ -828,16 +871,16 @@ private struct WatchScheduledCourse: View {
                         Spacer(minLength: 0)
                         if week > 0 { Text("第\(week)周") }
                     }
-                    .font(.system(size: captionSize * scale))
+                    .font(.system(size: captionSize * scale, design: design))
                     .foregroundStyle(WatchInk.muted)
                     .lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(course.startTime)
-                            .font(.system(size: startTimeSize * scale, weight: .semibold))
+                            .font(.system(size: startTimeSize * scale, weight: .semibold, design: design))
                             .foregroundStyle(tint)
                             .minimumScaleFactor(0.7)
                         Text("– \(course.endTime)")
-                            .font(.system(size: captionSize * scale, weight: .medium))
+                            .font(.system(size: captionSize * scale, weight: .medium, design: design))
                             .foregroundStyle(WatchInk.muted)
                             .minimumScaleFactor(0.7)
                     }
@@ -847,14 +890,14 @@ private struct WatchScheduledCourse: View {
                 Spacer(minLength: 8 * scale)
                 VStack(alignment: .leading, spacing: 4 * scale) {
                     Text(course.name)
-                        .font(.system(size: titleSize * scale, weight: .semibold))
+                        .font(.system(size: titleSize * scale, weight: .semibold, design: design))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .allowsTightening(true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let location {
                         Text(location)
-                            .font(.system(size: captionSize * scale))
+                            .font(.system(size: captionSize * scale, design: design))
                             .foregroundStyle(WatchInk.muted)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -891,6 +934,7 @@ private struct WatchThinCourseProgressStyle: ProgressViewStyle {
 }
 
 private struct WatchDayNote: View {
+    @Environment(\.watchFontDesign) private var design
     let note: String
 
     var body: some View {
@@ -900,7 +944,7 @@ private struct WatchDayNote: View {
                 .frame(width: 18, height: 3)
                 .accessibilityHidden(true)
             Text(note)
-                .font(.system(.body, weight: .medium))
+                .font(.system(.body, design: design, weight: .medium))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -912,6 +956,7 @@ private struct WatchDayNote: View {
 
 /// A raised card, tinted for the one a screen is about.
 struct WatchCardSurface: ViewModifier {
+    @Environment(\.watchCardRule) private var rule
     var featured = false
 
     func body(content: Content) -> some View {
@@ -921,19 +966,22 @@ struct WatchCardSurface: ViewModifier {
                 shape.fill(WatchInk.surface)
                 if featured { shape.fill(WatchInk.accent.opacity(0.18)) }
             }
-            .overlay { shape.strokeBorder(WatchInk.rule, lineWidth: 0.5).allowsHitTesting(false) }
+            .overlay {
+                if rule { shape.strokeBorder(WatchInk.rule, lineWidth: 0.5).allowsHitTesting(false) }
+            }
             .contentShape(shape)
     }
 }
 
 /// Today, once its last class is over.
 private struct WatchCompletedDayCard: View {
+    @Environment(\.watchFontDesign) private var design
     let courseCount: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("今日课程已结束")
-                .font(.system(.headline, weight: .semibold))
+                .font(.system(.headline, design: design, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("已完成 \(courseCount) 节课").foregroundStyle(WatchInk.accent).fixedSize()
@@ -951,6 +999,7 @@ private struct WatchCompletedDayCard: View {
 
 /// A day without classes, in or out of the term, over the week it belongs to.
 private struct WatchRestDayState: View {
+    @Environment(\.watchFontDesign) private var design
     let snapshot: ScheduleEnvelope
     let pages: WatchSchedulePages
     let day: Date
@@ -968,7 +1017,7 @@ private struct WatchRestDayState: View {
         VStack(alignment: .leading, spacing: 8 * scale) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(status)
-                    .font(.system(.title3, weight: .semibold))
+                    .font(.system(.title3, design: design, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 // A public holiday gets its greeting: 「中秋快乐」.
                 if let greeting = ChineseCalendarInfo.restGreeting(forDate: WatchCalendarText.key(day, calendar: snapshot.calendar)) {
@@ -1004,6 +1053,7 @@ private struct WatchRestDayState: View {
 
 /// 「本周课数」: a bar a day, and a tap on one goes to that day.
 private struct WatchWeekCourseChart: View {
+    @Environment(\.watchFontDesign) private var design
     @ScaledMetric(relativeTo: .caption2) private var plotHeight = 42
     @ScaledMetric(relativeTo: .caption2) private var labelSize = 11
     let days: [WatchWeekDay]
@@ -1019,7 +1069,7 @@ private struct WatchWeekCourseChart: View {
         let maximum = max(1, days.compactMap(\.courseCount).max() ?? 0)
         VStack(alignment: .leading, spacing: 4) {
             Text("本周课数")
-                .font(.system(size: labelSize))
+                .font(.system(size: labelSize, design: design))
                 .foregroundStyle(WatchInk.muted)
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(days) { day in
@@ -1060,7 +1110,7 @@ private struct WatchWeekCourseChart: View {
             Text("\(day.dayNumber)")
                 .foregroundStyle(selected ? WatchInk.accent : WatchInk.muted)
         }
-        .font(.system(size: labelSize))
+        .font(.system(size: labelSize, design: design))
         .monospacedDigit()
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
@@ -1140,13 +1190,14 @@ struct WatchEmptyState: View {
 
 /// 「课程详情」, a sheet over the day: the class, what is written for it in 日程, where and with whom.
 struct WatchCourseDetail: View {
+    @Environment(\.watchFontDesign) private var design
     let course: WatchCourse
 
     var body: some View {
         List {
             VStack(alignment: .leading, spacing: 8) {
                 Text(course.name)
-                    .font(.system(.title3, weight: .semibold))
+                    .font(.system(.title3, design: design, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(course.startTime) – \(course.endTime)")
                     .font(.headline).monospacedDigit()
