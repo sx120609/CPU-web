@@ -50,7 +50,7 @@ internal object ShareFiles {
         val file = File(folder, fileName)
         try {
             // A hardware bitmap (what a recorded layer gives back) is copied before it is encoded.
-            val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+            val readable = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
             file.outputStream().use { if (!readable.compress(Bitmap.CompressFormat.PNG, 100, it)) error("PNG encoding failed") }
         } catch (failure: Throwable) {
             folder.deleteRecursively()
