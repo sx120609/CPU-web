@@ -14,11 +14,51 @@ fun compactWeekRowHeight(availableHeight: Float, slots: Int = SLOT_COUNT): Float
 val SCHEDULE_THEME_ORDER = listOf("color-glass", "green", "blue", "teal", "indigo", "violet", "orange", "rose", "slate")
 
 fun schedulePalette(key: String): SchedulePalette =
-    SCHEDULE_PALETTES.firstOrNull { it.key == key } ?: SCHEDULE_PALETTES.first { it.key == "color-glass" }
+    customSchedulePalette(key) ?: SCHEDULE_PALETTES.firstOrNull { it.key == key } ?: SCHEDULE_PALETTES.first { it.key == "color-glass" }
 
 fun normalizedScheduleTheme(value: String?): String {
     val theme = value?.trim()?.lowercase().orEmpty()
+    customPaletteColor(theme)?.let { return customPaletteKey(it) }
     return if (theme in SCHEDULE_THEME_ORDER) theme else "color-glass"
+}
+
+/**
+ * A colour the user picked is carried in the palette key itself,
+ * `custom-RRGGBB` (iOS `NativeSchedulePalette.customPalette`), so everything
+ * that follows the key follows the colour too. It stays on this device: the
+ * widgets keep their own Web palettes and nothing sends the key to Web.
+ */
+const val CUSTOM_PALETTE_PREFIX = "custom-"
+/** The first custom colour offered: the app's own teal. */
+const val DEFAULT_CUSTOM_COLOR = 0x0F8F7F
+
+fun customPaletteKey(rgb: Int): String = CUSTOM_PALETTE_PREFIX + "%06X".format(rgb and 0xFFFFFF)
+
+/** The RGB of a custom palette key, or null for any other key. */
+fun customPaletteColor(key: String): Int? {
+    if (!key.startsWith(CUSTOM_PALETTE_PREFIX, ignoreCase = true)) return null
+    val digits = key.substring(CUSTOM_PALETTE_PREFIX.length)
+    if (digits.length != 6) return null
+    return digits.toIntOrNull(16)
+}
+
+/**
+ * The Web single-colour themes, and a custom colour built the same way: a
+ * near-white page tint, the colour itself as border and accent, and a deep
+ * shade of it for text.
+ */
+private fun customSchedulePalette(key: String): SchedulePalette? {
+    val rgb = customPaletteColor(key) ?: return null
+    val brand = (0xFF shl 24) or rgb
+    val white = 0xFFFFFFFF.toInt()
+    val black = 0xFF000000.toInt()
+    fun hex(color: Int) = "#%06x".format(color and 0xFFFFFF)
+    val deep = hex(mixScheduleColor(brand, black, 0.62f))
+    return SchedulePalette(
+        key = customPaletteKey(rgb), label = "自定义", accent = hex(brand), accentStrong = deep,
+        accentPale = hex(mixScheduleColor(white, brand, 0.92f)), accentBorder = hex(mixScheduleColor(white, brand, 0.55f)),
+        courseBg = hex(mixScheduleColor(white, brand, 0.96f)), courseBorder = hex(brand), courseText = deep,
+    )
 }
 
 /** Short labels used by the native palette picker and widget settings. */
@@ -32,7 +72,7 @@ fun scheduleThemeLabel(theme: String): String = when (theme) {
     "orange" -> "橙色"
     "rose" -> "玫红"
     "slate" -> "石墨"
-    else -> theme
+    else -> if (customPaletteColor(theme) != null) "自定义" else theme
 }
 
 fun parseHexColor(value: String): Int {

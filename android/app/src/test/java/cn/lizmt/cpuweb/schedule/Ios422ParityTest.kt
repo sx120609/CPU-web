@@ -178,4 +178,28 @@ class Ios422ParityTest {
     }
 
     // endregion
+
+    // region 自定义主题色
+
+    @Test
+    fun aCustomThemeColourTravelsInThePaletteKey() {
+        assertEquals("custom-D6409F", customPaletteKey(0xD6409F))
+        assertEquals(0xD6409F, customPaletteColor("custom-d6409f"))
+        assertNull(customPaletteColor("blue"))
+        assertNull(customPaletteColor("custom-12345"))
+        // Kept, upper-cased, by the store's normaliser; a broken one falls back.
+        assertEquals("custom-D6409F", normalizedScheduleTheme("CUSTOM-d6409f"))
+        assertEquals("color-glass", normalizedScheduleTheme("custom-zz"))
+        val palette = schedulePalette("custom-D6409F")
+        assertEquals("#d6409f", palette.courseBorder)
+        assertEquals("自定义", scheduleThemeLabel("custom-D6409F"))
+        assertEquals(0xD6409F, scheduleThemeBrand("custom-D6409F"))
+        // Course text stays readable on the pale fill, light and dark.
+        listOf(false, true).forEach { dark ->
+            val tone = scheduleCardTone("药理学", "custom-F5D90A", dark)
+            assertTrue(contrastRatio(tone.text, tone.fill or (0xFF shl 24)) >= 4.5)
+        }
+    }
+
+    // endregion
 }

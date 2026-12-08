@@ -192,6 +192,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
             savedPriorities = priorities.getString(KEY_PRIORITIES, null),
             savePriorities = { priorities.edit().putString(KEY_PRIORITIES, it).apply() },
         )
+        schedule.launchView = style.launchView
         // Shared timetables are other people's data: they stay out of device backups.
         sharing = if (debugFixture) ScheduleSharing(lifecycleScope, null, { DebugScheduleFixture.shares(it) })
         else ScheduleSharing(lifecycleScope, java.io.File(noBackupFilesDir, "shared-schedules.json"), { web.shares(it) })

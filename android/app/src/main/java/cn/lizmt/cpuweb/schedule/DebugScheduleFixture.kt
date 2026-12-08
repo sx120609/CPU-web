@@ -120,6 +120,8 @@ object DebugScheduleFixture {
 
     fun configure(activity: MainActivity, intent: Intent) {
         intent.getStringExtra("debugStyle")?.let { activity.style.selectVisualStyle(ScheduleVisualStyle.fromId(it)) }
+        // "debugPalette blue", or "custom-D6409F" for a custom theme colour.
+        intent.getStringExtra("debugPalette")?.let { activity.style.selectPalette(it) }
         if (intent.getBooleanExtra("debugAgenda", false)) activity.agenda.debugSeed(sampleAgenda())
         // "debugExams true": sample exams from 教务, one of them also added as a 日程 (shown once).
         if (intent.getBooleanExtra("debugExams", false)) activity.exams.debugSeed(sampleExams())

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -138,7 +139,23 @@ fun ScheduleSettingsSheet(activity: MainActivity, readOnly: Boolean, together: B
     ScheduleSheetContainer(onDismiss) {
         SheetTitle("课表设置")
 
-        SettingsSection("风格", first = true)
+        if (!readOnly) {
+            // NapTable opens its settings on this: the view the timetable shows first.
+            SettingsSection("打开课表时先看", first = true)
+            SettingsSegmented(
+                listOf("last" to "上次的", "day" to "日", "week" to "周", "month" to "月"), style.launchView ?: "last",
+            ) { style.selectLaunchView(it.takeIf { value -> value != "last" }) }
+            Text(
+                when (style.launchView) {
+                    "day" -> "每次打开都从今天的日视图开始。"
+                    "week" -> "每次打开都从本周的周视图开始。"
+                    "month" -> "每次打开都从本月的月视图开始。"
+                    else -> "回到上次离开时的视图。"
+                },
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        SettingsSection("风格", first = readOnly)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ScheduleVisualStyle.entries.forEach { option ->
                 val chosen = style.visualStyle == option
@@ -160,17 +177,11 @@ fun ScheduleSettingsSheet(activity: MainActivity, readOnly: Boolean, together: B
 
         if (!readOnly) {
             SettingsSection("配色")
-            PaletteChoices(style.palette) { style.selectPalette(it) }
+            PaletteChoices(style.palette, allowCustom = true, customColor = style.customColor) { style.selectPalette(it) }
 
             SettingsSection("背景图片")
             BackgroundChoice(activity)
             if (style.hasBackground) {
-                SettingsValueRow("显现程度") { Text("${(style.visibility * 100).roundToInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Slider(
-                    value = style.visibility, onValueChange = { style.updateVisibility(it) },
-                    valueRange = ScheduleStyleSettings.MIN_VISIBILITY..ScheduleStyleSettings.MAX_VISIBILITY,
-                    modifier = Modifier.semantics { contentDescription = "背景显现程度" },
-                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SettingsValueRow("柔化") { Text("${style.blur.roundToInt()}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Slider(value = style.blur, onValueChange = { style.updateBlur(it) }, valueRange = 0f..ScheduleStyleSettings.MAX_BLUR,
@@ -212,6 +223,15 @@ fun ScheduleSettingsSheet(activity: MainActivity, readOnly: Boolean, together: B
         }
 
         if (!readOnly) {
+            val adjustments = activity.schedule.calendar?.adjustments.orEmpty()
+            if (adjustments.isNotEmpty()) {
+                SettingsSection("假期与调休")
+                var listing by remember { mutableStateOf(false) }
+                SettingsNavRow("查看生效安排", "${adjustments.map { it.date }.toSet().size} 天") { listing = true }
+                Text("本学期课表采用的放假和调休安排，只能查看。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (listing) AdjustmentListDialog(activity.schedule, adjustments) { listing = false }
+            }
+
             SettingsSection("应用外观")
             AppearancePicker(activity.appearance)
 
@@ -260,6 +280,16 @@ private fun BackgroundChoice(activity: MainActivity) {
         if (own != null) TextButton(onClick = { style.clearBackground(dark) }) { Text("清除") }
         TextButton(onClick = { activity.pickScheduleBackground(dark) }) { Text(if (own == null) "从相册选择" else "更换") }
     }
+    // Each appearance has its own strength (iOS 4.22): a photo that suits a light page is often too bright at night.
+    if (own != null || (dark && style.lightBackground != null)) {
+        val value = style.visibility(dark)
+        SettingsValueRow("显现程度") { Text("${(value * 100).roundToInt()}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Slider(
+            value = value, onValueChange = { style.updateVisibility(it, dark) },
+            valueRange = ScheduleStyleSettings.MIN_VISIBILITY..ScheduleStyleSettings.MAX_VISIBILITY,
+            modifier = Modifier.semantics { contentDescription = (if (dark) "深色模式" else "浅色模式") + "背景显现程度" },
+        )
+    }
     if (own != null) SettingsNavRow("调整范围", if ((if (dark) style.darkCrop else style.lightCrop) == null) "整张" else "已裁剪") { framing = dark }
     framing?.let { which ->
         val original = androidx.compose.runtime.remember(which) { style.originalBackground(which) }
@@ -274,4 +304,37 @@ private fun BackgroundChoice(activity: MainActivity) {
                 onDismiss = { framing = null })
         }
     }
+}
+
+/**
+ * 调休安排: every holiday and make-up day of the term, by date, with the same
+ * 休/班 badge as the month view (iOS `ScheduleCalendarAdjustmentsList`).
+ */
+@Composable
+private fun AdjustmentListDialog(store: ScheduleStore, adjustments: List<ScheduleAdjustment>, onDismiss: () -> Unit) {
+    // One row a date: the last entry for a date wins, as in the timetable.
+    val rows = adjustments.associateBy { it.date }.values.sortedBy { it.date }
+    CpuAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("调休安排") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                rows.forEach { item ->
+                    val off = item.kind == "off"
+                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (off) "休" else "班", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center,
+                            modifier = Modifier.width(22.dp).clip(RoundedCornerShape(6.dp)).background(Color(if (off) 0xFF30A46C else 0xFFE5484D)).padding(vertical = 2.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(OccurrenceRules.dateText(item.date), fontSize = 14.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(store.adjustmentDetail(item), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("好") } },
+    )
 }

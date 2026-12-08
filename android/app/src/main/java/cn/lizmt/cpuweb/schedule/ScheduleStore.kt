@@ -55,6 +55,12 @@ class ScheduleStore(
         private set
     var viewMode by mutableStateOf("week")
         private set
+    /** 打开课表时先看: the view a launch opens on instead of the one left last time; null keeps that one. */
+    var launchView: String? = null
+        set(value) {
+            field = value?.let(::normalizedViewMode)
+            field?.let { viewMode = it }
+        }
     var errorMessage by mutableStateOf("")
         private set
     /** JWXT authorization lapsed while an older timetable remains visible. */
@@ -148,7 +154,7 @@ class ScheduleStore(
         selectedSemester = saved.semester
         selectedWeek = saved.week
         selectedDay = if (saved.day in 1..7) saved.day else todayWeekday()
-        viewMode = normalizedViewMode(saved.viewMode)
+        viewMode = launchView ?: normalizedViewMode(saved.viewMode)
         applySnapshot(entry.snapshot)
         return true
     }

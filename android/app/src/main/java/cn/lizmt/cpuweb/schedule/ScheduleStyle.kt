@@ -27,7 +27,16 @@ class ScheduleStyleSettings(private val context: Context) {
 
     var palette by mutableStateOf(normalizedScheduleTheme(prefs.getString("palette", "color-glass")))
         private set
-    var visibility by mutableFloatStateOf(normalizedVisibility(prefs.getFloat("visibility", DEFAULT_VISIBILITY)))
+    /** How strongly the photo shows, for each appearance (iOS 4.22); dark starts from the light one. */
+    var lightVisibility by mutableFloatStateOf(normalizedVisibility(prefs.getFloat("visibility", DEFAULT_VISIBILITY)))
+        private set
+    var darkVisibility by mutableFloatStateOf(normalizedVisibility(prefs.getFloat("darkVisibility", lightVisibility)))
+        private set
+    /** The custom theme colour last picked, offered again when 自定义 is tapped. */
+    var customColor by mutableIntStateOf(prefs.getInt("customPaletteColor", DEFAULT_CUSTOM_COLOR))
+        private set
+    /** 打开课表时先看: "day", "week" or "month"; null opens the view left last time. */
+    var launchView by mutableStateOf(prefs.getString("launchView", null)?.let(ScheduleStore::normalizedViewMode))
         private set
     var blur by mutableFloatStateOf(prefs.getFloat("blur", 0f).coerceIn(0f, MAX_BLUR))
         private set
@@ -47,6 +56,11 @@ class ScheduleStyleSettings(private val context: Context) {
     /** The background of the appearance on screen: the dark photo in dark mode when there is one. */
     val background: ImageBitmap?
         get() = if (appearanceDark) darkBackground ?: lightBackground else lightBackground
+
+    /** The strength of the appearance on screen. */
+    val visibility: Float get() = visibility(appearanceDark)
+
+    fun visibility(dark: Boolean): Float = if (dark) darkVisibility else lightVisibility
 
     fun background(dark: Boolean): ImageBitmap? = if (dark) darkBackground ?: lightBackground else lightBackground
 
@@ -199,11 +213,21 @@ class ScheduleStyleSettings(private val context: Context) {
     fun selectPalette(value: String) {
         palette = normalizedScheduleTheme(value)
         prefs.edit().putString("palette", palette).apply()
+        customPaletteColor(palette)?.let {
+            customColor = it
+            prefs.edit().putInt("customPaletteColor", it).apply()
+        }
     }
 
-    fun updateVisibility(value: Float) {
-        visibility = normalizedVisibility(value)
-        prefs.edit().putFloat("visibility", visibility).apply()
+    fun updateVisibility(value: Float, dark: Boolean = appearanceDark) {
+        val normalized = normalizedVisibility(value)
+        if (dark) darkVisibility = normalized else lightVisibility = normalized
+        prefs.edit().putFloat(if (dark) "darkVisibility" else "visibility", normalized).apply()
+    }
+
+    fun selectLaunchView(value: String?) {
+        launchView = value?.let(ScheduleStore::normalizedViewMode)
+        prefs.edit().apply { if (launchView == null) remove("launchView") else putString("launchView", launchView) }.apply()
     }
 
     fun updateBlur(value: Float) {
@@ -270,7 +294,8 @@ class ScheduleStyleSettings(private val context: Context) {
     fun reset() {
         clearBackground()
         clearBackground(dark = true)
-        updateVisibility(DEFAULT_VISIBILITY)
+        updateVisibility(DEFAULT_VISIBILITY, dark = false)
+        updateVisibility(DEFAULT_VISIBILITY, dark = true)
         updateBlur(0f)
     }
 
