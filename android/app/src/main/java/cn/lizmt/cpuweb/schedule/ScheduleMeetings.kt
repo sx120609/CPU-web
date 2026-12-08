@@ -124,14 +124,27 @@ object ScheduleCommonFree {
     fun days(
         snapshots: List<ScheduleSnapshot>, from: String, to: String, earliest: Int, latest: Int, minimum: Int,
         today: String, nowMinute: Int,
+    ): List<Day> = days(snapshots, from, to, listOf(earliest..latest), minimum, today, nowMinute)
+
+    /**
+     * The same over several parts of the day (上午 and 晚上, say). Parts that
+     * touch are one span, so a free window is not cut at 12:00 or 18:00.
+     * Returns nothing once [cancelled] says the question is out of date.
+     */
+    fun days(
+        snapshots: List<ScheduleSnapshot>, from: String, to: String, spans: List<IntRange>, minimum: Int,
+        today: String, nowMinute: Int, cancelled: () -> Boolean = { false },
     ): List<Day> {
-        if (snapshots.isEmpty() || from > to || earliest >= latest || minimum <= 0) return emptyList()
+        val parts = merge(spans.filter { it.first < it.last })
+        if (snapshots.isEmpty() || from > to || parts.isEmpty() || minimum <= 0) return emptyList()
         val (lower, upper) = covered(snapshots) ?: return emptyList()
         val first = maxOf(from, lower)
         val last = minOf(to, upper)
         if (first > last) return emptyList()
         val busyByDate = mutableMapOf<String, MutableList<IntRange>>()
         for (snapshot in snapshots) {
+            // Each timetable is a whole semester to expand; a newer question stops this one.
+            if (cancelled()) return emptyList()
             for (meeting in ScheduleMeetings.make(snapshot)) {
                 if (meeting.date < first || meeting.date > last) continue
                 val start = meeting.startMinutes ?: continue
@@ -143,15 +156,18 @@ object ScheduleCommonFree {
         for (date in range(first, last)) {
             if (date < today) continue
             val busy = merge(busyByDate[date].orEmpty())
-            var cursor = earliest
-            if (date == today) cursor = maxOf(cursor, (nowMinute + 14) / 15 * 15)
             val windows = mutableListOf<Window>()
-            for (range in busy) {
-                if (range.last <= cursor || range.first >= latest) continue
-                if (range.first - cursor >= minimum) windows += Window(date, cursor, range.first)
-                cursor = maxOf(cursor, range.last)
+            for (span in parts) {
+                var cursor = span.first
+                val latest = span.last
+                if (date == today) cursor = maxOf(cursor, (nowMinute + 14) / 15 * 15)
+                for (range in busy) {
+                    if (range.last <= cursor || range.first >= latest) continue
+                    if (range.first - cursor >= minimum) windows += Window(date, cursor, range.first)
+                    cursor = maxOf(cursor, range.last)
+                }
+                if (latest - cursor >= minimum) windows += Window(date, cursor, latest)
             }
-            if (latest - cursor >= minimum) windows += Window(date, cursor, latest)
             result += Day(date, windows, busy)
         }
         return result
@@ -168,14 +184,14 @@ object ScheduleCommonFree {
         return merged
     }
 
-    /** "1 小时 45 分". */
+    /** "1 小时 45 分钟". */
     fun durationText(minutes: Int): String {
         val hours = minutes / 60
         val rest = minutes % 60
         return when {
             hours == 0 -> "$rest 分钟"
             rest == 0 -> "$hours 小时"
-            else -> "$hours 小时 $rest 分"
+            else -> "$hours 小时 $rest 分钟"
         }
     }
 

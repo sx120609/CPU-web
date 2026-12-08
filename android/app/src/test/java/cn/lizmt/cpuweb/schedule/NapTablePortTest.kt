@@ -318,12 +318,19 @@ class NapTablePortTest {
         // 11:10–13:30 and 15:10–18:00; 08:00–09:40 is taken, nothing under an hour.
         assertEquals(listOf(670 to 810, 910 to 1080), result[0].windows.map { it.start to it.end })
         assertEquals(listOf(480 to 1080), result[1].windows.map { it.start to it.end })
+        // 上午 + 下午 touch at 12:00 and are one span; 晚上 apart from them is its own (iOS 4.22).
+        val parts = ScheduleCommonFree.days(listOf(me, them), "2026-09-08", "2026-09-08", listOf(480..720, 720..1080, 1080..1350), 60, "2026-09-01", 0)
+        assertEquals(listOf(480 to 1350), parts[0].windows.map { it.start to it.end })
+        val split = ScheduleCommonFree.days(listOf(me, them), "2026-09-08", "2026-09-08", listOf(480..720, 1080..1350), 60, "2026-09-01", 0)
+        assertEquals(listOf(480 to 720, 1080 to 1350), split[0].windows.map { it.start to it.end })
+        // A question that is out of date answers nothing.
+        assertTrue(ScheduleCommonFree.days(listOf(me, them), "2026-09-07", "2026-09-20", listOf(480..1080), 60, "2026-09-01", 0) { true }.isEmpty())
         // Today starts at the next quarter hour; earlier days are left out.
         val today = ScheduleCommonFree.days(listOf(me), "2026-09-07", "2026-09-08", 480, 1080, 30, "2026-09-08", 11 * 60 + 5)
         assertEquals(listOf("2026-09-08"), today.map { it.date })
         assertEquals(11 * 60 + 15, today[0].windows.first().start)
         assertEquals(listOf(1..4, 5..9, 12..13), ScheduleCommonFree.merge(listOf(5..9, 1..3, 3..4, 12..13)))
-        assertEquals("1 小时 45 分", ScheduleCommonFree.durationText(105))
+        assertEquals("1 小时 45 分钟", ScheduleCommonFree.durationText(105))
         assertEquals("2 小时", ScheduleCommonFree.durationText(120))
         assertEquals(listOf("2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02"), ScheduleCommonFree.range("2026-02-27", "2026-03-02"))
     }

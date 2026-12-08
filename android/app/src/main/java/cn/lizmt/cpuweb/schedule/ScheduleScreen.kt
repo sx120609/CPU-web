@@ -727,7 +727,8 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
         ScheduleSheet.Guide -> ScheduleGuideSheet(style, together, onDismiss = { if (sheet == ScheduleSheet.Guide) sheet = null })
         ScheduleSheet.CommonFree -> CommonFreeSheet(
             activity, store,
-            onAgenda = if (activity.agenda.available) ({ date, start -> sheet = ScheduleSheet.AgendaEdit(newAgendaDraft(date, start)) }) else null,
+            // A free window becomes a 日程 from its start to its end.
+            onAgenda = if (activity.agenda.available) ({ date, start, end -> sheet = ScheduleSheet.AgendaEdit(newAgendaDraft(date, start, end)) }) else null,
             onDismiss = { if (sheet == ScheduleSheet.CommonFree) sheet = null },
         )
         ScheduleSheet.Overlay -> OverlayPickerSheet(

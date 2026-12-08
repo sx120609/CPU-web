@@ -92,9 +92,10 @@ data class AgendaRequest(
     val exam: String? = null,
 )
 
-/** A blank 日程 on [date] (`yyyy-MM-dd`, empty for one without a day) starting at [start]. */
-internal fun newAgendaDraft(date: String, start: String = ""): AgendaItem =
-    AgendaItem(id = "", kind = AgendaKind.Event, title = "", date = date, start = if (date.isEmpty()) "" else start)
+/** A blank 日程 on [date] (`yyyy-MM-dd`, empty for one without a day) from [start] to [end]. */
+internal fun newAgendaDraft(date: String, start: String = "", end: String = ""): AgendaItem =
+    AgendaItem(id = "", kind = AgendaKind.Event, title = "", date = date, start = if (date.isEmpty()) "" else start,
+        end = if (date.isEmpty() || start.isEmpty()) "" else end)
 
 private val AGENDA_WEEKDAYS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
