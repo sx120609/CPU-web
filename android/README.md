@@ -95,7 +95,7 @@ adb shell am start -n cn.lizmt.cpuweb/cn.lizmt.cpuweb.schedule.MainActivity --ez
 | `--ei debugDay 4` | 选中星期几（1–7） |
 | `--es debugNow 09:00` | 固定“现在”，查看正在上、下一节等状态 |
 | `--es debugPriority 体育（羽毛球）` | 设置优先显示的课程，多个用逗号分隔，靠前的在上 |
-| `--es debugSheet sharing` | 启动后打开弹窗：`settings`（课表设置；旧的 `visual`、`display`、`style` 也打开它）、`sharing`（共享课表）、`couple`（情侣课表）、`widgets`（桌面小组件）、`dorm`（宿舍课表，配合 `--es debugDorm active` 显示示例宿舍）、`agenda`（日程与待办）、`agendaNew`（新建日程）、`agendaExtract`（截图识别读出两条示例日程，配合 `--ez debugAgenda true`）、`tools`（更多）、`overlay`（叠加到我的课表）、`commonFree`（找共同空闲）、`share`（分享）、`alarms`（上课闹钟）、`guide`（课表怎么用） |
+| `--es debugSheet sharing` | 启动后打开弹窗：`settings`（课表设置；旧的 `visual`、`display`、`style` 也打开它）、`sharing`（共享课表）、`couple`（情侣课表）、`widgets`（桌面小组件）、`dorm`（宿舍课表，配合 `--es debugDorm active` 显示示例宿舍）、`agenda`（日程与待办）、`agendaNew`（新建日程）、`agendaExtract`（截图识别读出两条示例日程，配合 `--ez debugAgenda true`）、`tools`（更多）、`overlay`（叠加到我的课表）、`commonFree`（找共同空闲）、`share`（分享）、`alarms`（上课闹钟）、`exams`（考试安排）、`monthDay`（今天的整天安排）、`deleted`（已删除的课程，带两门示例课，可点恢复）、`guide`（课表怎么用） |
 | `--es debugUpdate updated` | 显示更新弹窗的示例：`available`（发现新版）、`ready`（已下载好）、`updated`（更新完成）；`check` 打开更新面板并向 `-PappUrl` 指向的站点真实检查一次，`auto` 走网站触发的后台检查（只在需要用户操作时打开面板） |
 | `--es debugCouple active` | 情侣课表的假接口状态：`active`（已绑定，TA 的课表和自己的有重合、有撞课、有各自的课）、`pending`（邀请码等待接受），不传为未绑定 |
 | `--ez debugOverlapNotice true` | 示例课表里周三有两门课排在同一时段；带上它才弹「同一时间排了两门课」的提示（每处只弹一次，清数据后再看） |
@@ -104,6 +104,8 @@ adb shell am start -n cn.lizmt.cpuweb/cn.lizmt.cpuweb.schedule.MainActivity --ez
 | `--ez debugPublished true` | 假接口里已有自己的分享码 |
 | `--ez debugShared true` | 启动后打开一份共享课表 |
 | `--ez debugAgenda true` | 课表里画一组示例日程（不连站点，勾选只改本机显示）；其中一条和周三的课同时段 |
+| `--ez debugExams true` | 示例考试（不连教务）：两天后药理学、五天后有机化学、九天后大学英语 III、时间待定的物理化学重修和六天前的高等数学；配合 `--ez debugAgenda true` 时药理学另有一条网页「加入课表安排」写的日程，课表和小组件里只显示一次 |
+| `--es debugPalette custom-D6409F` | 课表配色：九种网页配色的键，或 `custom-RRGGBB` 自定义主题色 |
 | `--ez debugOccurrences true` | 本周一第一门课停课、周二第一门课调到周四第 9–10 节；停课、调整、恢复都在本机生效 |
 | `--es debugOverlay njmu` | 叠加一份南医作息的示例共享课表（`same` 用本校作息） |
 | `--es debugCoupleLayout merged` | 一起看的周视图：`merged`（合并成一张周课表）或 `split`（并排的双栏日条）；不传保持上次的选择 |
