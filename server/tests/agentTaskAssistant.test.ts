@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { z } from "zod";
 import { ASSISTANT_TASK_TOOLS } from "../src/services/agentTask/assistantTools";
-import { buildAgentTaskSystemPrompt, runAgentTask, type AgentTaskDeps, type AgentTaskRecord, type AgentTaskStepRecord } from "../src/services/agentTask/engine";
+import { buildAgentTaskSystemPrompt, completionNeedsNotice, runAgentTask, type AgentTaskDeps, type AgentTaskRecord, type AgentTaskStepRecord } from "../src/services/agentTask/engine";
 import {
   isPublicIp,
   parseBaiduResults,
@@ -149,6 +149,15 @@ test("同一轮里电脑掉线：要电脑的拦下，服务器能代读的照�
 
 // ---------- 提示词和工具清单 ----------
 
+test("定时任务做完不再补发“任务做完了”：它说不发就是不发", () => {
+  // 目标写了“没低于提醒线就不发”，任务照做没调 notify_me：不能再替它发一条
+  assert.equal(completionNeedsNotice({ scheduleId: "s1" }, false), false);
+  assert.equal(completionNeedsNotice({ scheduleId: "s1" }, true), false);
+  // 用户当场交代的任务：页面关了也要告诉他做完了，除非任务自己已经发过
+  assert.equal(completionNeedsNotice({ scheduleId: "" }, false), true);
+  assert.equal(completionNeedsNotice({ scheduleId: "" }, true), false);
+});
+
 test("私人助理的工具都在清单和提示词里，提示词要求主动办成而不是推脱", () => {
   const names = ASSISTANT_TASK_TOOLS.map((tool) => tool.name);
   for (const name of ["notify_me", "task_schedule_create", "task_schedule_list", "task_schedule_update", "task_schedule_delete", "agenda_add", "agenda_update", "agenda_delete", "memory_save", "memory_forget", "campus_knowledge_search"]) {
@@ -161,6 +170,7 @@ test("私人助理的工具都在清单和提示词里，提示词要求主动�
   assert.match(prompt, /task_schedule_create 设好/u);
   assert.match(prompt, /当场把这件事做一遍/u);
   assert.match(prompt, /定时任务的，最后一律用 notify_me/u);
+  assert.match(prompt, /目标里写明这种情况不用发/u);
   assert.doesNotMatch(prompt, /未授权时照样调用一次/u);
 });
 

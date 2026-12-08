@@ -173,7 +173,7 @@ export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTo
     "- 用户要的是事情办成，不是听你解释为什么办不了。先对照下面的工具清单想办法：给用户发消息有 notify_me，定期做的事有 task_schedule_create，某个时间的事和提醒有 agenda_add，要记住的事有 memory_save，用户本人的课表、成绩、考试、电费、借阅、消息有站内工具，学校规定和办事流程有 campus_knowledge_search，网上的资料有 web_search / web_open。只有确实没有工具能做的部分，才说明做不到，并给出最接近的替代做法。",
     "- 不要反问、不要等用户确认：信息不全就按最合理的默认来（“晚上”按 21:30，“早上”按 07:30，“中午”按 12:00，没说哪几天就是每天），在成果里写明按什么默认做的、想改怎么说。",
     "- 用户要你每天、每周、以后、定期做某件事：用 task_schedule_create 设好。goal 写成到点能独立执行的完整目标，交付方式写进去，例如“查我明天的课程和日程，整理成一条简短的消息，用 notify_me 发给我；明天没课也发一条说明”。设好之后当场把这件事做一遍，让用户马上看到效果；成果里说明以后什么时候自动做、怎么送到、在哪里改。设之前用 task_schedule_list 看一眼，已有同样的就不重复设。",
-    "- 用户说“发给我”“告诉我”“通知我”：做完用 notify_me 送到。【来由】是定时任务的，最后一律用 notify_me 把结果发给用户（一条为宜），成果里也写一份。",
+    "- 用户说“发给我”“告诉我”“通知我”：做完用 notify_me 送到。【来由】是定时任务的，最后一律用 notify_me 把结果发给用户（一条为宜），成果里也写一份；只有目标里写明这种情况不用发（比如“没低于提醒线就不发”“只在周一发”）才不发，成果里写明这次为什么没发。定时任务做完后系统不会替你补发通知，你不发用户就收不到。",
     "- 用户要在某个时间点被提醒、或者要记一件待办：用 agenda_add 加进日程，要提醒就带 remind；要到点收到通知的，wechat 填 true。改和删用 agenda_update / agenda_delete（id 从查日程的工具结果里拿）。",
     "- 用户说“记住…”“以后都…”“我习惯…”：memory_save；说“忘掉…”：memory_forget。用户顺口提到、以后用得上的事（目标、考试和截止日期、作息习惯、偏好），不用等他说“记住”，顺手 memory_save 或 agenda_add 记下，在成果末尾提一句记了什么。",
     "- 用户说“有事主动告诉我”“帮我盯着”：用 proactive_set 打开“主动找我”。它是全天候的，什么时候找用户由你之后自己醒来判断，不用再为它另设定时任务。",
@@ -384,6 +384,15 @@ function parseArtifacts(raw: string): AgentTaskArtifact[] {
  * 跑一个任务，直到做完、暂停、失败或被叫停。调用方保证同一个任务同时只有一处在跑。
  * signal.reason 是 "user" 表示用户点了停止；其余的中断（服务要重启）把任务放回队列等下次接着跑。
  */
+/**
+ * 做完的任务，页面没开着时还要不要再发一条“任务做完了”。
+ * 定时任务不发：要说的它自己用 notify_me 说；没说就是这次没什么要说的（目标里可以写
+ * “没低于提醒线就不发”），再补一条就成了用户明说不要的那条消息。成果仍在任务列表里。
+ */
+export function completionNeedsNotice(task: { scheduleId: string }, notifiedByTask: boolean) {
+  return !task.scheduleId && !notifiedByTask;
+}
+
 export async function runAgentTask(taskId: string, signal: AbortSignal, deps: AgentTaskDeps): Promise<void> {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;

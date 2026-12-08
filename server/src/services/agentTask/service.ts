@@ -42,6 +42,7 @@ import {
   AGENT_TASK_STOP_REASON,
   agentTaskFollowContent,
   parseAgentTaskContext,
+  completionNeedsNotice,
   runAgentTask,
   type AgentTaskDeps,
   type AgentTaskModelReply,
@@ -285,17 +286,17 @@ async function notifyTaskStopped(row: AgentTask) {
     }).catch(() => undefined);
     return;
   }
-  // “主动找我”做完了：要说的已经用 notify_me 说了，没说就是没事，不再发“任务做完了”
-  if (done && await isProactiveSchedule(row.userId, row.scheduleId)) return;
+  // 定时任务（“主动找我”也是）做完了：要说的已经用 notify_me 说了，没说就是这次没什么要说的，不再发“任务做完了”
+  if (done && !completionNeedsNotice(row, false)) return;
   // 做完了而且任务自己已经用 notify_me 把结果发给用户了：不再多发一条“任务做完了”
-  if (done && await prisma.notification.findFirst({
+  if (done && !completionNeedsNotice(row, Boolean(await prisma.notification.findFirst({
     where: {
       userId: row.userId,
       source: AGENT_TASK_NOTICE_SOURCE,
       AND: [{ payload: { contains: '"type":"agent-task-notice"' } }, { payload: { contains: `"taskId":"${row.id}"` } }],
     },
     select: { id: true },
-  }).catch(() => null)) return;
+  }).catch(() => null)))) return;
   const name = row.title || row.goal.replace(/\s+/gu, " ").slice(0, 24);
   await prisma.notification.create({
     data: {
