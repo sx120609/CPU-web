@@ -493,7 +493,38 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
 
     // Over a background photo, header text sits on frosted plates like the iOS glass.
     val glass = if (style.background != null) colors.surface.copy(alpha = if (colors.dark) 0.7f else 0.78f) else null
+    // 分享图片: the week being drawn for its picture, and the export being written; a newer one or
+    // leaving the timetable cancels it.
+    var weekPicture by remember { mutableStateOf<String?>(null) }
+    val shareExport = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { shareExport[0]?.cancel() } }
+    fun exportPicture(work: suspend () -> Unit) {
+        shareExport[0]?.cancel()
+        shareExport[0] = activity.lifecycleScope.launch { work() }
+    }
+    if (!store.readOnly && DebugScheduleFixture.sharePicture != null) {
+        LaunchedEffect(store.result != null) {
+            if (store.result == null) return@LaunchedEffect
+            delay(800)
+            val target = shareDayTarget(store)
+            if (DebugScheduleFixture.sharePicture == "day" && target != null) exportPicture { shareDayCard(activity, store, target.first, target.second) }
+            else weekPicture = store.selectedWeek
+        }
+    }
     Box(Modifier.fillMaxSize().consumesTouches().background(colors.page)) {
+        weekPicture?.let { week ->
+            OffscreenPicture(WeekPictureLayout.WIDTH.dp, onReady = { image ->
+                weekPicture = null
+                val name = activity.getString(R.string.app_name)
+                exportPicture {
+                    if (!ShareFiles.share(activity, image.toShareBitmap(), "$name-第${week}周-周课表.png", "分享这一周")) {
+                        activity.toast("分享面板暂时不可用")
+                    }
+                }
+            }) {
+                WeekSharePicture(store, week, context, style.visualStyle, style.palette, activity.getString(R.string.app_name))
+            }
+        }
         ScheduleBackground(style)
         CompositionLocalProvider(
             LocalScheduleGlass provides glass, LocalScheduleStyle provides styleScope, LocalScheduleCouple provides layer,
@@ -667,7 +698,7 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
                     tool(ScheduleToolStyle.addAgenda, "添加日程", action = {
                         sheet = ScheduleSheet.AgendaEdit(newAgendaDraft(shownDate))
                     }.takeIf { own && activity.agenda.available }),
-                    tool(ScheduleToolStyle.share, "分享", action = { sheet = ScheduleSheet.Share }),
+                    tool(ScheduleToolStyle.share, "分享图片", action = { sheet = ScheduleSheet.Share }),
                 ),
                 sections = listOf(
                     "日历与日程" to listOf(
@@ -699,16 +730,24 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
         }
         ScheduleSheet.Share -> {
             val target = shareDayTarget(store)
+            val dayView = store.viewMode == "day"
             CpuAlertDialog(
                 onDismissRequest = { sheet = null },
-                title = { Text("分享课表") },
+                title = { Text("分享课表图片") },
                 text = {
                     Column {
-                        if (target != null) TextButton(onClick = {
+                        @Composable
+                        fun dayChoice(target: Pair<Int, String>) = ShareChoice("这一天（${OccurrenceRules.dateText(target.second)}）") {
                             sheet = null
-                            shareDayCard(activity, store, target.first, target.second)
-                        }, modifier = Modifier.fillMaxWidth()) { Text("这一天（${OccurrenceRules.dateText(target.second)}）的卡片") }
-                        TextButton(onClick = { sheet = null; shareSchedule(activity, store) }, modifier = Modifier.fillMaxWidth()) { Text("这一周的文字") }
+                            exportPicture { shareDayCard(activity, store, target.first, target.second) }
+                        }
+                        // The view on screen comes first: the day in the day view, the week otherwise.
+                        if (dayView && target != null) dayChoice(target)
+                        ShareChoice("这一周") {
+                            sheet = null
+                            weekPicture = store.selectedWeek.takeIf { it.isNotEmpty() && store.result != null }
+                        }
+                        if (!dayView && target != null) dayChoice(target)
                     }
                 },
                 confirmButton = {},
@@ -1240,45 +1279,7 @@ private fun ScheduleBody(store: ScheduleStore, week: String, data: ScheduleResul
                     val days = remember(
                         week, data, revision, priorities, calendar, context.showSaturday, context.showSunday, context.sundayFirst,
                         context.showOffWeek, ScheduleStore.todayKey(), context.couple,
-                    ) {
-                        // With Sunday first, the Sunday column is the day before this
-                        // Monday: it belongs to the previous teaching week.
-                        val previous = if (context.sundayFirst) store.previousWeek(week) else null
-                        fun weekOf(day: Int): String? = if (context.sundayFirst && day == 7) previous else week
-                        fun sourceOf(target: String) = if (target == week) data else store.resultFor(target)
-                        fun dateOf(day: Int, target: String) = store.calendarWeek(target)?.days?.getOrNull(day - 1).orEmpty()
-                        ScheduleDisplayRules.weekColumns(context.showSaturday, context.showSunday, context.sundayFirst) { day ->
-                            val target = weekOf(day) ?: return@weekColumns false
-                            store.adjustment(day, target)?.kind == "swap" || store.blocksForDay(day, target, sourceOf(target)).isNotEmpty() ||
-                                // A weekend the user has free still shows when the partner has a class on it.
-                                context.couple?.blocksOn(dateOf(day, target)).orEmpty().isNotEmpty()
-                        }.map { weekday ->
-                            val target = weekOf(weekday)
-                            if (target == null) {
-                                val date = ScheduleDisplayRules.shiftDate(store.calendarWeek(week)?.days?.firstOrNull().orEmpty(), -1)
-                                StyledWeekDay(weekday, date, date.isNotEmpty() && date == ScheduleStore.todayKey(), null, emptyList(), canAdd = false)
-                            } else {
-                                val source = sourceOf(target)
-                                val date = dateOf(weekday, target)
-                                val own = store.placedBlocksForDay(weekday, target, source)
-                                val blocks = context.couple?.merge(own, date) ?: own
-                                StyledWeekDay(
-                                    day = weekday,
-                                    date = date,
-                                    today = store.isToday(weekday, target),
-                                    adjustmentKind = store.adjustment(weekday, target)?.kind,
-                                    blocks = blocks,
-                                    week = target,
-                                    // A course that does not run this week only fills periods both people have free.
-                                    offWeek = if (!context.showOffWeek) emptyList() else
-                                        store.offWeekBlocksForDay(weekday, target, own.map { it.block }, source)
-                                            .filter { ghost -> blocks.none { it.owner == CoupleOwner.Partner && it.startSlot <= ghost.endSlot && ghost.startSlot <= it.endSlot } }
-                                            .map { PlacedBlock(it, it.startSlot, it.endSlot) },
-                                    canAdd = target == week,
-                                )
-                            }
-                        }
-                    }
+                    ) { weekColumns(store, week, data, context) }
                     val openDay: (Int) -> Unit = { weekday ->
                         days.firstOrNull { it.day == weekday }?.week?.takeIf { it.isNotEmpty() }?.let { target ->
                             if (target != store.selectedWeek) store.selectWeek(target)
@@ -1306,6 +1307,117 @@ private fun ScheduleBody(store: ScheduleStore, week: String, data: ScheduleResul
 }
 
 /** The day view's note for a holiday or make-up day that still has classes. */
+/**
+ * The columns of one week as the week view draws them: hidden weekends left
+ * out unless something is on, Sunday first from the week before, and the
+ * partner's or a shared timetable's courses merged in with [context]'s layer.
+ */
+private fun weekColumns(store: ScheduleStore, week: String, data: ScheduleResult?, context: ScheduleBodyContext): List<StyledWeekDay> {
+    // With Sunday first, the Sunday column is the day before this
+    // Monday: it belongs to the previous teaching week.
+    val previous = if (context.sundayFirst) store.previousWeek(week) else null
+    fun weekOf(day: Int): String? = if (context.sundayFirst && day == 7) previous else week
+    fun sourceOf(target: String) = if (target == week) data else store.resultFor(target)
+    fun dateOf(day: Int, target: String) = store.calendarWeek(target)?.days?.getOrNull(day - 1).orEmpty()
+    return ScheduleDisplayRules.weekColumns(context.showSaturday, context.showSunday, context.sundayFirst) { day ->
+        val target = weekOf(day) ?: return@weekColumns false
+        store.adjustment(day, target)?.kind == "swap" || store.blocksForDay(day, target, sourceOf(target)).isNotEmpty() ||
+            // A weekend the user has free still shows when the partner has a class on it.
+            context.couple?.blocksOn(dateOf(day, target)).orEmpty().isNotEmpty()
+    }.map { weekday ->
+        val target = weekOf(weekday)
+        if (target == null) {
+            val date = ScheduleDisplayRules.shiftDate(store.calendarWeek(week)?.days?.firstOrNull().orEmpty(), -1)
+            StyledWeekDay(weekday, date, date.isNotEmpty() && date == ScheduleStore.todayKey(), null, emptyList(), canAdd = false)
+        } else {
+            val source = sourceOf(target)
+            val date = dateOf(weekday, target)
+            val own = store.placedBlocksForDay(weekday, target, source)
+            val blocks = context.couple?.merge(own, date) ?: own
+            StyledWeekDay(
+                day = weekday,
+                date = date,
+                today = store.isToday(weekday, target),
+                adjustmentKind = store.adjustment(weekday, target)?.kind,
+                blocks = blocks,
+                week = target,
+                // A course that does not run this week only fills periods both people have free.
+                offWeek = if (!context.showOffWeek) emptyList() else
+                    store.offWeekBlocksForDay(weekday, target, own.map { it.block }, source)
+                        .filter { ghost -> blocks.none { it.owner == CoupleOwner.Partner && it.startSlot <= ghost.endSlot && ghost.startSlot <= it.endSlot } }
+                        .map { PlacedBlock(it, it.startSlot, it.endSlot) },
+                canAdd = target == week,
+            )
+        }
+    }
+}
+
+/** One choice of 分享课表图片: a full-width row, as an action sheet lists them. */
+@Composable
+private fun ShareChoice(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label, fontSize = 15.sp) }
+}
+
+/**
+ * 这一周 as a picture (iOS 4.22): the user's own courses in the week view's
+ * columns (a hidden weekend stays hidden) on a phone-shaped canvas, titled
+ * with the app, the term and the week. Drawn static: no today, no "now", no
+ * 日程 and nobody else's courses, so it reads the same whenever it is opened.
+ * The classic look is always light; the other styles follow the appearance.
+ */
+@Composable
+private fun WeekSharePicture(store: ScheduleStore, week: String, context: ScheduleBodyContext, style: ScheduleVisualStyle, palette: String, brand: String) {
+    val classic = style == ScheduleVisualStyle.Classic
+    val dark = !classic && LocalScheduleColors.current.dark
+    val colors = scheduleColors(dark)
+    val scope = ScheduleStyleScope(style, dark, palette, colors.text, colors.secondary, static = true)
+    val plain = ScheduleBodyContext(
+        palette = context.palette, translucent = false, now = null, showSaturday = context.showSaturday, showSunday = context.showSunday,
+        sundayFirst = context.sundayFirst, showOffWeek = context.showOffWeek, rowScale = 1f, display = context.display, couple = null,
+        coupleLayout = context.coupleLayout, stripHint = false, onMergeLayout = {}, onCloseStripHint = {}, onLogin = {},
+        onCourse = { _, _ -> }, onOffWeek = {}, onAddSlot = { _, _ -> },
+    )
+    val days = remember(store, week) {
+        weekColumns(store, week, store.resultFor(week), plain).map {
+            StyledWeekDay(it.day, it.date, false, it.adjustmentKind, it.blocks, it.week, it.offWeek, canAdd = false)
+        }
+    }
+    val periods = (1..store.slotCount).map(store::periodTime)
+    val range = store.calendarWeek(week)?.let { WeekPictureLayout.range(it.monday, it.sunday) }
+    CompositionLocalProvider(
+        LocalScheduleColors provides colors, LocalScheduleStyle provides scope, LocalScheduleGlass provides null,
+        LocalScheduleCouple provides null, LocalScheduleAgenda provides null, LocalScheduleDisplay provides context.display,
+        androidx.compose.material3.LocalContentColor provides colors.text,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = WeekPictureLayout.HEIGHT.dp).background(scope.canvas ?: colors.page)
+                .padding(WeekPictureLayout.INSET.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text(brand, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = if (dark) Color(0xFF6FD3C1) else CpuBrand)
+                    Spacer(Modifier.height(4.dp))
+                    Text("${semesterLabel(store)} · 第 $week 周", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+                        color = colors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (range != null) {
+                    Text(range, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.secondary,
+                        modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+            if (classic) {
+                WeekGrid(store, days, plain, 0.dp, onDay = {}, fixedStride = WeekPictureLayout.classicStride(store.slotCount).dp)
+            } else {
+                StyledWeekGrid(
+                    days = days, periods = periods, rowHeight = WeekPictureLayout.styledRow(style, periods.size).dp,
+                    now = null, canAdd = false, onCourse = { _, _ -> }, onAddSlot = { _, _ -> }, onDay = null, interactive = false,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun AdjustmentNotice(store: ScheduleStore, adjustment: ScheduleAdjustment, day: Int, week: String) {
     val colors = LocalScheduleColors.current
@@ -1406,13 +1518,15 @@ private fun WeekGrid(
     context: ScheduleBodyContext,
     height: Dp,
     onDay: (Int) -> Unit,
+    /** A row height of its own, for the share picture; otherwise the rows fill [height]. */
+    fixedStride: Dp? = null,
 ) {
     val colors = LocalScheduleColors.current
     val display = context.display
     // All-day items and to-dos without a time get a row of their own under the dates.
     val allDay = agendaAllDayHeight(days.map { it.date })
     val allDaySpace = if (allDay > 0.dp) allDay + 4.dp else 0.dp
-    val stride = (compactWeekRowHeight((height - allDaySpace).value, store.slotCount) * context.rowScale).dp
+    val stride = fixedStride ?: (compactWeekRowHeight((height - allDaySpace).value, store.slotCount) * context.rowScale).dp
     val cellColor = if (context.translucent) colors.cell.copy(alpha = if (colors.dark) 0.52f else 0.36f) else colors.cell
     val periods = (1..store.slotCount).map(store::periodTime)
     val nowY = if (days.any { it.today }) context.now?.let { nowPosition(it, periods, stride.value - 4f, 4f)?.first } else null

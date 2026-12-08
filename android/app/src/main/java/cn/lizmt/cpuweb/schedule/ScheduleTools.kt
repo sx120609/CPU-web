@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -61,11 +61,13 @@ internal object ScheduleToolStyle {
     val refresh = Icons.Rounded.Refresh to Color(0xFF13887A)
     val addCourse = Icons.Rounded.Add to Color(0xFF2F6FE4)
     val addAgenda = Icons.Rounded.EditCalendar to Color(0xFFE08A1E)
-    val share = Icons.Rounded.Share to Color(0xFF5B5BD6)
+    // As iOS 4.22 (NapTable's symbols): a picture for the image, the share arrow for the code,
+    // two people for the overlay.
+    val share = Icons.Rounded.Image to Color(0xFF5B5BD6)
     val calendar = Icons.Rounded.CalendarMonth to Color(0xFFE5484D)
     val agenda = Icons.Rounded.Checklist to Color(0xFFE08A1E)
-    val sharing = Icons.Rounded.Group to Color(0xFF2F6FE4)
-    val overlay = Icons.Rounded.Layers to OverlayTeal
+    val sharing = Icons.Rounded.Share to Color(0xFF2F6FE4)
+    val overlay = Icons.Rounded.Group to OverlayTeal
     val free = Icons.Rounded.EventAvailable to Color(0xFF5B5BD6)
     val couple = Icons.Rounded.Favorite to CoupleAccent
     val dorm = Icons.Rounded.Bed to Color(0xFF0E9FBF)

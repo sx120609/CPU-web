@@ -7,11 +7,18 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
 import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
 /** 找共同空闲, the import page and the share picture as iOS 4.22 has them. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class Ios422ShareParityTest {
     @Test
     fun partsOfTheDayCombineAndTheLastOneStays() {
@@ -80,5 +87,34 @@ class Ios422ShareParityTest {
         val library = SharedScheduleLibrary(schedules = listOf(shared))
         assertTrue(library.contains("ABCD2345"))
         assertFalse(library.remove("ABCD2345").contains("ABCD2345"))
+    }
+
+    @Test
+    fun theWeekPictureIsPhoneShaped() {
+        assertEquals(936f, WeekPictureLayout.HEIGHT, 0.01f)
+        // 796 under the title, 40 of it the date row: twelve rows of 63.
+        assertEquals(63f, WeekPictureLayout.classicStride(12), 0.01f)
+        // Never shorter than 46, however many periods.
+        assertEquals(46f, WeekPictureLayout.classicStride(20), 0.01f)
+        assertTrue(WeekPictureLayout.styledRow(ScheduleVisualStyle.Minimal, 12) >= 46f)
+        assertEquals("09.07 - 09.13", WeekPictureLayout.range("2026-09-07", "2026-09-13"))
+        assertNull(WeekPictureLayout.range("", "2026-09-13"))
+    }
+
+    @Test
+    fun eachPictureHasAFolderOfItsOwnAndOldOnesGo() {
+        val context = RuntimeEnvironment.getApplication()
+        val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        val first = ShareFiles.write(context, bitmap, "课表.png")
+        val second = ShareFiles.write(context, bitmap, "课表.png")
+        assertTrue(first.exists() && second.exists())
+        assertFalse(first.parentFile == second.parentFile)
+        // A loose file of the old single folder, and an export more than an hour old, are swept.
+        val loose = File(ShareFiles.root(context), "课表-2026-12-08.png").apply { writeText("old") }
+        ShareFiles.sweep(context, now = System.currentTimeMillis() + 2 * 60 * 60 * 1000L)
+        assertFalse(loose.exists() || first.exists() || second.exists())
+        val kept = ShareFiles.write(context, bitmap, "课表.png")
+        ShareFiles.remove(context, kept)
+        assertFalse(kept.parentFile!!.exists())
     }
 }

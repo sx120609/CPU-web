@@ -203,6 +203,8 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         else ScheduleDormRoom(lifecycleScope, getSharedPreferences(DORM_PREFS, MODE_PRIVATE), { web.dormRoom(it) })
         alarms = RoutineAlarmSettings(this)
         overlay = OverlayChoice(if (debugFixture) null else getSharedPreferences(COUPLE_PREFS, MODE_PRIVATE))
+        // Pictures handed to the share sheet an hour or more ago are no longer being read.
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { ShareFiles.sweep(this@MainActivity) } }
         // A share removed here, or gone with an account change, is no longer laid on top:
         // otherwise 叠加到我的课表 would go on believing an overlay is on while nothing is drawn.
         sharing.onLibraryChanged = { library ->

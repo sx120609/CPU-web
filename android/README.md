@@ -103,6 +103,7 @@ adb shell am start -n cn.lizmt.cpuweb/cn.lizmt.cpuweb.schedule.MainActivity --ez
 | `--es debugDisplay sundayFirst,offWeek` | 先恢复默认再套用显示设置：`sundayFirst`、`offWeek`、`teacher`、`compact`、`noTime`、`noSaturday`、`noSunday`、`noToday`、`small` / `large`、`rows=140` |
 | `--ez debugPublished true` | 假接口里已有自己的分享码 |
 | `--ez debugShared true` | 启动后打开一份共享课表 |
+| `--es debugSharePicture week` | 课表加载后直接做「分享课表图片」：`week`（这一周）或 `day`（日视图里的那天，否则本周今天或第一个有课的日子），弹出系统分享面板；图片在应用缓存的 `shared/` 下，可用 `adb shell run-as <包名> ls -R cache/shared` 找到后取出查看 |
 | `--ez debugAgenda true` | 课表里画一组示例日程（不连站点，勾选只改本机显示）；其中一条和周三的课同时段 |
 | `--ez debugExams true` | 示例考试（不连教务）：两天后药理学、五天后有机化学、九天后大学英语 III、时间待定的物理化学重修和六天前的高等数学；配合 `--ez debugAgenda true` 时药理学另有一条网页「加入课表安排」写的日程，课表和小组件里只显示一次 |
 | `--es debugPalette custom-D6409F` | 课表配色：九种网页配色的键，或 `custom-RRGGBB` 自定义主题色 |

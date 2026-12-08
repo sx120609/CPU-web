@@ -1,6 +1,5 @@
 package cn.lizmt.cpuweb.schedule
 
-import android.content.Intent
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -130,16 +129,6 @@ object ScheduleExport {
         }
         return builder.toString()
     }
-}
-
-fun shareSchedule(activity: MainActivity, store: ScheduleStore = activity.schedule) {
-    if (store.result == null) {
-        activity.toast("请先加载课表")
-        return
-    }
-    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, ScheduleExport.text(store))
-    runCatching { activity.startActivity(Intent.createChooser(intent, "分享课表")) }
-        .onFailure { activity.toast("分享面板暂时不可用") }
 }
 
 /** 导出整学期日历文件: the whole term the timetable has loaded, as a calendar file to save or import. */

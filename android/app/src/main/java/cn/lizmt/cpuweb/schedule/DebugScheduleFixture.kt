@@ -53,6 +53,9 @@ object DebugScheduleFixture {
      */
     var shareImportCode: String? = null
         private set
+    /** `--es debugSharePicture week|day`: 分享课表图片 of the week or the day shown, once the timetable is in. */
+    var sharePicture: String? = null
+        private set
     private var sheet = ""
     private var published = false
     private var coupleState = "none"
@@ -161,6 +164,7 @@ object DebugScheduleFixture {
             }
         }
         sheet = intent.getStringExtra("debugSheet").orEmpty()
+        sharePicture = intent.getStringExtra("debugSharePicture")?.takeIf { it == "week" || it == "day" }
         shareImportCode = if (sheet == "shareImport") ShareCodeInput.normalized(intent.getStringExtra("debugShareCode").orEmpty()) else null
         // "debugCoupleLayout merged|split": the week view with somebody else's courses (absent: left as it is).
         intent.getStringExtra("debugCoupleLayout")?.let { activity.style.selectCoupleWeekLayout(CoupleWeekLayout.fromId(it)) }

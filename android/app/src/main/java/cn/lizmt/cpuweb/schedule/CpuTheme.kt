@@ -56,6 +56,9 @@ private val DarkSchedule = ScheduleColors(
 
 val LocalScheduleColors = staticCompositionLocalOf { LightSchedule }
 
+/** The timetable's light or dark surfaces, for a picture drawn in an appearance of its own. */
+internal fun scheduleColors(dark: Boolean): ScheduleColors = if (dark) DarkSchedule else LightSchedule
+
 fun resolveDark(mode: String, systemDark: Boolean): Boolean = when (mode) {
     "dark" -> true
     "light" -> false

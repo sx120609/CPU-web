@@ -1,8 +1,5 @@
 package cn.lizmt.cpuweb.schedule
 
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -13,8 +10,6 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import androidx.core.content.FileProvider
-import java.io.File
 
 /**
  * The picture 分享这一天 makes: a tall card with the day's classes in time
@@ -185,20 +180,6 @@ object DayShareCard {
         canvas.drawText(shown, x, baseline, paint)
         return baseline + paint.fontMetrics.descent
     }
-
-    /** Writes the card to the app's cache and opens the share sheet. */
-    fun share(context: Context, bitmap: Bitmap, fileName: String): Boolean = runCatching {
-        val folder = File(context.cacheDir, "shared").apply { mkdirs() }
-        folder.listFiles()?.forEach { it.delete() }
-        val file = File(folder, fileName)
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        intent.clipData = ClipData.newRawUri(fileName, uri)
-        context.startActivity(Intent.createChooser(intent, "分享这一天").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        true
-    }.getOrDefault(false)
 }
 
 /**
@@ -215,8 +196,12 @@ internal fun shareDayTarget(store: ScheduleStore): Pair<Int, String>? {
     return day to date
 }
 
-/** 分享这一天: the card of one day of the user's own timetable, the partner's courses left out. */
-internal fun shareDayCard(activity: MainActivity, store: ScheduleStore, day: Int, date: String) {
+/**
+ * 分享这一天: the card of one day of the user's own timetable, the partner's
+ * courses left out. The card is drawn here; encoding and writing it happen
+ * off the main thread, and cancelling the call opens nothing.
+ */
+internal suspend fun shareDayCard(activity: MainActivity, store: ScheduleStore, day: Int, date: String) {
     val week = store.calendar?.weeks?.firstOrNull { date in it.days } ?: return
     val items = store.placedBlocksForDay(day, week.week.toString()).sortedWith(compareBy({ it.startSlot }, { it.lane })).map { block ->
         DayShareCard.Item(
@@ -229,10 +214,11 @@ internal fun shareDayCard(activity: MainActivity, store: ScheduleStore, day: Int
     }
     val lunar = ChineseCalendarInfo.info(date)?.displayLabel()
     val off = store.calendar?.adjustments?.firstOrNull { it.date == date }?.kind == "off"
+    val brand = activity.getString(R.string.app_name)
     val card = DayShareCard.Card(
-        brand = activity.getString(R.string.app_name), title = OccurrenceRules.dateText(date),
+        brand = brand, title = OccurrenceRules.dateText(date),
         subtitle = listOfNotNull("第 ${week.week} 周", lunar?.let { "农历$it" }).joinToString(" · "),
         items = items, emptyText = if (off) "放假啦" else "这天没有课",
     )
-    if (!DayShareCard.share(activity, DayShareCard.render(card), "课表-$date.png")) activity.toast("分享面板暂时不可用")
+    if (!ShareFiles.share(activity, DayShareCard.render(card), "$brand-$date-日课表.png", "分享这一天")) activity.toast("分享面板暂时不可用")
 }
