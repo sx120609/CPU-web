@@ -155,6 +155,22 @@ export function normalizedShareCode(input: string): string {
   return code;
 }
 
+export const SHARE_CODE_LENGTH: number = 8;
+
+/**
+ * What the 8-cell code field keeps of an edit (iOS NativeShareCodeField): a pasted link or a code
+ * written with spaces or dashes becomes the code itself; anything typed is upper-cased, letters and
+ * digits only, eight at most.
+ */
+export function shareCodeTyped(previous: string, raw: string): string {
+  const value = raw ?? '';
+  if (value.length - (previous ?? '').length > 1) {
+    const pasted = normalizedShareCode(value);
+    if (pasted) return pasted;
+  }
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, '').substring(0, SHARE_CODE_LENGTH);
+}
+
 export function shareMetaFrom(raw: RawShareDocument): ScheduleShareMeta {
   return { code: text(raw.code, 16).toUpperCase(), owner: text(raw.owner, 40), semester: text(raw.semester, 80),
     courseCount: Number.isInteger(raw.courseCount) ? Number(raw.courseCount) : 0,
@@ -389,6 +405,44 @@ export function shareInvitation(code: string, origin: string): string {
   let base = origin;
   while (base.endsWith('/')) base = base.substring(0, base.length - 1);
   return `我的课表分享码：${code}\n在药大拾间「课表 → 更多 → 共享课表」里输入就能看，也可以直接打开：${base}/schedule/share/${code}`;
+}
+
+/**
+ * Courses counted by name: one that meets three times a week is one course. The server's
+ * `courseCount` counts every meeting in the grid, so it is not shown.
+ */
+export function sharedCourseCount(cells: NativeScheduleCell[]): number {
+  const names: string[] = [];
+  cells.forEach((cell: NativeScheduleCell) => (cell.courses ?? []).forEach((course: NativeScheduleCourse) => {
+    const name = (course.name ?? '').trim();
+    if (name && !names.includes(name)) names.push(name);
+  }));
+  return names.length;
+}
+
+/**
+ * "更新于 12月8日 14:30": when this device last received the timetable, not when the publisher last
+ * saved it; the year is added outside the current one. Empty when unknown (a copy saved before the
+ * time was kept), never a date in 1970.
+ */
+export function shareReceivedLabel(fetchedAt: number, now: number): string {
+  if (!(fetchedAt > 0)) return '';
+  const local = new Date(fetchedAt + 8 * 3600000);
+  const year = new Date(now + 8 * 3600000).getUTCFullYear();
+  const day = `${local.getUTCMonth() + 1}月${local.getUTCDate()}日 ${pad2(local.getUTCHours())}:${pad2(local.getUTCMinutes())}`;
+  return '更新于 ' + (local.getUTCFullYear() === year ? day : `${local.getUTCFullYear()}年${day}`);
+}
+
+/** A saved share's line under its name: "来自 阿青 · 6 门课 · 更新于 12月8日 14:30". */
+export function sharedScheduleSummary(schedule: SharedSchedule, now: number): string {
+  const parts: string[] = [];
+  // The remark is the title; the nickname is worth a line only when it differs.
+  const owner = shareOwnerName(schedule.meta);
+  if (owner && owner !== sharedScheduleName(schedule)) parts.push(`来自 ${owner}`);
+  parts.push(`${sharedCourseCount(schedule.cells)} 门课`);
+  const received = shareReceivedLabel(schedule.fetchedAt, now);
+  if (received) parts.push(received);
+  return parts.join(' · ');
 }
 
 /** "10 月 7 日 08:05" from an ISO timestamp, in the timetable's time zone; empty when it is not one. */

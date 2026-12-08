@@ -24,7 +24,7 @@ import { shareSnapshotImage } from '../schedule/ScheduleImageShare';
 import { occurrenceDateText } from '../schedule/ScheduleOccurrences';
 import display from '@ohos.display';
 import { findScheduleOverlap, PlacedCourseBlock, placeScheduleBlocks, scheduleOverlapKey, scheduleOverlapText } from '../schedule/SchedulePlacement';
-import { SharedSchedule, SharePublishBody, sharedScheduleSnapshot, sharePublishBody } from '../schedule/ScheduleSharing';
+import { sharedCourseCount, SharedSchedule, SharePublishBody, sharedScheduleSnapshot, sharePublishBody } from '../schedule/ScheduleSharing';
 import { dormPagePath } from '../schedule/ScheduleDorm';
 import { DormReply, DormRequest, NativeDormModel, NativeDormSheet } from '../schedule/NativeDormSheet';
 import { PendingToggle, readCardBackground, readCardStyleChoice, saveCardBackground, saveCardStyleChoice,
@@ -1248,6 +1248,12 @@ struct Index {
     this.sharedFromSheet = false;
   }
 
+  // Courses (by name) of the term the share code is for, from the whole-semester copy; -1 until it is there.
+  private ownShareCourseCount(): number {
+    const snapshot = this.scheduleStore.completeSnapshot();
+    return snapshot?.completeSemester && snapshot.data ? sharedCourseCount(snapshot.data.cells) : -1;
+  }
+
   private sharePublishBody(): SharePublishBody {
     return sharePublishBody(this.scheduleStore.completeSnapshot(), this.scheduleStore.periods);
   }
@@ -2151,6 +2157,7 @@ struct Index {
         semester: this.scheduleStore.prioritySemester(),
         semesterLabel: this.selectedSemesterLabel(),
         canPublish: !!this.scheduleStore.result,
+        ownCourseCount: this.ownShareCourseCount(),
         origin: APP_ORIGIN,
         publishBody: (): SharePublishBody => this.sharePublishBody(),
         onOpen: (schedule: SharedSchedule) => this.openSharedSchedule(schedule),
@@ -3206,7 +3213,9 @@ struct Index {
       return true;
     }
     if (this.sharingModel.visible) {
-      this.sharingModel.close();
+      // 用分享码导入 steps back to the list first.
+      if (this.sharingModel.page === 'import') this.sharingModel.leaveImport();
+      else this.sharingModel.close();
       return true;
     }
     if (this.sharedVisible) {
