@@ -1,7 +1,9 @@
 import { aiCostConfigSchema, getAiCostOverview, saveAiCostConfig } from "../../services/aiCost";
 import { agentTaskConfigSchema, getAgentTaskConfig, saveAgentTaskConfig } from "../../services/agentTask/config";
 import { describeAgentTaskSetup, listAgentTasksForAdmin } from "../../services/agentTask/service";
+import { securityRateLimit } from "../../middleware/securityRateLimit";
 import { listModelEffortsForAdmin, updateModelEffortForAdmin } from "../../services/agentTask/effortProbe";
+import { EFFORT_TRIAL_VARIANTS, runEffortTrial } from "../../services/agentTask/effortTrial";
 import { getRelayCatalog } from "../../services/agentTask/relayCatalog";
 import { isChatModelId } from "../../services/agentTask/keys";
 import { REASONING_EFFORTS } from "../../services/modelEffort";
@@ -3626,6 +3628,23 @@ adminRouter.put(
   async (req, res, next) => {
     try {
       ok(res, await updateModelEffortForAdmin(req.body));
+    } catch (e) { next(e); }
+  },
+);
+
+// 推理强度“试一下”：用管理员自己的中转站密钥拿同一道小题问一次，看思考没有、答对没有、花了多少
+adminRouter.post(
+  "/ai-agent-tasks/model-efforts/trial",
+  adminOnly,
+  securityRateLimit("admin-effort-trial", 20, 60_000),
+  validate(z.object({
+    model: z.string().trim().min(1).max(200),
+    variant: z.enum(EFFORT_TRIAL_VARIANTS),
+    effort: z.enum(["", ...REASONING_EFFORTS]).optional(),
+  }).strict()),
+  async (req: any, res, next) => {
+    try {
+      ok(res, await runEffortTrial(req.user!.userId, req.body).catch((error) => { throw Errors.badRequest(error instanceof Error ? error.message : "没试成"); }));
     } catch (e) { next(e); }
   },
 );

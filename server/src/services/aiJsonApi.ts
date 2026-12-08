@@ -997,6 +997,11 @@ export async function sendAiEffortProbe(input: {
   model: string;
   effort?: string;
   thinking?: Record<string, unknown>;
+  /** 后台“试一下”用：换成别的题、放宽输出上限、并进额外字段（thinking、output_config 等），回复全文返回 */
+  prompt?: string;
+  maxTokens?: number;
+  extra?: Record<string, unknown>;
+  fullText?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
 }): Promise<{ status: number; text: string }> {
@@ -1004,11 +1009,12 @@ export async function sendAiEffortProbe(input: {
   let body = buildAiJsonRequestBody({
     mode,
     model: input.model,
-    maxTokens: 16,
-    messages: [{ role: "user", content: 'Reply with the JSON object {"ok":1} and nothing else.' }],
+    maxTokens: input.maxTokens ?? 16,
+    messages: [{ role: "user", content: input.prompt ?? 'Reply with the JSON object {"ok":1} and nothing else.' }],
     responsesNative: true,
     reasoningEffort: input.effort,
   });
+  if (input.extra) Object.assign(body, input.extra);
   if (mode === "anthropic_messages") {
     if (input.thinking) body.thinking = input.thinking;
     body = toAnthropicMessagesBody(body);
@@ -1021,7 +1027,7 @@ export async function sendAiEffortProbe(input: {
     body: JSON.stringify(body),
   });
   const text = await response.text().catch(() => "");
-  return { status: response.status, text: text.slice(0, 2_000) };
+  return { status: response.status, text: input.fullText ? text.slice(0, 400_000) : text.slice(0, 2_000) };
 }
 
 export function extractAiJsonWebSearchSources(payload: unknown): AiWebSearchSource[] {
