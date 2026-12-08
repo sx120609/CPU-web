@@ -72,5 +72,5 @@ html[data-cpu-harmony-native] .layout-root.layout-root--chat-chrome > .main.main
    iOS 壳按路径前缀 /search/ai 收，收起时在 html 上标 data-cpu-page-navigation：露出返回键，顶部不留空，底部仍按壳的规则让开横条。 */
 html[data-cpu-android-native] .layout-root.layout-root--chat-chrome > .main.main--mobile-chat:not(.main--bare) { padding-top: 0 !important; padding-bottom: 0 !important; }
 html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root.layout-root--assistant > .main.main--mobile-chat:not(.main--bare) { padding-top: 0 !important; }
-html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .sj-exit,
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .sj-exit { display: grid; }
 html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .at-exit { display: grid; }
