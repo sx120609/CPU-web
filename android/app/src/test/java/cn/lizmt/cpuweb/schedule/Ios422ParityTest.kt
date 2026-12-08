@@ -202,4 +202,20 @@ class Ios422ParityTest {
     }
 
     // endregion
+
+    // region 已删除的课程
+
+    @Test
+    fun deletedCoursesListOnlyKeysNoEditedCopyStandsIn() {
+        val course = DeletedCourse.parse("jwxt|2|2|3|4|药剂学|王老师|药学楼 305|1-16周")
+        assertEquals("药剂学", course.name)
+        assertEquals("周二 第3-4节", course.slotText)
+        assertEquals("1-16周 · 王老师 · 药学楼 305", course.details)
+        assertEquals("custom:abc", DeletedCourse.parse("custom:abc").name)
+        val edited = "jwxt|4|4|7|8|形势与政策|李老师|B102|2周"
+        val cells = listOf(ScheduleCell(day = 4, bigSlot = 4, courses = listOf(ScheduleCourse(name = "形势与政策", sourceKey = edited))))
+        assertEquals(listOf("药剂学"), DeletedCourse.list(listOf(course.key, edited, course.key, ""), cells).map { it.name })
+    }
+
+    // endregion
 }

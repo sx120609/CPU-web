@@ -113,6 +113,7 @@ sealed interface ScheduleSheet {
     data object Share : ScheduleSheet
     /** 上课闹钟. */
     data object Alarms : ScheduleSheet
+    data object Deleted : ScheduleSheet
     /** 考试安排, with one exam (its `exam:` id) picked out. */
     data class Exams(val focus: String? = null) : ScheduleSheet
     /** The whole of one day, from 「共 N 项」 under the month. */
@@ -211,6 +212,14 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
     }
     val editor = remember(store) {
         CourseEditorModel({ activity.web.editCourse(it) }, activity.lifecycleScope) { semester, priorities ->
+            priorities?.let { store.setPriorities(semester, it) }
+            store.load(true)
+        }
+    }
+    // 已删除的课程 keeps an edit session of its own, apart from the course editor's.
+    val deletedEditor = remember(store) {
+        CourseEditorModel({ if (activity.debugFixture) DebugScheduleFixture.editCourse(it) else activity.web.editCourse(it) },
+            activity.lifecycleScope) { semester, priorities ->
             priorities?.let { store.setPriorities(semester, it) }
             store.load(true)
         }
@@ -677,6 +686,7 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
                     ),
                     "外观与设置" to listOf(
                         tool(ScheduleToolStyle.settings, "课表设置", "风格、配色、背景和显示", action = { sheet = ScheduleSheet.Settings }),
+                        tool(ScheduleToolStyle.deleted, "已删除的课程", "删除的教务课程，可随时恢复", action = { sheet = ScheduleSheet.Deleted }.takeIf { store.canEdit }),
                         tool(ScheduleToolStyle.widgets, "桌面课表小组件", action = { sheet = ScheduleSheet.Widgets }.takeIf { own }),
                         tool(ScheduleToolStyle.guide, "使用指引", action = { sheet = ScheduleSheet.Guide }.takeIf { own }),
                     ),
@@ -712,6 +722,7 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
             )
         }
         ScheduleSheet.Alarms -> RoutineAlarmSheet(activity, onDismiss = { sheet = null })
+        ScheduleSheet.Deleted -> DeletedCoursesSheet(store, deletedEditor, onDismiss = { sheet = null })
         is ScheduleSheet.Exams -> ExamListSheet(activity, current.focus, onDismiss = { if (sheet == current) sheet = null })
         ScheduleSheet.Guide -> ScheduleGuideSheet(style, together, onDismiss = { if (sheet == ScheduleSheet.Guide) sheet = null })
         ScheduleSheet.CommonFree -> CommonFreeSheet(

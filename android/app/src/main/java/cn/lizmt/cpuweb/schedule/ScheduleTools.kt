@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Bed
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Checklist
@@ -69,6 +70,7 @@ internal object ScheduleToolStyle {
     val couple = Icons.Rounded.Favorite to CoupleAccent
     val dorm = Icons.Rounded.Bed to Color(0xFF0E9FBF)
     val alarm = Icons.Rounded.Alarm to Color(0xFFE5484D)
+    val deleted = Icons.Rounded.VisibilityOff to Color(0xFF8E8E93)
     val exam = Icons.AutoMirrored.Rounded.Assignment to Color(0xFF2F6FE4)
     val settings = Icons.Rounded.Settings to Color(0xFF8E8E93)
     val widgets = Icons.Rounded.Widgets to Color(0xFF8E59D9)

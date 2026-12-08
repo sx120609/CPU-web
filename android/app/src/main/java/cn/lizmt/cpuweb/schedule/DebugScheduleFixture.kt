@@ -73,6 +73,7 @@ object DebugScheduleFixture {
         "tools" -> ScheduleSheet.Tools
         "share" -> ScheduleSheet.Share
         "alarms" -> ScheduleSheet.Alarms
+        "deleted" -> ScheduleSheet.Deleted
         "exams" -> ScheduleSheet.Exams()
         "monthDay" -> ScheduleSheet.MonthDay(java.time.LocalDate.now().toString())
         "overlay" -> ScheduleSheet.Overlay
@@ -298,6 +299,25 @@ object DebugScheduleFixture {
     }
 
     /** A stand-in for `/api/schedule-shares`, so the sharing pages work without an account. */
+    /** Courses deleted from the sample timetable, for 已删除的课程: the editor bridge's `open` and `restoreHidden` offline. */
+    private val hiddenKeys = mutableListOf(
+        "jwxt|2|2|3|4|药剂学|王老师|药学楼 305|1-16周",
+        "jwxt|4|4|7|8|形势与政策|李老师|文科楼 B102|2,4,6,8周",
+    )
+
+    fun editCourse(payload: JSONObject): String {
+        when (payload.optString("action")) {
+            "open" -> return JSONObject().put("session", "debug").put("hidden", JSONArray().apply {
+                hiddenKeys.forEach { put(JSONObject().put("key", it).put("label", it.split('|')[5])) }
+            }).toString()
+            "restoreHidden" -> {
+                hiddenKeys.remove(payload.optString("key"))
+                return JSONObject().put("saved", true).toString()
+            }
+        }
+        return JSONObject().put("error", "示例课表不支持这项修改").toString()
+    }
+
     fun shares(payload: JSONObject): String {
         val code = payload.optString("code")
         fun meta(value: String, owner: String) = shareDocument(value, owner).apply { remove("schedule"); remove("calendar") }

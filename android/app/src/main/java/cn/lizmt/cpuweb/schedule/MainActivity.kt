@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The native shell: a Compose tab bar and timetable over one shared WebView,
@@ -466,7 +467,13 @@ class MainActivity : ComponentActivity(), WebSessionHost {
      * Replaces the changes of one meeting (one per edit key in [keys]) by
      * [changes], through the page's editor bridge. Null when saved, else why not.
      */
-    suspend fun saveOccurrence(semester: String, keys: List<String>, date: String, changes: List<OccurrenceChange>): String? {
+    suspend fun saveOccurrence(semester: String, keys: List<String>, date: String, changes: List<OccurrenceChange>): String? =
+        // Edits made in quick succession are saved one after another (iOS 4.22): each reads and rewrites the saved set.
+        occurrenceSaves.withLock { saveOccurrenceNow(semester, keys, date, changes) }
+
+    private val occurrenceSaves = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun saveOccurrenceNow(semester: String, keys: List<String>, date: String, changes: List<OccurrenceChange>): String? {
         if (debugFixture) {
             DebugScheduleFixture.changeOccurrence(keys, date, changes)
             return null
