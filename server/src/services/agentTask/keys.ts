@@ -1,4 +1,4 @@
-import { effortForModel, resolveModelEffort, runtimeModelEffort, type ModelEffortSource, type ReasoningEffort } from "../modelEffort";
+import { effortForModel, resolveDefaultEffort, resolveModelEffort, runtimeModelEffort, type ModelEffortSource, type ReasoningEffort } from "../modelEffort";
 import { ensureModelEffortRegistry } from "../modelEffortRegistry";
 import { prisma } from "../../prisma";
 import { Errors } from "../../utils/response";
@@ -411,12 +411,14 @@ export interface RelayModelDetail {
   effortSource: ModelEffortSource;
   /** 最近一次实测的时间；没测过是 null。 */
   effortCheckedAt: string | null;
+  /** 用户没选档位时用哪档；null 是不发（用模型自己的默认）。 */
+  effortDefault: ReasoningEffort | null;
 }
 
 export function describeModelEffort(model: string) {
   const { levels, source } = resolveModelEffort(model);
   const probedAt = runtimeModelEffort(model)?.probedAt;
-  return { effortLevels: levels, effortSource: source, effortCheckedAt: probedAt ? probedAt.toISOString() : null };
+  return { effortLevels: levels, effortSource: source, effortCheckedAt: probedAt ? probedAt.toISOString() : null, effortDefault: resolveDefaultEffort(model).effort };
 }
 
 export function describeRelayModels(models: string[], catalog: RelayCatalog | null, hint?: RelayKeyGroupHint | null): Record<string, RelayModelDetail> {

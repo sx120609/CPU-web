@@ -854,6 +854,28 @@ export interface ModelEffortAdminRow {
   probeStatus: string;
   probedAt: string | null;
   override: AgentTaskEffort[] | null;
+  /** 用户没选时实际用的档（null 是不发）、依据（admin／builtin／none）和理由；adminDefault 是后台存的原值（"auto" 是不发） */
+  defaultEffort: AgentTaskEffort | null;
+  defaultSource: string;
+  defaultWhy: string;
+  adminDefault: string | null;
+}
+export type ModelEffortTrialVariant = "plain" | "effort" | "thinking" | "adaptive";
+export interface ModelEffortTrialResult {
+  model: string;
+  variant: ModelEffortTrialVariant;
+  effort: string;
+  endpoint: "messages" | "responses" | "chat";
+  status: number;
+  ms: number;
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number | null;
+  thinkingChars: number;
+  answer: string;
+  correct: boolean | null;
+  costUsd: number;
+  error: string;
 }
 export interface ModelEffortAdminList { levels: AgentTaskEffort[]; rows: ModelEffortAdminRow[] }
 
@@ -1495,7 +1517,9 @@ export const adminApi = {
   saveAiCost: (config: AiCostConfig) => request.put<AiCostConfig>("/admin/ai-cost", config),
   aiAgentTasks: () => request.get<AgentTaskAdminOverview>("/admin/ai-agent-tasks", undefined, { cacheTtlMs: 0 }),
   aiModelEfforts: () => request.get<ModelEffortAdminList>("/admin/ai-agent-tasks/model-efforts", undefined, { cacheTtlMs: 0 }),
-  saveAiModelEffort: (input: { model: string; override?: AgentTaskEffort[] | null; clearProbe?: boolean }) =>
+  trialAiModelEffort: (input: { model: string; variant: ModelEffortTrialVariant; effort?: string }) =>
+    request.post<ModelEffortTrialResult>("/admin/ai-agent-tasks/model-efforts/trial", input, { timeout: 200_000 }),
+  saveAiModelEffort: (input: { model: string; override?: AgentTaskEffort[] | null; clearProbe?: boolean; defaultEffort?: string | null }) =>
     request.put<{ levels: AgentTaskEffort[] | null; source: AgentTaskEffortSource }>("/admin/ai-agent-tasks/model-efforts", input),
   saveAiAgentTaskConfig: (config: AgentTaskAdminConfig) =>
     request.put<{ config: AgentTaskAdminConfig; setup: AgentTaskAdminSetup }>("/admin/ai-agent-tasks/config", config),

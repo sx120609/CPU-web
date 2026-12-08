@@ -112,6 +112,56 @@ function deepseekLevels(name: string): ReasoningEffort[] | null {
   return ["none", "low", "high", "max"];
 }
 
+/**
+ * 用户没选档位时用哪一档（推荐表）。“自动”（什么都不发）在几类模型上效果很差：
+ * 经中转站走 Claude 格式的国产模型不带 thinking 就不思考，Opus 4.7／4.8 不带 thinking 也不思考，
+ * GLM、Kimi 不发时按最高档跑，又慢又贵。所以按系列给一个明确的档位，理由写在 why 里给后台看。
+ * 新模型、表里不对的，后台可以按模型改；用户自己选过的不受影响。
+ */
+export interface DefaultEffortRule { pattern: RegExp; effort: ReasoningEffort | null; why: string }
+
+export const DEFAULT_EFFORT_RULES: DefaultEffortRule[] = [
+  { pattern: /^claude-opus-4-[678]/u, effort: "high", why: "经中转站不带思考参数就不思考（实测直接答错）；官方建议从 high 起步" },
+  { pattern: /^claude-(?:opus|haiku)-5-5/u, effort: "medium", why: "官方默认中档；经中转站 Haiku 不写明就不思考（实测答错）" },
+  { pattern: /^claude-(?:fable|mythos|opus-5|sonnet-5|haiku-5)/u, effort: "high", why: "官方默认 high；经中转站 Sonnet 等不写明就不思考（实测答错）" },
+  { pattern: /^gpt-(?:5\.[6-9]|[6-9])/u, effort: "medium", why: "官方默认中档；经中转站不传时想得很少（实测 gpt-6.1 两次答错）" },
+  { pattern: /^gpt-5\.[1-5](?!.*-chat)/u, effort: "medium", why: "GPT-5.1～5.5 不传时是不思考（none），做任务明显变差" },
+  { pattern: /^deepseek-v[4-9]/u, effort: "high", why: "官方默认 high；经中转站不传时思考量忽多忽少（实测 700～2300 字）" },
+  { pattern: /^gemini-4-(?:neon|hydrogen)/u, effort: "high", why: "官方默认 high" },
+  { pattern: /^gemini-/u, effort: "medium", why: "Gemini 3.8 Flash、4 Carbon 官方默认中档（实测不传与 medium 相同）" },
+  { pattern: /^glm-5/u, effort: null, why: "不传时按最高档跑，实测比写明 high 更稳（high 答错过一次）" },
+  { pattern: /^kimi-k3/u, effort: null, why: "总会思考，不传与 high 实测一样" },
+  { pattern: /^grok-4\.(?:[5-9])/u, effort: "high", why: "官方默认 high；官方建议每次写明" },
+];
+
+export function builtinDefaultEffort(model: string): { effort: ReasoningEffort | null; why: string } | null {
+  const name = bare(model);
+  const rule = DEFAULT_EFFORT_RULES.find((item) => item.pattern.test(name));
+  return rule ? { effort: rule.effort, why: rule.why } : null;
+}
+
+export type DefaultEffortSource = "admin" | "builtin" | "none";
+
+/**
+ * 用户没选时这个模型用哪档：后台指定 → 推荐表 → 不发（模型自己的默认）。
+ * 不在这个模型现在认的档位里的不用（比如实测发现它不认），这时也是不发。
+ */
+export function resolveDefaultEffort(model: string): { effort: ReasoningEffort | null; source: DefaultEffortSource; why: string } {
+  const levels = modelEffortLevels(model) ?? [];
+  const usable = (effort: ReasoningEffort | null) => (effort && levels.includes(effort) ? effort : null);
+  const admin = runtimeModelEffort(model)?.defaultEffort;
+  if (admin === "auto") return { effort: null, source: "admin", why: "后台设为不传，用模型自己的默认" };
+  if (admin && isReasoningEffort(admin)) return { effort: usable(admin), source: "admin", why: "后台指定" };
+  const builtin = builtinDefaultEffort(model);
+  if (builtin) return { effort: usable(builtin.effort), source: "builtin", why: builtin.why };
+  return { effort: null, source: "none", why: "" };
+}
+
+/** 实际发给模型的档位：用户选过（且这个模型认）就用用户的，否则用默认档。 */
+export function effectiveEffort(model: string, picked: unknown): ReasoningEffort | undefined {
+  return effortForModel(model, picked) ?? resolveDefaultEffort(model).effort ?? undefined;
+}
+
 /** 实测时试的档位：全部都试，模型认哪几档以上游拒不拒为准。 */
 export const PROBE_EFFORTS: readonly ReasoningEffort[] = REASONING_EFFORTS;
 
@@ -123,6 +173,8 @@ export interface RuntimeModelEffort {
   probedAt: Date | null;
   /** 管理员覆盖；null 是不覆盖，空数组是不能调 */
   override: ReasoningEffort[] | null;
+  /** 管理员指定的默认档："auto" 是不发；null 是按推荐表 */
+  defaultEffort?: string | null;
 }
 
 /** 数据库里的实测结果和管理员覆盖，按模型 id（小写）。由 modelEffortRegistry 定期从数据库读进来。 */

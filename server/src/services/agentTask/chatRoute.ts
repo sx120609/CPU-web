@@ -1,7 +1,7 @@
 import type { AiProviderCandidate } from "../aiJsonApi";
 import type { AiMeter } from "../aiCost";
 import { OWN_ROUTE_SERVICE_ID, type AiRouteOverride } from "../aiRouteOverride";
-import { effortForModel } from "../modelEffort";
+import { effectiveEffort } from "../modelEffort";
 import { classifyUpstreamError, type TaskUpstreamProblem } from "./billing";
 import { agentTaskAllowedFor, getAgentTaskConfig, type AgentTaskRelay } from "./config";
 import { getUserRelayKey, listUserRelayModels, settleUserRelayModel } from "./keys";
@@ -76,7 +76,7 @@ export async function resolveOwnChatRoute(actor: { userId: number; isAdmin: bool
     override: {
       providers: [relayProvider(config.relay, saved.key, model, kind)],
       model,
-      effort: effortForModel(model, saved.efforts[model]),
+      effort: effectiveEffort(model, saved.efforts[model]),
       retryWith: chat ? (status, text) => (relayFallbackDecision(status, text).retry ? chat : null) : undefined,
       failures: [],
     },

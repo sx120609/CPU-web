@@ -24,7 +24,7 @@
           <div v-if="showEffort && selected && ctl.models.value.includes(selected)" class="at-effort" aria-live="polite">
             <p><b>推理强度</b><span>{{ ctl.effortNote.value }}</span></p>
             <div v-if="ctl.effortLevels.value.length" class="at-seg" role="radiogroup" aria-label="推理强度">
-              <button type="button" role="radio" :aria-checked="!ctl.effort.value" :class="{ 'is-on': !ctl.effort.value }" :disabled="ctl.effortSaving.value" @click="ctl.pickEffort('')">自动</button>
+              <button type="button" role="radio" :aria-checked="!ctl.effort.value" :class="{ 'is-on': !ctl.effort.value }" :disabled="ctl.effortSaving.value" @click="ctl.pickEffort('')">{{ ctl.autoLabel.value }}</button>
               <button v-for="level in ctl.effortLevels.value" :key="level" type="button" role="radio" :aria-checked="ctl.effort.value === level" :class="{ 'is-on': ctl.effort.value === level }" :disabled="ctl.effortSaving.value" @click="ctl.pickEffort(level)">{{ AGENT_TASK_EFFORT_LABELS[level] }}</button>
             </div>
             <p v-else class="at-effort-empty">{{ ctl.effortDetecting.value.includes(selected) ? "正在检测这个模型认哪几档…" : "这个模型不能调推理强度，用它自己的默认。" }}</p>

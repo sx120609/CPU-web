@@ -191,3 +191,58 @@ test("实测：按上游拒不拒定档位，乱填也收的测不出来，模�
   const ignoresThinking = await runEffortProbe(async (options) => (options.thinking ? ok : !options.effort || options.effort === "high" ? ok : bad), "anthropic_messages");
   assert.deepEqual(ignoresThinking, { status: "ok", levels: ["high"] });
 });
+
+test("默认档：用户没选时按推荐表，选过的不动，后台可以改成别的档或不传", async () => {
+  const { effectiveEffort, resolveDefaultEffort, setRuntimeModelEfforts } = await import("../src/services/modelEffort");
+  setRuntimeModelEfforts([]);
+  try {
+    assert.equal(effectiveEffort("deepseek-v4.1-flash-1017", undefined), "high");
+    assert.equal(effectiveEffort("deepseek-v4.1-flash-1017", "low"), "low");
+    assert.equal(effectiveEffort("claude-opus-4-8", ""), "high");
+    assert.equal(effectiveEffort("claude-opus-5-5", undefined), "medium");
+    assert.equal(effectiveEffort("claude-haiku-5-5", undefined), "medium");
+    assert.equal(effectiveEffort("claude-sonnet-5-5", undefined), "high");
+    assert.equal(effectiveEffort("gpt-6.2-sol", undefined), "medium");
+    assert.equal(effectiveEffort("glm-5.3", undefined), undefined);
+    assert.equal(effectiveEffort("kimi-k3", undefined), undefined);
+    assert.equal(effectiveEffort("gemini-4-neon", undefined), "high");
+    assert.equal(effectiveEffort("gemini-4-carbon", undefined), "medium");
+    // 推荐的档这个模型不认：不发
+    assert.equal(effectiveEffort("qwen3.8-max", undefined), undefined);
+    assert.equal(resolveDefaultEffort("some-unknown-model").source, "none");
+    setRuntimeModelEfforts([
+      ["deepseek-v4.1-flash-1017", { probed: null, probeStatus: "", probedAt: null, override: null, defaultEffort: "auto" }],
+      ["kimi-k3", { probed: null, probeStatus: "", probedAt: null, override: null, defaultEffort: "low" }],
+      ["grok-4.7", { probed: null, probeStatus: "", probedAt: null, override: ["low", "medium"], defaultEffort: null }],
+    ]);
+    assert.equal(effectiveEffort("deepseek-v4.1-flash-1017", undefined), undefined);
+    assert.equal(resolveDefaultEffort("deepseek-v4.1-flash-1017").source, "admin");
+    assert.equal(effectiveEffort("kimi-k3", undefined), "low");
+    assert.equal(effectiveEffort("kimi-k3", "max"), "max");
+    // 管理员把档位限成没有 high：推荐的 high 用不了，就不发
+    assert.equal(effectiveEffort("grok-4.7", undefined), undefined);
+  } finally {
+    setRuntimeModelEfforts([]);
+  }
+});
+
+test("自己的密钥调 Claude：带推理强度时一并打开自适应思考，别的模型和站内线路不加", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "{}" }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    const base = { endpoint: "https://relay.example.com/v1/messages", apiKey: "k", messages: [{ role: "user" as const, content: "hi" }] };
+    await sendAiJsonRequest({ ...base, model: "claude-sonnet-5-5", reasoningEffort: "high", thinkWithEffort: true });
+    await sendAiJsonRequest({ ...base, model: "claude-sonnet-5-5", reasoningEffort: "high" });
+    await sendAiJsonRequest({ ...base, model: "deepseek-v4.1-flash", reasoningEffort: "high", thinkWithEffort: true });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.deepEqual(bodies[0].thinking, { type: "adaptive" });
+  assert.deepEqual(bodies[0].output_config, { effort: "high" });
+  assert.equal(bodies[1].thinking, undefined);
+  assert.equal(bodies[2].thinking, undefined);
+});

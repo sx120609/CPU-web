@@ -3624,6 +3624,7 @@ adminRouter.put(
     model: z.string().trim().min(1).max(200),
     override: z.array(z.enum(REASONING_EFFORTS)).max(REASONING_EFFORTS.length).nullable().optional(),
     clearProbe: z.boolean().optional(),
+    defaultEffort: z.enum(["auto", ...REASONING_EFFORTS]).nullable().optional(),
   }).strict()),
   async (req, res, next) => {
     try {

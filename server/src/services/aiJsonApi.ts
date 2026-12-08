@@ -204,6 +204,11 @@ export async function sendAiJsonRequest(input: {
    * Claude 的 output_config.effort）。调用方负责只传这个模型认的档位；上游不认时自动去掉重发。
    */
   reasoningEffort?: string;
+  /**
+   * 带推理强度发给 Claude 时一并打开自适应思考（thinking adaptive）。经中转站调 Claude 时不带 thinking
+   * 就不思考，只带强度没有用（12-09 用“试一下”实测）。用户自己的密钥走的对话和任务打开。
+   */
+  thinkWithEffort?: boolean;
 }): Promise<SendAiJsonRequestResult> {
   if (input.preferNativeOllama && !input.stream && isOllamaProvider(input.provider)) {
     return retryBusyOllamaRequest(input, () => sendNativeOllamaJsonRequest(input));
@@ -221,6 +226,7 @@ export async function sendAiJsonRequest(input: {
       includeUsage: input.includeUsage,
       responsesNative: input.responsesNative,
       reasoningEffort: input.reasoningEffort,
+      thinkWithEffort: input.thinkWithEffort,
     });
     if (mode === "anthropic_messages" && input.claude) Object.assign(body, claudeThinkingFields(input.model, input.claude));
     const result = await retryBusyOllamaRequest(input, () => sendAiUpstreamRequest({
@@ -313,6 +319,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
   includeUsage?: boolean;
   responsesNative?: boolean;
   reasoningEffort?: string;
+  thinkWithEffort?: boolean;
 }): Promise<SendAiJsonRequestWithFallbackResult> {
   let lastError: unknown = null;
   let lastResponseResult: SendAiJsonRequestWithFallbackResult | null = null;
@@ -367,6 +374,7 @@ export async function sendAiJsonRequestWithProviderFallback(input: {
         includeUsage: input.includeUsage,
         responsesNative: isOwn ? true : input.responsesNative,
         reasoningEffort: input.reasoningEffort ?? (isOwn ? own?.effort : undefined),
+        thinkWithEffort: isOwn || input.thinkWithEffort,
       });
       let result = await call(provider, endpoint);
       if (isOwn && own && !result.response.ok) {
@@ -914,6 +922,7 @@ function buildAiJsonRequestBody(input: {
   includeUsage?: boolean;
   responsesNative?: boolean;
   reasoningEffort?: string;
+  thinkWithEffort?: boolean;
 }) {
   const body: Record<string, unknown> = {
     model: input.model,
@@ -925,7 +934,10 @@ function buildAiJsonRequestBody(input: {
     // Claude 格式里没有 none 这一档：DeepSeek、通义等在这里关思考用 thinking disabled
     else if (input.mode === "anthropic_messages") {
       if (effort === "none") body.thinking = { type: "disabled" };
-      else body.output_config = { effort };
+      else {
+        body.output_config = { effort };
+        if (input.thinkWithEffort && isClaudeModelName(input.model)) body.thinking = { type: "adaptive" };
+      }
     } else body.reasoning_effort = effort;
   }
   if (Number.isFinite(input.maxTokens) && Number(input.maxTokens) > 0) {
@@ -1519,7 +1531,9 @@ function bodyHasReasoning(body: Record<string, unknown>) {
 function stripReasoning(body: Record<string, unknown>) {
   delete body.reasoning;
   delete body.reasoning_effort;
-  if (thinkingDisabled(body)) delete body.thinking;
+  const thinking = body.thinking as { type?: unknown; display?: unknown } | undefined;
+  // 随推理强度一起加的自适应思考（没有 display 的那种）也一并去掉
+  if (thinkingDisabled(body) || (thinking?.type === "adaptive" && thinking.display === undefined)) delete body.thinking;
   const config = body.output_config as Record<string, unknown> | undefined;
   if (config && "effort" in config) {
     const { effort: _effort, ...rest } = config;

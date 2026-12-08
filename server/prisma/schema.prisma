@@ -418,6 +418,8 @@ model AiModelEffort {
   probedAt    DateTime?
   /// 管理员指定的档位（JSON 数组，"[]" 表示不能调）；null 表示不覆盖
   override    String?
+  /// 管理员指定的默认档（用户没选档位时用）："auto" 是什么都不发；null 是按代码里的推荐表
+  defaultEffort String?
   updatedAt   DateTime  @updatedAt
 }
 

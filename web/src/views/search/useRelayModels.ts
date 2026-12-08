@@ -110,7 +110,17 @@ export function useRelayModels(input: {
     const value = options.value?.key?.efforts?.[shownModel.value];
     return value && effortLevels.value.includes(value) ? value : "";
   });
-  const effortLabel = computed(() => (usingOwnKey.value && effort.value ? AGENT_TASK_EFFORT_LABELS[effort.value] : ""));
+  /** 没选时实际用的档：推荐表或管理员定的；null 是什么都不发 */
+  const effortDefault = computed<AgentTaskEffort | null>(() => {
+    const value = details.value[shownModel.value]?.effortDefault ?? null;
+    return value && effortLevels.value.includes(value) ? value : null;
+  });
+  const autoLabel = computed(() => (effortDefault.value ? `默认（${AGENT_TASK_EFFORT_LABELS[effortDefault.value]}）` : "自动"));
+  const effortLabel = computed(() => {
+    if (!usingOwnKey.value) return "";
+    const value = effort.value || effortDefault.value;
+    return value ? AGENT_TASK_EFFORT_LABELS[value] : "";
+  });
 
   async function pickEffort(level: AgentTaskEffort | "") {
     const id = shownModel.value;
@@ -166,14 +176,15 @@ export function useRelayModels(input: {
     const id = shownModel.value;
     const detail = details.value[id];
     const head = `${id} 想得越久越准，也越慢、越费 token。每个模型分开记，对话、任务、拾小间通用。`;
+    const fallback = effortDefault.value ? `没选时用“${AGENT_TASK_EFFORT_LABELS[effortDefault.value]}”，按这个模型的官方建议和实测定的。` : "";
     if (effortDetecting.value.includes(id) && detail?.effortLevels?.length) return `${head}正在重新检测档位…`;
-    if (detail?.effortSource === "admin") return `${head}档位由管理员设定。`;
+    if (detail?.effortSource === "admin") return `${head}档位由管理员设定。${fallback}`;
     if (detail?.effortSource === "probe" && detail.effortCheckedAt) {
       const at = new Date(detail.effortCheckedAt);
-      return `${head}档位是 ${at.getMonth() + 1} 月 ${at.getDate()} 日实测的。`;
+      return `${head}档位是 ${at.getMonth() + 1} 月 ${at.getDate()} 日实测的。${fallback}`;
     }
-    if (detail?.effortSource === "builtin") return `${head}档位按官方文档。`;
-    return head;
+    if (detail?.effortSource === "builtin") return `${head}档位按官方文档。${fallback}`;
+    return head + fallback;
   });
 
   // 面板开着、换到一个没测过的模型时自动测一次（测过且没过期的不测）
@@ -222,6 +233,8 @@ export function useRelayModels(input: {
     effortLevels,
     effort,
     effortLabel,
+    effortDefault,
+    autoLabel,
     effortSaving,
     pickEffort,
     effortDetecting,

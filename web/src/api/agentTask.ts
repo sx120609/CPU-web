@@ -119,6 +119,8 @@ export interface AgentTaskModelDetail {
   effortSource?: AgentTaskEffortSource;
   /** 最近一次实测的时间；没测过是 null。 */
   effortCheckedAt?: string | null;
+  /** 没选档位时用的档（推荐表或管理员定的）；null 是不发，用模型自己的默认。 */
+  effortDefault?: AgentTaskEffort | null;
 }
 export type AgentTaskEffortSource = "admin" | "probe" | "builtin" | "none";
 export interface AgentTaskEffortCheck {
@@ -130,6 +132,7 @@ export interface AgentTaskEffortCheck {
   effortLevels: AgentTaskEffort[] | null;
   effortSource: AgentTaskEffortSource;
   effortCheckedAt: string | null;
+  effortDefault?: AgentTaskEffort | null;
 }
 export interface AgentTaskModels { models: string[]; model: string; problem: string; message: string; details?: Record<string, AgentTaskModelDetail> }
 export interface AgentTaskBalance {

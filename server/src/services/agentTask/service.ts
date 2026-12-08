@@ -1,4 +1,4 @@
-import { effortForModel, modelEffortLevels, type ReasoningEffort } from "../modelEffort";
+import { effectiveEffort, effortForModel, modelEffortLevels, type ReasoningEffort } from "../modelEffort";
 import { randomUUID } from "node:crypto";
 import type { AgentFollowUp, AgentTask, AgentTaskSchedule, AgentTaskStep } from "@prisma/client";
 import { prisma } from "../../prisma";
@@ -468,7 +468,7 @@ async function resolveTaskRoute(task: { userId: number; keySource: string; model
     relay: config.relay,
     key: saved.key,
     catalog,
-    effort: effortForModel(model, saved.efforts[model]),
+    effort: effectiveEffort(model, saved.efforts[model]),
   };
 }
 
@@ -505,6 +505,7 @@ async function callTaskModel(resolved: ResolvedTaskRoute, input: Parameters<Agen
       responsesNative: resolved.own,
       // 换了接口重发时模型没变，档位照旧；上游不认会自动去掉
       reasoningEffort: route.model === resolved.route.model ? resolved.effort : effortForModel(route.model, resolved.effort),
+      thinkWithEffort: resolved.own,
     });
     const attempt = async (route: AgentTaskRoute) => {
       const primaryHost = hostOf(route.providers[0]?.apiUrl || "");
@@ -881,7 +882,7 @@ async function runAssistantWake(userId: number, input: WakeInput): Promise<WakeD
   if (!saved.model) return null;
   const resolved = await resolveTaskRoute({ userId, keySource: "own", model: saved.model });
   // 自己醒来看一眼是小事：用户没给这个模型选过档位时用它最低的一档，省时间也省钱
-  const effort = resolved.effort ?? modelEffortLevels(saved.model)?.[0];
+  const effort = effortForModel(saved.model, saved.efforts[saved.model]) ?? modelEffortLevels(saved.model)?.[0];
   const [memories, recent, chats, profile] = await Promise.all([
     personalAgentStore.listMemories(userId).catch(() => []),
     recentProactiveNotices(userId),

@@ -27,6 +27,7 @@ async function load() {
     probeStatus: row.probeStatus,
     probedAt: row.probedAt,
     override: parseEffortList(row.override),
+    defaultEffort: row.defaultEffort,
   }]));
   loadedAt = Date.now();
 }

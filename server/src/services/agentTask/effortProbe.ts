@@ -1,6 +1,6 @@
 import { prisma } from "../../prisma";
 import { detectAiJsonApiMode, sendAiEffortProbe } from "../aiJsonApi";
-import { builtinEffortLevels, PROBE_EFFORTS, resolveModelEffort, runtimeModelEffort, type ReasoningEffort } from "../modelEffort";
+import { builtinEffortLevels, PROBE_EFFORTS, resolveDefaultEffort, resolveModelEffort, runtimeModelEffort, type ReasoningEffort } from "../modelEffort";
 import { ensureModelEffortRegistry } from "../modelEffortRegistry";
 import type { AgentTaskRelay } from "./config";
 import { relayEndpointKind, relayEndpointUrl, type RelayCatalog } from "./relayCatalog";
@@ -116,6 +116,11 @@ export interface ModelEffortAdminRow {
   probeStatus: string;
   probedAt: string | null;
   override: ReasoningEffort[] | null;
+  /** 用户没选时实际用的档（null 是不发）、依据和理由；adminDefault 是后台存的原值 */
+  defaultEffort: ReasoningEffort | null;
+  defaultSource: string;
+  defaultWhy: string;
+  adminDefault: string | null;
 }
 
 /** 中转站目录里的对话模型和数据库里有记录的模型，各自现在用哪几档、依据是什么。 */
@@ -135,15 +140,20 @@ export async function listModelEffortsForAdmin(catalogModels: readonly string[])
       probeStatus: entry?.probeStatus ?? "",
       probedAt: entry?.probedAt ? entry.probedAt.toISOString() : null,
       override: entry?.override ?? null,
+      ...(() => {
+        const fallback = resolveDefaultEffort(model);
+        return { defaultEffort: fallback.effort, defaultSource: fallback.source, defaultWhy: fallback.why, adminDefault: entry?.defaultEffort ?? null };
+      })(),
     };
   });
 }
 
 /** 管理员覆盖：给数组就按它（空数组是不能调），给 null 是取消覆盖；clearProbe 清掉实测结果，下次有人选到就重测。 */
-export async function updateModelEffortForAdmin(input: { model: string; override?: ReasoningEffort[] | null; clearProbe?: boolean }) {
+export async function updateModelEffortForAdmin(input: { model: string; override?: ReasoningEffort[] | null; clearProbe?: boolean; defaultEffort?: string | null }) {
   const id = input.model.trim().toLowerCase();
-  const data: { override?: string | null; probed?: null; probeStatus?: string; probedAt?: null } = {};
+  const data: { override?: string | null; probed?: null; probeStatus?: string; probedAt?: null; defaultEffort?: string | null } = {};
   if (input.override !== undefined) data.override = input.override === null ? null : JSON.stringify([...new Set(input.override)]);
+  if (input.defaultEffort !== undefined) data.defaultEffort = input.defaultEffort;
   if (input.clearProbe) Object.assign(data, { probed: null, probeStatus: "", probedAt: null });
   await prisma.aiModelEffort.upsert({ where: { model: id }, create: { model: id, ...data }, update: data });
   await ensureModelEffortRegistry(true);
