@@ -7,7 +7,7 @@ import { isNativeScheduleShell } from "./clientInfo";
 import { applyScheduleEditsToCells, normalizeScheduleEditsState, courseEditKey } from "./scheduleEdits";
 import { applyOccurrenceChanges } from "../../../server/src/shared/scheduleOccurrences";
 import { normalizedCourseWeekList } from "./scheduleWeeks";
-import { buildGraduateFallbackCalendar, extendScheduleWeeksToCalendar, hydrateCalendar } from "@/views/schedule/calendar";
+import { buildGraduateFallbackCalendar, extendCalendarWeeks, extendScheduleWeeksToCalendar, hydrateCalendar } from "@/views/schedule/calendar";
 import type { CalendarResult, ScheduleResult } from "@/views/schedule/types";
 import { normalizeSlotRange, smallSlots } from "@/views/schedule/slots";
 import { rejectsWholeSemester } from "@/views/schedule/semesterLoader";
@@ -1002,7 +1002,9 @@ export function installIosNextScheduleBridge(
         // alone cannot prove that later, unseen teaching weeks do not exist.
         const weeks = [...new Set(data.weeks.map(item => Number(item.value))
           .filter(value => Number.isInteger(value) && value >= 1 && value <= 64))].sort((a, b) => a - b).map(String);
-        entry = { semester: resolved, createdAt: Date.now(), calendar, edits, weeks, preferredWeek: week || data.currentWeek,
+        // 校历比课表周次短时补出后面几周的日期，原生端靠日期放日程（考试周的考试就在这里）。
+        const datedCalendar = extendCalendarWeeks(calendar, Math.max(0, ...weeks.map(Number)));
+        entry = { semester: resolved, createdAt: Date.now(), calendar: datedCalendar, edits, weeks, preferredWeek: week || data.currentWeek,
           schedules: new Map([[requestedDataWeek || data.currentWeek, data]]), pending: new Map(),
           complete: data.scope === "semester" ? data : undefined };
         if (selection !== selectionRevision) return cancelled();

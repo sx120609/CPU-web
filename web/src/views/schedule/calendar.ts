@@ -120,6 +120,24 @@ export function calendarWeekForNumber(
   };
 }
 
+/**
+ * 教务校历常常只排到教学周结束（药大 2026-2027-1 只有 18 周），课表却有考试周等更晚的周次。
+ * 按最近的已知周往后推出这些周的日期，原生课表才能把日程、考试放到对应那天；
+ * 网页课表本来就这样推（calendarWeekForNumber）。
+ */
+export function extendCalendarWeeks(source: CalendarResult | null, totalWeeks: number): CalendarResult | null {
+  if (!source?.weeks?.length || !Number.isInteger(totalWeeks) || totalWeeks <= 0) return source;
+  const known = new Set(source.weeks.map((item) => Number(item.week)));
+  const added: CalendarWeek[] = [];
+  for (let week = 1; week <= Math.min(totalWeeks, 64); week += 1) {
+    if (known.has(week)) continue;
+    const inferred = calendarWeekForNumber(source, week);
+    if (inferred && inferred.days.length >= 7 && inferred.days.every(Boolean)) added.push(inferred);
+  }
+  if (!added.length) return source;
+  return { ...source, weeks: [...source.weeks, ...added].sort((a, b) => Number(a.week) - Number(b.week)) };
+}
+
 export function normalizeSemesterLabel(value: string) {
   return String(value || "")
     .replace(/\s+/g, "")

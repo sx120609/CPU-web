@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveScheduleCurrentWeek } from "../src/views/schedule/calendar";
+import { extendCalendarWeeks, resolveScheduleCurrentWeek } from "../src/views/schedule/calendar";
 import type { CalendarResult, ScheduleResult } from "../src/views/schedule/types";
 
 function schedule(selectedWeek = "2"): ScheduleResult {
@@ -52,4 +52,30 @@ test("prefers a dated school-calendar match over the inferred semester calendar"
   };
 
   assert.equal(resolveScheduleCurrentWeek(schoolCalendar, schedule("2"), "2026-09-10"), 4);
+});
+
+test("weeks past the end of the school calendar get dates following on from the last week", () => {
+  const week = (number: number, monday: string): CalendarResult["weeks"][number] => {
+    const start = new Date(`${monday}T00:00:00Z`);
+    const days = Array.from({ length: 7 }, (_, offset) => new Date(start.getTime() + offset * 86_400_000).toISOString().slice(0, 10));
+    return { week: number, days, monday: days[0], sunday: days[6] };
+  };
+  const source = {
+    currentWeek: 15,
+    semesterStart: "2026-08-31",
+    semesterEnd: "2027-01-03",
+    weeks: [week(17, "2026-12-21"), week(18, "2026-12-28")],
+  } as CalendarResult;
+  const extended = extendCalendarWeeks(source, 20)!;
+  const byNumber = new Map(extended.weeks.map((item) => [item.week, item]));
+  assert.deepEqual(byNumber.get(19)?.days, week(19, "2027-01-04").days);
+  assert.equal(byNumber.get(20)?.sunday, "2027-01-17");
+  // Earlier missing weeks are filled too, and the known weeks and the rest of the calendar are untouched.
+  assert.equal(byNumber.get(1)?.monday, "2026-08-31");
+  assert.deepEqual(extended.weeks.map((item) => item.week), Array.from({ length: 20 }, (_, index) => index + 1));
+  assert.equal(byNumber.get(18), source.weeks[1]);
+  assert.equal(extended.currentWeek, 15);
+  assert.equal(extended.semesterEnd, "2027-01-03");
+  assert.equal(extendCalendarWeeks(extended, 20), extended);
+  assert.equal(extendCalendarWeeks(null, 20), null);
 });
