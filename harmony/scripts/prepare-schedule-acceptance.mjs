@@ -160,7 +160,7 @@ import { NativeSchedulePage } from '../schedule/NativeSchedulePage';
 import { NativeCourseBlock, NativeScheduleStore, NativeScheduleRequest, NativeOccurrenceChange, NativeOccurrenceRequest,
   NativeScheduleSnapshot } from '../schedule/NativeScheduleStore';
 import { applyOccurrencesToCells } from '../schedule/ScheduleOccurrences';
-import { CourseEditorRequest, NativeCourseEditor, NativeCourseEditorModel } from '../schedule/NativeCourseEditor';
+import { CourseEditorRequest, HiddenCourse, NativeCourseEditor, NativeCourseEditorModel } from '../schedule/NativeCourseEditor';
 import { agendaDateOf, agendaDayNumber, AgendaReply, NativeAgendaDraft, NativeAgendaExtracted, NativeAgendaModel } from '../schedule/NativeAgenda';
 import { agendaToday, NativeAgendaEditor, NativeAgendaEditorModel } from '../schedule/NativeAgendaEditor';
 import { NativeAgendaItem } from '../schedule/NativeScheduleStore';
@@ -181,7 +181,9 @@ import { NativeScheduleCell } from '../schedule/NativeScheduleStore';
 import preferences from '@ohos.data.preferences';
 import { DormReply, DormRequest, DormViewReply, NativeDormModel, NativeDormSheet } from '../schedule/NativeDormSheet';
 import { NativeBackgroundCrop } from '../schedule/NativeBackgroundCrop';
-import { DayShareCardData, dayShareCard, dayShareCardData } from '../schedule/ScheduleDayShareCard';
+import { DayShareCardData, dayShareCard, dayShareCardData, shareDayDate } from '../schedule/ScheduleDayShareCard';
+import { WeekShareData, weekShareData, weekShareImage } from '../schedule/ScheduleWeekShareImage';
+import { NativeDeletedCourses } from '../schedule/NativeDeletedCourses';
 import { shareSnapshotImage } from '../schedule/ScheduleImageShare';
 import fs from '@ohos.file.fs';
 import { CoupleApiData, CoupleApiReply, CoupleApiRequest, CoupleWeekLayoutRow, NativeScheduleCouple, NativeScheduleCoupleModel } from '../schedule/NativeScheduleCouple';
@@ -195,7 +197,7 @@ import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import window from '@ohos.window';
 import { LengthMetrics } from '@kit.ArkUI';
 
-interface QaEditorReply { session?: string; hidden?: string[]; priority?: Record<string, number>; saved?: boolean; }
+interface QaEditorReply { session?: string; hidden?: HiddenCourse[]; priority?: Record<string, number>; saved?: boolean; }
 interface QaAgendaRequest { action?: string; id?: string; date?: string; done?: boolean; on?: boolean; text?: string; data?: NativeAgendaItem; }
 interface QaExtractReply { items: NativeAgendaExtracted[]; message: string; }
 interface QaExamsReply { supported: boolean; authenticated: boolean; account: string; semester: string; list: NativeExam[]; }
@@ -281,6 +283,15 @@ struct ScheduleAcceptance {
   // \`--ps holiday 国庆快乐\`: every free day is that holiday. \`--ps panel shareCard\` shows the day card on screen.
   @StorageProp('qaHoliday') private holiday: string = '';
   @State private cardShown: boolean = false;
+  // \`--ps panel shareWeek\`: the week picture 分享图片 → 这一周 hands to the share sheet, on screen.
+  @State private weekShown: boolean = false;
+  private weekShare?: WeekShareData;
+  // \`--ps panel deleted\`: 已删除的课程 over three courses deleted from the academic timetable, put back one by one
+  // (\`deletedEmpty\`: none deleted). It talks to a stand-in for the bridge's edit session, as the page does.
+  @State private deletedEditor: NativeCourseEditorModel = new NativeCourseEditorModel();
+  @State private deletedShown: boolean = false;
+  private deletedKeys: string[] = ['jwxt|3|4|7|8|有机化学实验|刘老师|实验楼B105|1-16周', 'jwxt|5|1|1|2|大学体育（三）|陈老师|体育馆|1-18周',
+    'jwxt|2|3|5|6|形势与政策|赵老师|线上|2,4,6,8周'];
   private shareCard: DayShareCardData = { brand: '', title: '', subtitle: '', items: [], emptyText: '' };
   private occurrences: NativeOccurrenceChange[] = [];
   private published: boolean = false;
@@ -319,6 +330,16 @@ struct ScheduleAcceptance {
       if (this.panel === 'editor') this.openEditor(this.store.displayBlocks(this.store.selectedDay)[0]);
       if (this.panel === 'add') this.openEditor();
       if (this.panel === 'sharing') this.sharing.open();
+      // \`--ps panel sharingImport\`: 用分享码导入, empty; \`sharingPreview\`: a code typed and its timetable shown;
+      // \`sharingRemark\`: that with the remark 室友 filled in (the emulator's keyboard asks for an agreement first).
+      if (this.panel === 'sharingImport' || this.panel === 'sharingPreview' || this.panel === 'sharingRemark') {
+        this.sharing.open();
+        this.sharing.startImport();
+        if (this.panel !== 'sharingImport') {
+          this.sharing.setCode('ABCD2345');
+          void this.sharing.previewInput().then(() => { if (this.panel === 'sharingRemark') this.sharing.remark = '室友'; });
+        }
+      }
       if (this.panel === 'couple') this.couple.open();
       if (this.panel === 'agenda') setTimeout(() => this.agendaEditor.openList(), 400);
       if (this.panel === 'agendaNew') setTimeout(() => this.agendaEditor.openNew(agendaToday(), '14:00'), 400);
@@ -380,6 +401,15 @@ struct ScheduleAcceptance {
       const saved: QaEditorReply = { saved: true };
       setTimeout(() => this.editor.accept(id, JSON.stringify(request.action === 'open' ? opened : saved)), 60);
     }, () => undefined);
+    this.deletedEditor.idPrefix = 'deleted';
+    this.deletedEditor.attach((id: string, request: CourseEditorRequest) => {
+      if (request.action === 'restoreHidden') this.deletedKeys = this.deletedKeys.filter((key: string) => key !== request.key);
+      const reply: QaEditorReply = request.action === 'open'
+        ? { session: 'qa-deleted', hidden: this.deletedKeys.map((key: string): HiddenCourse => ({ key: key, label: key })) } : { saved: true };
+      setTimeout(() => this.deletedEditor.accept(id, JSON.stringify(reply)), 300);
+    }, () => undefined);
+    if (this.panel === 'deletedEmpty') this.deletedKeys = [];
+    if (this.panel === 'deleted' || this.panel === 'deletedEmpty') setTimeout(() => this.deletedShown = true, 600);
     this.attachAgenda();
     this.attachExams();
     this.sharing.attach((request: ShareApiRequest) => this.shareApi(request), () => undefined);
@@ -410,8 +440,12 @@ struct ScheduleAcceptance {
     if (this.panel === 'crop') setTimeout(() => this.cropOpen = true, 600);
     this.store.debugGreeting = this.holiday;
     if (this.panel === 'shareCard') setTimeout(() => {
-      this.shareCard = dayShareCardData(this.store, this.store.rawDate(this.store.selectedDay), '拾间课表');
+      this.shareCard = dayShareCardData(this.store, shareDayDate(this.store), '拾间课表');
       this.cardShown = true;
+    }, 800);
+    if (this.panel === 'shareWeek') setTimeout(() => {
+      this.weekShare = weekShareData(this.store, '拾间课表');
+      this.weekShown = !!this.weekShare;
     }, 800);
     this.syncOptions();
   }
@@ -455,10 +489,14 @@ struct ScheduleAcceptance {
   private shareCardBuilder() {
     dayShareCard(this.shareCard)
   }
+  @Builder
+  private weekShareBuilder() {
+    if (this.weekShare) weekShareImage(this.weekShare)
+  }
   private shareDay(): void {
     const context = AppStorage.get<common.UIAbilityContext>('abilityContext');
     if (!context) return;
-    this.shareCard = dayShareCardData(this.store, this.store.rawDate(this.store.selectedDay), '拾间课表');
+    this.shareCard = dayShareCardData(this.store, shareDayDate(this.store), '拾间课表');
     void shareSnapshotImage(context, this.getUIContext(), () => { this.shareCardBuilder() }, 'qa-day.png');
   }
   private seedBackground(): void {
@@ -612,7 +650,9 @@ struct ScheduleAcceptance {
   }
   @Builder
   private panelSheet() {
-    if (this.examsShown) {
+    if (this.deletedShown) {
+      NativeDeletedCourses({ model: this.deletedEditor, store: this.store })
+    } else if (this.examsShown) {
       NativeExamsSheet({ model: this.exams })
     } else if (this.dorm.visible) {
       NativeDormSheet({ model: this.dorm, dark: this.store.dark })
@@ -626,7 +666,8 @@ struct ScheduleAcceptance {
       }.width('100%').height('100%').padding({ left: 20, right: 20, top: 32, bottom: 40 }).backgroundColor($r('app.color.app_surface'))
     } else if (this.commonFree) {
       NativeCommonFree({ store: this.store, couple: this.couple, sharing: this.sharing,
-        onAgenda: (date: string, start: string) => this.agendaEditor.openNew(date, start), onDone: () => this.commonFree = false })
+        onAgenda: (date: string, start: string, end: string) => this.agendaEditor.openNew(date, start, false, end),
+        onDone: () => this.commonFree = false })
     } else if (this.overlayPicker) {
       NativeOverlayPicker({ couple: this.couple, sharing: this.sharing, onDone: () => this.overlayPicker = false })
     } else if (this.editor.visible) {
@@ -637,6 +678,7 @@ struct ScheduleAcceptance {
       NativeScheduleCouple({ model: this.couple, dark: this.store.dark, nowMinutes: this.store.nowMinutes })
     } else {
       NativeScheduleSharing({ model: this.sharing, semester: '${semester}', semesterLabel: '2026–27 秋', canPublish: true,
+        ownCourseCount: this.data === 'promo' ? ${new Set(promoNames).size} : ${courses.length},
         publishBody: (): SharePublishBody => sharePublishBody(this.store.completeSnapshot(), this.store.periods),
         onOpen: (schedule: SharedSchedule) => this.openShared(schedule) })
     }
@@ -792,7 +834,7 @@ struct ScheduleAcceptance {
     Stack({ alignContent: Alignment.Bottom }) {
       NativeSchedulePage({ store: this.store, couple: this.couple, onCouple: () => this.couple.open(),
         onOverlay: () => this.overlayPicker = true, onCommonFree: () => this.commonFree = true, onShare: () => this.shareDay(),
-        onDorm: () => this.dorm.open(),
+        onDorm: () => this.dorm.open(), onDeleted: () => this.deletedShown = true,
         bottomClearance: nativeNavigationClearance(px2vp(this.bottomInset)),
         pinnedNow: scheduleClockMinutes(this.now),
         onStyle: () => this.cycleStyle(), onAppearance: () => this.toggleAppearance(), onWidgets: () => this.cycleTheme(),
@@ -842,6 +884,10 @@ struct ScheduleAcceptance {
         Scroll() { Column() { this.shareCardBuilder() }.scale({ x: 0.66, y: 0.66 }) }.width('100%').height('100%')
           .backgroundColor('#333333').onClick(() => this.cardShown = false)
       }
+      if (this.weekShown) {
+        Stack() { Column() { this.weekShareBuilder() }.scale({ x: 0.6, y: 0.6 }) }.width('100%').height('100%')
+          .backgroundColor('#333333').onClick(() => this.weekShown = false)
+      }
       if (this.cropOpen) {
         NativeBackgroundCrop({ path: this.store.backgroundPath, crop: this.store.backgroundCrop, aspect: 0.48,
           onDone: (crop: string) => { this.store.backgroundCrop = crop; this.cropOpen = false; },
@@ -854,9 +900,9 @@ struct ScheduleAcceptance {
         }.width('100%').height('100%').padding({ top: this.topPadding() }).backgroundColor(scheduleSurface(this.store.dark))
       }
     }.width('100%').height('100%').backgroundColor(scheduleSurface(this.store.dark))
-      .bindSheet(this.editor.visible || this.sharing.visible || this.couple.sheetVisible || this.agendaEditor.visible || this.overlayPicker || this.commonFree || this.dorm.visible || this.layoutRowShown || this.examsShown, this.panelSheet(),
+      .bindSheet(this.editor.visible || this.sharing.visible || this.couple.sheetVisible || this.agendaEditor.visible || this.overlayPicker || this.commonFree || this.dorm.visible || this.layoutRowShown || this.examsShown || this.deletedShown, this.panelSheet(),
         { height: SheetSize.LARGE, showClose: true, dragBar: true,
-        onDisappear: () => { this.editor.cancel(); this.sharing.close(); this.couple.close(); this.agendaEditor.close(); this.overlayPicker = false; this.commonFree = false; this.dorm.close(); this.layoutRowShown = false; this.examsShown = false; } })
+        onDisappear: () => { this.editor.cancel(); this.sharing.close(); this.couple.close(); this.agendaEditor.close(); this.overlayPicker = false; this.commonFree = false; this.dorm.close(); this.layoutRowShown = false; this.examsShown = false; this.deletedShown = false; } })
   }
 }
 `);

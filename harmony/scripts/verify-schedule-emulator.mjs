@@ -257,15 +257,26 @@ await waitFor(nodes => has(nodes, '共享课表') && hasId(nodes, 'schedule-shar
 await click('#schedule-share-publish');
 await waitFor(nodes => has(nodes, 'WXYZ 6789') && has(nodes, '已生成分享码'), 'Publishing did not show a share code');
 capture('sharing-published');
-const field = point(layout().find(node => node.id === 'schedule-share-code'));
-shell('uitest', 'uiInput', 'inputText', String(field[0]), String(field[1]), 'abcd-2345');
-await pause(600);
-await click('查看');
-await waitFor(nodes => has(nodes, '阿青 的课表') && has(nodes, '保存到本机'), 'A share was not previewed');
+await click('#schedule-share-import');
+await waitFor(nodes => has(nodes, '用分享码导入') && hasId(nodes, 'schedule-share-code') && hasId(nodes, 'schedule-share-back'), 'The import page did not open');
+// Typing goes through the emulator's keyboard, which first asks for an agreement this script does not give:
+// the code is put in by the harness (the field's own reading of typed and pasted text is unit tested).
+await click('#schedule-share-back');
+await waitFor(nodes => has(nodes, '共享给我的课表') && hasId(nodes, 'schedule-share-import'), 'Back did not return to the list');
+await start({ panel: 'sharingPreview' });
+await waitFor(nodes => has(nodes, '确认课表') && has(nodes, '阿青') && hasId(nodes, 'schedule-share-confirm'), 'A share was not previewed');
 capture('sharing-preview');
-await click('先看看');
+// Without a remark nothing is saved.
+await click('#schedule-share-confirm');
+await waitFor(nodes => has(nodes, '确认课表') && hasId(nodes, 'schedule-share-confirm'), 'A share was saved without a remark');
+await start({ panel: 'sharingRemark' });
+await waitFor(nodes => hasId(nodes, 'schedule-share-confirm') && has(nodes, '室友'), 'The remark was not filled in');
+await click('#schedule-share-confirm');
+await waitFor(nodes => has(nodes, '共享给我的课表') && has(nodes, '室友') && hasPart(nodes, '来自 阿青') && hasId(nodes, 'schedule-share-import'), 'The share was not saved');
+capture('sharing-saved');
+await click('室友');
 // The user's own timetable stays mounted underneath, so only the cover's own controls are checked.
-await waitFor(nodes => has(nodes, '只读') && has(nodes, '阿青') && hasId(nodes, 'schedule-close'), 'The shared timetable did not open read-only');
+await waitFor(nodes => has(nodes, '只读') && hasId(nodes, 'schedule-close'), 'The shared timetable did not open read-only');
 capture('sharing-read-only');
 const shared = layout().filter(node => node.text === '药物设计学').pop();
 shell('uitest', 'uiInput', 'click', ...point(shared).map(String));
@@ -273,11 +284,8 @@ await waitFor(nodes => has(nodes, '示例教师') && !hasId(nodes, 'schedule-cou
 shell('uitest', 'uiInput', 'keyEvent', 'Back');
 await pause(400);
 await click('#schedule-close');
-await waitFor(nodes => has(nodes, '保存到本机'), 'Closing a shared timetable did not return to the preview');
-await click('保存到本机');
-await waitFor(nodes => has(nodes, '已保存的课表') && has(nodes, '阿青'), 'The share was not saved');
-capture('sharing-saved');
-pass('publishing a share code, previewing, read-only viewing and saving a shared timetable');
+await waitFor(nodes => has(nodes, '共享给我的课表') && has(nodes, '室友'), 'Closing a shared timetable did not return to the list');
+pass('publishing a share code, importing one under a remark and opening it read-only');
 
 // ---- NapTable features ----
 
@@ -328,8 +336,10 @@ pass('overlay strip, swiping it and taking it off');
 
 // 更多, 找共同空闲, the overlay picker.
 await start({ panel: 'tools' });
-await waitFor(nodes => has(nodes, '日历与日程') && has(nodes, '一起看') && has(nodes, '外观与设置'), 'Grouped 更多 missing');
+await waitFor(nodes => has(nodes, '日历与日程') && has(nodes, '已删除的课程') && has(nodes, '一起看'), 'Grouped 更多 missing');
 capture('tools');
+shell('uitest', 'uiInput', 'swipe', '660', '1900', '660', '700', '900');
+await waitFor(nodes => has(nodes, '外观与设置'), '外观与设置 missing under 更多');
 await start({ overlay: 1, panel: 'commonFree' });
 await waitFor(nodes => has(nodes, '找共同空闲') && has(nodes, '小林') && has(nodes, '空闲时段'), 'Common free page missing');
 capture('common-free');
@@ -350,7 +360,18 @@ capture('holiday');
 await start({ panel: 'shareCard', day: 1, occurrences: 1 });
 await waitFor(nodes => has(nodes, '由 拾间课表 生成') && has(nodes, '停课'), 'Day share card missing');
 capture('share-card');
-pass('当天安排, holiday fireworks and the day card');
+await start({ panel: 'shareWeek' });
+await waitFor(nodes => has(nodes, '拾间课表') && hasPart(nodes, '第 5 周') && has(nodes, '药物设计学'), 'Week share picture missing');
+capture('share-week');
+pass('当天安排, holiday fireworks, the day card and the week picture');
+
+// 已删除的课程: three deleted academic courses, put back one by one.
+await start({ panel: 'deleted' });
+await waitFor(nodes => has(nodes, '已删除的课程') && has(nodes, '有机化学实验') && has(nodes, '周三 第7-8节'), 'Deleted courses missing');
+capture('deleted-courses');
+await click('#deleted-restore-有机化学实验');
+await waitFor(nodes => !has(nodes, '有机化学实验') && has(nodes, '形势与政策'), 'A deleted course was not put back');
+pass('已删除的课程 lists deleted courses and restores one');
 
 // 宿舍课表, native.
 await start({ dorm: 'active', panel: 'dormWeek' });
