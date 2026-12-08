@@ -19,9 +19,10 @@ import { compareVersions } from "./updater";
 //   · 落盘后按哈希校验，不匹配就删掉，绝不执行
 // 要骗过去得同时控制主站证书和阿里云的对象，比"关掉签名校验"强得多。
 //
-// 装的动作复用我们自己的安装器：给它传 --auto-update，跳过"立即安装"按钮直接装。
-// portable.nsi 会用 StdUtils.GetAllParameters 把命令行参数透传给应用，所以这个
-// 参数能从外层的解压壳一路传到里面的主进程。
+// 装的动作交给 NSIS 一键安装包：传 --updated，它会不经询问关掉正在退出的旧版、
+// 覆盖安装，并保留用户删掉的桌面快捷方式不再重建；装完按 runAfterFinish 拉起新版。
+// 不加 /S：一键安装本来就只有一条进度条，留着让用户看到「正在更新」，
+// 而不是关掉后十几秒什么都没有。
 
 export type UpdateStage = "idle" | "checking" | "downloading" | "ready" | "error";
 
@@ -280,7 +281,7 @@ export const checkAndDownload = async (): Promise<UpdateState> => {
 export const runPendingUpdate = (): boolean => {
   if (state.stage !== "ready" || !state.readyPath) return false;
   try {
-    const child = spawn(state.readyPath, ["--auto-update"], {
+    const child = spawn(state.readyPath, ["--updated"], {
       detached: true,
       stdio: "ignore",
       windowsHide: false

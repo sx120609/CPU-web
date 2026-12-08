@@ -61,7 +61,7 @@ jobs:
         shell: pwsh
         run: |
           node scripts/package-check.cjs
-          $installer = Get-ChildItem release -Filter *.exe | Select-Object -First 1
+          $installer = Get-ChildItem release -Filter *.exe | Where-Object { $_.Name -notlike '*__uninstaller*' } | Select-Object -First 1
           if (-not $installer) { throw "Windows installer not found" }
           $hash = Get-FileHash -Algorithm SHA256 -LiteralPath $installer.FullName
           "$($hash.Hash.ToLower()) *$($installer.Name)" |
@@ -242,9 +242,9 @@ jobs:
 
           ### 本次更新
 
-          - 拾间节点新增“完全权限”（工具 → 拾间节点，或在拾间AI 任务页输入框下面点“电脑已连接”）。默认关闭，开启时要在系统确认框里确认。开启后，拾间AI 的任务可以在这台电脑上运行命令、装依赖、跑脚本，读写任何你能打开的文件，不再限于工作文件夹。
-          - 完全权限相当于把电脑交给任务使用：重要文件请先备份，不需要时随时可以关掉。格式化磁盘、关机重启、删除整块磁盘或系统目录这几类命令不会执行；网页上的密码、验证码和支付信息仍然不会代填。
-          - 任务运行的每条命令都会显示在任务对话里，“拾间节点”页的最近操作里也有记录。
+          - Windows 版改成标准安装包：双击后只有一条进度条，装完自动打开，不需要管理员权限。以前的版本会先解压到临时目录、再由程序自己复制文件，容易被 Windows 安全中心和杀毒软件当成可疑程序拦下，这一版起不再这样做。
+          - 从旧版升级会装在原来的位置，账号和设置都保留；开始菜单和「应用和功能」里不会多出第二个药大拾间。
+          - 卸载改到 Windows 的「设置 → 应用 → 已安装的应用」里进行，卸载时会一并清除保存在这台电脑上的密码和登录信息。
 
           ### 下载
 

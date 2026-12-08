@@ -24,14 +24,7 @@ import { onCampusLog, pruneCampusLogs, readCampusLogs } from "./campus-net/log";
 import { checkForUpdate, openUpdateDownload } from "./updater";
 import { checkAndDownload, getUpdateState, onUpdateState, restorePendingUpdate, runPendingUpdate, UpdateState } from "./auto-update";
 import { CHROME_HEIGHT, TabKind, TabManager } from "./tabs";
-import {
-  isElevatedInstallLaunch,
-  isInstallLaunch,
-  openInstallerWindow,
-  runElevatedInstall,
-  runUninstall,
-  sweepReplacedFiles
-} from "./self-install";
+import { sweepReplacedFiles } from "./legacy-install-cleanup";
 import {
   branding,
   chaoxingLoginHost,
@@ -1534,38 +1527,15 @@ const applyNavigationPolicy = (contents: Electron.WebContents): void => {
   });
 };
 
-// 安装态与卸载态刻意不参与单实例锁：两者都可能在正式版正开着的时候运行，
-// 抢不到锁会让安装器"双击没反应"。它们也不碰托盘、标签、校园网那一整套。
-// 自安装器、卸载器与覆盖更新都是 Windows 专属。macOS 的 DMG 由系统负责拖拽安装，
-// 绝不能因为碰巧带了同名参数而走到 PowerShell / 注册表代码。
-const installMode = process.platform === "win32" && isInstallLaunch();
-const uninstallMode = process.platform === "win32" && process.argv.includes("--uninstall");
-
-// 正式版要在建任何窗口、读写开机自启之前定下 AppUserModelId，开始菜单快捷方式带着同一个 ID。
-// 安装器与卸载器从临时目录运行，不用这个 ID，免得任务栏把它记到一个随后就被删掉的程序上。
-if (process.platform === "win32" && !installMode && !uninstallMode) {
+// 安装、卸载、覆盖升级都交给 NSIS 安装包（build/installer.nsh），应用自己不再碰。
+//
+// 正式版要在建任何窗口、读写开机自启之前定下 AppUserModelId；
+// NSIS 建的开始菜单与桌面快捷方式带着同一个 ID（build.appId）。
+if (process.platform === "win32") {
   app.setAppUserModelId(branding.appUserModelId);
 }
 
-if (installMode || uninstallMode) {
-  app.whenReady().then(async () => {
-    if (uninstallMode) {
-      await runUninstall();
-      app.exit(0);
-      return;
-    }
-    // 安装页点了「以管理员身份重试」：提权进程不开窗口，写完文件就退，由安装页收尾
-    if (isElevatedInstallLaunch()) {
-      app.exit(await runElevatedInstall());
-      return;
-    }
-    await openInstallerWindow();
-  }).catch((error) => {
-    console.error("安装程序启动失败：", error);
-    app.exit(1);
-  });
-  app.on("window-all-closed", () => app.exit(0));
-} else if (!app.requestSingleInstanceLock()) {
+if (!app.requestSingleInstanceLock()) {
   // 不说一声就退的话，表现是"双击没反应、日志空白"，很难判断到底是崩了还是被锁住了
   console.log("已有一个实例在运行，本次启动退出并把窗口交给它");
   app.quit();

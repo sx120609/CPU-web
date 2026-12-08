@@ -263,27 +263,19 @@ Windows x64 安装包写入 `release/`。Apple Silicon macOS 产物由
 `.github/workflows/desktop-release.yml` 在 macOS runner 上构建；推送 `desktop-v*` 标签时，
 Windows 与 macOS 先分别通过测试和打包校验，再合并发布到同一个 GitHub Release。
 
-### 安装界面不用 NSIS 画
+### Windows 安装包
 
-NSIS 的向导界面本质是 Win32 对话框资源：按钮、进度条都是系统控件，能改的只有贴图和显隐。无论怎么换图，底下那条「上一步 / 下一步 / 取消」的灰色按钮栏都还在，一眼就是 1999 年的东西。这是框架的天花板，不是配置问题。
+打包目标是 NSIS 一键安装包（`build.nsis.oneClick`）：双击后只有一条进度条，按当前用户安装、不弹 UAC，装完自动打开。安装到 `%LOCALAPPDATA%\Programs\cpu-web-desktop`，开始菜单与桌面快捷方式叫「药大拾间」，带着与 `build.appId` 相同的 AppUserModelId；卸载走「应用和功能」，会一并删掉 `%APPDATA%\cpu-web-desktop`（那里存着校园网密码、学习通账号密码与登录凭据）。
 
-所以真正的安装交互**不经 NSIS**。打包目标使用 `portable`：它先把应用解压到临时目录，
-随后启动自定义安装窗口。解压阶段只显示系统原生的「启动预热中」文字与真实进度条；
-没有位图、欢迎页、按钮栏或确认弹窗，所以在高 DPI 屏幕上仍然清晰。压缩级别采用 `normal`，
-在安装包体积和首次启动速度之间取平衡，避免 `maximum` 高压缩导致长时间无反馈。
-NSIS 在这里只负责解压和启动，不负责安装流程。
+0.3.33 及以前发的是 `portable` 自解压壳加自己画的 Electron 安装页：先解压到临时目录，再由应用自己用 PowerShell 关旧进程、用 `reg.exe` 写卸载项、复制文件。这正是 Defender 与 SmartScreen 最警惕的形态，误报频繁，所以 0.3.34 起换回标准安装包。从旧版升级时落点相同，就地覆盖；[build/installer.nsh.source](build/installer.nsh.source) 负责收尾：
 
-用户看到的第一个界面是 [src/installer/](src/installer/)：一个无边框、圆角、可拖动的 Electron 窗口，HTML/CSS 写的，视觉语言与首启引导一致。一个「立即安装」按钮，点了原地变进度条，装完自动启动正式版。**打开不会自动开始安装**，这是刻意的。
+- 删掉旧自装器写的 `HKCU\...\Uninstall\cpu-web-desktop`（NSIS 自己的卸载项用 GUID 作键名），以及旧名字「药大拾间桌面端」的快捷方式，免得出现两个入口；
+- 旧自装器覆盖运行中的文件时留下的 `*.old-*`、`*.installing-*`，由正式版启动时的 `sweepReplacedFiles()`（[electron/legacy-install-cleanup.ts](electron/legacy-install-cleanup.ts)）清掉；
+- `customCheckAppRunning`：自动更新时客户端先拉起安装包、半秒后才退出，先给它几秒自己退出，再交回 electron-builder 默认的询问与关闭流程，避免弹出「正在运行」对话框卡住更新。
 
-复制文件、建快捷方式、写卸载项都在 [electron/self-install.ts](electron/self-install.ts)。几个必须处理对的点：
+改 `installer.nsh.source` 后要跑 `node scripts/prepare-nsis.cjs`（`dist:win` 会自动跑）：NSIS 读不带 BOM 的 UTF-8 会把中文变成乱码。`scripts/windows-installer-test.cjs` 守着这些约定。
 
-- **环境变量要剥干净。** 便携壳用 `ExecWait` 运行我们，`spawn` 默认继承环境；不显式删掉 `PORTABLE_EXECUTABLE_FILE`，装完启动的正式版会以为自己也是安装态，无限套娃。
-- **不参与单实例锁。** 覆盖安装时正式版往往正开着，安装态若去抢锁会直接退出，表现为"双击没反应"。
-- **覆盖正在运行的旧版靠改名而不是删除。** Windows 允许重命名正在运行的可执行文件，不允许删除。覆盖失败就把旧文件挪成 `.old-xxx`，下次正常启动时由 `sweepReplacedFiles()` 清掉。
-- **卸载是自己删自己。** 进程活着时删不掉自身目录，所以交给一个脱离的 `cmd` 等两秒再 `rmdir`。
-- **任务栏图标靠固定的 AppUserModelId。** 正式版启动时、建窗口和读写开机自启之前先 `app.setAppUserModelId("cn.lizmt.cpuweb.desktop")`，开始菜单与桌面快捷方式带同一个 ID。不设的话 Electron 会在读写开机自启时自己生成 `electron.app.药大拾间桌面端`，任务栏对这个 ID 显示空白文档图标。开机自启的注册表值名仍用旧的 `electron.app.药大拾间桌面端`，已开启自启的用户关掉开关时才删得掉原来那一项。安装器与卸载器从临时目录运行，不设这个 ID。
-
-卸载项写在 `HKCU\...\Uninstall\cpu-web-desktop`，不需要管理员权限，`UninstallString` 指向正式版 exe 加 `--uninstall`。安装落点沿用旧 NSIS 版的 `%LOCALAPPDATA%\Programs\cpu-web-desktop`，让老用户就地升级而不是并存两份。
+任务栏图标靠固定的 AppUserModelId：正式版在建窗口和读写开机自启之前先 `app.setAppUserModelId("cn.lizmt.cpuweb.desktop")`。不设的话 Electron 会在读写开机自启时自己生成 `electron.app.药大拾间桌面端`，任务栏对这个 ID 显示空白文档图标。开机自启的注册表值名仍用旧的 `electron.app.药大拾间桌面端`，已开启自启的用户关掉开关时才删得掉原来那一项。
 
 ### 拿到证书后怎么接
 
@@ -312,7 +304,7 @@ CSC_KEY_PASSWORD=证书密码
 
 安装包未签名，用户首次运行会看到「Windows 已保护你的电脑 / 未知发布者」，需要点「更多信息 → 仍要运行」。这一步无法通过配置绕过，只能靠说明 —— 站内「PC 小工具」面板的下载区已经写了这段提示。
 
-想消掉这个提示需要代码签名证书。除传统 OV/EV 证书外，个人开发者可考虑 Azure Trusted Signing（按月计费，需要可验证的开发历史）或 SignPath 的开源项目免费计划。
+想消掉这个提示需要代码签名证书，或改走微软商店分发（个人开发者注册免费，商店替 MSIX 包签名）。除传统 OV/EV 证书外，个人开发者可考虑 Azure Trusted Signing（按月计费，需要可验证的开发历史）或 SignPath 的开源项目免费计划。
 
 ## macOS（仅 Apple Silicon）
 
@@ -325,7 +317,7 @@ npm run test:smoke
 npm run dist:mac:arm64
 ```
 
-流水线会生成 ICNS 图标、构建 DMG 与 ZIP、检查主可执行文件只有 `arm64`、验证 ad-hoc 签名、检查 ASAR 必需资源，并输出 SHA-256 校验文件。校园网协议本身使用跨平台的 Node `http` / `dgram` / `os.networkInterfaces()`；Windows 自安装器、卸载器、注册表与 EXE 静默更新则在主进程入口被平台判断隔离。由于目前没有校园网内的实体 Mac，CI 能证明应用在 M 芯片机器上可以启动和打包，但不能代替真实 Wi-Fi、睡眠唤醒、切网与校园网认证测试。
+流水线会生成 ICNS 图标、构建 DMG 与 ZIP、检查主可执行文件只有 `arm64`、验证 ad-hoc 签名、检查 ASAR 必需资源，并输出 SHA-256 校验文件。校园网协议本身使用跨平台的 Node `http` / `dgram` / `os.networkInterfaces()`；Windows 的安装、卸载与更新全部交给 NSIS 安装包，主进程里只有按平台判断的自动更新入口。由于目前没有校园网内的实体 Mac，CI 能证明应用在 M 芯片机器上可以启动和打包，但不能代替真实 Wi-Fi、睡眠唤醒、切网与校园网认证测试。
 
 ### 没有 Apple Developer ID 时首次打开
 
