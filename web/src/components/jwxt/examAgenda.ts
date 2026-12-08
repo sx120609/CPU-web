@@ -42,14 +42,16 @@ export function examAgendaDraft(plan: ExamPlan, semester: string, arrangement = 
     exam.examName && exam.examName !== exam.examType ? String(exam.examName).trim() : "",
     arrangement,
   ].filter(Boolean);
+  const location = clip(String(exam.location ?? "").trim(), 40);
   return {
     id: examAgendaId(semester, exam),
     kind: "event",
-    title: clip(`考试：${exam.courseName.trim() || "课程"}`.replace(/\s+/gu, " "), 60),
+    // 各端课表里的日程块只画标题，考场写进标题才看得见；地点栏照样留着。
+    title: clip(`考试：${exam.courseName.trim() || "课程"}${location ? ` @${location}` : ""}`.replace(/\s+/gu, " "), 60),
     date: plan.time.date,
     start: plan.time.start ?? "",
     end: plan.time.start && plan.time.end && plan.time.end > plan.time.start ? plan.time.end : "",
-    location: clip(String(exam.location ?? "").trim(), 40),
+    location,
     note: [...new Set(details)].join("\n"),
     repeat: "none",
   };

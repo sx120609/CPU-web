@@ -61,7 +61,7 @@ test("an exam becomes one agenda item with a stable id, and changes to it are no
   assert.match(draft.id, /^[a-z0-9]{6,24}$/u);
   assert.equal(draft.id, examAgendaId("2026-2027-1", plan.exam));
   assert.notEqual(draft.id, examAgendaId("2025-2026-2", plan.exam));
-  assert.equal(draft.title, "考试：药理学 上");
+  assert.equal(draft.title, "考试：药理学 上 @A101");
   assert.deepEqual([draft.date, draft.start, draft.end, draft.location], ["2026-12-30", "09:00", "11:00", "A101"]);
   assert.equal(draft.note, "座位号 15\n期末\n药化24201505的考场");
 
@@ -72,6 +72,10 @@ test("an exam becomes one agenda item with a stable id, and changes to it are no
   // The user changing the reminder is theirs to keep; a new room is not.
   assert.equal(examAgendaState(draft, stored && { ...stored, remind: 60 }), "added");
   assert.equal(examAgendaState(draft, stored && { ...stored, location: "B202" }), "changed");
+
+  // No room yet (class not chosen): the title stays plain, and gains the room once it is known.
+  const [roomless] = planExams([{ courseName: "药剂学", examTime: "2026-12-31 14:00-16:00" }], now);
+  assert.equal(examAgendaDraft(roomless, "2026-2027-1")?.title, "考试：药剂学");
 
   const [undated] = planExams([{ courseName: "待定", examTime: "待定" }], now);
   assert.equal(examAgendaDraft(undated, "2026-2027-1"), null);
