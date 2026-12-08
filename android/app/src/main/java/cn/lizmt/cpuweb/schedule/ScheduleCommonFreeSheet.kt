@@ -160,7 +160,9 @@ internal fun CommonFreeSheet(
         SheetTitle("找共同空闲")
         SectionLine("和谁比", if (others == 0) "只看自己的空闲" else "共 ${others + 1} 人")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FreePerson("我", "我的课表", brand, Icons.Rounded.Person, selected = true, card = card, onClick = null)
+            // On the dark theme's light teal the icon takes the theme's ink, not white.
+            FreePerson("我", "我的课表", brand, Icons.Rounded.Person, selected = true, card = card, onClick = null,
+                onTint = MaterialTheme.colorScheme.onPrimary)
             couple.active?.let { bound ->
                 FreePerson(bound.partner.nickname.ifEmpty { "TA" }, if (partner == null) "还没同步" else "情侣课表", CoupleAccent,
                     Icons.Rounded.Favorite, selected = includesPartner && partner != null, card = card,
@@ -329,7 +331,10 @@ private fun FreePeriodChip(label: String, on: Boolean, brand: Color, onClick: ()
 }
 
 @Composable
-private fun FreePerson(name: String, detail: String, tint: Color, icon: ImageVector?, selected: Boolean, card: Color, onClick: (() -> Unit)?) {
+private fun FreePerson(
+    name: String, detail: String, tint: Color, icon: ImageVector?, selected: Boolean, card: Color,
+    onTint: Color = Color.White, onClick: (() -> Unit)?,
+) {
     Column(
         Modifier.width(textWidth(80.dp)).clip(RoundedCornerShape(16.dp)).background(card)
             .border(1.5.dp, if (selected && onClick != null) tint.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(16.dp))
@@ -340,8 +345,8 @@ private fun FreePerson(name: String, detail: String, tint: Color, icon: ImageVec
     ) {
         Box {
             Box(Modifier.size(46.dp).clip(CircleShape).background(if (selected) tint else tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) Color.White else tint, modifier = Modifier.size(20.dp))
-                else Text(name.take(1), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else tint)
+                if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) onTint else tint, modifier = Modifier.size(20.dp))
+                else Text(name.take(1), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (selected) onTint else tint)
             }
             if (selected && onClick != null) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = tint,
