@@ -435,14 +435,45 @@ internal fun ScheduleNowBadge(minutes: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** "Now" across today's column: a theme-colour line with a dot at its leading end. */
+/**
+ * "Now": a theme-colour line with a mark at its leading end. [week]: the
+ * styled week's line, which crosses every day (iOS 4.22), its mark echoing the
+ * style: a bar for 格子 and 表格, a diamond for 素笺, a ring for 站牌; the
+ * minimal week and a single column keep the dot.
+ */
 @Composable
-internal fun ScheduleNowLine(modifier: Modifier) {
+internal fun ScheduleNowLine(modifier: Modifier, week: Boolean = false) {
     val scope = LocalScheduleStyle.current
+    val style = scope.style
     Box(modifier.height(7.dp).drawBehind {
         val middle = size.height / 2
-        drawLine(scope.themeText, Offset(0f, middle), Offset(size.width, middle), 1.5.dp.toPx())
-        drawCircle(scope.themeFill, 3.5.dp.toPx(), Offset(0f, middle))
+        if (!week || style == ScheduleVisualStyle.Minimal || style == ScheduleVisualStyle.Classic) {
+            drawLine(scope.themeText, Offset(0f, middle), Offset(size.width, middle), 1.5.dp.toPx())
+            drawCircle(scope.themeFill, 3.5.dp.toPx(), Offset(0f, middle))
+            return@drawBehind
+        }
+        when (style) {
+            ScheduleVisualStyle.Paper -> {
+                val color = scope.accent
+                drawLine(color, Offset(0f, middle), Offset(size.width, middle), 1.dp.toPx())
+                val r = 3.5.dp.toPx()
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, middle - r); lineTo(r, middle); lineTo(0f, middle + r); lineTo(-r, middle); close()
+                }, color)
+            }
+            ScheduleVisualStyle.Board -> {
+                val color = scope.accent
+                // A thin band of the canvas cuts the line out of the grid.
+                scope.canvas?.let { drawLine(it, Offset(0f, middle), Offset(size.width, middle), 3.dp.toPx()) }
+                drawLine(color, Offset(0f, middle), Offset(size.width, middle), 1.dp.toPx())
+                drawCircle(scope.canvas ?: Color.Transparent, 3.5.dp.toPx(), Offset(0f, middle))
+                drawCircle(color, 3.5.dp.toPx(), Offset(0f, middle), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+            }
+            else -> {
+                drawLine(scope.themeText, Offset(0f, middle), Offset(size.width, middle), 1.dp.toPx())
+                drawLine(scope.themeText, Offset(0f, 0f), Offset(0f, size.height), 2.5.dp.toPx())
+            }
+        }
     })
 }
 
@@ -518,9 +549,9 @@ internal fun StyledDayColumn(
                 )
             }
         }
-        // Only the grid style runs the "now" line beneath its course tiles; the
-        // others draw it above the courses for the whole row.
-        if (style == ScheduleVisualStyle.Grid && now != null && marksToday) {
+        // The grid's day view (a single column) runs the "now" line beneath its course
+        // tiles; a week draws it above the courses for the whole row.
+        if (style == ScheduleVisualStyle.Grid && now != null && marksToday && dayRow) {
             nowPosition(now, periods, rowHeight.value, gap.value)?.let { (y, slots) ->
                 // Drawn only where no course covers it: dark course fills are translucent.
                 val covering = blocks.filter { it.startSlot <= slots.first && slots.last <= it.endSlot }
@@ -785,13 +816,9 @@ internal fun StyledWeekGrid(
                 }
             }
             if (nowOffset != null) {
-                // A capsule on the axis and a line across today's column, at one height.
-                val todayIndex = days.indexOfFirst { it.today }
-                if (style != ScheduleVisualStyle.Grid && todayIndex >= 0) {
-                    ScheduleNowLine(Modifier.offset(
-                        x = StyledAxisWidth + gap + (columnWidth + gap) * todayIndex, y = header + nowOffset.dp - 3.5.dp,
-                    ).width(columnWidth))
-                }
+                // A capsule on the axis and a line across the whole week, at one height (iOS 4.22).
+                ScheduleNowLine(Modifier.offset(x = StyledAxisWidth + gap, y = header + nowOffset.dp - 3.5.dp)
+                    .width((columnWidth + gap) * days.size - gap), week = true)
                 Box(Modifier.offset(y = header + nowOffset.dp - 8.dp).width(StyledAxisWidth), contentAlignment = Alignment.Center) {
                     ScheduleNowBadge(now!!)
                 }

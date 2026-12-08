@@ -40,7 +40,8 @@ internal class StyledStripDay(
     val description: String,
 )
 
-internal val StyledDayStripHeight = 50.dp
+/** NapTable's day picker is 54 tall in every style (iOS 4.22). */
+internal val StyledDayStripHeight = 54.dp
 
 /**
  * The day view's seven-day selector in every style except classic (iOS
