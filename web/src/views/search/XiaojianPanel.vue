@@ -11,27 +11,11 @@
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="收起" @click="sideOpen = false"><SjIcon name="x" /></button>
       </div>
 
-      <button type="button" class="xj-side-card" :disabled="!thread" @click="openSettings('proactive')">
-        <XiaojianMark class="xj-side-mark" :awake="watching" />
-        <span>
-          <b>{{ watching ? `在替你留意 · ${levelName}` : "还没开始留意" }}</b>
-          <small>{{ watching ? howText : "点这里选多久找你一次" }}</small>
-        </span>
-      </button>
-      <button type="button" class="xj-side-card is-plain" :disabled="!thread" @click="openSettings('abilities')">
-        <SjIcon name="shield" class="xj-side-icon" />
-        <span>
-          <b>它能做的事</b>
-          <small>哪些直接做、哪些先问你，跟进和操作记录</small>
-        </span>
-      </button>
-      <button type="button" class="xj-side-card is-plain" :disabled="!thread" @click="openSettings('profile')">
-        <SjIcon name="user" class="xj-side-icon" />
-        <span>
-          <b>它记住的关于我</b>
-          <small>住哪、怎么去上课、口味，记错了在这里改</small>
-        </span>
-      </button>
+      <div class="xj-side-links">
+        <button type="button" class="xj-side-link" :disabled="!thread" :title="watching ? howText : '选多久找你一次'" @click="openSettings('proactive')"><SjIcon name="bell" /><span>{{ watching ? `在留意 · ${levelName}` : "还没开始留意" }}</span></button>
+        <button type="button" class="xj-side-link" :disabled="!thread" @click="openSettings('abilities')"><SjIcon name="shield" /><span>它能做的事</span></button>
+        <button type="button" class="xj-side-link" :disabled="!thread" @click="openSettings('profile')"><SjIcon name="user" /><span>它记住的关于我</span></button>
+      </div>
 
       <div class="at-side-list">
         <section v-for="group in noticeGroups" :key="group.label">
@@ -50,9 +34,8 @@
         <i :class="canChat ? 'is-ok' : 'is-off'"></i>
         <span>
           <b>{{ thread.key.relayName }}</b>
-          <small>{{ canChat ? "跟拾小间聊天、它醒来判断都用这把密钥" : "还没接密钥：只发固定提醒" }}</small>
+          <small>{{ canChat ? "已接上密钥" : "没接密钥，只发固定提醒" }}</small>
         </span>
-        <SjIcon name="gear" />
       </button>
     </aside>
     <div v-if="!docked && sideOpen" class="at-scrim" aria-hidden="true" @click="sideOpen = false"></div>
@@ -62,8 +45,7 @@
       <header class="at-head">
         <button v-if="!docked" type="button" class="at-icon-btn at-exit" aria-label="返回" title="返回" @click="emit('leave')"><SjIcon name="back" /></button>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="拾小间找过你的事" @click="sideOpen = true"><SjIcon name="menu" /></button>
-        <h2 class="xj-title"><XiaojianMark class="xj-title-mark" :awake="watching" />拾小间</h2>
-        <span v-if="watching" class="xj-state">{{ levelName }}</span>
+        <h2>拾小间</h2>
         <span class="at-gap"></span>
         <button type="button" class="at-icon-btn" aria-label="拾小间的设置" title="设置" :disabled="!thread" @click="openSettings('proactive')"><SjIcon name="gear" /></button>
       </header>
@@ -76,7 +58,7 @@
         <!-- ------------------------------------------------------------ 还没有消息 -->
         <div v-if="fresh" class="at-stage xj-stage">
           <h3 class="at-hello">{{ watching ? "拾小间在替你留意" : "让拾小间替你留意" }}</h3>
-          <p class="xj-lead">{{ watching ? "有值得说的，它会在这里找你；你也可以先跟它说点什么。" : "它替你留意课表、日程、考试、成绩、电费和借阅，觉得该说的时候主动找你，没事不打扰。" }}</p>
+          <p v-if="!watching" class="xj-lead">它替你留意课表、日程、考试、成绩、电费和借阅，该说的时候主动找你，没事不打扰。</p>
           <template v-if="!watching">
             <div class="at-seg xj-levels" role="radiogroup" aria-label="多久找你一次">
               <button v-for="choice in LEVELS" :key="choice.value" type="button" role="radio" :aria-checked="introLevel === choice.value" :class="{ 'is-on': introLevel === choice.value }" @click="introLevel = choice.value">{{ choice.label }}</button>
@@ -473,18 +455,12 @@ onBeforeUnmount(() => {
 
 <style scoped src="./agentTask.css"></style>
 <style scoped>
-.xj-title { display: inline-flex; align-items: center; gap: 8px; }
-.xj-title-mark { width: 20px; height: 20px; }
-.xj-state { padding: 1px 8px; border-radius: 999px; color: var(--cpu-text-muted); background: var(--sj-fill); font-size: 12px; }
 
-.xj-side-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border-radius: 12px; background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border-soft); text-align: left; transition: background-color 0.2s; }
-.xj-side-card:disabled { opacity: 0.6; }
-.xj-side-card.is-plain { margin-top: 6px; }
-.xj-side-icon { flex: none; width: 28px; color: var(--cpu-text-secondary); font-size: 15px; }
-.xj-side-mark { width: 30px; height: 30px; }
-.xj-side-card span { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.4; }
-.xj-side-card b { font-size: 13px; font-weight: 500; }
-.xj-side-card small { overflow: hidden; color: var(--cpu-text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.xj-side-links { display: flex; flex: none; flex-direction: column; }
+.xj-side-link { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; font-size: 13px; transition: background-color 0.2s; }
+.xj-side-link svg { flex: none; color: var(--cpu-text-muted); font-size: 16px; }
+.xj-side-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xj-side-link:disabled { opacity: 0.6; }
 
 .xj-stage { gap: 0; }
 .xj-lead { max-width: 30em; margin: 10px 0 0; color: var(--cpu-text-secondary); font-size: 14px; line-height: 1.7; text-wrap: balance; }
@@ -504,6 +480,6 @@ onBeforeUnmount(() => {
 .xj-notice .at-link-btn { margin-top: 2px; }
 
 @media (hover: hover) {
-  .xj-side-card:not(:disabled):hover { background: var(--sj-hover); }
+  .xj-side-link:not(:disabled):hover { background: var(--sj-hover); }
 }
 </style>

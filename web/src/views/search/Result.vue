@@ -15,14 +15,14 @@
       :role="historyDocked ? undefined : 'dialog'"
       aria-label="历史对话"
     >
-      <div v-if="!historyDocked" class="sj-side-head">
-        <span class="sj-brand"><SparkMark /><b>拾间AI</b></span>
+      <div v-if="tasksAvailable || !historyDocked" class="sj-side-top">
+        <div v-if="tasksAvailable" class="sj-switch" role="tablist" aria-label="拾间AI">
+          <button type="button" role="tab" aria-selected="true" class="is-on">对话</button>
+          <button type="button" role="tab" aria-selected="false" @click="openTasks">任务<em v-if="activeTaskCount">{{ activeTaskCount }}</em></button>
+          <button type="button" role="tab" aria-selected="false" @click="openXiaojian">拾小间</button>
+        </div>
+        <b v-else class="sj-side-title">拾间AI</b>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="关闭历史对话" @click="historyOpen = false"><SjIcon name="x" /></button>
-      </div>
-      <div v-if="tasksAvailable" class="sj-switch" role="tablist" aria-label="拾间AI">
-        <button type="button" role="tab" aria-selected="true" class="is-on">对话</button>
-        <button type="button" role="tab" aria-selected="false" title="交给拾间AI 一件要做很多步的事" @click="openTasks">任务<em v-if="activeTaskCount">{{ activeTaskCount }}</em></button>
-        <button type="button" role="tab" aria-selected="false" title="全天候替你留意，有事主动找你" @click="openXiaojian">拾小间</button>
       </div>
       <button type="button" class="sj-side-new" @click="startNewConversation()"><SjIcon name="plus" />新对话</button>
       <label v-if="sessions.length > 4" class="sj-side-search">
@@ -100,20 +100,9 @@
         <template v-if="!historyDocked">
           <button v-if="!embedded" type="button" class="sj-icon-btn sj-exit" aria-label="返回" title="返回" @click="leavePage"><SjIcon name="back" /></button>
           <button type="button" class="sj-icon-btn" aria-label="查看历史对话" :disabled="!auth.isLoggedIn" @click="historyOpen = true"><SjIcon name="menu" /></button>
-          <h1 class="sj-brand"><SparkMark /><b>拾间AI</b></h1>
         </template>
+        <h1 class="sj-title">{{ headTitle }}</h1>
         <span class="sj-gap"></span>
-        <button
-          v-if="tasksAvailable && !historyDocked"
-          type="button"
-          class="sj-mode sj-tasks"
-          :aria-label="activeTaskCount ? `任务，${activeTaskCount} 个正在进行` : '任务'"
-          title="交给拾间AI 一件要做很多步的事"
-          @click="openTasks"
-        >
-          <SjIcon name="task" /><span>任务</span><em v-if="activeTaskCount">{{ activeTaskCount }}</em>
-        </button>
-        <button v-if="tasksAvailable && !historyDocked" type="button" class="sj-icon-btn" aria-label="拾小间" title="拾小间：全天候替你留意" @click="openXiaojian"><SjIcon name="bell" /></button>
         <button v-if="auth.isLoggedIn" type="button" class="sj-icon-btn" aria-label="设置" title="设置" @click="openSettings()"><SjIcon name="gear" /></button>
         <button v-if="!historyDocked" type="button" class="sj-icon-btn" aria-label="新建对话" title="新建对话" :disabled="!messages.length" @click="startNewConversation"><SjIcon name="plus" /></button>
         <button v-if="embedded" type="button" class="sj-icon-btn" aria-label="在完整页面打开拾间AI" title="完整页面" @click="openFullPage"><SjIcon name="full" /></button>
@@ -309,7 +298,6 @@
         <button v-for="prompt in welcomePrompts" :key="prompt" type="button" class="sj-prompt" :disabled="assistantQuotaExhausted" @click="sendPrompt(prompt)">{{ prompt }}</button>
       </div>
       <p v-if="auth.isLoggedIn && !messages.length" class="sj-privacy">
-        <template v-if="today?.watch.enabled">拾小间在替你留意（{{ watchLevelName }}）。<button type="button" @click="openXiaojian">打开拾小间</button><br /></template>
         <template v-if="personalModeOn">只在你提问时读取你授权的 {{ enabledScopeCount }} 项数据。<button type="button" @click="permissionsOpen = true">管理授权</button></template>
         <template v-else-if="agentStateLoaded">个人模式已关，不会读取你的课表、成绩等个人数据。<button type="button" @click="openPersonalMode">开启个人模式</button></template>
         <a href="/privacy.html#ai" target="_blank" rel="noopener noreferrer">隐私说明</a>
@@ -574,6 +562,7 @@ const conversationRef = ref<HTMLElement | null>(null);
 const sessions = ref<ConversationSession[]>(loadSessions());
 const restoredSession = restoreActiveSession(sessions.value);
 const activeSessionId = ref(restoredSession?.id || "");
+const headTitle = computed(() => (messages.value.length && sessions.value.find((item) => item.id === activeSessionId.value)?.title) || "拾间AI");
 const messages = ref<ConversationMessage[]>(cloneMessages(restoredSession?.messages || []));
 let assistantSeq = 0;
 let messageSeq = messages.value.reduce((max, item) => Math.max(max, item.id), 0);
@@ -663,7 +652,6 @@ const settingsOpen = ref(false);
 const settingsSection = ref<"" | "proactive" | "key" | "abilities" | "profile">("");
 /** 设置面板里改过东西就加一，任务面板据此重新读选项。 */
 const settingsVersion = ref(0);
-const watchLevelName = computed(() => ({ low: "少", normal: "适中", high: "多" })[today.value?.watch.level ?? "normal"]);
 
 function openSettings(section: "" | "proactive" | "key" | "abilities" | "profile" = "") {
   settingsSection.value = section;

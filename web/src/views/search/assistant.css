@@ -9,9 +9,8 @@
 .sj-gap { flex: 1; }
 .sj-icon-btn { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 10px; color: var(--cpu-text-muted); font-size: 18px; transition: background-color 0.2s, color 0.2s; }
 .sj-icon-btn:disabled { opacity: 0.35; }
-.sj-brand { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; line-height: 1.4; font-weight: 400; white-space: nowrap; }
-.sj-brand b { font-weight: 600; letter-spacing: -0.01em; }
-.sj-brand svg { width: 20px; height: 20px; }
+/* 三个模式的顶栏标题同一个样子（任务、拾小间是 .at-head h2） */
+.sj-title { min-width: 0; margin: 0 0 0 4px; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .sj :deep(.sj-spark) { flex: none; color: var(--cpu-primary); fill: currentColor; overflow: visible; }
 .sj :deep(.sj-spark.is-busy .big) { transform-origin: 12px 10px; animation: sj-turn 1.8s cubic-bezier(0.5, 0.1, 0.4, 0.95) infinite; }
 .sj :deep(.sj-spark.is-busy .small) { transform-origin: 18.5px 18.5px; animation: sj-breathe 1.8s ease-in-out infinite; }
@@ -20,7 +19,9 @@
 .sj-side { display: flex; width: 256px; flex: none; flex-direction: column; min-height: 0; gap: 10px; padding: 14px 10px 12px; background: var(--sj-inset); box-shadow: 0.5px 0 0 var(--cpu-border-soft); }
 .sj-side--overlay { position: absolute; z-index: 6; inset: 0 auto 0 0; width: min(300px, 84%); background: var(--cpu-bg); box-shadow: var(--sj-shadow); animation: sj-slide-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .sj-scrim { position: absolute; z-index: 5; inset: 0; background: var(--sj-scrim); }
-.sj-side-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding-left: 8px; }
+.sj-side-top { display: flex; flex: none; align-items: center; gap: 6px; min-height: 36px; }
+.sj-side-top .sj-switch { flex: 1; }
+.sj-side-title { flex: 1; padding-left: 10px; font-size: 16px; font-weight: 600; }
 .sj-switch { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: 10px; background: var(--sj-fill); }
 .sj-switch button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 28px; border-radius: 8px; color: var(--cpu-text-secondary); font-size: 13px; transition: background-color 0.2s, color 0.2s; }
 .sj-switch button.is-on { color: var(--cpu-text); background: var(--cpu-card); font-weight: 500; box-shadow: 0 0 0 0.5px var(--cpu-border-soft), 0 1px 2px rgba(0, 0, 0, 0.05); }
@@ -52,21 +53,13 @@
 
 /* ---------- 顶栏 ---------- */
 .sj-head { display: flex; flex: none; align-items: center; gap: 4px; height: 52px; padding: 0 14px 0 10px; }
-.sj--docked .sj-head { position: absolute; z-index: 3; top: 0; right: 0; pointer-events: none; }
-.sj--docked .sj-head > * { pointer-events: auto; }
-.sj-mode { display: inline-flex; flex: none; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px; color: var(--cpu-text-secondary); background: var(--cpu-bg); font-size: 13px; white-space: nowrap; transition: background-color 0.2s; }
-.sj-mode i { width: 7px; height: 7px; border-radius: 50%; background: var(--cpu-primary); }
-.sj-mode.is-off { color: var(--cpu-text-muted); }
-.sj-mode.is-off i { background: none; box-shadow: inset 0 0 0 1.5px var(--cpu-text-muted); }
-.sj-tasks { margin-right: 4px; }
-.sj-tasks svg { font-size: 14px; }
-.sj-tasks em { min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; color: var(--cpu-button-on-primary); background: var(--cpu-primary); font-size: 12px; font-style: normal; line-height: 16px; text-align: center; }
+.sj--docked .sj-head { padding-left: 24px; }
 
 /* ---------- 空状态 ---------- */
 .sj-stage { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: 24px var(--sj-pad); text-align: center; }
 .sj-stage > p { max-width: 420px; margin: 0; color: var(--cpu-text-secondary); }
-.sj-hello { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0; font-family: var(--sj-serif); font-size: 36px; font-weight: 400; line-height: 1.25; letter-spacing: 0.01em; text-wrap: balance; }
-.sj-hello svg { width: 34px; height: 34px; }
+.sj-hello { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0; font-family: var(--sj-serif); font-size: 24px; font-weight: 400; line-height: 1.25; letter-spacing: 0.01em; text-wrap: balance; }
+.sj-hello svg { width: 24px; height: 24px; }
 .sj-gate .sj-hello { margin-bottom: 14px; }
 .sj-gate-btn { height: 42px; margin-top: 24px; padding: 0 24px; border-radius: 999px; color: var(--cpu-button-on-primary); background: var(--cpu-button-primary); font-weight: 500; transition: filter 0.2s; }
 .is-fresh .sj-stage { flex: 1 1 0; justify-content: flex-end; padding-bottom: 30px; }
@@ -78,20 +71,18 @@
 
 /* ---------- 对话 ---------- */
 .sj-thread { /* scrollConversation 用 offsetTop 定位最后一条消息，必须以滚动容器为 offsetParent */ position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: var(--sj-fill-2) transparent; scrollbar-gutter: stable both-edges; }
-.sj-thread-inner { display: flex; flex-direction: column; gap: 28px; max-width: var(--sj-column); box-sizing: border-box; margin: 0 auto; padding: 28px var(--sj-pad) 52px; }
+.sj-thread-inner { display: flex; flex-direction: column; gap: 24px; max-width: var(--sj-column); box-sizing: border-box; margin: 0 auto; padding: 28px var(--sj-pad) 52px; }
 /* 停靠布局下顶栏浮在对话上面：第一条消息从顶栏下面开始，往上滚的消息在顶栏那一条里淡出，
    不会垫在“任务”“个人模式”两个胶囊后面。右边留出滚动条的位置。 */
-.sj--docked .sj-thread-inner { padding-top: 62px; }
-.sj--docked .sj-main::before { content: ""; position: absolute; z-index: 2; top: 0; right: 14px; left: 0; height: 66px; background: linear-gradient(to bottom, var(--cpu-bg) 46px, color-mix(in srgb, var(--cpu-bg) 0%, transparent)); pointer-events: none; }
 .sj-msg--user { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.sj-user-bubble { max-width: min(80%, 580px); padding: 10px 16px; border-radius: 16px; background: var(--sj-inset); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sj-user-bubble { max-width: min(80%, 580px); padding: 10px 16px; border-radius: 16px; background: var(--sj-inset); font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sj-user-bubble small { display: block; margin-bottom: 2px; color: var(--cpu-text-muted); font-size: 12px; }
 .sj-user-image { max-width: 180px; max-height: 180px; border-radius: 14px; object-fit: cover; cursor: zoom-in; box-shadow: 0 0 0 0.5px var(--cpu-border); }
 .sj-user-image-note { display: inline-flex; align-items: center; gap: 6px; color: var(--cpu-text-muted); font-size: 13px; }
 .sj-user-tools, .sj-msg-tools { display: flex; align-items: center; }
 .sj-user-tools { position: absolute; top: 100%; right: 0; opacity: 0; transition: opacity 0.15s; }
 .sj-msg--user:hover .sj-user-tools, .sj-user-tools:focus-within { opacity: 1; }
-.sj-user-tools button, .sj-msg-tools button { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: var(--cpu-text-muted); font-size: 15px; transition: background-color 0.2s, color 0.2s; }
+.sj-user-tools button, .sj-msg-tools button { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; color: var(--cpu-text-muted); font-size: 16px; transition: background-color 0.2s, color 0.2s; }
 .sj-user-tools button { width: 28px; height: 28px; font-size: 14px; }
 .sj-msg-tools { margin: -6px 0 0 -8px; }
 .sj-msg-tools button[aria-pressed="true"] { color: var(--cpu-primary); }
@@ -194,7 +185,7 @@
 .sj-attach button { position: absolute; top: -7px; right: -7px; display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; color: var(--cpu-bg); background: var(--cpu-text); font-size: 12px; }
 .sj-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 12px; border-radius: 999px; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 12px; }
 .sj-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sj-chip button { display: grid; width: 24px; height: 24px; flex: none; place-items: center; font-size: 11px; }
+.sj-chip button { display: grid; width: 24px; height: 24px; flex: none; place-items: center; font-size: 12px; }
 .sj-composer textarea { display: block; width: 100%; height: 44px; max-height: 208px; box-sizing: border-box; padding: 16px 20px 4px; overflow-y: auto; border: 0; outline: 0; color: var(--cpu-text); background: none; font: inherit; font-size: 16px; line-height: 24px; resize: none; -webkit-appearance: none; appearance: none; scrollbar-width: thin; }
 .sj-composer textarea::placeholder { color: var(--cpu-text-muted); }
 .is-fresh .sj-composer textarea { min-height: 76px; }
@@ -202,7 +193,8 @@
 /* 模型：和任务模式输入框下面的那个是同一个按钮、同一个面板 */
 .sj-model-chip { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 220px; height: 30px; padding: 0 9px; border-radius: 9px; color: var(--cpu-text-secondary); font-size: 13px; white-space: nowrap; transition: background-color 0.2s, color 0.2s; }
 .sj-model-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sj-model-chip em { flex: none; padding: 0 5px; border-radius: 5px; color: var(--cpu-text-secondary); background: var(--sj-fill); font-size: 12px; font-style: normal; line-height: 18px; }
+.sj-model-chip em { flex: none; color: var(--cpu-text-muted); font-size: 12px; font-style: normal; }
+.sj-model-chip em::before { content: "· "; }
 .sj-model-chip svg { flex: none; color: var(--cpu-text-muted); font-size: 13px; }
 .sj-model-chip[aria-expanded="true"] { color: var(--cpu-text); background: var(--sj-fill); }
 .sj-source { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 2px 20px 8px; }
@@ -225,7 +217,7 @@
   .sj-model-chip:hover { color: var(--cpu-text); background: var(--sj-fill); }
   .sj-side-new:hover, .sj-side-item:not(.is-active):hover { background: var(--sj-hover); }
   .sj-switch button:not(.is-on):hover { color: var(--cpu-text); }
-  .sj-mode:hover, .sj-prompt:not(:disabled):hover, .sj-sources a:hover { background: var(--sj-fill-2); }
+  .sj-prompt:not(:disabled):hover, .sj-sources a:hover { background: var(--sj-fill-2); }
   .sj-user-tools button:hover, .sj-msg-tools button:not(:disabled):hover { color: var(--cpu-text); background: var(--sj-fill); }
   .sj-action:hover { background: var(--sj-hover); }
   .sj-gate-btn:hover, .sj-send:not(:disabled):hover { filter: brightness(1.06); }
@@ -239,11 +231,11 @@
 /* ---------- 悬浮窗 ---------- */
 .sj--embedded { --sj-pad: 16px; }
 .sj--embedded .sj-head { height: 54px; padding: 0 10px; }
-.sj--embedded .sj-hello { font-size: 26px; gap: 10px; }
+.sj--embedded .sj-hello { gap: 10px; }
 .sj--embedded .sj-hello svg { width: 24px; height: 24px; }
 .sj--embedded .sj-thread-inner { gap: 24px; padding-top: 12px; }
-.sj--embedded .sj-prose { font-size: 15px; }
-.sj--embedded .sj-composer textarea { padding: 13px 16px 2px; font-size: 15px; }
+.sj--embedded .sj-prose { font-size: 14px; }
+.sj--embedded .sj-composer textarea { padding: 13px 16px 2px; font-size: 14px; }
 .sj--embedded .sj-footnote { display: none; }
 
 /* ---------- 动效 ---------- */
@@ -272,25 +264,19 @@
   .sj-thread::-webkit-scrollbar { display: none; }
   .sj-thread-inner { gap: 24px; padding-bottom: 44px; }
   .sj-head { height: 48px; padding: 0 8px; }
-  .sj-tasks { padding: 0 10px; }
-  .sj-tasks span { display: none; }
-  .sj-hello { font-size: 28px; gap: 10px; }
-  .sj-hello svg { width: 26px; height: 26px; }
+  .sj-hello { gap: 10px; }
   .sj-user-bubble { max-width: 86%; }
   .sj-user-tools { display: none; }
   .sj-composer textarea { padding: 14px 16px 2px; max-height: 132px; }
   .sj-composer-row { padding: 2px 8px 8px; }
   .sj-model-chip { max-width: 46vw; padding: 0 8px; }
   .sj-dock { padding-bottom: 6px; }
-  .sj-footnote { margin-top: 5px; font-size: 11px; }
+  .sj-footnote { margin-top: 5px; }
   /* 手机上输入框留在底部，示例放在它上面 */
   .is-fresh:not(.sj--embedded) .sj-stage { justify-content: center; padding-bottom: 8px; }
   .is-fresh:not(.sj--embedded) .sj-prompts { order: 1; padding-top: 0; padding-bottom: 14px; }
   .is-fresh:not(.sj--embedded) .sj-privacy { order: 2; flex: none; padding: 0 var(--sj-pad) 10px; }
   .is-fresh:not(.sj--embedded) .sj-dock { order: 3; }
-}
-@media (max-width: 380px) {
-  .sj-mode span { display: none; }
 }
 
 

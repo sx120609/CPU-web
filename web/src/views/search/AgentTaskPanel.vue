@@ -14,17 +14,8 @@
       <button type="button" class="at-side-new" :disabled="!options?.enabled" @click="openNew"><SjIcon name="plus" />新任务</button>
 
       <div class="at-side-list">
-        <section v-if="options?.enabled">
+        <section v-if="options?.enabled && schedules.length">
           <h3>定时</h3>
-          <div class="at-side-item is-sched" :class="{ 'is-off': !options.watch?.enabled }">
-            <RouterLink class="at-side-open" to="/xiaojian" title="切到拾小间">
-              <SjIcon name="bell" />
-              <span class="at-sched-copy">
-                <b>拾小间</b>
-                <small>{{ proactiveText }}</small>
-              </span>
-            </RouterLink>
-          </div>
           <div v-for="item in schedules" :key="item.id" class="at-side-item is-sched" :class="{ 'is-off': !item.enabled, 'is-active': openedSchedule?.id === item.id }">
             <button type="button" class="at-side-open" :title="item.goal" @click="openSchedule(item.id)">
               <SjIcon name="history" />
@@ -57,7 +48,6 @@
           <b>{{ options.relay.name }}</b>
           <small>{{ footText }}</small>
         </span>
-        <SjIcon name="gear" />
       </button>
     </aside>
     <div v-if="!docked && sideOpen" class="at-scrim" aria-hidden="true" @click="sideOpen = false"></div>
@@ -72,10 +62,11 @@
         <button v-if="current && isActive(current.status) && localNodeOnline && nodeState" type="button" class="at-pill" @click="desktopNode.showBrowser">
           <i :class="{ 'is-live': nodeState.browsing }"></i>{{ nodeState.browsing ? "看它操作" : "AI 浏览器" }}
         </button>
-        <span v-if="current && (isActive(current.status) || !lastAnswerKey)" class="at-usage" :title="usageTitle(current)">
+        <span v-if="current && isActive(current.status)" class="at-usage" :title="usageTitle(current)">
           {{ usageText(current) }}
         </span>
-        <button v-if="!docked && !current && options?.enabled" type="button" class="at-icon-btn" aria-label="设置" title="设置" @click="openSettings()"><SjIcon name="gear" /></button>
+        <button v-if="options?.enabled" type="button" class="at-icon-btn" aria-label="设置" title="设置" @click="openSettings()"><SjIcon name="gear" /></button>
+        <button v-if="!docked && options?.enabled" type="button" class="at-icon-btn" aria-label="新任务" title="新任务" :disabled="!current && !openedSchedule" @click="openNew()"><SjIcon name="plus" /></button>
       </header>
 
       <p v-if="loadError" class="at-stage at-plain" role="alert">{{ loadError }}<button type="button" class="at-link-btn" @click="reload">重试</button></p>
@@ -1286,13 +1277,6 @@ function openSettings(section: "" | "proactive" | "key" | "abilities" | "profile
 watch(() => props.settingsVersion, () => {
   model.value = "";
   void loadOptions().catch(() => undefined);
-});
-
-const proactiveText = computed(() => {
-  const value = options.value?.watch;
-  if (!value?.enabled) return "还没开始留意 · 点开看看";
-  const level = { low: "少", normal: "适中", high: "多" }[value.level];
-  return `${level} · ${value.useModel && options.value?.key ? "什么时候找你由 AI 判断" : "有变化就提醒"}`;
 });
 
 // ------------------------------------------------------------------ 定时任务详情

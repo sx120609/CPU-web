@@ -151,7 +151,8 @@ defineExpose({ reload: load });
 .ap-card { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 10px 12px 12px 14px; border-radius: 14px; background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border); }
 .ap-card > header { display: flex; align-items: center; gap: 6px; color: var(--cpu-text-muted); font-size: 12px; }
 .ap-card > header span { color: var(--cpu-text-secondary); font-weight: 500; }
-.ap-card > header em { padding: 0 6px; border-radius: 6px; background: var(--sj-fill); font-style: normal; }
+.ap-card > header em { color: var(--cpu-text-muted); font-style: normal; }
+.ap-card > header em::before { content: "· "; }
 .ap-card > header time { margin-left: auto; }
 .ap-mark { width: 16px; height: 16px; flex: none; }
 .ap-label { color: var(--cpu-text); font-size: 14px; font-weight: 500; line-height: 1.5; }
