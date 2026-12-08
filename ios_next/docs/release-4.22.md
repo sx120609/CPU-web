@@ -31,4 +31,8 @@ Not ported: gaps that need the server (changes on 调休 make-up days, clearing 
 
 ## App Store
 
-Not submitted yet as of the upload: App Store Connect was signed out in the browser and needs the user's sign-in. Planned: version 4.22 with build 87, automatic release, export compliance 「不属于上述的任意一种算法」, and 「此版本的新增内容」 from the 4.22 entry of `server/src/releases/changelog.json`.
+Submitted for review on 2026-12-08, 17:23: version 4.22 with build 87, automatic release, export compliance 「不属于上述的任意一种算法」, 「此版本的新增内容」 from the 4.22 entry of `server/src/releases/changelog.json` (eight lines, each led by 「· 」), and the first line of the review notes rewritten for this release; the rest of the notes, the review account and the store page are 4.21's. App Store Connect shows 「4.22 正在等待审核」.
+
+Before that, the + beside 「iOS App」 answered with a dialog titled 「协议更新」 that had no text and only a 「好」 button, although the Program License Agreement, the Apple Developer Agreement and both 商务 agreements were all in effect and no page offered anything to accept. Signing out of App Store Connect and back in cleared it; no agreement was shown.
+
+Notices on the version page, none of them blocking this submission: the age rating question 「位置共享和约会」 needs an answer by 2027-01-15 (App 信息); distribution in mainland China needs the 安全评估 record and report, and the AIGC 服务声明 and 备案 details, by 2027-01-31 (App 合规).
