@@ -1,6 +1,8 @@
 import { parseAssistantJson } from "../campusAssistant";
 import { coerceToolArgs, describeAgentTools } from "../personalAgent/engine";
 import { AgentTaskModelError, formatTokens, planTokenRound, taskTokensUsed } from "./billing";
+import { isDraftTool } from "./draftTools";
+import { agentToolCategory, agentToolIsAction, agentToolPermission, type AgentPermissionLevels } from "./permissions";
 import type { AgentTaskConfig } from "./config";
 import {
   AGENT_TASK_TOOL_MAP,
@@ -116,6 +118,12 @@ export interface AgentTaskDeps {
   nodeOnline: (userId: number) => boolean;
   waitForNode: (userId: number, timeoutMs: number, signal: AbortSignal) => Promise<boolean>;
   brandName: (schoolId: string) => string;
+  /** 用户给拾小间定的权限档位；每一轮重新读，用户中途改了下一轮就按新的来。不给就全部直接做。 */
+  permissions?: (task: AgentTaskRecord) => Promise<AgentPermissionLevels>;
+  /** 设成“先问我”的动作：记下来等用户确认。 */
+  requestApproval?: (task: AgentTaskRecord, input: { tool: string; category: string; label: string; args: unknown; proposal?: unknown }) => Promise<{ id: string; duplicate: boolean }>;
+  /** 操作记录。 */
+  recordAction?: (task: AgentTaskRecord, input: { tool: string; category: string; label: string; status: "done" | "failed" | "blocked"; detail?: string }) => Promise<void>;
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   tools?: Map<string, AgentTaskTool<any>>;
@@ -176,9 +184,12 @@ export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTo
     "- 用户说“发给我”“告诉我”“通知我”：做完用 notify_me 送到。【来由】是定时任务的，最后一律用 notify_me 把结果发给用户（一条为宜），成果里也写一份；只有目标里写明这种情况不用发（比如“没低于提醒线就不发”“只在周一发”）才不发，成果里写明这次为什么没发。定时任务做完后系统不会替你补发通知，你不发用户就收不到。",
     "- 用户要在某个时间点被提醒、或者要记一件待办：用 agenda_add 加进日程，要提醒就带 remind；要到点收到通知的，wechat 填 true。改和删用 agenda_update / agenda_delete（id 从查日程的工具结果里拿）。",
     "- 用户说“记住…”“以后都…”“我习惯…”：memory_save；说“忘掉…”：memory_forget。用户顺口提到、以后用得上的事（目标、考试和截止日期、作息习惯、偏好），不用等他说“记住”，顺手 memory_save 或 agenda_add 记下，在成果末尾提一句记了什么。",
-    "- 用户说“有事主动告诉我”“帮我盯着”：用 proactive_set 打开“主动找我”。它是全天候的，什么时候找用户由你之后自己醒来判断，不用再为它另设定时任务。",
+    "- 用户说“有事主动告诉我”“帮我盯着”（泛指课、考试、成绩这些）：用 proactive_set 打开“主动找我”。它是全天候的，什么时候找用户由你之后自己醒来判断，不用再为它另设定时任务。",
+    "- 要等好几天才有结果的一件具体的事（某门成绩出没出、某个通知有没有更新、报名开没开、书到没到馆、某网页上的状态变没变）：用 follow_up_create 跨天跟进。how 写清每次怎么查、看到什么算有结果；建好后当场查一遍，用 follow_up_update 记下 lastSeen 当基线。以后每隔几小时会自动去看，有变化才发消息，有了结果就收手。",
+    "- 用户要你在站内发帖、回帖、发寻物招领、给同学发私信：用 forum_post / forum_reply / lostfound_post / dm_send 起草（板块 slug、帖子 id、对方 id 从论坛工具的结果里拿）。草稿会变成卡片请用户确认，用户点了才发出去，所以成果里说“草稿准备好了，等你确认”。",
+    "- 工具回 ASKED_USER：这件事用户设了要先问他，已经替你请示了，同意后系统会去做并告诉你结果。不要重复请求，接着做别的。回 NOT_ALLOWED：用户不许你做这类事，换个办法或者告诉他要自己来。",
     "- 交成果时可以在 final.next 里给 0~3 个用户多半想让你接着做的事，每个写成用户口吻的一句短话（不超过 18 个字），比如“每天早上把当天的复习安排发我”“把这份计划存成表格”。用户点一下就会当成他说的话发给你，所以要具体、你接到就能办。没有合适的就给空数组，answer 正文里不用再写“要不要我…”。",
-    "- 给用户本人发消息、改用户自己的日程和定时任务、记住用户交代的事，都是在替用户办事，直接做，不算“对外发布内容”。",
+    "- 给用户本人发消息、改用户自己的日程和定时任务、记住用户交代的事，都是在替用户办事，不算“对外发布内容”；按【权限】那一行来，允许的就直接做。",
     "【怎么干活】",
     '1. 每一轮只输出一个合法的 JSON 对象，不要用代码块包裹，不要写别的话：{"say":"","note":"","toolCalls":[],"final":null}',
     "2. say 是给用户看的一句话：你接下来要做什么，或者刚发现了什么要紧的，比如“我先看看你这两周的课和日程。”“20 号前教务上没排考试，我按期末前两周来排。”。像人说话，一句就够；没什么新鲜的就留空，不用每一轮都说。note 是只给你自己看的备忘，用户看不到：记下后面要用的要紧信息（数字、结论、出处网址）。较早的工具结果原文之后可能被省略，只有 note 会一直留着，所以后面要用的内容必须记进 note。",
@@ -197,7 +208,7 @@ export function buildAgentTaskSystemPrompt(brandName: string, tools: AgentTaskTo
     "- 点网页（page_*）、存取文件（file_*）、下载、完全权限的工具回 NODE_OFFLINE 说明用户的电脑不在线：不要反复重试，查资料改用 web_search / web_open（服务器代读）和站内工具，并在成果里说明哪部分需要打开桌面端的拾间节点后才能做。",
     "- 用户在电脑上打开了“完全权限”时（看【电脑】那一行），还能用 computer_run 运行命令，用 computer_read / computer_write / computer_list 读写任意位置的文件：装依赖、写脚本跑数据、批量整理和转换文件、调用本机的程序都可以，不必局限在浏览器和工作文件夹里。没打开时这四个工具回 NODE_UNSUPPORTED：不要重试，换别的办法；非它不可的，在成果里告诉用户到拾间AI 任务页输入框下面点电脑那个按钮，打开“完全权限”后再让你接着做。",
     "【操作网页的分寸】",
-    "- 只做任务目标里要你做的操作。付款、下单、转账、充值、改密码、注销账号、删除数据，以及用用户的身份对外发布内容（发帖、评论、发消息、发邮件）：一律不点最后那一下，停在这一步，在成果里写清楚做到哪了、剩下哪一步要用户自己确认。",
+    "- 只做任务目标里要你做的操作。付款、下单、转账、充值、改密码、注销账号、删除数据，以及用用户的身份在别的网站上对外发布内容（发帖、评论、发消息、发邮件）：一律不点最后那一下，停在这一步，在成果里写清楚做到哪了、剩下哪一步要用户自己确认。本站的发帖、回帖、私信用 forum_post 这些起草工具，不要去网页上点。",
     "- 不填密码、验证码、银行卡号。需要登录的网站如果还没登录，在成果里告诉用户：到桌面端“拾间节点”里打开节点浏览器登录一次，之后就能读了。",
     "- 表单里的个人信息只填用户在任务里明确给出、并且明确要你填的那些。",
     "【用完全权限的分寸】",
@@ -404,7 +415,10 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
   const artifacts = parseArtifacts(task.artifacts);
   let seq = await deps.lastStepSeq(taskId);
   const segmentStartedAt = now();
-  const systemPrompt = buildAgentTaskSystemPrompt(deps.brandName(task.schoolId), [...tools.values()], task.model);
+  let levels = deps.permissions ? await deps.permissions(task) : null;
+  // 不许做的工具不写进清单；先问的照常给，调用时再拦
+  const offered = [...tools.values()].filter((tool) => !levels || agentToolPermission(levels, tool.name, tool.site) !== "deny");
+  const systemPrompt = buildAgentTaskSystemPrompt(deps.brandName(task.schoolId), offered, task.model);
 
   const usedTokens = () => taskTokensUsed(task);
 
@@ -631,6 +645,7 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
 
       const results: Array<{ tool: string; args: unknown; result: unknown }> = [];
       let nodeWentOffline = false;
+      if (deps.permissions) levels = await deps.permissions(task).catch(() => levels);
       for (const call of parsed.toolCalls.slice(0, MAX_TOOLS_PER_ROUND)) {
         if (signal.aborted) break;
         const def = tools.get(call.tool);
@@ -655,6 +670,47 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
         const finishStep = async (status: AgentTaskStepRecord["status"], detail = "") => {
           await deps.saveStep(taskId, { ...step, status, detail: detail.slice(0, 160) });
         };
+        const category = agentToolCategory(def.name, def.site);
+        const label = def.label(checked.data);
+        const permission = levels ? agentToolPermission(levels, def.name, def.site) : (isDraftTool(def) ? "ask" : "allow");
+        if (permission === "deny") {
+          await finishStep("blocked", "你设了不许做");
+          await deps.recordAction?.(task, { tool: def.name, category, label, status: "blocked", detail: "设置里不许做" });
+          results.push({ tool: call.tool, args: checked.data, result: { ok: false, errorCode: "NOT_ALLOWED", message: "用户在设置里不许你做这类事：不要再试，告诉用户这一步要他自己来，或者到拾小间设置里放开" } });
+          continue;
+        }
+        if (permission === "ask" || isDraftTool(def)) {
+          let proposal: unknown;
+          if (isDraftTool(def)) {
+            const prepared = await def.prepareApproval(checked.data, toolContext);
+            if ("error" in prepared) {
+              await finishStep("error", prepared.error);
+              results.push({ tool: call.tool, args: checked.data, result: { ok: false, errorCode: "INVALID_DRAFT", message: prepared.error } });
+              continue;
+            }
+            proposal = prepared.proposal;
+          }
+          if (!deps.requestApproval) {
+            await finishStep("blocked", "要你确认");
+            results.push({ tool: call.tool, args: checked.data, result: { ok: false, errorCode: "NOT_ALLOWED", message: "这类事要用户确认，现在没法请他确认；在成果里写明要他自己来" } });
+            continue;
+          }
+          const asked = await deps.requestApproval(task, { tool: def.name, category, label, args: checked.data, ...(proposal ? { proposal } : {}) });
+          await finishStep("blocked", "等你确认");
+          results.push({
+            tool: call.tool,
+            args: checked.data,
+            result: {
+              ok: false,
+              errorCode: "ASKED_USER",
+              approvalId: asked.id,
+              message: asked.duplicate
+                ? "这件事已经在等用户确认了，不要再请求"
+                : "已经请用户确认，用户同意后系统会去做并告诉你结果。不要重复请求，接着做别的；成果里说一句这件事等他确认",
+            },
+          });
+          continue;
+        }
         if (def.usesNode && !def.nodeOptional && nodeWentOffline) {
           await finishStep("blocked", "电脑不在线");
           results.push({ tool: call.tool, args: checked.data, result: { ok: false, errorCode: "NODE_OFFLINE", message: "用户的电脑不在线" } });
@@ -680,6 +736,9 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
             }
           }
           const record = output && typeof output === "object" ? output as Record<string, unknown> : {};
+          if (agentToolIsAction(def.name, def.site)) {
+            await deps.recordAction?.(task, { tool: def.name, category, label, status: record.ok === false ? "failed" : "done", detail: record.ok === false ? String(record.message || "") : "" });
+          }
           if (record.ok === false && record.errorCode === "PERMISSION_DISABLED") {
             await finishStep("blocked", String(record.scopeTitle ? `需要开启「${record.scopeTitle}」授权` : "需要开启对应授权"));
           } else if (record.ok === false) {

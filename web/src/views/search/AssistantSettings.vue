@@ -36,6 +36,9 @@
               </label>
             </section>
 
+            <!-- ---------------------------------------------------- 能做的事、跟进、操作记录 -->
+            <AgentAbilities ref="abilitiesRef" @changed="emit('changed')" />
+
             <!-- ---------------------------------------------------- 模型与密钥 -->
             <section v-if="options.enabled" ref="keyRefSection" class="at-set">
               <h4>模型与密钥</h4>
@@ -162,10 +165,11 @@ import {
 import { getDesktopBridge } from "@/utils/clientInfo";
 import { useDesktopNode } from "@/utils/desktopNode";
 import SjIcon from "./SjIcon.vue";
+import AgentAbilities from "./AgentAbilities.vue";
 
 const props = defineProps<{
   /** 打开时先滚到哪一节。 */
-  section?: "proactive" | "key" | "";
+  section?: "proactive" | "key" | "abilities" | "";
   /** 没给就不显示“个人模式”一节（比如在拾小间里打开时）。 */
   personal?: { on: boolean; scopes: number; memories: number };
   /** 在拾小间页面里就不用再给“打开拾小间”的链接。 */
@@ -199,6 +203,7 @@ const watch = ref<AssistantWatchSettings>({ enabled: false, level: "normal", use
 const watchBusy = ref(false);
 const keyRef = ref<HTMLInputElement | null>(null);
 const proactiveRef = ref<HTMLElement | null>(null);
+const abilitiesRef = ref<InstanceType<typeof AgentAbilities> | null>(null);
 const keyRefSection = ref<HTMLElement | null>(null);
 
 // ------------------------------------------------------------------ 主动找我
@@ -419,6 +424,7 @@ onMounted(async () => {
   await loadOptions();
   await nextTick();
   if (props.section === "proactive") proactiveRef.value?.scrollIntoView({ block: "start" });
+  else if (props.section === "abilities") abilitiesRef.value?.scrollIntoView();
   else if (props.section === "key" || (options.value?.enabled && !options.value.key && !options.value.platform)) {
     keyRefSection.value?.scrollIntoView({ block: "start" });
     keyRef.value?.focus();

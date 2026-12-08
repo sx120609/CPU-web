@@ -30,6 +30,10 @@ import {
   subscribeAgentTask,
   type AgentTaskActor,
 } from "../services/agentTask/service";
+import { listAgentActions, listAgentApprovals } from "../services/agentTask/approvals";
+import { listAgentFollowUps, updateAgentFollowUp } from "../services/agentTask/followUps";
+import { AGENT_PERMISSION_CATEGORIES, describeAgentPermissions, getAgentPermissionLevels, setAgentPermissionLevels } from "../services/agentTask/permissions";
+import { approveAgentApproval, completeAgentApproval, denyAgentApproval } from "../services/agentTask/service";
 import { Errors, ok } from "../utils/response";
 import { onDeploymentDrain } from "../utils/deploymentDrain";
 
@@ -223,6 +227,95 @@ agentTaskRouter.delete("/schedules/:id", async (req, res, next) => {
 });
 
 // ---------- 任务 ----------
+
+// ---------- 拾小间能做的事（权限）、等你确认的事、操作记录、跟进 ----------
+
+agentTaskRouter.get("/permissions", async (req, res, next) => {
+  try {
+    ok(res, { categories: describeAgentPermissions(await getAgentPermissionLevels(req.user!.userId)) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const permissionKeys = AGENT_PERMISSION_CATEGORIES.map((item) => item.key) as [string, ...string[]];
+
+agentTaskRouter.put(
+  "/permissions",
+  validate(z.object({ levels: z.record(z.enum(permissionKeys), z.enum(["allow", "ask", "deny"])) }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, { categories: describeAgentPermissions(await setAgentPermissionLevels(req.user!.userId, req.body.levels)) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.get("/approvals", async (req, res, next) => {
+  try {
+    const taskId = typeof req.query.task === "string" && taskIdSchema.safeParse(req.query.task).success ? req.query.task : undefined;
+    ok(res, { approvals: await listAgentApprovals(req.user!.userId, taskId ? { taskId } : {}) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.post("/approvals/:id/approve", securityRateLimit("agent-task-approval", 30, 60_000), async (req, res, next) => {
+  try {
+    ok(res, await approveAgentApproval(actorOf(req), idParam(req, "没有这件事")));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.post("/approvals/:id/deny", async (req, res, next) => {
+  try {
+    ok(res, await denyAgentApproval(actorOf(req), idParam(req, "没有这件事")));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.post(
+  "/approvals/:id/done",
+  validate(z.object({ ok: z.boolean(), summary: z.string().trim().max(300).default("") }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, await completeAgentApproval(actorOf(req), idParam(req, "没有这件事"), req.body));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.get("/actions", async (req, res, next) => {
+  try {
+    ok(res, { actions: await listAgentActions(req.user!.userId, 100) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.get("/follow-ups", async (req, res, next) => {
+  try {
+    ok(res, { followUps: await listAgentFollowUps(req.user!.userId) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.put(
+  "/follow-ups/:id",
+  validate(z.object({ status: z.enum(["active", "stopped"]) }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, { followUp: await updateAgentFollowUp(req.user!.userId, idParam(req, "没有这条跟进"), { status: req.body.status }) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 agentTaskRouter.get("/", async (req, res, next) => {
   try {

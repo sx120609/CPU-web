@@ -648,12 +648,12 @@ const welcomePrompts = computed(() => {
 const today = ref<AssistantTodayData | null>(null);
 const watchBusy = ref(false);
 const settingsOpen = ref(false);
-const settingsSection = ref<"" | "proactive" | "key">("");
+const settingsSection = ref<"" | "proactive" | "key" | "abilities">("");
 /** 设置面板里改过东西就加一，任务面板据此重新读选项。 */
 const settingsVersion = ref(0);
 const watchLevelName = computed(() => ({ low: "少", normal: "适中", high: "多" })[today.value?.watch.level ?? "normal"]);
 
-function openSettings(section: "" | "proactive" | "key" = "") {
+function openSettings(section: "" | "proactive" | "key" | "abilities" = "") {
   settingsSection.value = section;
   settingsOpen.value = true;
 }

@@ -1,6 +1,6 @@
 import { effortForModel, modelEffortLevels, type ReasoningEffort } from "../modelEffort";
 import { randomUUID } from "node:crypto";
-import type { AgentTask, AgentTaskSchedule, AgentTaskStep } from "@prisma/client";
+import type { AgentFollowUp, AgentTask, AgentTaskSchedule, AgentTaskStep } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { Errors } from "../../utils/response";
 import { getSchool } from "../../schools/registry";
@@ -80,6 +80,17 @@ import {
   runDueAgentTaskSchedules,
   type AgentTaskScheduleInput,
 } from "./schedules";
+import {
+  agentTaskSource,
+  claimPendingApproval,
+  createAgentApproval,
+  finishApproval,
+  recordAgentAction,
+  toApprovalView,
+} from "./approvals";
+import { FOLLOW_UP_CHANNEL, FOLLOW_UP_SCHEDULE_PREFIX, followUpGoal, isFollowUpScheduleId, listAgentFollowUps, runDueAgentFollowUps } from "./followUps";
+import { describeAgentPermissionsForPrompt, getAgentPermissionLevels } from "./permissions";
+import { AGENT_TASK_TOOL_MAP, nodeErrorResult } from "./tools";
 
 /**
  * 任务的排队、接管、续跑和对外的增删查。同一个进程里同一个人同时只跑一个任务，全站同时跑的有上限。
@@ -282,6 +293,23 @@ async function notifyTaskStopped(row: AgentTask) {
         source: "拾间AI",
         link: "/xiaojian",
         payload: JSON.stringify({ type: "xiaojian-reply", taskId: row.id, status: row.status, pauseReason: row.pauseReason }),
+      },
+    }).catch(() => undefined);
+    return;
+  }
+  if (row.channel === FOLLOW_UP_CHANNEL) {
+    // 跟进检查：有事它自己用 notify_me 说了；只有卡住了（密钥、余额、模型）才告诉用户一声
+    if (done) return;
+    await prisma.notification.create({
+      data: {
+        userId: row.userId,
+        category: "system",
+        level: "normal",
+        title: failed ? "拾小间这次没能看成跟进的事" : "拾小间的跟进停下了，等你处理",
+        content: row.error.slice(0, 200),
+        source: "拾间AI",
+        link: "/xiaojian",
+        payload: JSON.stringify({ type: "agent-followup", taskId: row.id, status: row.status, pauseReason: row.pauseReason }),
       },
     }).catch(() => undefined);
     return;
@@ -621,7 +649,11 @@ async function describeSituation(task: AgentTaskRecord) {
   ]);
   const now = shanghaiNowParts(new Date());
   const scopes = PERSONAL_AGENT_SCOPE_KEYS.map((key) => PERSONAL_AGENT_SCOPE_LABELS[key].title).join("、");
-  const watch = await getAgentWatchSettings(task.userId);
+  const [watch, levels, followUps] = await Promise.all([
+    getAgentWatchSettings(task.userId),
+    getAgentPermissionLevels(task.userId),
+    listAgentFollowUps(task.userId, false).catch(() => []),
+  ]);
   const xiaojian = task.channel === XIAOJIAN_CHANNEL ? await describeXiaojianTalk(task, user?.nickname || "同学", watch) : "";
   return [
     xiaojian,
@@ -632,6 +664,10 @@ async function describeSituation(task: AgentTaskRecord) {
     watch.enabled
       ? `【主动找我】已开启（主动程度：${WATCH_LEVEL_NAMES[watch.level]}）：全天候留意，什么时候找用户由你自己醒来判断。用户想改勤一点、少一点或者关掉时用 proactive_set。`
       : "【主动找我】没有开启。用户想让你“有事主动告诉我”“帮我盯着”时，用 proactive_set 打开。",
+    describeAgentPermissionsForPrompt(levels),
+    followUps.length
+      ? `【正在跟进】\n${followUps.slice(0, 10).map((item) => `- ${item.topic}（每 ${item.intervalHours} 小时看一次，盯到 ${item.until.slice(0, 10)}；id ${item.id}）`).join("\n")}`
+      : "",
     memories.length
       ? `【用户让记住的事】\n${memories.slice(0, 30).map((item) => `- [${MEMORY_CATEGORY_LABELS[item.category]}] ${item.content}（id ${item.id}）`).join("\n")}`
       : "",
@@ -646,7 +682,8 @@ async function describeXiaojianTalk(task: AgentTaskRecord, nickname: string, wat
   return [
     `【拾小间】用户是在“拾小间”里跟你说话。你就是拾小间：${nickname}的全天候私人助理，${watch.enabled ? `一直替他留意着（主动程度：${WATCH_LEVEL_NAMES[watch.level]}）` : "现在还没开始主动留意（用户可以让你用 proactive_set 打开）"}。`,
     "- 像发消息聊天一样回：final.answer 写一两句到一小段大白话，不写标题、不分章节、不写成报告；要办的事先用工具办完，再告诉用户办好了什么。",
-    "- 用户问的是你前面主动说过的事，就接着那件事说；用户交代以后要提醒的，加日程、设定时或记住，不要只口头答应。",
+    "- 用户问的是你前面主动说过的事，就接着那件事说；用户交代以后要提醒的，加日程、设定时或记住，不要只口头答应；要你盯着一件要等几天的事，用 follow_up_create 跟进。",
+    "- 用户在拾小间里点了同意或者没同意你请示的事，会以“我同意了…”这样的话告诉你：简单回一句办好了没有就行。",
     "- title 随便写几个字；next 一般留空，除非真有用户多半想接着让你做的事。",
     thread.length ? `【最近在拾小间里的对话】（从早到晚）\n${thread.join("\n")}` : "",
   ].filter(Boolean).join("\n");
@@ -752,6 +789,7 @@ export async function getXiaojianThread(actor: AgentTaskActor) {
 
 async function isProactiveSchedule(userId: number, scheduleId: string) {
   if (!scheduleId) return false;
+  if (isFollowUpScheduleId(scheduleId)) return true;
   const row = await prisma.agentTaskSchedule.findFirst({ where: { id: scheduleId, userId }, select: { proactive: true } }).catch(() => null);
   return Boolean(row?.proactive);
 }
@@ -894,6 +932,19 @@ async function buildDeps(task: { userId: number; keySource: string }): Promise<A
     nodeOnline: (userId) => getPersonalNodeState(userId).online,
     waitForNode: waitForPersonalNode,
     brandName: (schoolId) => getSchool(schoolId).brandName,
+    permissions: (record) => getAgentPermissionLevels(record.userId),
+    requestApproval: async (record, input) => {
+      const { approval, duplicate } = await createAgentApproval({
+        userId: record.userId,
+        taskId: record.id,
+        source: agentTaskSource(record),
+        ...input,
+        // 没人守着的（定时、跟进）发通知请用户来确认；当面交代的页面上就看得到
+        notify: Boolean(record.scheduleId),
+      });
+      return { id: approval.id, duplicate };
+    },
+    recordAction: (record, input) => recordAgentAction({ userId: record.userId, taskId: record.id, source: agentTaskSource(record), ...input }),
   };
 }
 
@@ -969,7 +1020,8 @@ async function runSchedules() {
   scheduling = true;
   try {
     const started = await runDueAgentTaskSchedules(createTaskFromSchedule);
-    if (started) void pump();
+    const checks = await runDueAgentFollowUps(createTaskFromFollowUp);
+    if (started || checks) void pump();
   } catch (error) {
     console.warn("[agent-task] schedules failed", error instanceof Error ? error.message : error);
   } finally {
@@ -1016,6 +1068,11 @@ async function cleanupOldAgentTasks() {
   await prisma.agentTask.deleteMany({
     where: { status: { in: TERMINAL }, updatedAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } },
   }).catch(() => undefined);
+  // 操作记录、请示和收了手的跟进和任务一样只留 180 天。
+  const before = new Date(Date.now() - KEEP_DAYS * 86_400_000);
+  await prisma.agentActionLog.deleteMany({ where: { createdAt: { lt: before } } }).catch(() => undefined);
+  await prisma.agentApproval.deleteMany({ where: { status: { not: "pending" }, createdAt: { lt: before } } }).catch(() => undefined);
+  await prisma.agentFollowUp.deleteMany({ where: { status: { not: "active" }, updatedAt: { lt: before } } }).catch(() => undefined);
 }
 
 // ---------- 对外 ----------
@@ -1191,7 +1248,7 @@ export async function createAgentTask(
       keySource: source.keySource,
       tokenLimit,
       scheduleId: input.scheduleId ?? "",
-      channel: input.channel === XIAOJIAN_CHANNEL ? XIAOJIAN_CHANNEL : "",
+      channel: input.channel === XIAOJIAN_CHANNEL || input.channel === FOLLOW_UP_CHANNEL ? input.channel : "",
     },
   });
   void pump();
@@ -1204,6 +1261,16 @@ async function createTaskFromSchedule(schedule: AgentTaskSchedule) {
   return createAgentTask(
     { userId: schedule.userId, schoolId: schedule.schoolId || user.schoolId || "", isAdmin: isPlatformAdmin(user) },
     { goal: schedule.goal, tokenLimit: schedule.tokenLimit, model: schedule.model, keySource: schedule.keySource, scheduleId: schedule.id },
+  );
+}
+
+/** 跟进到点：用用户自己的密钥开一个看不见的任务，看一眼、比一比、有事才说。 */
+async function createTaskFromFollowUp(row: AgentFollowUp) {
+  const user = await prisma.user.findUnique({ where: { id: row.userId }, select: { role: true, schoolId: true } });
+  if (!user) throw new Error("账号不存在");
+  return createAgentTask(
+    { userId: row.userId, schoolId: row.schoolId || user.schoolId || "", isAdmin: false },
+    { goal: followUpGoal(row), tokenLimit: 0, model: row.model, keySource: "own", scheduleId: `${FOLLOW_UP_SCHEDULE_PREFIX}${row.id}`, channel: FOLLOW_UP_CHANNEL },
   );
 }
 
@@ -1376,3 +1443,91 @@ export async function listAgentTasksForAdmin(limit = 50) {
 export function agentTaskRunnerStateForTests() {
   return { running: running.size, started: runnerStarted };
 }
+
+// ---------- 等用户确认的动作 ----------
+
+/** 把用户的决定告诉那个任务：还在做就排进去，停了就接着做一轮（拾小间里就是它回一句）。 */
+async function tellTaskAboutApproval(actor: AgentTaskActor, taskId: string, message: string) {
+  if (!taskId) return;
+  const row = await prisma.agentTask.findFirst({ where: { id: taskId, userId: actor.userId }, select: { status: true, context: true } });
+  if (!row) return;
+  try {
+    if (row.status === "queued" || row.status === "running") await sendAgentTaskMessage(actor, taskId, { message });
+    else if (row.context) await continueAgentTask(actor, taskId, { message });
+  } catch (error) {
+    // 任务那边接不上（比如已有太多任务在跑）：至少在过程里留一笔
+    await appendStep(taskId, { kind: "system", tool: "", label: message.slice(0, 160), status: "done", detail: "" }).catch(() => undefined);
+    console.warn("[agent-approval] tell task failed", error instanceof Error ? error.message : error);
+  }
+}
+
+function summarizeToolOutput(output: unknown) {
+  const record = output && typeof output === "object" ? output as Record<string, unknown> : {};
+  if (record.ok === false) return { ok: false, text: String(record.message || "没能做成").slice(0, 200) };
+  const brief = JSON.stringify(output ?? {}).slice(0, 400);
+  return { ok: true, text: brief };
+}
+
+/** 同意一件工具类的事：按当初的参数由服务器去做。 */
+export async function approveAgentApproval(actor: AgentTaskActor, id: string) {
+  await requireAgentTaskEnabled(actor);
+  const approval = await claimPendingApproval(actor.userId, id, "done");
+  if (approval.proposal) {
+    // 卡片类的要在用户自己的浏览器里发：放回去
+    await prisma.agentApproval.update({ where: { id }, data: { status: "pending", decidedAt: null } });
+    throw Errors.badRequest("这件事要在卡片里确认后发出");
+  }
+  const def = AGENT_TASK_TOOL_MAP.get(approval.tool);
+  let result = { ok: false, text: "这个动作现在做不了了" };
+  if (def) {
+    const taskRow = approval.taskId ? await prisma.agentTask.findFirst({ where: { id: approval.taskId, userId: actor.userId } }) : null;
+    const record: AgentTaskRecord = taskRow ? toRecord(taskRow) : {
+      id: "", userId: actor.userId, schoolId: actor.schoolId, goal: "", channel: "", status: "done", pauseReason: "",
+      model: "", keySource: "own", tokenLimit: 0, scheduleId: "", costMicros: 0, relayListCostUsd: 0,
+      inputTokens: 0, cachedTokens: 0, outputTokens: 0, modelCalls: 0, stepCount: 0, usesNode: false,
+      title: "", result: "", artifacts: "[]", context: "", error: "",
+    };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120_000);
+    try {
+      const parsed = def.schema.safeParse(JSON.parse(approval.args || "{}"));
+      if (!parsed.success) throw new Error("参数不对");
+      const ctx = await buildToolContext(record, controller.signal, () => undefined);
+      result = summarizeToolOutput(await def.execute(parsed.data, ctx));
+    } catch (error) {
+      const nodeError = nodeErrorResult(error);
+      result = { ok: false, text: nodeError ? String((nodeError.result as { message: string }).message) : (error instanceof Error ? error.message : "没能做成").slice(0, 200) };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  await finishApproval(id, result.ok ? "done" : "failed", result.text);
+  await recordAgentAction({ userId: actor.userId, taskId: approval.taskId, source: "approval", tool: approval.tool, category: approval.category, label: approval.label, status: result.ok ? "approved" : "failed", detail: result.ok ? "做好了" : result.text });
+  await tellTaskAboutApproval(actor, approval.taskId, result.ok
+    ? `我同意了「${approval.label}」，系统已经替你做好了。结果：${result.text}`
+    : `我同意了「${approval.label}」，但没做成：${result.text}`);
+  const updated = await prisma.agentApproval.findUniqueOrThrow({ where: { id } });
+  return { approval: toApprovalView(updated), ok: result.ok, message: result.ok ? "做好了" : result.text };
+}
+
+/** 不同意。 */
+export async function denyAgentApproval(actor: AgentTaskActor, id: string) {
+  const approval = await claimPendingApproval(actor.userId, id, "denied");
+  await recordAgentAction({ userId: actor.userId, taskId: approval.taskId, source: "approval", tool: approval.tool, category: approval.category, label: approval.label, status: "denied", detail: "你没同意" });
+  if (approval.taskId) {
+    await appendStep(approval.taskId, { kind: "system", tool: "", label: `你没同意：${approval.label}`, status: "done", detail: "" }).catch(() => undefined);
+  }
+  const updated = await prisma.agentApproval.findUniqueOrThrow({ where: { id } });
+  return { approval: toApprovalView(updated) };
+}
+
+/** 卡片类的（发帖、私信…）用户在浏览器里发完了，回报一声。 */
+export async function completeAgentApproval(actor: AgentTaskActor, id: string, input: { ok: boolean; summary: string }) {
+  const approval = await claimPendingApproval(actor.userId, id, input.ok ? "done" : "failed");
+  await finishApproval(id, input.ok ? "done" : "failed", input.summary);
+  await recordAgentAction({ userId: actor.userId, taskId: approval.taskId, source: "approval", tool: approval.tool, category: approval.category, label: approval.label, status: input.ok ? "approved" : "failed", detail: input.summary || (input.ok ? "你确认后发出了" : "没发出去") });
+  if (input.ok) await tellTaskAboutApproval(actor, approval.taskId, `我确认了「${approval.label}」，已经发出去了。${input.summary}`.trim());
+  const updated = await prisma.agentApproval.findUniqueOrThrow({ where: { id } });
+  return { approval: toApprovalView(updated) };
+}
+

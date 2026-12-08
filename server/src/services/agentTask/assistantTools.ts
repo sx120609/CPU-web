@@ -179,6 +179,7 @@ const scheduleUpdateTool: AgentTaskTool<typeof scheduleUpdateSchema> = {
 
 const scheduleDeleteSchema = z.object({
   id: z.string().trim().min(1).max(60).describe("task_schedule_list 给出的 id"),
+  goal: z.string().trim().max(120).optional().describe("这个定时任务做什么（简短），请用户确认时给他看"),
 }).strict();
 
 const scheduleDeleteTool: AgentTaskTool<typeof scheduleDeleteSchema> = {
@@ -186,7 +187,7 @@ const scheduleDeleteTool: AgentTaskTool<typeof scheduleDeleteSchema> = {
   description: "删掉一个定时任务。只在用户明确说不要了的时候用；只是暂时不要就用 task_schedule_update 停用。",
   schema: scheduleDeleteSchema,
   usesNode: false,
-  label: () => "删定时任务",
+  label: (args) => (args?.goal ? `删定时任务「${args.goal.slice(0, 40)}」` : "删定时任务"),
   async execute(args, ctx) {
     const exists = (await listAgentTaskSchedules(ctx.userId)).some((item) => item.id === args.id);
     if (!exists) return { ok: false, errorCode: "NOT_FOUND", message: "没有这个定时任务，先用 task_schedule_list 看一下" };
@@ -390,6 +391,7 @@ const agendaUpdateTool: AgentTaskTool<typeof agendaUpdateSchema> = {
 
 const agendaDeleteSchema = z.object({
   id: z.string().trim().min(6).max(24).describe("日程的 id"),
+  title: z.string().trim().max(60).optional().describe("这条日程的标题和日期，比如“组会（12-09）”，请用户确认时给他看"),
 }).strict();
 
 const agendaDeleteTool: AgentTaskTool<typeof agendaDeleteSchema> = {
@@ -397,7 +399,7 @@ const agendaDeleteTool: AgentTaskTool<typeof agendaDeleteSchema> = {
   description: "删掉用户日程里的一件事。只删用户让删的。",
   schema: agendaDeleteSchema,
   usesNode: false,
-  label: () => "删日程",
+  label: (args) => (args?.title ? `删日程「${args.title}」` : "删日程"),
   async execute(args, ctx) {
     const stored = await loadAgendaRecord(ctx.userId, args.id);
     if (!stored) return { ok: false, errorCode: "NOT_FOUND", message: "没有这条日程" };
@@ -428,6 +430,7 @@ const memorySaveTool: AgentTaskTool<typeof memorySaveSchema> = {
 
 const memoryForgetSchema = z.object({
   id: z.string().trim().min(6).max(24).describe("要忘掉的那条记忆的 id（任务开头【用户让记住的事】里有）"),
+  content: z.string().trim().max(120).optional().describe("那条记忆说的是什么，请用户确认时给他看"),
 }).strict();
 
 const memoryForgetTool: AgentTaskTool<typeof memoryForgetSchema> = {
@@ -435,7 +438,7 @@ const memoryForgetTool: AgentTaskTool<typeof memoryForgetSchema> = {
   description: "忘掉之前记住的一件事。",
   schema: memoryForgetSchema,
   usesNode: false,
-  label: () => "忘掉一条记忆",
+  label: (args) => (args?.content ? `忘掉「${args.content.slice(0, 40)}」` : "忘掉一条记忆"),
   async execute(args, ctx) {
     const memories = await personalAgentStore.listMemories(ctx.userId);
     if (!memories.some((item) => item.id === args.id)) return { ok: false, errorCode: "NOT_FOUND", message: "没有这条记忆" };

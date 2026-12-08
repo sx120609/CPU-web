@@ -18,6 +18,13 @@
           <small>{{ watching ? howText : "点这里选多久找你一次" }}</small>
         </span>
       </button>
+      <button type="button" class="xj-side-card is-plain" :disabled="!thread" @click="openSettings('abilities')">
+        <SjIcon name="shield" class="xj-side-icon" />
+        <span>
+          <b>它能做的事</b>
+          <small>哪些直接做、哪些先问你，跟进和操作记录</small>
+        </span>
+      </button>
 
       <div class="at-side-list">
         <section v-for="group in noticeGroups" :key="group.label">
@@ -117,6 +124,7 @@
         </div>
 
         <div class="at-dock">
+          <AgentApprovals :watch-key="thread.items.length" @changed="reload" />
           <div v-if="!canChat" class="at-setup-hint">
             <span>跟拾小间聊天要用你自己在{{ thread.key?.relayName || "中转站" }}的额度，先把密钥接上。</span>
             <button type="button" class="at-btn" @click="openSettings('key')">去接上</button>
@@ -168,6 +176,7 @@ import { searchApi, type AssistantToday as AssistantTodayData } from "@/api/sear
 import SjIcon from "./SjIcon.vue";
 import AssistantToday from "./AssistantToday.vue";
 import XiaojianMark from "./XiaojianMark.vue";
+import AgentApprovals from "./AgentApprovals.vue";
 
 const props = defineProps<{
   docked?: boolean;
@@ -180,7 +189,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: "close"): void;
   (event: "tasks"): void;
-  (event: "settings", section: "" | "proactive" | "key"): void;
+  (event: "settings", section: "" | "proactive" | "key" | "abilities"): void;
 }>();
 
 const router = useRouter();
@@ -319,7 +328,7 @@ async function start() {
   }
 }
 
-function openSettings(section: "" | "proactive" | "key") {
+function openSettings(section: "" | "proactive" | "key" | "abilities") {
   sideOpen.value = false;
   emit("settings", section);
 }
@@ -461,6 +470,8 @@ onBeforeUnmount(() => {
 
 .xj-side-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border-radius: 12px; background: var(--cpu-card); box-shadow: 0 0 0 0.5px var(--cpu-border-soft); text-align: left; transition: background-color 0.2s; }
 .xj-side-card:disabled { opacity: 0.6; }
+.xj-side-card.is-plain { margin-top: 6px; }
+.xj-side-icon { flex: none; width: 28px; color: var(--cpu-text-secondary); font-size: 15px; }
 .xj-side-mark { width: 30px; height: 30px; }
 .xj-side-card span { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.4; }
 .xj-side-card b { font-size: 13px; font-weight: 500; }

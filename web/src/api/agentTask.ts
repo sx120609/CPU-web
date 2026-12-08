@@ -1,5 +1,5 @@
 import { request, type RequestOptions } from "./request";
-import { buildSseHeaders, consumeSseResponse } from "./search";
+import { buildSseHeaders, consumeSseResponse, type PersonalAgentProposal } from "./search";
 
 /** 拾间AI 任务：交给它一件要做很多步的事，它在后台做，做完交一份成果。 */
 
@@ -177,6 +177,64 @@ export interface XiaojianThread {
   pending: AgentTask | null;
   key: { enabled: boolean; hasKey: boolean; platform: boolean; relayName: string } | null;
 }
+/** 拾小间能做的事：每一类选直接做、先问我或不许做。 */
+export type AgentPermissionLevel = "allow" | "ask" | "deny";
+export interface AgentPermissionCategory {
+  key: string;
+  title: string;
+  detail: string;
+  choices: AgentPermissionLevel[];
+  default: AgentPermissionLevel;
+  level: AgentPermissionLevel;
+}
+
+/** 等你确认的一件事。proposal 不为空的（发帖、私信…）在卡片里确认后由你的浏览器发出。 */
+export interface AgentApproval {
+  id: string;
+  taskId: string;
+  tool: string;
+  category: string;
+  categoryTitle: string;
+  label: string;
+  args: Record<string, unknown>;
+  proposal: PersonalAgentProposal | null;
+  status: "pending" | "done" | "failed" | "denied" | "expired";
+  result: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** 操作记录里的一条。 */
+export interface AgentAction {
+  id: number;
+  taskId: string;
+  source: string;
+  sourceName: string;
+  tool: string;
+  category: string;
+  categoryTitle: string;
+  label: string;
+  status: "done" | "failed" | "asked" | "approved" | "denied" | "blocked" | "expired";
+  detail: string;
+  at: string;
+}
+
+/** 一件跨天跟进的事。 */
+export interface AgentFollowUp {
+  id: string;
+  topic: string;
+  how: string;
+  intervalHours: number;
+  until: string;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  lastSeen: string;
+  lastError: string;
+  runs: number;
+  status: "active" | "done" | "stopped" | "expired";
+  createdAt: string;
+}
+
 export interface AgentTaskScheduleInput extends AgentTaskCreateInput { kind: "daily" | "weekly"; timeOfDay: string; weekdays: number[] }
 
 const KEY_SOURCE_STORAGE = "cpu-agent-task-key-source";
@@ -240,6 +298,22 @@ export const agentTaskApi = {
   updateSchedule: (id: string, patch: Partial<Pick<AgentTaskSchedule, "enabled" | "goal" | "kind" | "timeOfDay" | "weekdays" | "tokenLimit">>, options?: RequestOptions) =>
     request.put<{ schedule: AgentTaskSchedule }>(`${base}/schedules/${encodeURIComponent(id)}`, patch, options),
   removeSchedule: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/schedules/${encodeURIComponent(id)}`, options),
+
+  permissions: (options?: RequestOptions) => request.get<{ categories: AgentPermissionCategory[] }>(`${base}/permissions`, undefined, { ...quiet, ...options }),
+  setPermissions: (levels: Record<string, AgentPermissionLevel>, options?: RequestOptions) =>
+    request.put<{ categories: AgentPermissionCategory[] }>(`${base}/permissions`, { levels }, options),
+  approvals: (taskId = "", options?: RequestOptions) =>
+    request.get<{ approvals: AgentApproval[] }>(`${base}/approvals`, taskId ? { task: taskId } : undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
+  approve: (id: string, options?: RequestOptions) =>
+    request.post<{ approval: AgentApproval; ok: boolean; message: string }>(`${base}/approvals/${encodeURIComponent(id)}/approve`, {}, { timeout: 150_000, ...options }),
+  deny: (id: string, options?: RequestOptions) => request.post<{ approval: AgentApproval }>(`${base}/approvals/${encodeURIComponent(id)}/deny`, {}, options),
+  /** 卡片类的发完了（或者没发成）：回报一声，进操作记录，也告诉拾小间。 */
+  approvalDone: (id: string, input: { ok: boolean; summary?: string }, options?: RequestOptions) =>
+    request.post<{ approval: AgentApproval }>(`${base}/approvals/${encodeURIComponent(id)}/done`, { ok: input.ok, summary: input.summary ?? "" }, options),
+  actions: (options?: RequestOptions) => request.get<{ actions: AgentAction[] }>(`${base}/actions`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
+  followUps: (options?: RequestOptions) => request.get<{ followUps: AgentFollowUp[] }>(`${base}/follow-ups`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
+  setFollowUp: (id: string, status: "active" | "stopped", options?: RequestOptions) =>
+    request.put<{ followUp: AgentFollowUp }>(`${base}/follow-ups/${encodeURIComponent(id)}`, { status }, options),
 };
 
 /** 给人看的 token 数：8600、1.2 万、356 万。 */

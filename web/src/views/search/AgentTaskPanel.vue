@@ -269,6 +269,8 @@
             </ol>
           </details>
 
+          <AgentApprovals v-if="current" :task-id="current.id" :watch-key="steps.length" />
+
           <div v-if="!sourceReady && !current" class="at-setup-hint">
             <span>任务用你自己在{{ options.relay.name }}的额度调用模型，先把密钥接上。</span>
             <button type="button" class="at-btn" @click="openSettings('key')">去接上</button>
@@ -332,6 +334,7 @@ import { getDesktopBridge } from "@/utils/clientInfo";
 import { useDesktopNode } from "@/utils/desktopNode";
 import SjIcon from "./SjIcon.vue";
 import RelayModelSheet from "./RelayModelSheet.vue";
+import AgentApprovals from "./AgentApprovals.vue";
 import { useRelayModels } from "./useRelayModels";
 
 const props = defineProps<{
@@ -348,7 +351,7 @@ const emit = defineEmits<{
   /** 进行中的任务数变了，页面上的入口据此显示提示。 */
   (event: "active", count: number): void;
   /** 打开统一的设置面板；section 是先滚到哪一节。 */
-  (event: "settings", section: "" | "proactive" | "key"): void;
+  (event: "settings", section: "" | "proactive" | "key" | "abilities"): void;
   /** 切到拾小间。 */
   (event: "xiaojian"): void;
 }>();
@@ -547,8 +550,12 @@ const planDone = computed(() => plan.value.filter((entry) => entry.state === "do
 const planCurrent = computed(() => plan.value.find((entry) => entry.state === "doing")?.text ?? plan.value.find((entry) => entry.state === "todo")?.text ?? "");
 
 function workSummary(item: Extract<Item, { type: "work" }>) {
-  const failed = item.rows.filter((step) => step.kind === "tool" && (step.status === "error" || step.status === "blocked")).length;
-  return failed ? `做了 ${item.tools} 步，其中 ${failed} 步没成` : `做了 ${item.tools} 步`;
+  const tools = item.rows.filter((step) => step.kind === "tool");
+  // 设成“先问我”的那几步没做，是在等你点同意，不算没成
+  const asking = tools.filter((step) => step.status === "blocked" && step.detail === "等你确认").length;
+  const failed = tools.filter((step) => step.status === "error" || step.status === "blocked").length - asking;
+  const parts = [failed ? `${failed} 步没成` : "", asking ? `${asking} 步等你确认` : ""].filter(Boolean);
+  return parts.length ? `做了 ${item.tools} 步，其中 ${parts.join("、")}` : `做了 ${item.tools} 步`;
 }
 
 function rowClass(step: AgentTaskStep) {
@@ -557,6 +564,7 @@ function rowClass(step: AgentTaskStep) {
 
 function rowIcon(step: AgentTaskStep) {
   if (step.kind === "system") return "info";
+  if (step.status === "blocked" && step.detail === "等你确认") return "shield";
   if (step.status === "error" || step.status === "blocked") return "x";
   const tool = step.tool;
   if (tool === "notify_me") return "up";
@@ -1207,7 +1215,7 @@ async function removeSchedule(item: AgentTaskSchedule) {
 }
 
 // ------------------------------------------------------------------ 设置
-function openSettings(section: "" | "proactive" | "key" = "") {
+function openSettings(section: "" | "proactive" | "key" | "abilities" = "") {
   sideOpen.value = false;
   menu.value = "";
   emit("settings", section);

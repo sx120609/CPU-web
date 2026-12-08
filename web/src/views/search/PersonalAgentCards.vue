@@ -508,7 +508,10 @@ async function loadCardContext(list: PersonalAgentProposal[]) {
       // 模型给的校区不在列表里时留空让用户选，不发出列表外的校区名。
       list.forEach((proposal, idx) => {
         const draft = drafts[idx];
-        if (proposal.type === "lostfound.post" && draft && !campusOptions.value.includes(draft.campus)) draft.campus = "";
+        if (proposal.type !== "lostfound.post" || !draft || campusOptions.value.includes(draft.campus)) return;
+        // “江宁”这种简写对上唯一一个“江宁校区”就用它
+        const near = draft.campus ? campusOptions.value.filter((campus) => campus.includes(draft.campus)) : [];
+        draft.campus = near.length === 1 ? near[0] : "";
       });
     }).catch(() => undefined));
   }
