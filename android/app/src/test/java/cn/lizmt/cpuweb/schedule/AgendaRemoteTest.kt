@@ -117,7 +117,9 @@ class AgendaRemoteTest {
             todo("late0001", "2026-10-20"), todo("timed001", "2026-10-20", "09:00"), todo("done0001", "2026-10-20", done = true),
             todo("today001", "2026-10-26"),
         )
-        assertEquals(listOf("late0001", "late0002", "undated01", "undated02"), openTodos(items, today).map { it.id })
+        // A to-do with a time stays owed past its day (iOS 4.22); an event with one is over.
+        val event = cn.lizmt.cpuweb.schedule.agenda.AgendaItem("event001", cn.lizmt.cpuweb.schedule.agenda.AgendaKind.Event, "讲座", "2026-10-21", "14:00")
+        assertEquals(listOf("late0001", "timed001", "late0002", "undated01", "undated02"), openTodos(items + event, today).map { it.id })
     }
 
     @Test

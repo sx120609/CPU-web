@@ -503,6 +503,12 @@ class WebSession(
         JSONObject().put("payload", payload), if (payload.optString("action") == "extract") 130_000 else 30_000,
     )
 
+    /** 考试安排 (`CPUTimeNativeExams`, see web/src/utils/nativeExamsBridge.ts); `{ missing: true }` on an older site. */
+    suspend fun exams(payload: JSONObject): String? = call(
+        "var run=window.CPUTimeNativeExams;if(typeof run!=='function')return {missing:true};return await run(args.payload);",
+        JSONObject().put("payload", payload), 45_000,
+    )
+
     /** One share-code request (`CPUAndroidShares`): the reply is `{ data }` or `{ error, status }`. */
     suspend fun shares(payload: JSONObject): String? = call(
         "var run=window.CPUAndroidShares;if(typeof run!=='function')return {error:'共享课表尚未就绪，请稍后重试',status:0};" +

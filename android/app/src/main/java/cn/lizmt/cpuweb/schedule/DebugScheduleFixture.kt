@@ -73,6 +73,7 @@ object DebugScheduleFixture {
         "tools" -> ScheduleSheet.Tools
         "share" -> ScheduleSheet.Share
         "alarms" -> ScheduleSheet.Alarms
+        "exams" -> ScheduleSheet.Exams()
         "overlay" -> ScheduleSheet.Overlay
         "guide" -> ScheduleSheet.Guide
         "agendaNew" -> ScheduleSheet.AgendaEdit(newAgendaDraft(java.time.LocalDate.now().toString(), "14:00"))
@@ -82,6 +83,20 @@ object DebugScheduleFixture {
     }
 
     /** Applies the screenshot extras of a debug launch. Nothing here runs in a release build. */
+    /** Sample exams around today, written the way 教务 writes them. */
+    internal fun sampleExams(): List<NativeExam> {
+        val today = java.time.LocalDate.now()
+        fun day(offset: Long) = today.plusDays(offset).toString()
+        val term = "2026-2027-1"
+        return listOf(
+            NativeExam("药理学", "${day(2)} 09:00-11:00", "江宁校区 E306", "23", "期末考试", semester = term),
+            NativeExam("有机化学", "${day(5)}(14:00-16:00)", "江宁校区 D201", "8", "期末考试", semester = term),
+            NativeExam("大学英语 III", "${day(9)} 08:30~10:30", "江宁校区 A101", "", "期末考试", semester = term),
+            NativeExam("物理化学", "", "", "", "重修", semester = term),
+            NativeExam("高等数学", "${day(-6)} 09:00-11:00", "江宁校区 E101", "41", "期中考试", semester = term),
+        )
+    }
+
     /** Sample 日程 around today, the same set as 药大拾间 NEXT's fixture. */
     private fun sampleAgenda(): List<cn.lizmt.cpuweb.schedule.agenda.AgendaItem> {
         val today = java.time.LocalDate.now()
@@ -97,12 +112,16 @@ object DebugScheduleFixture {
             item("debugagenda05", "羽毛球", wednesday.toString(), "19:00", "20:30", "体育馆", cn.lizmt.cpuweb.schedule.agenda.AgendaRepeat.Weekly),
             // At the same time as Wednesday's classes: a bar on the class's border, and listed in its quick look.
             item("debugagenda06", "生物化学小测", wednesday.toString(), "08:20", "08:40", "药学楼 105"),
+            // The 药理学 exam of debugExams, added from the Web's 考试 tab: drawn once, as this 日程.
+            item("exdebug000001", "考试：药理学 @江宁校区 E306", today.plusDays(2).toString(), "09:00", "11:00", "江宁校区 E306"),
         )
     }
 
     fun configure(activity: MainActivity, intent: Intent) {
         intent.getStringExtra("debugStyle")?.let { activity.style.selectVisualStyle(ScheduleVisualStyle.fromId(it)) }
         if (intent.getBooleanExtra("debugAgenda", false)) activity.agenda.debugSeed(sampleAgenda())
+        // "debugExams true": sample exams from 教务, one of them also added as a 日程 (shown once).
+        if (intent.getBooleanExtra("debugExams", false)) activity.exams.debugSeed(sampleExams())
         // "debugBackground /data/local/tmp/x.jpg" (and debugBackgroundDark): a photo for that appearance, framed if
         // "debugBackgroundFrame true", as if just picked (the settings sheet then opens its framing).
         listOf(false to "debugBackground", true to "debugBackgroundDark").forEach { (dark, extra) ->

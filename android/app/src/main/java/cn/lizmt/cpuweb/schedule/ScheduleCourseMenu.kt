@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Info
@@ -374,4 +375,5 @@ internal object CourseMenuIcons {
     val cancel = Icons.Rounded.Block
     val restore = Icons.AutoMirrored.Rounded.Undo
     val agenda = Icons.Rounded.Add
+    val homework = Icons.AutoMirrored.Outlined.Assignment
 }

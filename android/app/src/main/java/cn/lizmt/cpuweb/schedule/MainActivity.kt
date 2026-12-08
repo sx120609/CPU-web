@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity(), WebSessionHost {
     /** A dorm code from a link (or empty) for the timetable to open 宿舍课表 with; null when nothing is asked. */
     var dormRequest by mutableStateOf<String?>(null)
     lateinit var agenda: AgendaRemote
+    /** 考试安排 from 教务, drawn as read-only 日程; the 今天 page reads [NativeExams.upcoming]. */
+    lateinit var exams: NativeExams
     /** What the timetable opens next: a 日程, a new one or 日程与待办; it clears the request when it shows it. */
     var agendaRequest by mutableStateOf<AgendaRequest?>(null)
     private lateinit var clientStats: ClientStats
@@ -202,6 +204,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         shell = ShellCoordinator(lifecycleScope, web, schedule)
         shell.onOpenDorm = { page -> openDormSchedule(page) }
         agenda =AgendaRemote(this, lifecycleScope) { web.agenda(it) }
+        exams = NativeExams(this, lifecycleScope) { web.exams(it) }
         web.onAgendaChanged = { agenda.refresh(force = true) }
         web.onOpenAgenda = { raw ->
             val json = runCatching { org.json.JSONObject(raw) }.getOrNull()
@@ -215,7 +218,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         removeAgendaReminderLeftovers(preferences)
         // The 日程 widget draws from the list the app keeps; ticks made on it are saved once the site answers.
         lifecycleScope.launch {
-            snapshotFlow { agenda.items to agenda.available }.collectLatest {
+            snapshotFlow { Triple(agenda.items, agenda.available, exams.exams) }.collectLatest {
                 delay(300)
                 AgendaWidgetProvider.syncPending(this@MainActivity, agenda)
                 AgendaWidgetProvider.updateAll(this@MainActivity)
@@ -226,9 +229,11 @@ class MainActivity : ComponentActivity(), WebSessionHost {
                 if (!ready) return@collectLatest
                 if (!authenticated) {
                     agenda.clear()
+                    exams.clear()
                     return@collectLatest
                 }
                 agenda.refresh(force = true)
+                exams.refresh(force = true)
             }
         }
         clientStats = ClientStats(this, lifecycleScope) {
@@ -331,7 +336,8 @@ class MainActivity : ComponentActivity(), WebSessionHost {
      * none) at [start] when [id] is null. 日程 live in the timetable, so it comes to the front.
      */
     fun openAgenda(id: String?, date: String?, start: String = "") {
-        agendaRequest = AgendaRequest(id = id.orEmpty(), date = date.orEmpty().takeIf { it.length == 10 }.orEmpty(), start = start)
+        agendaRequest = if (id != null && ExamRules.isExam(id)) AgendaRequest(exam = id)
+        else AgendaRequest(id = id.orEmpty(), date = date.orEmpty().takeIf { it.length == 10 }.orEmpty(), start = start)
         shell.showSchedule()
     }
 
@@ -447,6 +453,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         WidgetRefreshWatch.onResume(this)?.let { widgetMissNotice = it }
         if (reportsClientStats) clientStats.report()
         agenda.refresh()
+        exams.refresh()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

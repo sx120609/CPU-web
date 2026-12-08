@@ -88,6 +88,8 @@ data class AgendaRequest(
     val list: Boolean = false,
     /** A screenshot or notice shared to the app: a new item that 拾间AI fills from it. */
     val source: AgendaSource? = null,
+    /** 考试安排, with this exam (an `exam:` id) picked out when given. */
+    val exam: String? = null,
 )
 
 /** A blank 日程 on [date] (`yyyy-MM-dd`, empty for one without a day) starting at [start]. */
@@ -504,12 +506,17 @@ internal fun AgendaListSheet(
 
             AgendaSection("待办") {
                 val todos = openTodos(remote.items, today)
+                val now = LocalDateTime.now()
                 if (todos.isEmpty()) AgendaEmpty("没有待办")
                 todos.forEach { item ->
                     val day = AgendaItem.parseDate(item.date)
+                    // As iOS: 「10 月 23 日 周五 14:00」 over a red 「逾期 N 天」.
                     AgendaListRow(
-                        time = day?.let { agendaDayLabel(it, today) }.orEmpty(), late = day != null, done = false,
-                        title = item.title, detail = if (day != null) "已过日期，还没完成" else "",
+                        time = day?.let { cn.lizmt.cpuweb.schedule.agenda.AgendaRules.deadlineText(item.date, item.start, today) }.orEmpty(),
+                        late = day != null, done = false, title = item.title,
+                        detail = cn.lizmt.cpuweb.schedule.agenda.AgendaRules.overdueText(item, item.date, now)
+                            ?: if (day != null) "已过日期，还没完成" else "",
+                        lateDetail = day != null,
                         onToggle = { remote.toggle(AgendaOccurrence(item, day ?: today)) }, onOpen = { onEdit(item) },
                     )
                 }
@@ -523,10 +530,14 @@ internal fun AgendaListSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                     entries.forEach { occurrence ->
                         val item = occurrence.item
+                        // An open to-do says how long is left, or how overdue it is.
+                        val left = if (occurrence.done || item.kind != cn.lizmt.cpuweb.schedule.agenda.AgendaKind.Todo) null
+                        else cn.lizmt.cpuweb.schedule.agenda.AgendaRules.remainingText(item, day.toString(), LocalDateTime.now())
                         AgendaListRow(
                             time = if (!item.timed) "全天" else if (item.end.isNotEmpty()) "${item.start}–${item.end}" else item.start,
                             late = false, done = occurrence.done, title = item.title,
-                            detail = listOf(item.location, item.repeat.takeIf { it != AgendaRepeat.None }?.title.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
+                            lateDetail = left?.startsWith("逾期") == true,
+                            detail = listOfNotNull(left, item.location, item.repeat.takeIf { it != AgendaRepeat.None }?.title).filter { it.isNotBlank() }.joinToString(" · "),
                             onToggle = { remote.toggle(occurrence) }, onOpen = { onEdit(item) },
                         )
                     }
@@ -552,12 +563,9 @@ internal fun AgendaListSheet(
     }
 }
 
-/** What is still to do: undated to-dos and dated ones whose day has passed unticked (Web `agendaOpen`). */
-internal fun openTodos(items: List<AgendaItem>, today: LocalDate): List<AgendaItem> {
-    val candidates = items.filter { it.repeat == AgendaRepeat.None && !it.done }
-    val overdue = candidates.filter { !it.timed && AgendaItem.parseDate(it.date)?.isBefore(today) == true }.sortedBy { it.date }
-    return overdue + candidates.filter { !it.dated }.sortedBy { it.createdAt }
-}
+/** What is still to do (iOS 4.22): overdue to-dos stay, with a time or not, then undated ones. */
+internal fun openTodos(items: List<AgendaItem>, today: LocalDate): List<AgendaItem> =
+    cn.lizmt.cpuweb.schedule.agenda.AgendaRules.openTodos(items, today)
 
 /** Where to add from an empty period: a 日程 at its start, or a course in it. */
 @Composable
@@ -593,7 +601,7 @@ private fun AgendaEmpty(text: String) {
 }
 
 @Composable
-private fun AgendaListRow(time: String, late: Boolean, done: Boolean, title: String, detail: String, onToggle: () -> Unit, onOpen: () -> Unit) {
+private fun AgendaListRow(time: String, late: Boolean, done: Boolean, title: String, detail: String, lateDetail: Boolean = false, onToggle: () -> Unit, onOpen: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column {
         Row(
@@ -618,7 +626,7 @@ private fun AgendaListRow(time: String, late: Boolean, done: Boolean, title: Str
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Text(title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (done) TextDecoration.LineThrough else null)
-                if (detail.isNotEmpty()) Text(detail, fontSize = 12.sp, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail.isNotEmpty()) Text(detail, fontSize = 12.sp, color = if (lateDetail) scheme.error else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))

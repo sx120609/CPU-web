@@ -37,7 +37,7 @@ object AgendaWidgetRules {
     data class Toggle(val id: String, val date: String, val done: Boolean)
 
     fun entries(items: List<AgendaItem>, today: LocalDate, toggles: List<Toggle> = emptyList(), days: Int = 14): List<Entry> {
-        fun done(item: AgendaItem, day: String): Boolean =
+        fun done(item: AgendaItem, day: String): Boolean = if (ExamRules.isExam(item.id)) false else
             toggles.lastOrNull { it.id == item.id && (it.date == day || item.repeat == AgendaRepeat.None) }?.done ?: item.isDoneOn(day)
         val overdue = items.filter { it.kind == AgendaKind.Todo && it.repeat == AgendaRepeat.None && it.dated }
             .mapNotNull { item -> AgendaItem.parseDate(item.date)?.takeIf { it.isBefore(today) }?.let { item to it } }
@@ -142,7 +142,9 @@ class AgendaWidgetProvider : AppWidgetProvider() {
 
         private fun render(context: Context, manager: AppWidgetManager, id: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_agenda)
-            val (_, items) = AgendaRemote.readCache(context)
+            val (_, own) = AgendaRemote.readCache(context)
+            // 教务's exams still ahead are listed too, read-only.
+            val items = own + NativeExams.cachedAgendaItems(context, own)
             val entries = AgendaWidgetRules.entries(items, LocalDate.now(), pending(context))
             val open = PendingIntent.getActivity(
                 context, 4100, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
@@ -182,7 +184,10 @@ class AgendaWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(meta, if (entry.overdue) 0xFFE5484D.toInt() else context.getColor(R.color.widget_secondary_text))
                 val toggle = Intent(context, AgendaWidgetProvider::class.java).setAction(ACTION_TOGGLE)
                     .putExtra(EXTRA_ID, entry.id).putExtra(EXTRA_DATE, entry.date).putExtra(EXTRA_DONE, !entry.done)
-                views.setOnClickPendingIntent(check, PendingIntent.getBroadcast(
+                // An exam cannot be ticked off: no circle, the row opens the app.
+                val exam = ExamRules.isExam(entry.id)
+                views.setViewVisibility(check, if (exam) View.INVISIBLE else View.VISIBLE)
+                views.setOnClickPendingIntent(check, if (exam) open else PendingIntent.getBroadcast(
                     context, (entry.id + entry.date).hashCode(), toggle,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ))

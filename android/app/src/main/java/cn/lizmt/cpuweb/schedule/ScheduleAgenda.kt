@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -47,6 +48,14 @@ import androidx.compose.ui.unit.sp
 import cn.lizmt.cpuweb.schedule.agenda.AgendaItem
 import cn.lizmt.cpuweb.schedule.agenda.AgendaKind
 import cn.lizmt.cpuweb.schedule.agenda.AgendaOccurrence
+import cn.lizmt.cpuweb.schedule.agenda.AgendaRules
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import java.time.LocalDate
 import kotlin.math.min
 
@@ -69,8 +78,6 @@ internal val LocalScheduleAgenda = staticCompositionLocalOf<ScheduleAgendaLayer?
 /** Items placed at a time, the ones a grid column draws. */
 private fun timed(occurrences: List<AgendaOccurrence>) = occurrences.filter { it.item.timed }
 
-/** How long an item without an end takes up on the grid, so it can be read and tapped. */
-private const val UNTIMED_SPAN_MINUTES = 45
 
 /**
  * Where a clock time falls down a grid of `rowHeight` periods `gap` apart: inside a
@@ -97,65 +104,194 @@ internal fun agendaOffset(minutes: Int, periods: List<SchedulePeriod>, rowHeight
 
 
 /**
- * The day's timed items over one week column. An item clear of classes spans
- * the column; one that overlaps a class keeps to the right edge so the class
- * stays readable beside it.
+ * The day's timed items over one week column, placed as iOS 4.22 (NapTable) does
+ * ([AgendaRules.chips]): an item that starts during a class is a count on that class's
+ * card, so the class stays readable; the rest are cards in the free time between the
+ * classes that never cover one. Cards that cover each other too much share one cell,
+ * which opens a list. Ticked items leave the grid (the day list and the month keep them).
  */
 @Composable
 internal fun AgendaColumnChips(date: String, blocks: List<PlacedBlock>, periods: List<SchedulePeriod>, columnWidth: Dp, rowHeight: Float, gap: Float) {
     val layer = LocalScheduleAgenda.current ?: return
     val items = timed(layer.on(date))
     if (items.isEmpty()) return
+    val rows = agendaRows(periods)
+    val chips = AgendaRules.chips(items, rows, rowHeight, gap, blocks.map { it.startSlot..it.endSlot })
+    if (chips.isEmpty()) return
+    var group by remember { mutableStateOf<List<AgendaOccurrence>?>(null) }
+    fun open(entries: List<AgendaOccurrence>) {
+        if (entries.size == 1) layer.onOpen(entries[0].item) else group = entries
+    }
+    val step = rowHeight + gap
+    AgendaRules.attached(chips).forEach { (index, entries) ->
+        val block = blocks.getOrNull(index) ?: return@forEach
+        val laneWidth = columnWidth / block.lanes
+        val bottom = block.endSlot * step - gap
+        AgendaCourseBadge(
+            entries.size,
+            Modifier.offset(x = laneWidth * (block.lane + 1) - AgendaBadgeWidth - 2.dp, y = bottom.dp - AgendaBadgeHeight - 2.dp),
+        ) { open(entries) }
+    }
+    val wide = columnWidth >= 80.dp
+    chips.filter { !it.beside }.forEach { chip -> AgendaWeekCard(chip, rows, columnWidth, wide) { open(chip.entries) } }
+    group?.let { entries -> AgendaGroupDialog(entries, layer) { group = null } }
+}
+
+internal fun agendaRows(periods: List<SchedulePeriod>): List<AgendaRules.Row> = periods.mapNotNull { period ->
+    val start = ScheduleStyleTime.clockMinutes(period.startTime) ?: return@mapNotNull null
+    val end = ScheduleStyleTime.clockMinutes(period.endTime) ?: return@mapNotNull null
+    AgendaRules.Row(start, end)
+}
+
+private val AgendaBadgeWidth = 22.dp
+private val AgendaBadgeHeight = 13.dp
+
+/** 「日程图标＋条数」 at the foot of a class that has items starting during it. */
+@Composable
+private fun AgendaCourseBadge(count: Int, modifier: Modifier, onClick: () -> Unit) {
     val scope = LocalScheduleStyle.current
-    // Where each course is drawn, as the Web grid decides: an item pinned onto a class
-    // (one before the first period, say) keeps beside it too.
-    val courses = blocks.map { (it.startSlot - 1) * (rowHeight + gap) to it.endSlot * (rowHeight + gap) - gap }
-    val bottom = (periods.size * (rowHeight + gap) - gap).coerceAtLeast(0f)
-    items.forEach { occurrence ->
-        val item = occurrence.item
-        val start = AgendaItem.parseTime(item.start)?.let { it.hour * 60 + it.minute } ?: return@forEach
-        val end = AgendaItem.parseTime(item.end)?.let { it.hour * 60 + it.minute }?.takeIf { it > start } ?: (start + UNTIMED_SPAN_MINUTES)
-        val top = agendaOffset(start, periods, rowHeight, gap)
-        val height = (agendaOffset(end, periods, rowHeight, gap) - top).coerceAtLeast(20f).coerceAtMost((bottom - top).coerceAtLeast(20f))
-        val beside = courses.any { (from, to) -> from < top + height && top < to }
-        if (beside) {
-            // At the same time as a class: a thin bar on the class's right border, so its name is
-            // never covered. The class's quick look and the day view list the item.
-            val ink = if (scope.style == ScheduleVisualStyle.Paper || scope.style == ScheduleVisualStyle.Board) scope.ink else scope.themeText
-            Box(
-                Modifier.offset(x = columnWidth - AgendaBarWidth - 0.5.dp, y = top.dp).width(AgendaBarWidth).height(height.dp)
-                    .clickable { layer.onOpen(item) }
-                    .semantics { contentDescription = "日程，${item.start}，${item.title}" + (if (occurrence.done) "，已完成" else "") }
-                    .padding(vertical = 3.dp).clip(CircleShape).background(ink.copy(alpha = if (occurrence.done) 0.3f else 0.75f)),
-            )
-            return@forEach
-        }
-        val width = columnWidth - 2.dp
-        val x = 1.dp
-        // The style's typeface, corners, ink and alignment, as its classes have; the dashed
-        // outline tells an item from a class.
-        val style = scope.style
-        val ink = if (style == ScheduleVisualStyle.Paper || style == ScheduleVisualStyle.Board) scope.ink else scope.themeText
-        Box(
-            Modifier.offset(x = x, y = top.dp).width(width).height(height.dp).agendaChip(occurrence.done)
-                .clickable { layer.onOpen(item) }
-                .semantics { contentDescription = "日程，${item.title}，${item.start}" + (if (item.end.isNotEmpty()) " 至 ${item.end}" else "") + (if (occurrence.done) "，已完成" else "") }
-                .padding(horizontal = 3.dp, vertical = 2.dp),
-            contentAlignment = if (style.centered) Alignment.TopCenter else Alignment.TopStart,
-        ) {
+    val ink = if (scope.style == ScheduleVisualStyle.Paper || scope.style == ScheduleVisualStyle.Board) scope.ink else scope.themeText
+    Row(
+        modifier.width(AgendaBadgeWidth).height(AgendaBadgeHeight).clip(CircleShape)
+            .background(scope.canvas ?: LocalScheduleColors.current.surface)
+            .background(ink.copy(alpha = 0.14f))
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "同时有 $count 条日程" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.EventNote, contentDescription = null, tint = ink, modifier = Modifier.size(9.dp))
+        Spacer(Modifier.width(1.dp))
+        Text("$count", fontSize = 8.sp, lineHeight = 9.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
+    }
+}
+
+/**
+ * One card in free time: its time on the first line, then up to two lines of title.
+ * Minimal and grid draw a folded sticky note (minimal folds the bottom corner, grid the
+ * top one, with an edge); the other styles a dashed frame. A merged cell reads
+ * 「N 条日程」 with a dot at the edge where each item starts.
+ */
+@Composable
+private fun AgendaWeekCard(chip: AgendaRules.Chip, rows: List<AgendaRules.Row>, columnWidth: Dp, wide: Boolean, onClick: () -> Unit) {
+    val scope = LocalScheduleStyle.current
+    val colors = LocalScheduleColors.current
+    val style = scope.style
+    val ink = if (style == ScheduleVisualStyle.Paper || style == ScheduleVisualStyle.Board) scope.ink else scope.themeText
+    val note = style == ScheduleVisualStyle.Minimal || style == ScheduleVisualStyle.Grid
+    val merged = chip.entries.size > 1
+    val first = chip.entries[0].item
+    val width = columnWidth - 2.dp
+    val height = chip.height.coerceAtLeast(12f).dp
+    val shape = if (note) Modifier.agendaNote(style == ScheduleVisualStyle.Grid) else Modifier.agendaChip(false)
+    Box(
+        Modifier.offset(x = 1.dp, y = chip.y.dp).width(width).height(height)
+            .then(if (note && merged) Modifier.drawBehind {
+                // The next note peeks out behind, tilted down to the right.
+                drawRoundRect(ink.copy(alpha = 0.22f), topLeft = Offset(2.dp.toPx(), 2.dp.toPx()), size = size,
+                    cornerRadius = CornerRadius(4.dp.toPx()))
+            } else Modifier)
+            .then(shape)
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = if (merged) "${chip.entries.size} 条日程，" + chip.entries.joinToString("，") { "${it.item.start} ${it.item.title}" }
+                else "日程，${first.title}，${first.start}" + (if (first.end.isNotEmpty()) " 至 ${first.end}" else "")
+            }
+            .padding(start = 3.dp, end = if (merged && !note) 6.dp else 3.dp, top = 2.dp, bottom = 2.dp),
+        contentAlignment = if (style.centered) Alignment.TopCenter else Alignment.TopStart,
+    ) {
+        val align = if (style.centered) TextAlign.Center else TextAlign.Start
+        val lines = ((chip.height - 13f) / 11f).toInt().coerceIn(0, 2)
+        Column(horizontalAlignment = if (style.centered) Alignment.CenterHorizontally else Alignment.Start) {
             Text(
-                (if (occurrence.done) "✓ " else "") + item.title,
-                fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, fontFamily = scope.textFamily,
-                color = ink, textAlign = if (style.centered) TextAlign.Center else TextAlign.Start,
-                maxLines = (height / 11f).toInt().coerceAtLeast(1), overflow = TextOverflow.Ellipsis,
-                textDecoration = if (occurrence.done) TextDecoration.LineThrough else null,
+                if (merged) "${chip.entries.size} 条日程" else AgendaRules.chipCaption(first, rows, wide),
+                fontSize = 8.sp, lineHeight = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, fontFamily = scope.textFamily,
+                color = ink.copy(alpha = 0.8f), textAlign = align, maxLines = 1, overflow = TextOverflow.Clip, softWrap = false,
             )
+            if (lines > 0) Text(
+                if (merged) chip.entries.joinToString("、") { it.item.title } else first.title,
+                fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, fontFamily = scope.textFamily,
+                color = if (style.course == StyleCourse.Departure) scope.ink else colors.text.takeIf { note } ?: ink,
+                textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (merged && !note) {
+        // Where each item of a merged cell really starts, on the cell's right edge.
+        chip.marks.forEach { mark ->
+            val y = (mark - chip.y).coerceIn(2f, chip.height - 6f)
+            Box(Modifier.offset(x = width - 3.dp, y = (chip.y + y).dp).size(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.8f)))
         }
     }
 }
 
-/** The width of the bar an item at the same time as a class is drawn as. */
-internal val AgendaBarWidth = 4.dp
+/** A sticky note: a wash of the theme with one corner folded over ([top] folds the top one and draws an edge). */
+@Composable
+private fun Modifier.agendaNote(top: Boolean): Modifier {
+    val scope = LocalScheduleStyle.current
+    val colors = LocalScheduleColors.current
+    val fill = scope.themeTint(if (scope.dark) 0.30f else 0.16f)
+    val fold = scope.themeTint(if (scope.dark) 0.55f else 0.36f)
+    val base = scope.canvas ?: colors.surface
+    val edge = scope.themeText.copy(alpha = 0.55f)
+    return clip(RoundedCornerShape(4.dp)).drawBehind {
+        val corner = 7.dp.toPx().coerceAtMost(size.minDimension / 2)
+        drawRect(base)
+        drawRect(fill)
+        val path = androidx.compose.ui.graphics.Path()
+        if (top) {
+            path.moveTo(size.width - corner, 0f); path.lineTo(size.width, corner); path.lineTo(size.width - corner, corner); path.close()
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(size.width - corner, 0f); lineTo(size.width, 0f); lineTo(size.width, corner); close() }, base)
+        } else {
+            path.moveTo(size.width - corner, size.height); path.lineTo(size.width, size.height - corner); path.lineTo(size.width - corner, size.height - corner); path.close()
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(size.width - corner, size.height); lineTo(size.width, size.height); lineTo(size.width, size.height - corner); close() }, base)
+        }
+        drawPath(path, fold)
+        if (top) {
+            val stroke = 1.dp.toPx()
+            drawRoundRect(edge, topLeft = Offset(stroke / 2, stroke / 2), size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(stroke))
+        }
+    }
+}
+
+/** The items of a merged cell or a class's count, one row each: tick it off, or open it. */
+@Composable
+private fun AgendaGroupDialog(entries: List<AgendaOccurrence>, layer: ScheduleAgendaLayer, onDismiss: () -> Unit) {
+    CpuAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${entries.size} 条日程") },
+        text = {
+            Column {
+                entries.forEach { entry ->
+                    val item = entry.item
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (ExamRules.isExam(item.id)) Icon(
+                            Icons.AutoMirrored.Outlined.Assignment, contentDescription = null, tint = LocalScheduleStyle.current.themeText,
+                            modifier = Modifier.size(28.dp).padding(4.dp),
+                        ) else Icon(
+                            if (entry.done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = if (entry.done) "${item.title}，已完成" else "完成${item.title}",
+                            tint = LocalScheduleStyle.current.themeText,
+                            modifier = Modifier.size(28.dp).clip(CircleShape).clickable { layer.onToggle(entry); onDismiss() }.padding(3.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onDismiss(); layer.onOpen(item) }.padding(vertical = 4.dp)) {
+                            Text(item.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                textDecoration = if (entry.done) TextDecoration.LineThrough else null)
+                            Text(
+                                listOf(if (item.end.isNotEmpty()) "${item.start}–${item.end}" else item.start, item.location).filter { it.isNotBlank() }.joinToString(" · "),
+                                fontSize = 12.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
 
 /** The rules of 日程 around a class, free of Compose so they run in a unit test. */
 object AgendaCourseRules {
@@ -320,7 +456,10 @@ internal fun AgendaDayStrip(date: String) {
                     fontSize = 12.sp, lineHeight = 15.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, color = scope.themeText,
                     modifier = Modifier.width(textWidth(84.dp)), maxLines = 1, softWrap = false,
                 )
-                run {
+                if (ExamRules.isExam(item.id)) {
+                    Icon(Icons.AutoMirrored.Outlined.Assignment, contentDescription = "考试", tint = scope.themeText, modifier = Modifier.size(28.dp).padding(5.dp))
+                    Spacer(Modifier.width(4.dp))
+                } else run {
                     Box(
                         Modifier.size(28.dp).clip(CircleShape).clickable { layer.onToggle(occurrence) }
                             .semantics { contentDescription = if (occurrence.done) "标为未完成" else "标为完成" },

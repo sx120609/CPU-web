@@ -113,6 +113,10 @@ sealed interface ScheduleSheet {
     data object Share : ScheduleSheet
     /** 上课闹钟. */
     data object Alarms : ScheduleSheet
+    /** 考试安排, with one exam (its `exam:` id) picked out. */
+    data class Exams(val focus: String? = null) : ScheduleSheet
+    /** The whole of one day, from 「共 N 项」 under the month. */
+    data class MonthDay(val date: String) : ScheduleSheet
     /** 课表怎么用. */
     data object Guide : ScheduleSheet
 }
@@ -153,9 +157,16 @@ fun NativeScheduleScreen(activity: MainActivity) {
     androidx.compose.runtime.SideEffect { activity.style.appearanceDark = dark }
     // The user's own 日程 show in their own timetable, not in a shared one, and are edited right there.
     val agendaLayer = remember(activity) {
-        ScheduleAgendaLayer(activity.agenda::on, onOpen = { activity.openAgenda(it.id, null) }, onToggle = { activity.agenda.toggle(it) })
+        ScheduleAgendaLayer(
+            { day -> agendaWithExams(activity, day) }, onOpen = { activity.openAgenda(it.id, null) },
+            // An exam is 教务's, not something to tick off.
+            onToggle = { if (!ExamRules.isExam(it.item.id)) activity.agenda.toggle(it) },
+        )
     }
-    LaunchedEffect(Unit) { activity.agenda.refresh() }
+    LaunchedEffect(Unit) {
+        activity.agenda.refresh()
+        activity.exams.refresh()
+    }
     var shared by rememberSaveable { mutableStateOf(DebugScheduleFixture.openSharedCode) }
     // A widget or link opening the timetable lands on the user's own grid.
     val openRequests = store.openRequests
@@ -289,6 +300,7 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
             val asked = request ?: return@LaunchedEffect
             activity.agendaRequest = null
             sheet = when {
+                asked.exam != null -> ScheduleSheet.Exams(asked.exam)
                 asked.list -> ScheduleSheet.AgendaList
                 asked.id.isNotEmpty() -> activity.agenda.items.firstOrNull { it.id == asked.id }?.let { ScheduleSheet.AgendaEdit(it) }
                     ?: ScheduleSheet.AgendaList
@@ -386,6 +398,10 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
         val date = block.date
         val actions = mutableListOf<CourseMenuAction>()
         if (!course.isMovedOccurrence) actions += CourseMenuAction("编辑整门课", CourseMenuIcons.edit) { openEditor(block) }
+        // 记作业 (iOS 4.22): a to-do titled 「课程名：」, due when the course next meets.
+        if (activity.agenda.available) actions += CourseMenuAction("记作业", CourseMenuIcons.homework) {
+            sheet = ScheduleSheet.AgendaEdit(homeworkDraft(store, course.name, date.ifEmpty { today }))
+        }
         val changes = store.occurrenceChanges
         if (changes != null && OccurrenceRules.canChange(changes, store.calendar, date)) {
             val from = course.occurrenceFrom
@@ -541,6 +557,8 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
                             onCourse = ::openCourse,
                             onOpenDay = { date -> if (store.selectDate(date)) store.selectViewMode("day") },
                             onAddAgenda = { date -> sheet = ScheduleSheet.AgendaEdit(newAgendaDraft(date)) },
+                            onWholeDay = { date -> sheet = ScheduleSheet.MonthDay(date) },
+                            nowMinute = DebugScheduleFixture.pinnedNow ?: minute,
                         )
                     }
                 } else {
@@ -559,7 +577,7 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
             val agendaDay = cn.lizmt.cpuweb.schedule.agenda.AgendaItem.parseDate(meetingDate)
             val related = if (store.readOnly || current.partner || current.offWeek || agendaDay == null) null
             else AgendaCourseRules.related(
-                activity.agenda.on(agendaDay), block.course.name,
+                agendaWithExams(activity, agendaDay), block.course.name,
                 ScheduleStyleTime.clockMinutes(store.startTime(block)), ScheduleStyleTime.clockMinutes(store.endTime(block)),
             )
             CourseQuickLookSheet(
@@ -576,6 +594,13 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
                 else -> null
             },
             related = related,
+            homework = if (related == null) null else cn.lizmt.cpuweb.schedule.agenda.AgendaRules.homework(activity.agenda.items, block.course.name),
+            onOpenHomework = { sheet = ScheduleSheet.AgendaEdit(it) },
+            onToggleHomework = { item ->
+                cn.lizmt.cpuweb.schedule.agenda.AgendaItem.parseDate(item.date.ifEmpty { today })?.let {
+                    activity.agenda.toggle(cn.lizmt.cpuweb.schedule.agenda.AgendaOccurrence(item, it))
+                }
+            },
             onOpenAgenda = { sheet = ScheduleSheet.AgendaEdit(it.item) },
             onToggleAgenda = { activity.agenda.toggle(it) },
             onAddAgenda = if (related != null && activity.agenda.available) ({
@@ -637,6 +662,8 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
                         tool(ScheduleToolStyle.calendar, "导出整学期日历文件", "按停课、调课和调休，导入手机日历", action = { exportSemesterSchedule(activity, store) }),
                         tool(ScheduleToolStyle.calendar, "导出所选周日历", action = { exportSchedule(activity, store) }),
                         tool(ScheduleToolStyle.agenda, "日程与待办", "作业、考试和自己的安排", action = { sheet = ScheduleSheet.AgendaList }.takeIf { own }),
+                        tool(ScheduleToolStyle.exam, "考试安排", activity.exams.upcoming().firstOrNull()?.let { "${it.courseName} · ${it.countdown}" }
+                            ?: "期末、重修考试的时间和考场", action = { sheet = ScheduleSheet.Exams() }.takeIf { own && activity.exams.supported }),
                         tool(ScheduleToolStyle.alarm, "上课闹钟", "早课和午休后的第一节课前响铃", action = { sheet = ScheduleSheet.Alarms }.takeIf { own }),
                     ),
                     "一起看" to listOf(
@@ -675,7 +702,17 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
                 dismissButton = { TextButton(onClick = { sheet = null }) { Text("取消") } },
             )
         }
+        is ScheduleSheet.MonthDay -> CompositionLocalProvider(LocalScheduleStyle provides styleScope) {
+            MonthDaySheet(
+                store, current.date, layer, canAddAgenda = !store.readOnly && activity.agenda.available,
+                onCourse = ::openCourse,
+                onOpenDay = { date -> if (store.selectDate(date)) store.selectViewMode("day") },
+                onAddAgenda = { date -> sheet = ScheduleSheet.AgendaEdit(newAgendaDraft(date)) },
+                onDismiss = { if (sheet == current) sheet = null },
+            )
+        }
         ScheduleSheet.Alarms -> RoutineAlarmSheet(activity, onDismiss = { sheet = null })
+        is ScheduleSheet.Exams -> ExamListSheet(activity, current.focus, onDismiss = { if (sheet == current) sheet = null })
         ScheduleSheet.Guide -> ScheduleGuideSheet(style, together, onDismiss = { if (sheet == ScheduleSheet.Guide) sheet = null })
         ScheduleSheet.CommonFree -> CommonFreeSheet(
             activity, store,
@@ -1634,3 +1671,24 @@ internal fun courseAccessibility(block: CourseBlock): String =
 
 /** A frosted plate colour while a background photo is shown, else null (see [ScheduleSurface]). */
 internal val LocalScheduleGlass = staticCompositionLocalOf<Color?> { null }
+
+/** New homework for [course]: due at the course's next meeting after [after], else undated (iOS `homeworkDraft`). */
+internal fun homeworkDraft(store: ScheduleStore, course: String, after: String): cn.lizmt.cpuweb.schedule.agenda.AgendaItem {
+    val name = course.trim()
+    val next = store.completeSnapshot()?.let(ScheduleMeetings::make).orEmpty()
+        .filter { it.course.name.trim() == name && it.date > after }
+        .minWithOrNull(compareBy({ it.date }, { it.start }))
+    return cn.lizmt.cpuweb.schedule.agenda.AgendaRules.homeworkDraft("", name, next?.date.orEmpty(), next?.start.orEmpty())
+}
+
+/**
+ * The 日程 of [day] with 教务's exams still ahead merged in as read-only items, unless the
+ * user added that exam as a 日程 of their own (from the Web's 考试 tab or 加入日程 here).
+ */
+internal fun agendaWithExams(activity: MainActivity, day: java.time.LocalDate): List<cn.lizmt.cpuweb.schedule.agenda.AgendaOccurrence> {
+    val own = activity.agenda.on(day)
+    val exams = activity.exams.agendaItems(activity.agenda.items).filter { it.occursOn(day) }
+        .map { cn.lizmt.cpuweb.schedule.agenda.AgendaOccurrence(it, day) }
+    if (exams.isEmpty()) return own
+    return (own + exams).sortedWith(compareBy({ it.item.timed }, { it.item.start }, { it.item.createdAt }))
+}

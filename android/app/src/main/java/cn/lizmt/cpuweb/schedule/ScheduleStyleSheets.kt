@@ -72,6 +72,10 @@ internal fun CourseQuickLookSheet(
     onToggleAgenda: (cn.lizmt.cpuweb.schedule.agenda.AgendaOccurrence) -> Unit = {},
     /** Adds a 日程 at this meeting; null where 日程 cannot be added. */
     onAddAgenda: (() -> Unit)? = null,
+    /** 这门课的作业: open to-dos titled with the course's name (iOS 4.22); null hides the section. */
+    homework: List<cn.lizmt.cpuweb.schedule.agenda.AgendaItem>? = null,
+    onOpenHomework: (cn.lizmt.cpuweb.schedule.agenda.AgendaItem) -> Unit = {},
+    onToggleHomework: (cn.lizmt.cpuweb.schedule.agenda.AgendaItem) -> Unit = {},
 ) {
     val colors = LocalScheduleColors.current
     val course = block.course
@@ -141,6 +145,10 @@ internal fun CourseQuickLookSheet(
             Spacer(Modifier.height(12.dp))
             QuickLookAgenda(related, accent, colors.dark, onOpenAgenda, onToggleAgenda, onAddAgenda)
         }
+        if (!homework.isNullOrEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            QuickLookHomework(course.name, homework, accent, colors.dark, onOpenHomework, onToggleHomework)
+        }
         if (actions.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
             CourseQuickLookActions(actions, onDone = onDismiss)
@@ -189,6 +197,44 @@ private fun QuickLookAgenda(
                 Text(item.title, fontSize = 15.sp, maxLines = 2, color = if (entry.done) meta else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (entry.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
                 Text(if (!item.timed) "全天" else if (item.end.isNotEmpty()) "${item.start}–${item.end}" else item.start, fontSize = 12.sp, color = meta)
+            }
+        }
+    }
+}
+
+/** 这门课的作业: each still open, with when it is due, red once overdue. */
+@Composable
+private fun QuickLookHomework(
+    course: String, items: List<cn.lizmt.cpuweb.schedule.agenda.AgendaItem>, accent: Color, dark: Boolean,
+    onOpen: (cn.lizmt.cpuweb.schedule.agenda.AgendaItem) -> Unit,
+    onToggle: (cn.lizmt.cpuweb.schedule.agenda.AgendaItem) -> Unit,
+) {
+    val meta = MaterialTheme.colorScheme.onSurfaceVariant
+    val rules = cn.lizmt.cpuweb.schedule.agenda.AgendaRules
+    val now = java.time.LocalDateTime.now()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Outlined.Notes, contentDescription = null, tint = meta, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("这门课的作业 · ${items.size}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = meta)
+    }
+    Spacer(Modifier.height(8.dp))
+    items.forEach { item ->
+        val title = item.title.removePrefix(course.trim() + "：").removePrefix(course.trim() + ":").trim().ifEmpty { item.title }
+        val overdue = item.dated && rules.isOverdue(item, item.date, now)
+        val due = if (!item.dated) "未设日期" else "截止 · " + rules.deadlineText(item.date, item.start, now.toLocalDate()) + (if (overdue) " · 已逾期" else "")
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+                .background(accent.copy(alpha = if (dark) 0.16f else 0.08f)).clickable { onOpen(item) }.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                androidx.compose.material.icons.Icons.Rounded.RadioButtonUnchecked, contentDescription = "完成$title", tint = meta,
+                modifier = Modifier.size(22.dp).clip(CircleShape).clickable { onToggle(item) },
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 15.sp, maxLines = 2)
+                Text(due, fontSize = 12.sp, color = if (overdue) MaterialTheme.colorScheme.error else meta)
             }
         }
     }
