@@ -36,7 +36,9 @@ assert.equal(packageJson.name, "cpu-web-desktop", "安装目录名来自 name，
 
 // 旧痕迹清理
 assert.ok(nsh.startsWith("﻿"), "installer.nsh 必须带 BOM，否则中文按系统代码页解读成乱码");
-assert.equal(nsh.replace(/^﻿/, ""), nshSource.replace(/^﻿/, "").replace(/\r?\n/g, "\r\n"), "installer.nsh 要由 prepare-nsis 从源文件重新生成");
+// 换行符随检出平台变（macOS runner 上是 LF），只比内容；打包时 prepare-nsis 会再统一成 CRLF
+const lines = (text) => text.replace(/^﻿/, "").replace(/\r\n/g, "\n");
+assert.equal(lines(nsh), lines(nshSource), "installer.nsh 要由 prepare-nsis 从源文件重新生成");
 for (const macro of ["customInstall", "customUnInstall"]) {
   const body = nshSource.split(`!macro ${macro}`)[1]?.split("!macroend")[0] ?? "";
   assert.match(body, /DeleteRegKey HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\cpu-web-desktop"/, `${macro} 要删掉旧自装器的卸载项`);
