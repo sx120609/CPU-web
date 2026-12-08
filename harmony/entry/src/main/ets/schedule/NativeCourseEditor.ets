@@ -48,7 +48,7 @@ export interface CourseArrangementDraft {
   startTime: string;
   endTime: string;
 }
-interface HiddenCourse { key: string; label: string; }
+export interface HiddenCourse { key: string; label: string; }
 interface EditorReply {
   session?: string;
   hidden?: HiddenCourse[];
@@ -191,6 +191,10 @@ export class NativeCourseEditorModel {
   slots: number[] = [];
   slotStarts: string[] = [];
   slotEnds: string[] = [];
+  // Tells this model's requests apart from another model's answers (已删除的课程 keeps its own session).
+  idPrefix: string = 'editor';
+  // Told after every save, besides the timetable reload `attach` was given (已删除的课程 lists the rest then).
+  onSaved?: () => void;
   private requestId: string = '';
   private requestSequence: number = 0;
   private draftSequence: number = 0;
@@ -238,6 +242,13 @@ export class NativeCourseEditorModel {
     this.visible = true;
     this.submit('open');
   }
+  /** 已删除的课程: an edit session that only lists the hidden keys, with no course and no sheet of its own. */
+  openSession(store: NativeScheduleStore): void {
+    this.cancel();
+    this.semester = store.selectedSemester;
+    this.cells = store.result?.cells ?? [];
+    this.submit('open');
+  }
   submit(action: string, key: string = ''): void {
     if (this.busy || !this.requester) return;
     const resolved: CourseArrangementForm[] = [];
@@ -268,7 +279,7 @@ export class NativeCourseEditorModel {
     const run = courseSlotRuns(first.slots)[0] ?? [1, 1];
     this.busy = true;
     this.error = '';
-    this.requestId = `editor-${Date.now()}-${++this.requestSequence}`;
+    this.requestId = `${this.idPrefix}-${Date.now()}-${++this.requestSequence}`;
     this.timer = setTimeout(() => {
       this.requestId = '';
       this.busy = false;
@@ -290,7 +301,7 @@ export class NativeCourseEditorModel {
       const reply = JSON.parse(raw) as EditorReply;
       if (reply.error) { this.error = reply.error; return; }
       if (reply.priority) this.priorities?.(this.semester, reply.priority);
-      if (reply.saved) { this.visible = false; this.saved?.(); return; }
+      if (reply.saved) { this.visible = false; this.saved?.(); this.onSaved?.(); return; }
       this.session = reply.session ?? '';
       this.hidden = reply.hidden ?? [];
       if (reply.priority && this.original) {

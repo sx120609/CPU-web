@@ -54,6 +54,7 @@ import { NativeCourseBlock, NativeScheduleCell, NativeScheduleRequest, NativeSch
   SCHEDULE_ROW_HEIGHT_MAX, SCHEDULE_ROW_HEIGHT_MIN, SCHEDULE_ROW_HEIGHT_STEP, scheduleNormalizedRowHeight,
   scheduleNormalizedTextSize } from '../schedule/NativeScheduleStore';
 import { CourseEditorRequest, NativeCourseEditor, NativeCourseEditorModel } from '../schedule/NativeCourseEditor';
+import { NativeDeletedCourses } from '../schedule/NativeDeletedCourses';
 import { NativeAgendaModel } from '../schedule/NativeAgenda';
 import { NativeExamsModel } from '../schedule/NativeExams';
 import { NativeExamsSheet } from '../schedule/NativeExamsSheet';
@@ -148,6 +149,9 @@ struct Index {
   @State private overlayPickerVisible: boolean = false;
   // 找共同空闲.
   @State private commonFreeVisible: boolean = false;
+  // 已删除的课程, with an edit session of its own.
+  @State private deletedVisible: boolean = false;
+  @State private deletedEditor: NativeCourseEditorModel = new NativeCourseEditorModel();
   // 调整范围 of the light or dark background ('' while closed).
   @State private cropTarget: string = '';
   // A desktop shortcut that asked for something (today | agenda | free), handled once the page is up.
@@ -309,15 +313,12 @@ struct Index {
     this.dormModel.attach((request: DormRequest) => this.dormApi(request), (mark: string) => this.persistCouple('dorm', mark));
     // 对方的课表会在自己开着课表时更新。
     setInterval(() => { if (this.selectedTab === 2 && this.scheduleStore.result) void this.coupleModel.refresh(); }, 5 * 60 * 1000);
-    this.editorModel.attach((id: string, payload: CourseEditorRequest) => {
-      const requestId = JSON.stringify(id);
-      const request = JSON.stringify(payload);
-      void this.controller.runJavaScript(`
-        Promise.resolve(window.CPUHarmonyEditor?.(${request}) || { error: '课程编辑器尚未就绪，请重试' })
-          .then(value => window.CPUHarmony.editorResult(${requestId}, JSON.stringify(value)))
-          .catch(() => window.CPUHarmony.editorResult(${requestId}, JSON.stringify({error:'课程操作失败，请重试'})));
-      `).catch(() => this.editorModel.accept(id, '{"error":"网页会话尚未就绪"}'));
-    }, () => this.scheduleStore.load(true),
+    this.editorModel.attach((id: string, payload: CourseEditorRequest) => this.runEditor(this.editorModel, id, payload),
+      () => this.scheduleStore.load(true),
+      (semester: string, priority: Record<string, number>) => this.scheduleStore.setPriorities(semester, priority));
+    this.deletedEditor.idPrefix = 'deleted';
+    this.deletedEditor.attach((id: string, payload: CourseEditorRequest) => this.runEditor(this.deletedEditor, id, payload),
+      () => this.scheduleStore.load(true),
       (semester: string, priority: Record<string, number>) => this.scheduleStore.setPriorities(semester, priority));
     // 这次停课 / 调整这一次 / 恢复原安排, saved with the schedule edits through the page.
     this.scheduleStore.occurrenceSaver = async (request: NativeOccurrenceRequest): Promise<string> => {
@@ -472,7 +473,10 @@ struct Index {
         promptAction.showToast({ message: message || '卡片配置失败' });
       },
       onAppearanceChanged: (mode: string) => this.applyAppearance(mode, false),
-      onEditorResult: (id: string, payload: string) => this.editorModel.accept(id, payload),
+      onEditorResult: (id: string, payload: string) => {
+        this.editorModel.accept(id, payload);
+        this.deletedEditor.accept(id, payload);
+      },
       onAgendaResult: (id: string, payload: string) => this.agendaModel?.accept(id, payload),
       onAgendaChanged: () => this.agendaModel?.refresh(true),
       onOpenAgenda: (request: string) => this.openAgendaRequest(request),
@@ -1001,6 +1005,17 @@ struct Index {
     }
     AlertDialog.show({ title: '同一时间排了两门课', message: scheduleOverlapText(notice),
       confirm: { value: '知道了', action: () => undefined } });
+  }
+
+  // The course editor's requests go to the page's CPUHarmonyEditor; the answer comes back by id.
+  private runEditor(model: NativeCourseEditorModel, id: string, payload: CourseEditorRequest): void {
+    const requestId = JSON.stringify(id);
+    const request = JSON.stringify(payload);
+    void this.controller.runJavaScript(`
+      Promise.resolve(window.CPUHarmonyEditor?.(${request}) || { error: '课程编辑器尚未就绪，请重试' })
+        .then(value => window.CPUHarmony.editorResult(${requestId}, JSON.stringify(value)))
+        .catch(() => window.CPUHarmony.editorResult(${requestId}, JSON.stringify({error:'课程操作失败，请重试'})));
+    `).catch(() => model.accept(id, '{"error":"网页会话尚未就绪"}'));
   }
 
   // 叠加到我的课表 is kept by share code; a code no longer in the library lays nothing over.
@@ -1724,6 +1739,7 @@ struct Index {
               onCouple: () => this.coupleModel.open(),
               onOverlay: () => this.overlayPickerVisible = true,
               onCommonFree: () => this.commonFreeVisible = true,
+              onDeleted: () => this.deletedVisible = true,
               onCalendar: () => this.chooseCalendarExport(),
               onDorm: () => this.openDormSchedule(),
               onAgenda: () => this.agendaEditor.openList(),
@@ -2087,16 +2103,19 @@ struct Index {
       onDisappear: () => { if (this.cropTarget) this.finishBackgroundCrop(undefined); } })
     .bindSheet(this.editorModel.visible || this.scheduleStyleVisible || this.widgetPanelVisible || this.sharingModel.visible
       || this.coupleModel.sheetVisible || this.agendaEditor.visible || this.overlayPickerVisible || this.commonFreeVisible
-      || this.dormModel.visible || this.courseLiveView.visible || this.examsVisible,
+      || this.deletedVisible || this.dormModel.visible || this.courseLiveView.visible || this.examsVisible,
       this.nativePanelSheet(), {
       height: SheetSize.LARGE, showClose: true, dragBar: true,
-      onWillDismiss: (action: DismissSheetAction) => { if (!this.editorModel.busy && !this.agendaEditor.busy) action.dismiss(); },
+      onWillDismiss: (action: DismissSheetAction) => {
+        if (!this.editorModel.busy && !this.agendaEditor.busy && !this.deletedEditor.busy) action.dismiss();
+      },
       onDisappear: () => {
         this.editorModel.cancel(); this.scheduleStyleVisible = false; this.widgetPanelVisible = false; this.widgetPreviewRevision += 1;
         this.sharingModel.close();
         this.coupleModel.close();
         this.agendaEditor.close();
         this.commonFreeVisible = false;
+        this.deletedVisible = false;
         this.dormModel.close();
         this.courseLiveView.close();
         this.examsVisible = false;
@@ -2114,7 +2133,7 @@ struct Index {
     return this.nativeScheduleVisible && this.startupFinished && !this.requiresLogin && !this.failed && !this.sharedVisible
       && this.cropTarget === '' && !(this.editorModel.visible || this.scheduleStyleVisible || this.widgetPanelVisible
       || this.sharingModel.visible || this.coupleModel.sheetVisible || this.agendaEditor.visible || this.overlayPickerVisible
-      || this.commonFreeVisible || this.dormModel.visible || this.courseLiveView.visible || this.examsVisible);
+      || this.commonFreeVisible || this.deletedVisible || this.dormModel.visible || this.courseLiveView.visible || this.examsVisible);
   }
 
   private saveGuideSeen(): void {
@@ -2170,6 +2189,8 @@ struct Index {
     } else if (this.dormModel.visible) {
       NativeDormSheet({ model: this.dormModel, dark: this.scheduleStore.dark,
         publishBody: (): SharePublishBody => this.sharePublishBody() })
+    } else if (this.deletedVisible) {
+      NativeDeletedCourses({ model: this.deletedEditor, store: this.scheduleStore })
     } else if (this.commonFreeVisible) {
       NativeCommonFree({ store: this.scheduleStore, couple: this.coupleModel, sharing: this.sharingModel,
         onAgenda: this.scheduleStore.agendaAvailable
@@ -3206,9 +3227,10 @@ struct Index {
   }
 
   onBackPress(): boolean {
-    if (this.overlayPickerVisible || this.commonFreeVisible || this.dormModel.visible) {
+    if (this.overlayPickerVisible || this.commonFreeVisible || this.deletedVisible || this.dormModel.visible) {
       this.overlayPickerVisible = false;
       this.commonFreeVisible = false;
+      this.deletedVisible = false;
       this.dormModel.close();
       return true;
     }

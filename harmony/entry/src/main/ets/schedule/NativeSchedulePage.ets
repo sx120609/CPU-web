@@ -57,6 +57,8 @@ export struct NativeSchedulePage {
   onOverlay: () => void = () => undefined;
   // 找共同空闲.
   onCommonFree: () => void = () => undefined;
+  // 已删除的课程.
+  onDeleted: () => void = () => undefined;
   // 导出日历文件: this week or the whole term.
   onCalendar: () => void = () => undefined;
   // 宿舍课表是网页页面，返回回到这里。
@@ -1088,6 +1090,11 @@ export struct NativeSchedulePage {
       Column() {
         this.toolRow('导出日历文件', '这一周或整学期，可导入系统日历', $r('sys.symbol.calendar'), '#DC2626', 'tools-calendar',
           () => this.onCalendar())
+        // Academic courses deleted in the editor: the timetable no longer shows them anywhere else.
+        if (this.store.canEdit()) {
+          this.toolRow('已删除的课程', '删除过的教务课程，可以逐门恢复', $r('sys.symbol.trash'), '#8E8E93', 'tools-deleted',
+            () => this.onDeleted())
+        }
         this.toolRow('日程与待办', '作业、考试和自己的安排', $r('sys.symbol.checkmark_square'), '#EA580C', 'tools-agenda-list',
           () => this.onAgenda?.())
         if (this.store.examsSupported && this.store.examsOpen) {
