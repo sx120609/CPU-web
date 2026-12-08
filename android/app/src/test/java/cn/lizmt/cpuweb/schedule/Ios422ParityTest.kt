@@ -118,4 +118,64 @@ class Ios422ParityTest {
         assertEquals("后天", upcoming[0].countdown)
         assertEquals("期末考试", upcoming[0].kind)
     }
+
+    // region 上课闹钟：没课和节假日
+
+    @Test
+    fun alarmsRingOnDaysWithoutClassAndFollowTheHolidaySwitch() {
+        fun meeting(date: String, start: String, end: String, name: String) =
+            ScheduleMeeting("t", 1, 1, date, start, end, 1, 2, ScheduleCourse(name = name))
+        val days = ScheduleCommonFree.range("2026-09-07", "2026-09-13")
+        val calendar = ScheduleCalendar(
+            weeks = listOf(CalendarWeek(1, days, days.first(), days.last())),
+            adjustments = listOf(
+                ScheduleAdjustment("2026-09-09", "off", null, "放假"),
+                ScheduleAdjustment("2026-09-13", "swap", "2026-09-07", "补班"),
+            ),
+        )
+        val meetings = listOf(
+            meeting("2026-09-07", "08:00", "09:40", "高数"), meeting("2026-09-07", "13:30", "15:10", "化学"),
+            meeting("2026-09-08", "10:00", "11:40", "英语"),
+            // Runs over 14:00: the 「下午没课」 time would fall inside it, so it stays quiet.
+            meeting("2026-09-10", "11:00", "14:30", "实验"),
+            meeting("2026-09-13", "08:00", "09:40", "高数"),
+        )
+        val morning = RoutineAlarmRules.Rule(lead = 60, freeTime = 8 * 60 + 30)
+        val nap = RoutineAlarmRules.Rule(lead = 15, freeTime = 14 * 60)
+        fun plan(holidays: Boolean) = RoutineAlarmRules.plan(meetings, "2026-09-07", 0, morning, nap, calendar, holidays, days = 8)
+            .map { "${it.date.takeLast(2)} ${it.kind} ${it.clock}${if (it.hasClass) "" else " 没课"}" }
+        assertEquals(
+            listOf(
+                "07 morning 07:00", "07 nap 13:15",
+                "08 morning 09:00", "08 nap 14:00 没课",
+                "09 morning 08:30 没课", "09 nap 14:00 没课",
+                "10 morning 10:00",
+                "11 morning 08:30 没课", "11 nap 14:00 没课",
+                "12 morning 08:30 没课", "12 nap 14:00 没课",
+                "13 morning 07:00", "13 nap 14:00 没课",
+                // 2026-09-14 is past the term's last week: nothing.
+            ),
+            plan(holidays = true),
+        )
+        // 节假日响铃 off: the day off and the weekend are quiet, the make-up Sunday still rings.
+        assertEquals(
+            listOf("07 morning 07:00", "07 nap 13:15", "08 morning 09:00", "08 nap 14:00 没课", "10 morning 10:00",
+                "11 morning 08:30 没课", "11 nap 14:00 没课", "13 morning 07:00", "13 nap 14:00 没课"),
+            plan(holidays = false),
+        )
+        assertFalse(RoutineAlarmRules.rings("2026-10-03", null, holidays = false))
+        assertTrue(RoutineAlarmRules.rings("2026-10-03", null, holidays = true))
+        // A case switched off leaves only the other.
+        val classOnly = RoutineAlarmRules.plan(meetings, "2026-09-07", 0, RoutineAlarmRules.Rule(lead = 60), null, calendar, true, days = 8)
+        assertTrue(classOnly.all { it.hasClass && it.kind == "morning" })
+        assertEquals("没课 · 早安", RoutineAlarmRules.label(RoutineAlarmRules.Planned("morning", "2026-09-09", 510, "早安，该起床了", false)))
+        assertEquals("早课 · 08:00「高数」", RoutineAlarmRules.label(RoutineAlarmRules.Planned("morning", "2026-09-07", 420, "早课：08:00「高数」")))
+        assertEquals("2026–27 第一学期 ", RoutineAlarmRules.termName("2026-2027-1"))
+        assertEquals("课前 1 小时", RoutineAlarmRules.valueText(RoutineAlarmRules.Case.MorningClass, 60))
+        assertEquals("08:30", RoutineAlarmRules.valueText(RoutineAlarmRules.Case.MorningFree, 510))
+        assertEquals("明天 07:00", RoutineAlarmRules.whenText(RoutineAlarmRules.Planned("morning", "2026-09-08", 420, ""), "2026-09-07"))
+        assertEquals("周三 08:30", RoutineAlarmRules.whenText(RoutineAlarmRules.Planned("morning", "2026-09-09", 510, ""), "2026-09-07"))
+    }
+
+    // endregion
 }
