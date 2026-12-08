@@ -37,7 +37,7 @@
 
     <!-- Android 普通浏览器：优先提供 APK -->
     <div v-else-if="platform === 'android'" class="content">
-      <p>建议安装 <b>{{ site.brandName }} Android 原生客户端</b>，支持 Android 7.0 及以上的手机、平板。</p>
+      <p>建议安装 <b>{{ site.brandName }} Android 原生客户端</b>，支持 Android 8.0 及以上的手机、平板。</p>
       <p class="migration-note">若手机里还保留 2.x 旧版，确认新版可用后可手动卸载旧版。</p>
       <ul class="bullets">
         <li>原生周／日课表，支持课程编辑、离线查看和桌面小组件</li>

@@ -23,6 +23,15 @@ export function androidVersionFromUserAgent(ua: string): number | null {
   return Number.isSafeInteger(version) && version > 0 ? version : 1;
 }
 
+/**
+ * The Android major version from a WebView user agent ("Linux; Android 7.1.1;"), or null.
+ * New releases need Android 8 (minSdk 26), so a phone below that cannot install them.
+ */
+export function androidOsMajorFromUserAgent(ua: string): number | null {
+  const major = Number(/\bAndroid (\d+)/i.exec(ua)?.[1]);
+  return Number.isSafeInteger(major) && major > 0 ? major : null;
+}
+
 export function createAndroidUpdateGate(dependencies = {
   readRequirement: getAndroidUpdateRequirement,
   now: Date.now,
@@ -30,7 +39,9 @@ export function createAndroidUpdateGate(dependencies = {
   return async (req, res, next) => {
     const version = androidVersionFromUserAgent(req.get("user-agent") || "");
     const pathname = req.path.replace(/\/+$/, "") || "/";
-    if (version === null || req.method === "OPTIONS" || EXEMPT_PATHS.has(pathname)
+    // Android 7 and older cannot install a release built for Android 8: never shut them out over it.
+    const os = androidOsMajorFromUserAgent(req.get("user-agent") || "");
+    if (version === null || (os !== null && os < 8) || req.method === "OPTIONS" || EXEMPT_PATHS.has(pathname)
       || pathname === "/privacy" || pathname.startsWith("/privacy/")) return next();
     try {
       const requirement = await dependencies.readRequirement();

@@ -1,6 +1,6 @@
 # 药大拾间 Android 客户端
 
-与新版 iOS（`ios_next`）和 HarmonyOS 客户端结构一致的原生外壳：Jetpack Compose 负责底部五栏、原生顶栏、登录与课表等高频交互；首页、教务、服务、我的及其子页面继续用同一个 WebView 加载现有站点。包名 `cn.lizmt.cpuweb`，最低 Android 7.0（API 24）。构建版本以 `app/build.gradle` 为准，线上版本以 `../server/src/releases/android.json` 为准。
+与新版 iOS（`ios_next`）和 HarmonyOS 客户端结构一致的原生外壳：Jetpack Compose 负责底部五栏、原生顶栏、登录与课表等高频交互；首页、教务、服务、我的及其子页面继续用同一个 WebView 加载现有站点。包名 `cn.lizmt.cpuweb`，最低 Android 8.0（API 26；2026-12-08 起，此前是 7.0）。构建版本以 `app/build.gradle` 为准，线上版本以 `../server/src/releases/android.json` 为准。
 
 打包、签名、上传或发布前，请先读 [Android 发布操作手册](../docs/android-release-runbook.md)，不要根据本 README 的本地编译示例直接分发 APK。
 

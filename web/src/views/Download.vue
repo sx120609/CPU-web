@@ -165,7 +165,7 @@ const platformCards = computed<PlatformCard[]>(() => [
     group: "mobile",
     tone: "#16a34a",
     name: "Android 原生版",
-    support: "Android 7.0 及以上 · 手机、平板",
+    support: "Android 8.0 及以上 · 手机、平板",
     summary: "Android 原生客户端提供原生导航、周／日课表、课程编辑与离线课表，支持桌面小组件、主题背景和站内消息；教务、服务等栏目与网站同步。",
     features: ["原生课表 · 编辑与离线查看", "桌面小组件 · 主题与背景自定义", "文本分享与日历导出 · 应用内更新"],
     steps: [
@@ -176,7 +176,7 @@ const platformCards = computed<PlatformCard[]>(() => [
       "后续可通过应用内检查客户端更新获取新版本，按系统提示完成安装；已有新版客户端可直接覆盖安装。",
     ],
     actionLabel: "下载 Android 客户端",
-    actionHint: "Android 7.0 及以上 · APK 安装包",
+    actionHint: "Android 8.0 及以上 · APK 安装包",
     versionLabel: `v${ANDROID_APP_LATEST_VERSION_NAME}`,
     loading: false,
     downloadUrl: ANDROID_APP_DOWNLOAD_URL,

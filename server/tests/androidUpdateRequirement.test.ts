@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
 import { createAndroidUpdateRequirementLoader, ANDROID_UPDATE_START_KEY } from "../src/services/androidUpdateRequirement";
-import { androidVersionFromUserAgent, createAndroidUpdateGate } from "../src/middleware/androidUpdate";
+import { androidOsMajorFromUserAgent, androidVersionFromUserAgent, createAndroidUpdateGate } from "../src/middleware/androidUpdate";
 import { createAndroidReleaseHandler } from "../src/routes/androidDownload";
 import { publishedAndroidRelease } from "../src/services/androidRelease";
 import policy from "../src/releases/android-update-policy.json";
@@ -99,6 +99,20 @@ test("old online clients are blocked at the deadline while bootstrap and install
     assert.equal((await fetch(base + "/api/courses", { headers: { "User-Agent": ua } })).status, 200);
   }
   assert.equal((await fetch(base + "/api/courses", { method: "OPTIONS", headers })).status, 200);
+});
+
+test("Android 7 and older are never shut out, since releases now need Android 8", async () => {
+  assert.equal(androidOsMajorFromUserAgent("Mozilla/5.0 (Linux; Android 7.1.1; MI 5) CPUWebScheduleApp/58"), 7);
+  assert.equal(androidOsMajorFromUserAgent("Mozilla/5.0 (Linux; Android 14; Pixel 8) CPUWebScheduleApp/58"), 14);
+  assert.equal(androidOsMajorFromUserAgent("Android CPUWebScheduleApp/58"), null);
+  const requirement = { minimumVersionCode: 63, startsAt: "2026-01-01T00:00:00.000Z", deadlineAt: "2026-01-08T00:00:00.000Z", message: "x" };
+  const gate = createAndroidUpdateGate({ readRequirement: async () => requirement, now: () => Date.parse("2026-02-01T00:00:00Z") });
+  const run = (ua: string) => new Promise<number>(resolve => {
+    const res = { setHeader() {}, status(code: number) { resolve(code); return { json() {} }; } };
+    gate({ get: () => ua, path: "/courses", method: "GET" } as any, res as any, () => resolve(200));
+  });
+  assert.equal(await run("Mozilla/5.0 (Linux; Android 7.0; X) CPUWebScheduleApp/58"), 200);
+  assert.equal(await run("Mozilla/5.0 (Linux; Android 8.0.0; X) CPUWebScheduleApp/58"), 426);
 });
 
 test("a policy read failure reaches error handling instead of allowing old requests through", async () => {
