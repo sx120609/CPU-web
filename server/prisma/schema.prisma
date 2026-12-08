@@ -181,6 +181,7 @@ model User {
   agentApprovals               AgentApproval[]
   agentActionLogs              AgentActionLog[]
   agentFollowUps               AgentFollowUp[]
+  agentProfile                 AgentProfile?
   aiKey                        UserAiKey?
   oauthAuthorizationCodes      OAuthAuthorizationCode[]
   oauthAccessTokens            OAuthAccessToken[]
@@ -437,6 +438,8 @@ model AgentWatch {
   useModel   Boolean   @default(true)
   /// 模型定的下次醒来时间；空表示尽快。
   nextWakeAt DateTime?
+  /// 主动消息的分类开关、每天上限、自己停了的类、今天发了几条、留到下次的（JSON，见 agentTask/proactive.ts）
+  prefs      String    @default("")
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
@@ -444,6 +447,16 @@ model AgentWatch {
 
   @@index([enabled, watchedAt])
   @@index([enabled, useModel, nextWakeAt])
+}
+
+/// 拾小间记住的关于用户的事（宿舍、通勤方式、提前几分钟到、口味忌口等），每项带来源和是否确认过（见 agentTask/profile.ts）。
+model AgentProfile {
+  userId    Int      @id
+  data      String   @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model AgentTaskSchedule {

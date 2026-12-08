@@ -34,6 +34,9 @@ import { listAgentActions, listAgentApprovals } from "../services/agentTask/appr
 import { listAgentFollowUps, updateAgentFollowUp } from "../services/agentTask/followUps";
 import { AGENT_PERMISSION_CATEGORIES, describeAgentPermissions, getAgentPermissionLevels, setAgentPermissionLevels } from "../services/agentTask/permissions";
 import { approveAgentApproval, completeAgentApproval, denyAgentApproval } from "../services/agentTask/service";
+import { describeProactiveKinds, getProactivePrefs, PROACTIVE_KINDS, setProactivePrefs } from "../services/agentTask/proactive";
+import { clearAgentProfile, clearMeals, deleteRouteCorrection, describeProfileForView, getAgentProfile, PROFILE_FIELDS, setProfileField, type ProfileKey } from "../services/agentTask/profile";
+import { campusPlacesFor } from "../services/agentTask/campusRoute";
 import { Errors, ok } from "../utils/response";
 import { onDeploymentDrain } from "../utils/deploymentDrain";
 
@@ -316,6 +319,91 @@ agentTaskRouter.put(
     }
   },
 );
+
+// ---------- 主动找我：按类别开关、每天上限 ----------
+
+agentTaskRouter.get("/proactive", async (req, res, next) => {
+  try {
+    const { prefs, level } = await getProactivePrefs(req.user!.userId);
+    ok(res, describeProactiveKinds(prefs, level));
+  } catch (error) {
+    next(error);
+  }
+});
+
+const proactiveKeys = PROACTIVE_KINDS.map((item) => item.key) as [string, ...string[]];
+
+agentTaskRouter.put(
+  "/proactive",
+  validate(z.object({ kinds: z.record(z.enum(proactiveKeys), z.boolean()).optional(), cap: z.number().int().min(0).max(8).nullable().optional() }).strict()),
+  async (req, res, next) => {
+    try {
+      ok(res, await setProactivePrefs(req.user!.userId, req.body));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+// ---------- 它记住的关于我 ----------
+
+async function profileView(req: Request) {
+  const campus = campusPlacesFor(requestSchoolId(req));
+  return { ...describeProfileForView(await getAgentProfile(req.user!.userId), campus), campus: campus ? campus.campus : null };
+}
+
+agentTaskRouter.get("/profile", async (req, res, next) => {
+  try {
+    ok(res, await profileView(req));
+  } catch (error) {
+    next(error);
+  }
+});
+
+const profileKeys = PROFILE_FIELDS.map((item) => item.key) as [string, ...string[]];
+
+agentTaskRouter.put(
+  "/profile/:key",
+  validate(z.object({ value: z.string().max(120) }).strict()),
+  async (req, res, next) => {
+    try {
+      const key = z.enum(profileKeys).safeParse(req.params.key);
+      if (!key.success) throw Errors.notFound("没有这一项");
+      await setProfileField(req.user!.userId, requestSchoolId(req), key.data as ProfileKey, req.body.value, "user", true);
+      ok(res, await profileView(req));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.delete("/profile/route", async (req, res, next) => {
+  try {
+    const key = typeof req.query.key === "string" ? req.query.key.slice(0, 120) : "";
+    await deleteRouteCorrection(req.user!.userId, key);
+    ok(res, await profileView(req));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.delete("/profile/meals", async (req, res, next) => {
+  try {
+    await clearMeals(req.user!.userId);
+    ok(res, await profileView(req));
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.delete("/profile", async (req, res, next) => {
+  try {
+    await clearAgentProfile(req.user!.userId);
+    ok(res, await profileView(req));
+  } catch (error) {
+    next(error);
+  }
+});
 
 agentTaskRouter.get("/", async (req, res, next) => {
   try {

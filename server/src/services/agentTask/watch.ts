@@ -4,10 +4,13 @@ import type { GradeRow } from "../jwxtParser";
 import { readAllGradeRows } from "../personalAgent/academicTools";
 import { ALL_PERSONAL_AGENT_TOOLS } from "../personalAgent/engine";
 import { shanghaiNowParts, type PersonalAgentToolContext } from "../personalAgent/types";
-import { TOOL_NOTIFICATION_CATEGORY } from "../toolReminders";
-import { dispatchRecentWechatNotifications } from "../wechatService";
 import { AGENT_TASK_NOTICE_SOURCE } from "./assistantTools";
+import { campusPlacesFor, campusWeather, planDayCommute, rainyOn, COMMUTE_MODE_NAMES } from "./campusRoute";
+import { suggestCanteens } from "./canteenSuggest";
+import { patrolFor } from "./patrol";
 import { buildAgentPersonalContext } from "./personalContext";
+import { deliverProactive, describeProactiveForPrompt, getProactivePrefs, kindEnabled, type ProactiveItem, type ProactiveKind } from "./proactive";
+import { commuteModeOf, earlyMinutesOf, getAgentProfile, noteDormFromElectric } from "./profile";
 
 /**
  * “主动找我”（原“帮我盯着”）：全天候替用户留意。
@@ -41,8 +44,12 @@ export type WatchState = {
   pending?: WatchFinding[];
   /** 模型留给下次自己的备忘 */
   note?: string;
-  /** 今天醒了几次、发了几条（按北京时间的日期算） */
-  day?: { date: string; wakes: number; messages: number };
+  /** 今天醒了几次（按北京时间的日期算）；发了几条记在 AgentWatch.prefs 里 */
+  day?: { date: string; wakes: number; messages?: number };
+  /** 看过的公告和帖子 id：同一条只说一次 */
+  seenTopics?: number[];
+  /** 上次看公告和论坛看到什么时候 */
+  patrolSince?: number;
 };
 
 export type WatchLevel = "low" | "normal" | "high";
@@ -54,11 +61,27 @@ export function normalizeWatchLevel(value: unknown): WatchLevel {
 
 export type WatchFinding = {
   key: string;
-  kind: "grade" | "exam" | "electric" | "library";
+  kind: "grade" | "exam" | "electric" | "library" | "notice" | "forum" | "commute" | "meal";
   title: string;
   content: string;
   link: string;
+  /** 不占每天的额度：今天明天考试、当天到期这类 */
+  urgent?: boolean;
+  /** 没有模型的人也直接发（代码有把握是要紧的）；否则只交给模型判断 */
+  strong?: boolean;
 };
+
+const FINDING_KIND: Record<WatchFinding["kind"], ProactiveKind> = {
+  grade: "event", exam: "event", electric: "event", library: "event", notice: "notice", forum: "forum", commute: "commute", meal: "meal",
+};
+
+export function findingToItem(finding: WatchFinding): ProactiveItem {
+  return { kind: FINDING_KIND[finding.kind], urgent: finding.urgent, title: finding.title, content: finding.content, link: finding.link, key: finding.key };
+}
+
+const MAX_SEEN_TOPICS = 400;
+/** 吃饭的建议隔几天才再说一次 */
+const MEAL_REPEAT_MS = 3 * 86_400_000;
 
 export function parseWatchState(raw: string | null | undefined): WatchState {
   if (!raw) return {};
@@ -98,6 +121,7 @@ export function diffGrades(rows: GradeRow[], state: WatchState) {
       title: fresh.length === 1 ? `成绩出了：${fresh[0].courseName}` : `出了 ${fresh.length} 门成绩`,
       content: lines.join("\n"),
       link: "/jwxt",
+      strong: true,
     });
   }
   return { findings, keys };
@@ -124,6 +148,8 @@ export function examFindings(exams: UpcomingExam[], nowTime = "00:00"): WatchFin
         title: `${when}考 ${exam.courseName}`,
         content: [`时间：${exam.examTime || "待定"}`, where ? `地点：${where}` : ""].filter(Boolean).join("\n"),
         link: "/jwxt",
+        urgent: true,
+        strong: true,
       };
     });
 }
@@ -142,6 +168,7 @@ export function electricFinding(result: ElectricResult | null | undefined): Watc
     title: "宿舍电费快用完了",
     content: `${result.dorm ? `${result.dorm}：` : ""}${parts.join("，") || "余额不多了"}。记得充值，别半夜断电。`,
     link: "/services?open=electric",
+    strong: true,
   };
 }
 
@@ -170,6 +197,8 @@ export function libraryFindings(loans: Loan[], today: string): WatchFinding[] {
     title: due.length === 1 ? "借的书快到期了" : `${due.length} 本书快到期了`,
     content: lines.join("\n"),
     link: "/library",
+    urgent: due.some(({ days }) => days <= 0),
+    strong: true,
   }];
 }
 
@@ -250,6 +279,8 @@ export type TodaySnapshot = {
   loans: Array<{ title: string; dueDate: string; days: number; renewLeft: number | null }>;
   /** 读不到的原因，给用户一句话 */
   notes: string[];
+  /** 出门、换楼、饭点（知道宿舍和教室在哪栋楼时才有），给模型看 */
+  commute?: string[];
 };
 
 const text = (value: unknown) => (typeof value === "string" ? value : value == null ? "" : String(value));
@@ -355,24 +386,124 @@ export function evaluateWatch(sources: WatchSources, state: WatchState, now: Dat
   return { fresh, state: next };
 }
 
-async function sendNotice(userId: number, findings: WatchFinding[]) {
-  await createNotice(userId, composeNotice(findings), { type: "agent-event", proactive: true, kinds: [...new Set(findings.map((item) => item.kind))] });
+/** 今天的课（判断现在是不是在上课）。 */
+function todaysCourses(snapshot: TodaySnapshot | null, now: Date) {
+  const today = shanghaiNowParts(now).date;
+  return snapshot?.days.find((day) => day.date === today)?.courses ?? [];
 }
 
-async function createNotice(userId: number, notice: { title: string; content: string; link: string }, payload: Record<string, unknown>) {
-  await prisma.notification.create({
-    data: {
+/** 不交给模型时：只发代码有把握的（strong），经过打扰额度、夜间、上课时间这一关。 */
+async function sendFixed(userId: number, findings: WatchFinding[], snapshot: TodaySnapshot | null, now: Date) {
+  return deliverProactive(userId, findings.filter((item) => item.strong).map(findingToItem), { now, courses: todaysCourses(snapshot, now), source: "agent-event" });
+}
+
+type LifeInput = {
+  userId: number;
+  schoolId: string;
+  forumAccess: boolean;
+  sources: WatchSources;
+  snapshot: TodaySnapshot;
+  state: WatchState;
+  now: Date;
+};
+
+/**
+ * 代码能先看出来的生活上的事：跟用户有关的新公告和帖子、换楼来不及、饭点被课夹得很紧。
+ * 用户关掉的类别不看。返回新情况、给模型看的出行几行、看过的帖子。
+ */
+async function gatherLifeFindings(input: LifeInput) {
+  const { userId, schoolId, sources, snapshot, state, now } = input;
+  const { prefs } = await getProactivePrefs(userId);
+  const on = (kind: ProactiveKind) => kindEnabled(prefs, kind, now.getTime());
+  const findings: WatchFinding[] = [];
+  const commuteLines: string[] = [];
+  let seenTopics = state.seenTopics ?? [];
+  let patrolSince = state.patrolSince;
+
+  // 电费查询读到了宿舍：画像里还没有就先记下（标成没确认）
+  const dormText = typeof sources.electric?.dorm === "string" ? sources.electric.dorm : "";
+  if (sources.electric?.ok && dormText) await noteDormFromElectric(userId, schoolId, dormText).catch(() => undefined);
+
+  if (on("notice") || on("forum")) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { college: true, enrollYear: true } });
+    const profile = await getAgentProfile(userId);
+    const plan = Array.isArray(sources.timetable?.dailyPlan) ? sources.timetable!.dailyPlan as Array<Record<string, any>> : [];
+    const courses = [...new Set(plan.flatMap((day) => (Array.isArray(day.courses) ? day.courses : []).map((course: Record<string, any>) => text(course.name))).filter(Boolean))];
+    const exams = (Array.isArray(sources.exams?.upcomingExams) ? sources.exams!.upcomingExams as Array<Record<string, any>> : []).map((exam) => text(exam.courseName)).filter(Boolean);
+    const seen = new Set(seenTopics);
+    const result = await patrolFor({
       userId,
-      category: TOOL_NOTIFICATION_CATEGORY,
-      level: "normal",
-      title: notice.title.slice(0, 60),
-      content: notice.content.slice(0, 2_000),
-      link: notice.link,
-      source: AGENT_TASK_NOTICE_SOURCE,
-      payload: JSON.stringify(payload),
-    },
-  });
-  void dispatchRecentWechatNotifications().catch((error) => console.warn("[agent-watch] wechat dispatch failed", error instanceof Error ? error.message : error));
+      schoolId,
+      college: user?.college ?? null,
+      enrollYear: user?.enrollYear ?? null,
+      major: profile.fields?.major?.value ?? "",
+      courses,
+      exams,
+      forumAccess: input.forumAccess,
+    }, seen, { now, since: patrolSince ?? null, notices: on("notice"), forum: on("forum") });
+    for (const hit of result.hits) {
+      findings.push({
+        key: `topic:${hit.topicId}`,
+        kind: hit.kind,
+        title: hit.kind === "notice" ? `公告：${hit.title}` : `论坛：${hit.title}`,
+        content: [
+          hit.reason ? `为什么跟你有关：${hit.reason}` : "",
+          hit.deadline && !hit.reason.includes("截止") ? `截止：${hit.deadline}` : "",
+          `来自：${hit.board}`,
+          hit.excerpt ? `原文开头：${hit.excerpt}` : "",
+          hit.sourceUrl ? `原文链接：${hit.sourceUrl}` : "",
+        ].filter(Boolean).join("\n"),
+        link: hit.link,
+        strong: hit.strong,
+        urgent: Boolean(hit.deadline && hit.deadline <= shanghaiNowParts(new Date(now.getTime() + 86_400_000)).date && hit.strong),
+      });
+    }
+    seenTopics = [...seenTopics, ...result.checked].slice(-MAX_SEEN_TOPICS);
+    patrolSince = now.getTime();
+  }
+
+  const campus = campusPlacesFor(schoolId);
+  if (campus && (on("commute") || on("meal"))) {
+    const profile = await getAgentProfile(userId);
+    const dormId = profile.fields?.dorm?.placeId;
+    const dorm = dormId ? campus.places.find((place) => place.id === dormId) ?? null : null;
+    const mode = commuteModeOf(profile);
+    const early = earlyMinutesOf(profile);
+    const nowMinutes = Number(shanghaiNowParts(now).time.slice(0, 2)) * 60 + Number(shanghaiNowParts(now).time.slice(3, 5));
+    const days = snapshot.days.filter((day) => day.courses.length);
+    const weather = days.length ? await campusWeather(campus, now.getTime()) : null;
+    const lastMeal = Math.max(0, ...Object.entries(state.sent ?? {}).filter(([key]) => key.startsWith("meal:")).map(([, at]) => at));
+    for (const [index, day] of days.entries()) {
+      const isToday = day.label === "今天";
+      const rain = rainyOn(weather, day.date);
+      const notes = planDayCommute({ data: campus, date: `${day.label}（${day.date}）`, courses: day.courses, dorm, mode, early, rain, routes: profile.routes });
+      for (const note of notes) {
+        if (isToday && note.at < nowMinutes) continue;
+        commuteLines.push(note.text);
+        if (note.type === "switch" && note.tight && on("commute")) {
+          findings.push({ key: `${note.key}:${day.date}`, kind: "commute", title: "换楼可能来不及", content: note.text, link: "/schedule", strong: true });
+        }
+        if (note.type === "first" && rain && mode !== "walk" && on("commute") && index <= 1) {
+          findings.push({ key: `rain:${day.date}`, kind: "commute", title: `${day.label}可能下雨`, content: `${note.text}。${weather?.summary ?? ""}，${COMMUTE_MODE_NAMES[mode]}的话记得带雨具，或者早几分钟出门`, link: "/schedule" });
+        }
+        if (note.type === "meal" && note.tight && isToday && on("meal") && now.getTime() - lastMeal > MEAL_REPEAT_MS) {
+          const suggested = await suggestCanteens({ schoolId, profile, campus, next: note.nextPlace ?? null, from: note.nextPlace ?? dorm, minutes: note.minutes ?? null, mode, rain }, 2).catch(() => null);
+          const picks = suggested?.ok ? suggested.picks : [];
+          if (!picks.length) continue;
+          findings.push({
+            key: `${note.key}:${day.date}`,
+            kind: "meal",
+            title: "中间吃饭时间很紧",
+            content: `${note.text}。可以去：${picks.map((pick) => `${pick.canteen}${pick.floor}「${pick.shop}」${pick.takeaway ? "（买了带走）" : ""}${pick.why.length ? `，${pick.why.join("，")}` : ""}`).join("；")}`,
+            link: "/services/tools/canteen_picker",
+          });
+        }
+      }
+    }
+    if (weather && days.length) commuteLines.push(`天气：${weather.summary}`);
+    if (!dorm && days.length) commuteLines.push("还不知道用户住哪栋楼：估不了出门时间，可以顺口问一句（问过一次就别再问）");
+  }
+  return { findings, commuteLines, seenTopics, patrolSince };
 }
 
 type WatchRow = { userId: number; watchState: string; watchedAt: Date | null; useModel?: boolean };
@@ -394,19 +525,33 @@ async function watchOne(row: WatchRow, now: Date): Promise<TodaySnapshot | null>
     if (!built) return null;
     built.personal.now = now;
     const sources = await readWatchSources(built.personal);
-    const result = evaluateWatch(sources, parseWatchState(row.watchState), now);
+    const previous = parseWatchState(row.watchState);
+    const result = evaluateWatch(sources, previous, now);
     const snapshot = buildTodaySnapshot(sources, now);
-    const handOver = Boolean(row.useModel && wakeRunner && result.fresh.length);
-    if (result.fresh.length && !handOver) await sendNotice(row.userId, result.fresh);
+    // 公告、论坛、换楼、饭点：出错不影响成绩考试这些
+    const life = await gatherLifeFindings({ userId: row.userId, schoolId: built.schoolId, forumAccess: built.personal.forumAccessEnabled, sources, snapshot, state: previous, now })
+      .catch((error) => {
+        console.warn("[agent-watch] life findings failed", row.userId, error instanceof Error ? error.message : error);
+        return null;
+      });
+    if (life?.commuteLines.length) snapshot.commute = life.commuteLines;
+    const sent = { ...(result.state.sent ?? {}) };
+    const lifeFresh = (life?.findings ?? []).filter((finding) => sent[finding.key] === undefined);
+    for (const finding of lifeFresh) sent[finding.key] = now.getTime();
+    const fresh = [...result.fresh, ...lifeFresh];
+    const handOver = Boolean(row.useModel && wakeRunner && fresh.length);
+    if (!handOver) await sendFixed(row.userId, fresh, snapshot, now);
     // 查的这一分钟里模型那边可能刚发过话：把它记下的也并进来
     const latest = parseWatchState((await prisma.agentWatch.findUnique({ where: { userId: row.userId }, select: { watchState: true } }))?.watchState);
     const merged: WatchState = {
       ...latest,
       ...result.state,
-      sent: { ...(latest.sent ?? {}), ...(result.state.sent ?? {}) },
-      pending: handOver ? [...(latest.pending ?? []), ...result.fresh].slice(-12) : latest.pending,
+      sent: { ...(latest.sent ?? {}), ...sent },
+      pending: handOver ? [...(latest.pending ?? []), ...fresh].slice(-12) : latest.pending,
       note: latest.note,
       day: latest.day,
+      seenTopics: life?.seenTopics ?? latest.seenTopics,
+      patrolSince: life?.patrolSince ?? latest.patrolSince,
     };
     await prisma.agentWatch.updateMany({
       where: { userId: row.userId, enabled: true },
@@ -458,7 +603,7 @@ export async function runProactiveWatch(now = new Date(), isStopping: () => bool
 
 // ---------- 模型自己决定什么时候找用户 ----------
 
-export type WakeMessage = { title: string; content: string; link: string };
+export type WakeMessage = { title: string; content: string; link: string; kind: ProactiveKind; urgent: boolean };
 export type WakeInput = {
   now: Date;
   level: WatchLevel;
@@ -467,9 +612,8 @@ export type WakeInput = {
   pending: WatchFinding[];
   /** 上次留给自己的备忘 */
   note: string;
-  /** 今天已经发了几条、最多还能发几条 */
-  sentToday: number;
-  maxMessages: number;
+  /** 打扰额度和用户关掉的类别，给模型看的几行（proactive.ts 的 describeProactiveForPrompt） */
+  budget: string;
 };
 export type WakeDecision = { messages: WakeMessage[]; nextCheckAt: Date | null; note: string };
 /** 返回 null 表示这个人现在用不了模型（没有密钥、功能关了），改用固定格式。 */
@@ -491,9 +635,8 @@ const WAKE_MAX_GAP_MS = 16 * 60 * 60_000;
 const WAKE_DEFAULT_GAP_MS = 3 * 60 * 60_000;
 /** 用不了模型的人隔这么久再试一次。 */
 const WAKE_NO_MODEL_GAP_MS = 6 * 60 * 60_000;
-/** 一天最多醒几次、按主动程度最多发几条。 */
+/** 一天最多醒几次。发几条由 proactive.ts 的打扰额度管。 */
 const MAX_WAKES_PER_DAY = 30;
-export const MAX_MESSAGES_PER_DAY: Record<WatchLevel, number> = { low: 3, normal: 6, high: 12 };
 const WAKE_BATCH = 20;
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60_000;
 
@@ -540,8 +683,9 @@ async function wakeOne(row: WakeRow, now: Date) {
   const today = shanghaiNowParts(now).date;
   const day = state.day?.date === today ? state.day : { date: today, wakes: 0, messages: 0 };
   const level = normalizeWatchLevel(row.level);
-  const maxMessages = MAX_MESSAGES_PER_DAY[level];
   const pending = state.pending ?? [];
+  const { prefs } = await getProactivePrefs(row.userId);
+  const snapshot = parseSnapshot(row.snapshot);
   let decision: WakeDecision | null = null;
   let failed = false;
   if (day.wakes >= MAX_WAKES_PER_DAY) {
@@ -551,23 +695,21 @@ async function wakeOne(row: WakeRow, now: Date) {
       decision = await wakeRunner(row.userId, {
         now,
         level,
-        snapshot: parseSnapshot(row.snapshot),
-        pending,
+        snapshot,
+        // 用户刚关掉的类别别再交给模型
+        pending: pending.filter((item) => kindEnabled(prefs, FINDING_KIND[item.kind] ?? "event", now.getTime())),
         note: state.note ?? "",
-        sentToday: day.messages,
-        maxMessages,
+        budget: describeProactiveForPrompt(prefs, level, now.getTime()),
       });
     } catch (error) {
       failed = true;
       console.warn("[agent-watch] wake failed", row.userId, error instanceof Error ? error.message : error);
     }
   }
-  // 用不了模型、或者模型这次没回好：新情况照固定格式发出去，不能因为模型丢了提醒
-  if (!decision && pending.length) await sendNotice(row.userId, pending);
-  const allowed = decision ? decision.messages.slice(0, Math.max(0, maxMessages - day.messages)) : [];
-  for (const message of allowed) {
-    await createNotice(row.userId, message, { type: "agent-wake", proactive: true });
-  }
+  // 用不了模型、或者模型这次没回好：代码有把握的新情况照固定格式发出去，不能因为模型丢了提醒
+  if (!decision) await sendFixed(row.userId, pending, snapshot, now);
+  // 模型要说的也要过打扰额度、夜间和上课这一关；没有要说的也走一遍，把上次留着的发出去
+  else await deliverProactive(row.userId, decision.messages.map((message) => ({ kind: message.kind, urgent: message.urgent, title: message.title, content: message.content, link: message.link })), { now, courses: todaysCourses(snapshot, now), source: "agent-wake" });
   const nextWakeAt = decision
     ? clampNextWake(decision.nextCheckAt, now)
     : new Date(now.getTime() + (failed ? 60 * 60_000 : WAKE_NO_MODEL_GAP_MS));
@@ -578,7 +720,7 @@ async function wakeOne(row: WakeRow, now: Date) {
     ...latest,
     pending: arrived,
     note: decision ? decision.note.slice(0, 600) : latest.note,
-    day: { date: today, wakes: day.wakes + 1, messages: day.messages + allowed.length + (!decision && pending.length ? 1 : 0) },
+    day: { date: today, wakes: day.wakes + 1 },
   };
   await prisma.agentWatch.updateMany({
     where: { userId: row.userId, enabled: true },

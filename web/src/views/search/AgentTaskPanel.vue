@@ -65,6 +65,7 @@
     <!-- ================================================================ 主区 -->
     <section class="at-main">
       <header class="at-head">
+        <button v-if="!docked" type="button" class="at-icon-btn at-exit" aria-label="返回" title="返回" @click="emit('leave')"><SjIcon name="back" /></button>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="任务列表" @click="sideOpen = true"><SjIcon name="menu" /></button>
         <h2>{{ openedSchedule ? "定时任务" : current ? current.title || "任务" : "新任务" }}</h2>
         <span class="at-gap"></span>
@@ -75,7 +76,6 @@
           {{ usageText(current) }}
         </span>
         <button v-if="!docked && !current && options?.enabled" type="button" class="at-icon-btn" aria-label="设置" title="设置" @click="openSettings()"><SjIcon name="gear" /></button>
-        <button v-if="!docked" type="button" class="at-icon-btn" aria-label="回到对话" title="回到对话" @click="emit('close')"><SjIcon name="ask" /></button>
       </header>
 
       <p v-if="loadError" class="at-stage at-plain" role="alert">{{ loadError }}<button type="button" class="at-link-btn" @click="reload">重试</button></p>
@@ -351,7 +351,9 @@ const emit = defineEmits<{
   /** 进行中的任务数变了，页面上的入口据此显示提示。 */
   (event: "active", count: number): void;
   /** 打开统一的设置面板；section 是先滚到哪一节。 */
-  (event: "settings", section: "" | "proactive" | "key" | "abilities"): void;
+  (event: "settings", section: "" | "proactive" | "key" | "abilities" | "profile"): void;
+  /** 手机上顶栏左边的返回：离开拾间AI（有上一页回上一页，没有回首页）。 */
+  (event: "leave"): void;
   /** 切到拾小间。 */
   (event: "xiaojian"): void;
 }>();
@@ -1215,7 +1217,7 @@ async function removeSchedule(item: AgentTaskSchedule) {
 }
 
 // ------------------------------------------------------------------ 设置
-function openSettings(section: "" | "proactive" | "key" | "abilities" = "") {
+function openSettings(section: "" | "proactive" | "key" | "abilities" | "profile" = "") {
   sideOpen.value = false;
   menu.value = "";
   emit("settings", section);

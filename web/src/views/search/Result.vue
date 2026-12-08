@@ -69,7 +69,8 @@
       :initial-task-id="initialTaskId"
       :docked="historyDocked"
       :settings-version="settingsVersion"
-      @close="tasksOpen = false"
+      @close="closeTasks"
+      @leave="leavePage"
       @active="activeTaskCount = $event"
       @settings="openSettings"
       @xiaojian="openXiaojian"
@@ -85,6 +86,7 @@
       :tasks-available="tasksAvailable"
       :settings-version="settingsVersion"
       @close="closeXiaojian"
+      @leave="leavePage"
       @tasks="openTasks"
       @settings="openSettings"
     >
@@ -521,7 +523,12 @@ let reauthMessageId: number | null = null;
 const agentStateLoaded = ref(false);
 // 任务：只在完整页面里露出入口，悬浮窗太小放不下
 const tasksAvailable = ref(false);
-const tasksOpen = ref(false);
+/** 任务是第二个模式，地址是 /search?mode=tasks：手机上的返回手势、浏览器后退都能退回对话。 */
+const tasksOpen = computed(() => !embedded && route.name === "search" && route.query.mode === "tasks");
+/** iOS 壳把 /search 拦成原生 AI，网页版拾间AI 在那边走 /search/ai。 */
+function searchPath() {
+  return route.path.startsWith("/search/ai") || document.documentElement.hasAttribute("data-cpu-ios-next") ? "/search/ai" : "/search";
+}
 /** 拾小间是拾间AI 里的第三个模式，地址是 /xiaojian（同一个页面组件）。 */
 const xiaojianOpen = computed(() => !embedded && route.name === "xiaojian");
 /** 从站内通知点进来要直接打开的任务。 */
@@ -648,12 +655,12 @@ const welcomePrompts = computed(() => {
 const today = ref<AssistantTodayData | null>(null);
 const watchBusy = ref(false);
 const settingsOpen = ref(false);
-const settingsSection = ref<"" | "proactive" | "key" | "abilities">("");
+const settingsSection = ref<"" | "proactive" | "key" | "abilities" | "profile">("");
 /** 设置面板里改过东西就加一，任务面板据此重新读选项。 */
 const settingsVersion = ref(0);
 const watchLevelName = computed(() => ({ low: "少", normal: "适中", high: "多" })[today.value?.watch.level ?? "normal"]);
 
-function openSettings(section: "" | "proactive" | "key" | "abilities" = "") {
+function openSettings(section: "" | "proactive" | "key" | "abilities" | "profile" = "") {
   settingsSection.value = section;
   settingsOpen.value = true;
 }
@@ -901,7 +908,7 @@ watch(() => auth.isLoggedIn, (loggedIn) => {
     agentMemories.value = [];
     agentStateLoaded.value = false;
     tasksAvailable.value = false;
-    tasksOpen.value = false;
+    if (tasksOpen.value) void router.replace({ path: searchPath() });
     activeTaskCount.value = 0;
     historyOpen.value = false;
     permissionsOpen.value = false;
@@ -1462,13 +1469,19 @@ async function loadTaskEntry() {
 
 function openTasks() {
   historyOpen.value = false;
-  tasksOpen.value = true;
-  if (xiaojianOpen.value) void router.replace({ name: "search" });
+  if (embedded || tasksOpen.value) return;
+  void router.push({ path: searchPath(), query: { mode: "tasks" } });
+}
+
+/** 从任务切回对话：从对话进来的就退一步，直接打开的换成对话。 */
+function closeTasks() {
+  const back = window.history.state?.back;
+  if (typeof back === "string" && /^\/search(\/ai)?$/.test(back)) router.back();
+  else void router.replace({ path: searchPath() });
 }
 
 function openXiaojian() {
   historyOpen.value = false;
-  tasksOpen.value = false;
   if (embedded) {
     emit("close");
     void router.push({ name: "xiaojian" });
@@ -1479,21 +1492,16 @@ function openXiaojian() {
 
 function closeXiaojian() {
   if (window.history.state?.back === "/search" || window.history.state?.back === "/search/ai") router.back();
-  else void router.replace({ name: "search" });
+  else void router.replace({ path: searchPath() });
 }
-
-// 从任务面板里点了去 /xiaojian 的链接：收起任务面板
-watch(xiaojianOpen, (open) => {
-  if (open) tasksOpen.value = false;
-});
 
 /** 地址里带 ?task=：打开任务面板并定位到那个任务，然后把参数从地址里去掉。 */
 function openTaskFromRoute() {
   const wanted = typeof route.query.task === "string" ? route.query.task : "";
   if (embedded || !wanted || !tasksAvailable.value) return;
   initialTaskId.value = wanted;
-  openTasks();
-  void router.replace({ name: "search" });
+  historyOpen.value = false;
+  void router.replace({ path: searchPath(), query: { mode: "tasks" } });
 }
 
 function openPersonalMode() {

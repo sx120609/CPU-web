@@ -19,6 +19,7 @@ import { getSiteOrigin } from "../siteSettings";
 import { ASSISTANT_TASK_TOOLS } from "./assistantTools";
 import { DRAFT_TOOLS } from "./draftTools";
 import { FOLLOW_UP_TOOLS } from "./followUps";
+import { LIFE_TASK_TOOLS } from "./lifeTools";
 import { DocumentTextError, extractDocumentText } from "./docText";
 import type { AgentTaskScheduleView } from "./schedules";
 import { ServerWebError, serverFetch, serverOpenPage, serverSearch, type ServerPage } from "./serverWeb";
@@ -747,7 +748,7 @@ const SITE_TASK_TOOLS: AgentTaskTool<any>[] = ALL_PERSONAL_AGENT_TOOLS.map((tool
   },
 }));
 
-export const ALL_AGENT_TASK_TOOLS: AgentTaskTool<any>[] = [...ASSISTANT_TASK_TOOLS, ...FOLLOW_UP_TOOLS, ...DRAFT_TOOLS, ...SITE_TASK_TOOLS, ...NODE_TASK_TOOLS];
+export const ALL_AGENT_TASK_TOOLS: AgentTaskTool<any>[] = [...ASSISTANT_TASK_TOOLS, ...LIFE_TASK_TOOLS, ...FOLLOW_UP_TOOLS, ...DRAFT_TOOLS, ...SITE_TASK_TOOLS, ...NODE_TASK_TOOLS];
 
 export const AGENT_TASK_TOOL_MAP = new Map(ALL_AGENT_TASK_TOOLS.map((tool) => [tool.name, tool]));
 

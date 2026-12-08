@@ -1,4 +1,5 @@
 import { shanghaiNowParts } from "../personalAgent/types";
+import { isProactiveKind, type ProactiveKind } from "./proactive";
 import type { TodaySnapshot, WakeDecision, WakeInput, WakeMessage, WatchLevel } from "./watch";
 
 /**
@@ -34,21 +35,26 @@ export function describeSnapshotForWake(snapshot: TodaySnapshot | null) {
     电费: snapshot.electric ? `${snapshot.electric.dorm} 余额 ${snapshot.electric.balance ?? "?"} 元${snapshot.electric.low ? "（偏低）" : ""}` : "读不到",
     借阅: snapshot.loans.map((loan) => `《${loan.title}》${loan.dueDate} 到期${typeof loan.renewLeft === "number" && loan.renewLeft > 0 ? "，可续借" : ""}`),
     读不到的原因: snapshot.notes,
+    ...(snapshot.commute?.length ? { 出门和换楼: snapshot.commute } : {}),
   };
   return JSON.stringify(data, null, 1);
 }
 
-export function buildWakePrompt(input: WakeInput & { brandName: string; nickname: string; memories: string[]; recent: string[]; chats?: string[]; voice: string }) {
+export function buildWakePrompt(input: WakeInput & { brandName: string; nickname: string; memories: string[]; recent: string[]; chats?: string[]; voice: string; profile?: string[]; ask?: string }) {
   const now = shanghaiNowParts(input.now);
   const system = [
     `你是拾小间，${input.brandName}里${input.nickname || "这位同学"}的全天候私人助理。你不用等用户开口，会时不时自己醒来看一眼，有值得说的就主动发消息给用户，消息出现在用户的“拾小间”里。`,
     "这次就是你自己醒来。要你决定两件事：现在要不要给用户发消息、发什么；下次什么时候再醒来看。",
     "",
     "【主动程度】" + LEVEL_TEXT[input.level],
-    `【今天的额度】今天已经发了 ${input.sentToday} 条，最多 ${input.maxMessages} 条。快用完时只留给真正要紧的事。`,
+    input.budget,
+    "- 你发出去的消息还会过一道关：夜里和上课时间不发不紧急的（留到之后），超了额度的不发，同一时间的几条合成一条。所以只挑最值得说的。",
     "",
     "【怎么判断】",
-    "- 先看【新情况】：那是刚比对出来的变化（新成绩、考试、电费、借阅），一般都值得说，用你自己的话说清楚。",
+    "- 先看【新情况】：那是刚比对出来的变化。成绩、考试、电费、借阅一般都值得说，用你自己的话说清楚。",
+    "- 公告和论坛帖子：代码只是粗筛，你要自己判断是不是真跟用户有关、要不要他做什么。值得说的，一句话说清为什么跟他有关，写清截止时间、对象和要准备的材料（按原文，别编），附上原文链接；拿不准的就不说。同一条以后不会再给你。",
+    "- 出门和换楼：只在来不及换楼、下雨要早点出门这类时候说；平时不用天天报几点出门（主动程度是“多”时可以早上说一句）。",
+    "- 吃饭：只在饭点被两节课夹得很紧时，说一句去哪吃、一两家就够，不要天天推荐。",
     "- 再看时间和安排：现在是不是到了该提醒的时候（比如课前二十分钟、出门前、前一晚）。还没到就别现在说，把下次醒来定在那个时候之前一点。",
     "- 【最近发过的】里说过、而且没有变化的事不再说。宁可少说，不要刷屏。",
     "- 夜里 23:00 到早上 6:30 不会醒，也不会发。",
@@ -57,26 +63,30 @@ export function buildWakePrompt(input: WakeInput & { brandName: string; nickname
     "【消息怎么写】",
     "- 一条消息一件事或一组相关的事。标题一句话点明最要紧的，正文写清时间、地点和要做什么，像朋友提醒你一样自然，不写“温馨提示”“请注意”这类套话。",
     "- 用户在拾小间里交代过的事（见【最近跟你说的话】），到时候要记得跟进。",
-    "- link 填站内页面路径：课表 /schedule，教务成绩考试 /jwxt，借阅 /library，电费 /services?open=electric；没有对应页面就填 /xiaojian（拾小间自己）。",
+    "- link 填站内页面路径：课表 /schedule，教务成绩考试 /jwxt，借阅 /library，电费 /services?open=electric，公告和帖子 /forum/topic/编号（新情况里给了），吃饭 /services/tools/canteen_picker；没有对应页面就填 /xiaojian（拾小间自己）。",
+    "- kind 写这条属于哪类：event 成绩考试电费借阅，schedule 课程和日程，notice 学校公告，forum 论坛，commute 出门换楼，meal 吃饭，followup 用户让你盯着的事。",
+    "- urgent 只有今天或明天的考试、24 小时内截止、调课换教室这种不说就会误事的才写 true。",
     input.voice,
     "",
     "【下次醒来】nextCheck 写北京时间 \"YYYY-MM-DD HH:mm\"。想在某个时刻提醒，就定在那之前一点；没什么要盯的就隔几个小时。最早 15 分钟后，最晚 16 小时后。",
     "【备忘】note 写给下次醒来的自己：刚说了什么、接下来打算在什么时候提醒什么。下次你会看到它。",
     "",
     "只输出一个 JSON 对象，不要别的文字：",
-    "{\"messages\":[{\"title\":\"\",\"content\":\"\",\"link\":\"\"}],\"nextCheck\":\"YYYY-MM-DD HH:mm\",\"note\":\"\"}",
+    "{\"messages\":[{\"title\":\"\",\"content\":\"\",\"link\":\"\",\"kind\":\"event\",\"urgent\":false}],\"nextCheck\":\"YYYY-MM-DD HH:mm\",\"note\":\"\"}",
     "没有要说的就让 messages 为空数组。",
   ].filter((line) => line !== undefined).join("\n");
 
   const user = [
     `【现在】北京时间 ${now.date} ${now.time.slice(0, 5)}（${now.weekday}）`,
     input.pending.length
-      ? `【新情况】\n${input.pending.map((item) => `- ${item.title}：${item.content.replace(/\n/gu, "；")}`).join("\n")}`
+      ? `【新情况】\n${input.pending.map((item) => `- ${item.title}：${item.content.replace(/\n/gu, "；")}（${item.urgent ? "紧急，" : ""}链接 ${item.link}）`).join("\n")}`
       : "【新情况】没有。",
     `【课表、日程和校园数据】\n${describeSnapshotForWake(input.snapshot)}`,
     input.recent.length ? `【最近发过的】\n${input.recent.join("\n")}` : "【最近发过的】还没有。",
     input.note ? `【上次留给自己的备忘】${input.note}` : "",
     input.memories.length ? `【用户让记住的事】\n${input.memories.join("\n")}` : "",
+    input.profile?.length ? `【你记得的关于用户的事】\n${input.profile.join("\n")}` : "",
+    input.ask ? `【顺便确认】${input.ask}` : "",
     input.chats?.length ? `【最近跟你说的话】\n${input.chats.join("\n")}` : "",
   ].filter(Boolean).join("\n\n");
   return { system, user };
@@ -109,6 +119,8 @@ export function parseWakeDecision(text: string): WakeDecision | null {
       title: String(item?.title ?? "").trim().slice(0, 60),
       content: String(item?.content ?? "").trim().slice(0, 1_200),
       link: LINK_PATTERN.test(String(item?.link ?? "").trim()) ? String(item.link).trim() : "/xiaojian",
+      kind: (isProactiveKind(item?.kind) ? item.kind : "schedule") as ProactiveKind,
+      urgent: item?.urgent === true,
     }))
     .filter((item: WakeMessage) => item.title)
     .slice(0, 3);

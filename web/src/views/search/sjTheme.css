@@ -55,7 +55,8 @@ html[data-theme="dark"] .sj-theme {
 .layout-root--chat-chrome { --sj-chrome-bottom: max(env(safe-area-inset-bottom, 0px), var(--cpu-ios-bottom-clearance, 0px), calc(var(--cpu-harmony-bottom-clearance, 72px) - 72px)); }
 /* 鸿蒙壳给 .main 的底边距也按带标签栏算，输入框会被顶到半屏，这里清掉，由输入框自己让开手势条。 */
 html[data-cpu-harmony-native] .layout-root.layout-root--chat-chrome > .main.main--mobile-chat { padding-bottom: 0 !important; }
-.layout-root--chat-chrome .sj .sj-exit { display: grid; }
+.layout-root--chat-chrome .sj .sj-exit,
+.layout-root--chat-chrome .sj .at-exit { display: grid; }
 .layout-root--chat-chrome .sj .sj-head,
 .layout-root--chat-chrome .sj .at-head { box-sizing: border-box; height: calc(48px + var(--cpu-safe-area-inset-top, 0px)); padding-top: var(--cpu-safe-area-inset-top, 0px); }
 .layout-root--chat-chrome .sj .sj-dock,
@@ -71,4 +72,5 @@ html[data-cpu-harmony-native] .layout-root.layout-root--chat-chrome > .main.main
    iOS 壳按路径前缀 /search/ai 收，收起时在 html 上标 data-cpu-page-navigation：露出返回键，顶部不留空，底部仍按壳的规则让开横条。 */
 html[data-cpu-android-native] .layout-root.layout-root--chat-chrome > .main.main--mobile-chat:not(.main--bare) { padding-top: 0 !important; padding-bottom: 0 !important; }
 html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root.layout-root--assistant > .main.main--mobile-chat:not(.main--bare) { padding-top: 0 !important; }
-html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .sj-exit { display: grid; }
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .sj-exit,
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .at-exit { display: grid; }

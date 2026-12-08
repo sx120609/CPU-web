@@ -220,6 +220,23 @@ export interface AgentAction {
 }
 
 /** 一件跨天跟进的事。 */
+export type ProactiveKindKey = "event" | "schedule" | "notice" | "forum" | "commute" | "meal" | "followup";
+
+/** 主动找我：每一类开没开、每天最多几条 */
+export interface ProactiveKindsView {
+  cap: number;
+  capDefault: number;
+  kinds: Array<{ key: ProactiveKindKey; title: string; detail: string; default: boolean; on: boolean; pausedUntil: string | null; pausedReason: string }>;
+}
+
+/** 拾小间记住的关于用户的事 */
+export interface AgentProfileView {
+  campus: string | null;
+  fields: Array<{ key: string; title: string; hint: string; choices: string[] | null; value: string; source: string; confirmed: boolean; at: string | null }>;
+  routes: Array<{ key: string; from: string; to: string; minutes: number; mode: "walk" | "bike" | "ebike"; at: string }>;
+  meals: Array<{ shop: string; at: string }>;
+}
+
 export interface AgentFollowUp {
   id: string;
   topic: string;
@@ -314,6 +331,15 @@ export const agentTaskApi = {
   followUps: (options?: RequestOptions) => request.get<{ followUps: AgentFollowUp[] }>(`${base}/follow-ups`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
   setFollowUp: (id: string, status: "active" | "stopped", options?: RequestOptions) =>
     request.put<{ followUp: AgentFollowUp }>(`${base}/follow-ups/${encodeURIComponent(id)}`, { status }, options),
+  proactiveKinds: (options?: RequestOptions) => request.get<ProactiveKindsView>(`${base}/proactive`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
+  setProactiveKinds: (input: { kinds?: Partial<Record<ProactiveKindKey, boolean>>; cap?: number | null }, options?: RequestOptions) =>
+    request.put<ProactiveKindsView>(`${base}/proactive`, input, options),
+  profile: (options?: RequestOptions) => request.get<AgentProfileView>(`${base}/profile`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
+  setProfileField: (key: string, value: string, options?: RequestOptions) =>
+    request.put<AgentProfileView>(`${base}/profile/${encodeURIComponent(key)}`, { value }, options),
+  forgetRoute: (key: string, options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile/route?key=${encodeURIComponent(key)}`, options),
+  clearMeals: (options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile/meals`, options),
+  clearProfile: (options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile`, options),
 };
 
 /** 给人看的 token 数：8600、1.2 万、356 万。 */

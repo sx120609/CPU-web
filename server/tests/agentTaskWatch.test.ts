@@ -164,6 +164,13 @@ test("主动找我：读模型回的决定，链接只收站内路径，读不�
   assert.ok(decision);
   assert.equal(decision!.messages.length, 2);
   assert.equal(decision!.messages[1].link, "/xiaojian");
+  // 没写类别的按“课程和日程”，urgent 只认 true
+  assert.equal(decision!.messages[0].kind, "schedule");
+  assert.equal(decision!.messages[0].urgent, false);
+  const typed = parseWakeDecision('{"messages":[{"title":"明天考药化","content":"9 点 B311","link":"/jwxt","kind":"event","urgent":true},{"title":"x","content":"y","link":"/x","kind":"乱写"}]}');
+  assert.equal(typed!.messages[0].kind, "event");
+  assert.equal(typed!.messages[0].urgent, true);
+  assert.equal(typed!.messages[1].kind, "schedule");
   assert.equal(decision!.nextCheckAt?.toISOString(), "2026-12-07T05:10:00.000Z");
   assert.equal(decision!.note, "下午课前再提醒");
   assert.deepEqual(parseWakeDecision('{"messages":[],"nextCheck":"随便"}'), { messages: [], nextCheckAt: null, note: "" });
@@ -187,8 +194,7 @@ test("主动找我：给模型的提示带上主动程度、新情况和考试�
     },
     pending: [{ key: "grade:x", kind: "grade", title: "成绩出了：药理学", content: "药理学：92", link: "/jwxt" }],
     note: "",
-    sentToday: 1,
-    maxMessages: 3,
+    budget: "【打扰额度】不紧急的消息今天还能发 1 条（每天最多 1 条）。",
     brandName: "药大拾间",
     nickname: "小王",
     memories: [],
@@ -199,7 +205,8 @@ test("主动找我：给模型的提示带上主动程度、新情况和考试�
   assert.match(prompt.system, /你是拾小间/u);
   assert.match(prompt.user, /带计算器/u);
   assert.match(prompt.system, /只在真正要紧/u);
-  assert.match(prompt.system, /今天已经发了 1 条，最多 3 条/u);
+  assert.match(prompt.system, /今天还能发 1 条/u);
+  assert.match(prompt.system, /公告和论坛帖子/u);
   assert.match(prompt.user, /成绩出了：药理学/u);
   assert.match(prompt.user, /2026-12-09 09:00-11:00 药物化学/u);
   assert.match(prompt.user, /13:30-15:10 药剂学 @E104/u);

@@ -30,11 +30,15 @@
                 <span>
                   <b>交给 AI 判断什么时候找我</b>
                   <small v-if="options.key">它会时不时自己醒来看一眼你的课表、日程、考试和新情况，判断现在要不要找你、下次什么时候再看。每次用你的{{ options.relay.name }}额度跑一小会儿，通常不到一分钱。</small>
-                  <small v-else>填上{{ options.relay.name }}密钥后才能打开。现在只在成绩、考试、电费、借阅有变化时发固定格式的提醒，不花额度。</small>
+                  <small v-else>填上{{ options.relay.name }}密钥后才能打开。现在只按固定规则提醒：成绩、考试、电费、借阅有变化，明显要你去办的学校公告（点名你的学院年级、快截止），换楼来不及。不花额度。</small>
                 </span>
                 <input type="checkbox" role="switch" :checked="watch.useModel && Boolean(options.key)" :disabled="watchBusy || !options.key" @change="toggleUseModel(($event.target as HTMLInputElement).checked)" />
               </label>
+              <AgentProactiveKinds v-if="watch.enabled" />
             </section>
+
+            <!-- ---------------------------------------------------- 它记住的关于我 -->
+            <AgentProfile ref="profileRef" />
 
             <!-- ---------------------------------------------------- 能做的事、跟进、操作记录 -->
             <AgentAbilities ref="abilitiesRef" @changed="emit('changed')" />
@@ -166,10 +170,12 @@ import { getDesktopBridge } from "@/utils/clientInfo";
 import { useDesktopNode } from "@/utils/desktopNode";
 import SjIcon from "./SjIcon.vue";
 import AgentAbilities from "./AgentAbilities.vue";
+import AgentProactiveKinds from "./AgentProactiveKinds.vue";
+import AgentProfile from "./AgentProfile.vue";
 
 const props = defineProps<{
   /** 打开时先滚到哪一节。 */
-  section?: "proactive" | "key" | "abilities" | "";
+  section?: "proactive" | "key" | "abilities" | "profile" | "";
   /** 没给就不显示“个人模式”一节（比如在拾小间里打开时）。 */
   personal?: { on: boolean; scopes: number; memories: number };
   /** 在拾小间页面里就不用再给“打开拾小间”的链接。 */
@@ -204,6 +210,7 @@ const watchBusy = ref(false);
 const keyRef = ref<HTMLInputElement | null>(null);
 const proactiveRef = ref<HTMLElement | null>(null);
 const abilitiesRef = ref<InstanceType<typeof AgentAbilities> | null>(null);
+const profileRef = ref<InstanceType<typeof AgentProfile> | null>(null);
 const keyRefSection = ref<HTMLElement | null>(null);
 
 // ------------------------------------------------------------------ 主动找我
@@ -425,6 +432,7 @@ onMounted(async () => {
   await nextTick();
   if (props.section === "proactive") proactiveRef.value?.scrollIntoView({ block: "start" });
   else if (props.section === "abilities") abilitiesRef.value?.scrollIntoView();
+  else if (props.section === "profile") profileRef.value?.scrollIntoView();
   else if (props.section === "key" || (options.value?.enabled && !options.value.key && !options.value.platform)) {
     keyRefSection.value?.scrollIntoView({ block: "start" });
     keyRef.value?.focus();

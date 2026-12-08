@@ -3,6 +3,7 @@ import { njmuSchool } from "./njmu/profile";
 import { njucmSchool } from "./njucm/profile";
 import { neuSchool } from "./neu/profile";
 import type { ClassExamSchedule } from "./classExamTypes";
+import type { CampusPlaces } from "./campusPlacesTypes";
 
 /** 一节课的时间。学校档案里给的是默认作息，后台在 SchedulePeriodConfig 里改过的以后台为准。 */
 export type SchoolPeriod = {
@@ -65,6 +66,11 @@ export type SchoolProfile = {
    * 和教务返回的考试安排合在一起给「考试」标签、拾间AI、考前提醒和原生课表用。
    */
   classExamSchedules?: readonly ClassExamSchedule[];
+  /**
+   * 校园里各楼的位置（宿舍、教学楼、食堂……）和走路骑车的速度，拾小间估算换楼、出门要多久用。
+   * 没有的学校按“提前几分钟出门”的通用办法。数据放在 schools/<id>/campusPlaces.json。
+   */
+  campusPlaces?: CampusPlaces;
   /** 教务页「前往原站」的入口：本科教务，以及有研究生系统的学校的研究生入口。 */
   academicPortals?: { undergraduate: string; graduate?: string };
   /** 拾间的手机 App、桌面端是否服务这所学校：下载页、安装提示、原生版推荐只给为 true 的学校。 */

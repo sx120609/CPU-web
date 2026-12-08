@@ -25,6 +25,13 @@
           <small>哪些直接做、哪些先问你，跟进和操作记录</small>
         </span>
       </button>
+      <button type="button" class="xj-side-card is-plain" :disabled="!thread" @click="openSettings('profile')">
+        <SjIcon name="user" class="xj-side-icon" />
+        <span>
+          <b>它记住的关于我</b>
+          <small>住哪、怎么去上课、口味，记错了在这里改</small>
+        </span>
+      </button>
 
       <div class="at-side-list">
         <section v-for="group in noticeGroups" :key="group.label">
@@ -53,12 +60,12 @@
     <!-- ================================================================ 主区 -->
     <section class="at-main">
       <header class="at-head">
+        <button v-if="!docked" type="button" class="at-icon-btn at-exit" aria-label="返回" title="返回" @click="emit('leave')"><SjIcon name="back" /></button>
         <button v-if="!docked" type="button" class="at-icon-btn" aria-label="拾小间找过你的事" @click="sideOpen = true"><SjIcon name="menu" /></button>
         <h2 class="xj-title"><XiaojianMark class="xj-title-mark" :awake="watching" />拾小间</h2>
         <span v-if="watching" class="xj-state">{{ levelName }}</span>
         <span class="at-gap"></span>
         <button type="button" class="at-icon-btn" aria-label="拾小间的设置" title="设置" :disabled="!thread" @click="openSettings('proactive')"><SjIcon name="gear" /></button>
-        <button v-if="!docked" type="button" class="at-icon-btn" aria-label="回到对话" title="回到对话" @click="emit('close')"><SjIcon name="ask" /></button>
       </header>
 
       <p v-if="loadError" class="at-stage at-plain" role="alert">{{ loadError }}<button type="button" class="at-link-btn" @click="reload">重试</button></p>
@@ -189,7 +196,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   (event: "close"): void;
   (event: "tasks"): void;
-  (event: "settings", section: "" | "proactive" | "key" | "abilities"): void;
+  (event: "settings", section: "" | "proactive" | "key" | "abilities" | "profile"): void;
+  /** 手机上顶栏左边的返回：离开拾间AI（有上一页回上一页，没有回首页）。 */
+  (event: "leave"): void;
 }>();
 
 const router = useRouter();
@@ -328,7 +337,7 @@ async function start() {
   }
 }
 
-function openSettings(section: "" | "proactive" | "key" | "abilities") {
+function openSettings(section: "" | "proactive" | "key" | "abilities" | "profile") {
   sideOpen.value = false;
   emit("settings", section);
 }

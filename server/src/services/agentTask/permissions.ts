@@ -43,7 +43,9 @@ const TOOL_CATEGORY: Record<string, string> = {
   follow_up_create: "schedule", follow_up_update: "schedule",
   task_schedule_list: "read", follow_up_list: "read",
   agenda_add: "agenda", agenda_update: "agenda",
-  memory_save: "memory",
+  memory_save: "memory", profile_update: "memory", route_correct: "memory", meal_log: "memory",
+  proactive_kinds_set: "schedule",
+  campus_route: "read", canteen_suggest: "read",
   agenda_delete: "delete", task_schedule_delete: "delete", memory_forget: "delete",
   forum_post: "post", forum_reply: "post", lostfound_post: "post", dm_send: "post",
   campus_knowledge_search: "web",
@@ -55,7 +57,7 @@ const TOOL_CATEGORY: Record<string, string> = {
 };
 
 /** 工具清单里只是读、不改东西的：不进操作记录。 */
-const READ_TOOLS = new Set(["task_schedule_list", "follow_up_list", "file_list", "file_read", "computer_read", "computer_list", "page_elements", "page_back"]);
+const READ_TOOLS = new Set(["campus_route", "canteen_suggest", "task_schedule_list", "follow_up_list", "file_list", "file_read", "computer_read", "computer_list", "page_elements", "page_back"]);
 
 /** 站内只读工具（个人模式那一套）一律算“读你的站内数据”。 */
 export function agentToolCategory(tool: string, site = false) {

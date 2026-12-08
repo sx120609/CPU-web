@@ -90,6 +90,9 @@ import {
 } from "./approvals";
 import { FOLLOW_UP_CHANNEL, FOLLOW_UP_SCHEDULE_PREFIX, followUpGoal, isFollowUpScheduleId, listAgentFollowUps, runDueAgentFollowUps } from "./followUps";
 import { describeAgentPermissionsForPrompt, getAgentPermissionLevels } from "./permissions";
+import { campusPlacesFor } from "./campusRoute";
+import { describeProfileForPrompt, getAgentProfile, markProfileAsked } from "./profile";
+import { describeProactiveKinds, getProactivePrefs } from "./proactive";
 import { AGENT_TASK_TOOL_MAP, nodeErrorResult } from "./tools";
 
 /**
@@ -649,11 +652,18 @@ async function describeSituation(task: AgentTaskRecord) {
   ]);
   const now = shanghaiNowParts(new Date());
   const scopes = PERSONAL_AGENT_SCOPE_KEYS.map((key) => PERSONAL_AGENT_SCOPE_LABELS[key].title).join("、");
-  const [watch, levels, followUps] = await Promise.all([
+  const [watch, levels, followUps, profile, proactive, school] = await Promise.all([
     getAgentWatchSettings(task.userId),
     getAgentPermissionLevels(task.userId),
     listAgentFollowUps(task.userId, false).catch(() => []),
+    getAgentProfile(task.userId),
+    getProactivePrefs(task.userId),
+    prisma.user.findUnique({ where: { id: task.userId }, select: { schoolId: true } }),
   ]);
+  const campus = campusPlacesFor(school?.schoolId || task.schoolId);
+  const profileLines = describeProfileForPrompt(profile, campus);
+  const kinds = describeProactiveKinds(proactive.prefs, proactive.level);
+  const kindsOff = kinds.kinds.filter((item) => !item.on || item.pausedUntil).map((item) => item.title);
   const xiaojian = task.channel === XIAOJIAN_CHANNEL ? await describeXiaojianTalk(task, user?.nickname || "同学", watch) : "";
   return [
     xiaojian,
@@ -662,8 +672,12 @@ async function describeSituation(task: AgentTaskRecord) {
     describeNode(task.userId),
     task.scheduleId ? "【来由】这是用户设的定时任务，到点自动开始的，用户这会儿不一定在看；成果要写得不看过程也能读懂。" : "",
     watch.enabled
-      ? `【主动找我】已开启（主动程度：${WATCH_LEVEL_NAMES[watch.level]}）：全天候留意，什么时候找用户由你自己醒来判断。用户想改勤一点、少一点或者关掉时用 proactive_set。`
+      ? `【主动找我】已开启（主动程度：${WATCH_LEVEL_NAMES[watch.level]}，不紧急的每天最多 ${kinds.cap} 条${kindsOff.length ? `；关掉了：${kindsOff.join("、")}` : ""}）：全天候留意课表、考试成绩、学校公告、论坛、出门换楼和饭点，什么时候找用户由你自己醒来判断。用户想改勤一点、少一点或者关掉时用 proactive_set；只想关掉某一类（比如“别给我推公告了”“别老说吃饭”）或者改每天几条，用 proactive_kinds_set。`
       : "【主动找我】没有开启。用户想让你“有事主动告诉我”“帮我盯着”时，用 proactive_set 打开。",
+    profileLines.length
+      ? `【你记得的关于用户的事】（用户在设置“它记住的关于我”里能看能改）\n${profileLines.join("\n")}\n听到新的（住哪、怎么去上课、提前几分钟到、口味忌口、作息），用 profile_update 记下；用户纠正你估的路上用时，用 route_correct。`
+      : "【你记得的关于用户的事】还没有。听到用户住哪、怎么去上课、提前几分钟到、口味忌口这类，用 profile_update 记下，以后估出门时间、推荐吃什么都用得上。",
+    campus ? `【校园地图】知道 ${campus.campus} 各楼的位置：问从哪到哪要多久、几点出门，用 campus_route；问吃什么，用 canteen_suggest（用户说吃了哪家，用 meal_log 记一下，下次避开）。` : "",
     describeAgentPermissionsForPrompt(levels),
     followUps.length
       ? `【正在跟进】\n${followUps.slice(0, 10).map((item) => `- ${item.topic}（每 ${item.intervalHours} 小时看一次，盯到 ${item.until.slice(0, 10)}；id ${item.id}）`).join("\n")}`
@@ -856,11 +870,17 @@ async function runAssistantWake(userId: number, input: WakeInput): Promise<WakeD
   const resolved = await resolveTaskRoute({ userId, keySource: "own", model: saved.model });
   // 自己醒来看一眼是小事：用户没给这个模型选过档位时用它最低的一档，省时间也省钱
   const effort = resolved.effort ?? modelEffortLevels(saved.model)?.[0];
-  const [memories, recent, chats] = await Promise.all([
+  const [memories, recent, chats, profile] = await Promise.all([
     personalAgentStore.listMemories(userId).catch(() => []),
     recentProactiveNotices(userId),
     recentXiaojianChats(userId),
+    getAgentProfile(userId),
   ]);
+  const dorm = profile.fields?.dorm;
+  // 宿舍是从电费查询看出来的、还没确认：问一次就够了
+  const ask = dorm && !dorm.confirmed && !profile.asked?.dorm
+    ? `你从电费查询看出用户可能住在「${dorm.value}」，还没跟用户确认过。如果这次正好要发消息，可以在末尾顺口问一句对不对、平时走路还是骑车去上课（只问这一次）；用户回答后会在拾小间里跟你说。`
+    : "";
   const prompt = buildWakePrompt({
     ...input,
     brandName: getSchool(user.schoolId).brandName,
@@ -869,7 +889,10 @@ async function runAssistantWake(userId: number, input: WakeInput): Promise<WakeD
     recent,
     chats,
     voice: agentTaskVoiceHints(saved.model),
+    profile: describeProfileForPrompt(profile, campusPlacesFor(user.schoolId)),
+    ask,
   });
+  if (ask) await markProfileAsked(userId, "dorm").catch(() => undefined);
   return runWithAiMeter(createAiMeter(false, true), async () => {
     beginMeteredLog(null);
     const result = await sendAiJsonRequestWithProviderFallback({

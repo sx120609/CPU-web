@@ -1,6 +1,8 @@
 import { SCHOOL_MODULE_KEYS } from "./catalog";
 import type { SchoolProfile } from "./registry";
 import { cpuClassExamSchedules } from "./cpu/classExams";
+import cpuCampusPlaces from "./cpu/campusPlaces.json";
+import type { CampusPlaces } from "./campusPlacesTypes";
 
 export const cpuSchool: SchoolProfile = {
   id: "cpu",
@@ -38,6 +40,7 @@ export const cpuSchool: SchoolProfile = {
     "pyfa", "selection", "freeRooms", "timetableSearch",
   ],
   classExamSchedules: cpuClassExamSchedules,
+  campusPlaces: cpuCampusPlaces as CampusPlaces,
   academicPortals: {
     undergraduate: "https://jwxt.cpu.edu.cn/jsxsd/sso.jsp",
     graduate: "http://ygl.cpu.edu.cn/gmis5/oauthLogin/zgyk",

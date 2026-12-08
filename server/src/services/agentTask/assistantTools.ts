@@ -8,6 +8,7 @@ import { AGENDA_SETTINGS_ID, agendaSettingsSchema, applyNextSyncChanges } from "
 import { personalAgentStore } from "../personalAgent/store";
 import { TOOL_NOTIFICATION_CATEGORY } from "../toolReminders";
 import { dispatchRecentWechatNotifications } from "../wechatService";
+import { getProactivePrefs, kindEnabled } from "./proactive";
 import { isScheduleTime } from "./scheduleTime";
 import { deleteAgentTaskSchedule, listAgentTaskSchedules, updateAgentTaskSchedule } from "./schedules";
 import type { AgentTaskTool, AgentTaskToolContext } from "./tools";
@@ -66,6 +67,12 @@ const notifyTool: AgentTaskTool<typeof notifySchema> = {
     ctx.notices ??= [];
     const key = `${args.title}\n${args.content}`;
     if (ctx.notices.includes(key)) return { ok: false, errorCode: "DUPLICATE", message: "这条刚才已经发过了" };
+    const followUp = Boolean(ctx.task?.scheduleId?.startsWith("fu:"));
+    // 跟进是用户自己要盯的，不占每天的打扰额度，但用户在设置里关掉了“你让它盯着的事”就不发
+    if (followUp) {
+      const { prefs } = await getProactivePrefs(ctx.userId);
+      if (!kindEnabled(prefs, "followup")) return { ok: false, errorCode: "TURNED_OFF", message: "用户在设置里关掉了跟进的消息，结果写进成果里就行" };
+    }
     const limit = ctx.task?.scheduleId ? MAX_NOTICES_SCHEDULED : MAX_NOTICES_PER_RUN;
     if (ctx.notices.length >= limit) {
       return { ok: false, errorCode: "LIMIT", message: `这次已经发了 ${limit} 条消息，剩下的写进成果里` };
@@ -79,7 +86,7 @@ const notifyTool: AgentTaskTool<typeof notifySchema> = {
         content: args.content,
         link,
         source: AGENT_TASK_NOTICE_SOURCE,
-        payload: JSON.stringify({ type: "agent-task-notice", taskId: ctx.task?.id ?? "", ...(ctx.proactiveRun ? { proactive: true } : {}) }),
+        payload: JSON.stringify({ type: "agent-task-notice", taskId: ctx.task?.id ?? "", ...(ctx.proactiveRun ? { proactive: true } : {}), ...(followUp ? { proactive: true, kinds: ["followup"] } : {}) }),
       },
     });
     ctx.notices.push(key);

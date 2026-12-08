@@ -363,4 +363,5 @@ button.at-side-open { text-align: left; }
   .at-set-row > p { flex-basis: 100%; }
   .at-set-row .at-time { flex: 1; }
 }
-
+/* 返回键只在手机上没有站点顶栏时露出（sjTheme.css 里按页面根上的类打开） */
+.at-exit { display: none; }
