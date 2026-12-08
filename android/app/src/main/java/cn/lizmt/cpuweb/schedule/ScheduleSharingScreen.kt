@@ -329,7 +329,8 @@ private fun ShareImportForm(sharing: ScheduleSharing, onBack: () -> Unit) {
     val meta = MaterialTheme.colorScheme.onSurfaceVariant
 
     fun load() {
-        if (!complete || loading) return
+        // Reads the code as it is now: the keyboard's Go arrives through a callback made earlier.
+        if (code.text.length != ShareCodeInput.LENGTH || loading) return
         // A whole code goes: the keyboard steps aside for the preview below.
         focus.clearFocus()
         loading = true
@@ -366,7 +367,7 @@ private fun ShareImportForm(sharing: ScheduleSharing, onBack: () -> Unit) {
             error = ""
         }
         code = it
-    }, onSubmit = ::load, enabled = !loading)
+    }, onSubmit = { load() }, enabled = !loading)
     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Sync, contentDescription = null, tint = meta, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))

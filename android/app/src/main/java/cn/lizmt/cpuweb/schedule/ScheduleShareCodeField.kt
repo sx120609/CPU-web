@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +85,7 @@ internal fun ShareCodeField(value: TextFieldValue, onValueChange: (TextFieldValu
     val focused by interaction.collectIsFocusedAsState()
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
+    val submit by rememberUpdatedState(onSubmit)
     Column(Modifier.fillMaxWidth()) {
         Text("对方的分享码", fontSize = 13.sp, color = scheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
@@ -125,7 +127,7 @@ internal fun ShareCodeField(value: TextFieldValue, onValueChange: (TextFieldValu
                     capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
                     keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go,
                 ),
-                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
                 // Wider than the row by the spacing after the last letter, so eight letters never scroll.
                 modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.CenterStart, unbounded = true)
                     .requiredWidth(maxWidth + spacing + 12.dp).offset(x = inset)
