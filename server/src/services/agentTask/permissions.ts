@@ -31,7 +31,8 @@ export const AGENT_PERMISSION_CATEGORIES: AgentPermissionCategory[] = [
   { key: "browser", title: "在你电脑的浏览器里点击、填写", detail: "翻页、展开、填搜索框和表单；付款、提交订单、对外发布这类最后一步仍然留给你", choices: ["allow", "ask", "deny"], default: "allow" },
   { key: "files", title: "存取工作文件夹", detail: "在拾间节点的工作文件夹里存表格和报告、下载文件", choices: ["allow", "ask", "deny"], default: "allow" },
   { key: "computerRead", title: "看你电脑上的文件", detail: "读任意位置的文件和文件夹（桌面端打开“完全权限”后才有）", choices: ["allow", "ask", "deny"], default: "allow" },
-  { key: "computer", title: "在你电脑上运行命令、改文件", detail: "运行命令、写入或覆盖任意位置的文件（桌面端打开“完全权限”后才有）", choices: ["allow", "ask", "deny"], default: "ask" },
+  { key: "computer", title: "在你电脑上运行命令、改文件", detail: "运行命令（含后台命令）、写入或改任意位置的文件（桌面端打开“完全权限”后才有）", choices: ["allow", "ask", "deny"], default: "ask" },
+  { key: "mcp", title: "用你电脑上的 MCP 工具", detail: "调用你在桌面端配置的 MCP 服务器，能做什么取决于你装的服务器", choices: ["allow", "ask", "deny"], default: "ask" },
 ];
 
 const CATEGORY_MAP = new Map(AGENT_PERMISSION_CATEGORIES.map((item) => [item.key, item]));
@@ -54,10 +55,14 @@ const TOOL_CATEGORY: Record<string, string> = {
   file_save: "files", file_download: "files", file_list: "files", file_read: "files",
   computer_read: "computerRead", computer_list: "computerRead",
   computer_run: "computer", computer_write: "computer",
+  file_patch: "files",
+  computer_start: "computer", computer_stop: "computer", computer_output: "computerRead",
+  mcp_tools: "mcp", mcp_call: "mcp",
+  skill_read: "read",
 };
 
 /** 工具清单里只是读、不改东西的：不进操作记录。 */
-const READ_TOOLS = new Set(["campus_route", "canteen_suggest", "task_schedule_list", "follow_up_list", "file_list", "file_read", "computer_read", "computer_list", "page_elements", "page_back"]);
+const READ_TOOLS = new Set(["campus_route", "canteen_suggest", "task_schedule_list", "follow_up_list", "file_list", "file_read", "computer_read", "computer_list", "page_elements", "page_back", "computer_output", "mcp_tools", "skill_read"]);
 
 /** 站内只读工具（个人模式那一套）一律算“读你的站内数据”。 */
 export function agentToolCategory(tool: string, site = false) {
@@ -116,6 +121,11 @@ export async function setAgentPermissionLevels(userId: number, changes: Record<s
 
 export function agentToolPermission(levels: AgentPermissionLevels, tool: string, site = false): AgentPermissionLevel {
   return levels[agentToolCategory(tool, site)] ?? "ask";
+}
+
+/** 按这一次调用归到的类别取档位（补丁改工作文件夹以外的文件算“运行命令、改文件”）。 */
+export function agentCategoryPermission(levels: AgentPermissionLevels, category: string): AgentPermissionLevel {
+  return levels[category] ?? "ask";
 }
 
 export function describeAgentPermissions(levels: AgentPermissionLevels) {

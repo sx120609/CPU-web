@@ -2259,6 +2259,8 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle("personal-node:open-browser", (_event, url: unknown) => node.openBrowser(url));
     ipcMain.handle("personal-node:clear-browser-data", () => node.clearBrowserData());
     ipcMain.handle("personal-node:reconnect", () => node.reconnect());
+    ipcMain.handle("personal-node:open-mcp-config", () => node.openMcpConfig());
+    ipcMain.handle("personal-node:reload-mcp", () => node.reloadMcp());
     void node.start().catch((error) => console.error("拾间节点启动失败：", error));
 
     ipcMain.handle("oauth:login", () => startOAuthLogin(openAuthorizeWindow).then((session) => {

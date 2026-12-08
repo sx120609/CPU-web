@@ -181,7 +181,7 @@ async function eraseAccountData(tx: Prisma.TransactionClient, userId: number, pa
     ["qqBotBinding", "userId"], ["qqBotBindToken", "userId"], ["wechatBinding", "userId"], ["wechatBindToken", "userId"], ["wechatOauthState", "userId"],
     ["forumImageAsset", "createdById"], ["forumVideoAsset", "createdById"], ["aiReviewLog", "createdById"],
     ["agentTask", "userId"], ["agentTaskSchedule", "userId"], ["agentWatch", "userId"], ["userAiKey", "userId"],
-    ["agentPermission", "userId"], ["agentApproval", "userId"], ["agentActionLog", "userId"], ["agentFollowUp", "userId"], ["agentProfile", "userId"],
+    ["agentPermission", "userId"], ["agentApproval", "userId"], ["agentActionLog", "userId"], ["agentFollowUp", "userId"], ["agentProfile", "userId"], ["agentSkill", "userId"],
     ["campusAssistantConversation", "userId"], ["campusAssistantDailyUsage", "userId"], ["campusAssistantPointLedger", "userId"], ["nextSyncRecord", "userId"],
     ["courseBotQuota", "userId"], ["courseBotUsageLog", "userId"], ["adminDailyLogin", "userId"], ["marketFavorite", "userId"], ["marketPayoutProfile", "userId"],
     ["oAuthAuthorizationCode", "userId"], ["oAuthAccessToken", "userId"], ["userVerificationApplication", "userId"], ["yaodaFlightAttempt", "userId"], ["yaodaFlightAchievement", "userId"],

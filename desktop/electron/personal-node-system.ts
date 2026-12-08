@@ -29,7 +29,7 @@ const TAIL_BYTES = 96 * 1024;
 
 const cancelled = (): NodeActionError => new NodeActionError("NODE_CANCELLED", "已取消");
 
-const fsError = (error: unknown, target: string): NodeActionError => {
+export const fsError = (error: unknown, target: string): NodeActionError => {
   const code = (error as NodeJS.ErrnoException | undefined)?.code ?? "";
   if (code === "ENOENT") return new NodeActionError("FILE_NOT_FOUND", `没有这个路径：${target}`);
   if (code === "EACCES" || code === "EPERM") return new NodeActionError("NODE_ACTION_FAILED", `系统不让访问这个位置：${target}`);
@@ -39,7 +39,7 @@ const fsError = (error: unknown, target: string): NodeActionError => {
   return new NodeActionError("NODE_ACTION_FAILED", `操作没做成：${(error instanceof Error ? error.message : String(error)).slice(0, 160)}`);
 };
 
-const pathOf = (raw: unknown, workspace: string, fallback?: string): string => {
+export const pathOf = (raw: unknown, workspace: string, fallback?: string): string => {
   const target = resolveSystemPath(raw ?? fallback, workspace, os.homedir());
   if (!target) throw new NodeActionError("BAD_FILE_NAME", "路径不对：要写绝对路径，或者相对工作文件夹的路径");
   return target;
@@ -47,7 +47,7 @@ const pathOf = (raw: unknown, workspace: string, fallback?: string): string => {
 
 type Shell = { file: string; args: string[]; cleanup: () => void };
 
-const shellOf = async (command: string): Promise<Shell> => {
+export const shellOf = async (command: string): Promise<Shell> => {
   if (process.platform !== "win32") {
     return { file: process.platform === "darwin" ? "/bin/zsh" : "/bin/bash", args: ["-lc", command], cleanup: () => undefined };
   }
@@ -68,7 +68,7 @@ const shellOf = async (command: string): Promise<Shell> => {
   };
 };
 
-const killTree = (pid: number | undefined): void => {
+export const killTree = (pid: number | undefined): void => {
   if (!pid) return;
   try {
     if (process.platform === "win32") {

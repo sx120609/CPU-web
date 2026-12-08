@@ -230,6 +230,8 @@ button.at-side-open { text-align: left; }
 .at-set-text b { display: block; color: var(--cpu-text); font-weight: 500; }
 .at-set-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .at-set-rule { height: 1px; background: var(--cpu-border-soft); }
+.at-old-desktop { max-width: 560px; margin: 12px auto 0; color: var(--cpu-text-secondary); font-size: 12px; line-height: 1.6; text-align: center; }
+.at-old-desktop a { margin-left: 4px; color: var(--cpu-primary); }
 .at-set-note { color: var(--cpu-text-muted); font-size: 12px; line-height: 1.55; }
 .at-set { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--cpu-border-soft); }
 .at-set h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 500; }

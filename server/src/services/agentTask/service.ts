@@ -32,6 +32,8 @@ import {
 } from "../personalNode/hub";
 import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "../siteSettings";
 import { AGENT_TASK_NOTICE_SOURCE, wechatReachable } from "./assistantTools";
+import { describeSkillsForPrompt } from "./skills";
+import { PERSONAL_NODE_EXTRAS_VERSION } from "../personalNode/protocol";
 import { TOOL_NOTIFICATION_CATEGORY } from "../toolReminders";
 import { dispatchRecentWechatNotifications } from "../wechatService";
 import { buildAgentPersonalContext } from "./personalContext";
@@ -644,6 +646,11 @@ function describeNode(userId: number) {
     features.includes("system")
       ? "已打开完全权限：可以运行命令、读写任意位置的文件（computer_* 工具）"
       : "没有打开完全权限：computer_* 工具用不了，文件只能放在工作文件夹里",
+    features.includes("files.patch")
+      ? "改文件用 file_patch 只改要改的几行"
+      : `桌面端版本旧（${node.appVersion || "未知"}），file_patch、后台命令、MCP 用不了；要用时告诉用户更新到 ${PERSONAL_NODE_EXTRAS_VERSION}`,
+    features.includes("system.bg") ? "长时间跑的命令用 computer_start 放后台" : "",
+    features.includes("mcp") ? "配置了 MCP 服务器，先用 mcp_tools 看有什么工具" : "",
   ].filter(Boolean).join("，");
   return `【电脑】在线（${node.platform || "桌面端"}），网页和文件工具可以用；${extras}。`;
 }
@@ -655,13 +662,14 @@ async function describeSituation(task: AgentTaskRecord) {
   ]);
   const now = shanghaiNowParts(new Date());
   const scopes = PERSONAL_AGENT_SCOPE_KEYS.map((key) => PERSONAL_AGENT_SCOPE_LABELS[key].title).join("、");
-  const [watch, levels, followUps, profile, proactive, school] = await Promise.all([
+  const [watch, levels, followUps, profile, proactive, school, skills] = await Promise.all([
     getAgentWatchSettings(task.userId),
     getAgentPermissionLevels(task.userId),
     listAgentFollowUps(task.userId, false).catch(() => []),
     getAgentProfile(task.userId),
     getProactivePrefs(task.userId),
     prisma.user.findUnique({ where: { id: task.userId }, select: { schoolId: true } }),
+    describeSkillsForPrompt(task.userId),
   ]);
   const campus = campusPlacesFor(school?.schoolId || task.schoolId);
   const profileLines = describeProfileForPrompt(profile, campus);
@@ -682,6 +690,7 @@ async function describeSituation(task: AgentTaskRecord) {
       : "【你记得的关于用户的事】还没有。听到用户住哪、怎么去上课、提前几分钟到、口味忌口这类，用 profile_update 记下，以后估出门时间、推荐吃什么都用得上。",
     campus ? `【校园地图】知道 ${campus.campus} 各楼的位置：问从哪到哪要多久、几点出门，用 campus_route；问吃什么，用 canteen_suggest（用户说吃了哪家，用 meal_log 记一下，下次避开）。` : "",
     describeAgentPermissionsForPrompt(levels),
+    skills,
     followUps.length
       ? `【正在跟进】\n${followUps.slice(0, 10).map((item) => `- ${item.topic}（每 ${item.intervalHours} 小时看一次，盯到 ${item.until.slice(0, 10)}；id ${item.id}）`).join("\n")}`
       : "",
@@ -1148,6 +1157,8 @@ export async function getAgentTaskOptions(actor: AgentTaskActor) {
     platform: platform ? { model: platform.model } : null,
     tokenLimitChoices: config.tokenLimitChoices,
     node: getPersonalNodeState(actor.userId),
+    /** 桌面端到这一版才有补丁、后台命令和 MCP；节点版本比它旧时页面提示更新。 */
+    desktopExtrasVersion: PERSONAL_NODE_EXTRAS_VERSION,
     openTasks: open,
     maxOpenTasks: MAX_OPEN_TASKS_PER_USER,
     maxSchedules: config.maxSchedulesPerUser,

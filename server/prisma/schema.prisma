@@ -182,6 +182,7 @@ model User {
   agentActionLogs              AgentActionLog[]
   agentFollowUps               AgentFollowUp[]
   agentProfile                 AgentProfile?
+  agentSkills                  AgentSkill[]
   aiKey                        UserAiKey?
   oauthAuthorizationCodes      OAuthAuthorizationCode[]
   oauthAccessTokens            OAuthAccessToken[]
@@ -457,6 +458,27 @@ model AgentProfile {
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// 拾间AI 任务的技能（SKILL.md 和附带的文字文件）。只存文字，脚本只在用户电脑上跑。
+model AgentSkill {
+  id          String   @id
+  userId      Int
+  name        String
+  description String   @default("")
+  body        String   @default("")
+  /// [{ path, content }]
+  files       String   @default("[]")
+  /// upload | github | library
+  source      String   @default("upload")
+  sourceUrl   String   @default("")
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
 }
 
 model AgentTaskSchedule {

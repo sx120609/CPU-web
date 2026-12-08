@@ -39,6 +39,9 @@ import {
   typingModeOf
 } from "./personal-node-policy";
 import { systemList, systemRead, systemRun, systemWrite } from "./personal-node-system";
+import { applyPatch } from "./personal-node-patch";
+import { createBackgroundJobs } from "./personal-node-background";
+import { createMcpManager, MCP_CONFIG_EXAMPLE } from "./personal-node-mcp";
 import { readPreferences, writePreferences } from "./preferences";
 
 // 拾间节点：桌面端里的一个小后端，开启后只主动连主站，替本人的拾间AI 任务做几类事 ——
@@ -71,6 +74,11 @@ export type PersonalNodeState = {
   interactive: boolean;
   /** 用户是否允许任务运行命令、读写工作文件夹以外的文件。 */
   fullAccess: boolean;
+  /** mcp.json 里配了几个 MCP 服务器，写错时的原因。 */
+  mcpCount: number;
+  mcpError: string;
+  /** 正在后台跑的命令数。 */
+  backgroundRunning: number;
   phase: NodeStatus["phase"];
   message: string;
   workspace: string;
@@ -116,6 +124,10 @@ export type PersonalNodeService = {
   openWorkspace: () => Promise<void>;
   openBrowser: (url?: unknown) => Promise<{ ok: boolean; message: string }>;
   clearBrowserData: () => Promise<void>;
+  /** 用系统的文本编辑器打开 mcp.json（没有就先写一份示例）。 */
+  openMcpConfig: () => Promise<void>;
+  /** 重新读 mcp.json，跑着的 MCP 服务器全部停掉，重新跟主站报本领。 */
+  reloadMcp: () => Promise<PersonalNodeState>;
   reconnect: () => void;
   /** 桌面端登录、退出登录之后调用：换了人或没了令牌，旧连接不能留着。 */
   authChanged: () => void;
@@ -518,7 +530,13 @@ const ACTION_TEXT: Record<string, string> = {
   "system.run": "运行命令",
   "system.read": "读取文件",
   "system.write": "写入文件",
-  "system.list": "查看文件夹"
+  "system.list": "查看文件夹",
+  "files.patch": "按补丁改文件",
+  "system.start": "后台运行命令",
+  "system.poll": "看后台命令输出",
+  "system.stop": "停掉后台命令",
+  "mcp.list": "看 MCP 工具",
+  "mcp.call": "调用 MCP 工具"
 };
 
 const cancelled = (): NodeActionError => new NodeActionError("NODE_CANCELLED", "已取消");
@@ -568,6 +586,15 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   /** 跟主站报本领时要用，hello 是同步的，所以在这里留一份。 */
   let interactive = true;
   let fullAccess = false;
+  const background = createBackgroundJobs();
+  const mcpConfigPath = (): string => path.join(app.getPath("userData"), "mcp.json");
+  const mcp = createMcpManager({ configPath: mcpConfigPath(), version: app.getVersion() });
+  let mcpLoaded = false;
+  const ensureMcpLoaded = async (): Promise<void> => {
+    if (mcpLoaded) return;
+    mcpLoaded = true;
+    await mcp.reload();
+  };
   let queue: Promise<unknown> = Promise.resolve();
   const recent: PersonalNodeActivity[] = [];
   let status: NodeStatus = { phase: "off", message: "", since: Date.now() };
@@ -581,6 +608,9 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       enabled: personalNode.enabled,
       interactive: personalNode.interactive,
       fullAccess: personalNode.fullAccess,
+      mcpCount: mcp.status().count,
+      mcpError: mcp.status().error,
+      backgroundRunning: background.list().filter((job) => job.running).length,
       phase: personalNode.enabled ? status.phase : "off",
       message: personalNode.enabled ? status.message : "",
       workspace: workspaceOf(personalNode.workspace),
@@ -1323,7 +1353,10 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     if (action === "files.write" || action === "files.read" || action === "files.readBinary") {
       return `${base} ${String(input.name ?? "").slice(0, 40)}`;
     }
-    if (action === "system.run") return `${base} ${String(input.command ?? "").replace(/\s+/gu, " ").slice(0, 60)}`;
+    if (action === "system.run" || action === "system.start") return `${base} ${String(input.command ?? "").replace(/\s+/gu, " ").slice(0, 60)}`;
+    if (action === "mcp.call") return `${base} ${String(input.server ?? "")}/${String(input.tool ?? "")}`.slice(0, 80);
+    if (action === "files.patch") return base;
+    if (action === "system.poll" || action === "system.stop") return `${base} ${String(input.id ?? "")}`;
     if (action.startsWith("system.")) return `${base} ${String(input.path ?? "").slice(-48)}`;
     return base;
   };
@@ -1349,6 +1382,24 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       case "system.read": return systemRead(input, { workspace: await systemWorkspace() });
       case "system.write": return systemWrite(input, { workspace: await systemWorkspace() });
       case "system.list": return systemList(input, { workspace: await systemWorkspace() });
+      case "files.patch": {
+        const { personalNode } = await readPreferences();
+        return applyPatch(input, { workspace: workspaceOf(personalNode.workspace), fullAccess: personalNode.fullAccess });
+      }
+      case "system.start": {
+        const result = await background.start(input, { workspace: await systemWorkspace() });
+        publish();
+        return result;
+      }
+      case "system.poll": await systemWorkspace(); return background.poll(input);
+      case "system.stop": {
+        await systemWorkspace();
+        const result = background.stop(input);
+        publish();
+        return result;
+      }
+      case "mcp.list": await ensureMcpLoaded(); return mcp.list();
+      case "mcp.call": await ensureMcpLoaded(); return mcp.call(input);
       default: throw new NodeActionError("NODE_UNSUPPORTED", "这个版本的桌面端还不会这个操作，请更新");
     }
   };
@@ -1385,7 +1436,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       deviceName: os.hostname().slice(0, 60),
       platform: process.platform,
       appVersion: app.getVersion(),
-      features: nodeFeatures(interactive, fullAccess)
+      features: nodeFeatures(interactive, fullAccess, mcp.configured())
     }),
     execute,
     onStatus: (next) => {
@@ -1406,11 +1457,15 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     const { personalNode } = await readPreferences();
     interactive = personalNode.interactive;
     fullAccess = personalNode.fullAccess;
+    // 连上主站前先读一次 mcp.json，报本领时才知道有没有 MCP
+    await ensureMcpLoaded().catch(() => undefined);
     if (personalNode.enabled) {
       await ensureNodeId();
       client.start();
     } else {
       client.stop();
+      background.stopAll();
+      mcp.stopAll();
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = undefined;
       if (busyText) {
@@ -1453,6 +1508,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       if (personalNode.fullAccess !== enabled) {
         await writePreferences({ personalNode: { ...personalNode, fullAccess: enabled } });
         fullAccess = enabled;
+        if (!enabled) background.stopAll();
         note(enabled ? "打开了完全权限" : "关掉了完全权限", true);
         if (personalNode.enabled) {
           client.stop();
@@ -1526,6 +1582,28 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
         contents.loadURL("about:blank").catch(() => undefined);
       }
     },
+    openMcpConfig: async () => {
+      const file = mcpConfigPath();
+      const present = await stat(file).then(() => true, () => false);
+      if (!present) {
+        await mkdir(path.dirname(file), { recursive: true }).catch(() => undefined);
+        await writeFile(file, MCP_CONFIG_EXAMPLE, "utf8");
+      }
+      await shell.openPath(file);
+    },
+    reloadMcp: async () => {
+      mcpLoaded = true;
+      const result = await mcp.reload();
+      note(result.error ? "MCP 配置有错" : `载入了 ${result.count} 个 MCP 服务器`, !result.error);
+      const { personalNode } = await readPreferences();
+      if (personalNode.enabled) {
+        client.stop();
+        client.start();
+      }
+      const state = await buildState();
+      deps.onChange(state);
+      return state;
+    },
     reconnect: () => client.poke(),
     authChanged: () => {
       void readPreferences().then(({ personalNode }) => {
@@ -1558,6 +1636,8 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
     },
     shutdown: () => {
       if (idleTimer) clearTimeout(idleTimer);
+      background.stopAll();
+      mcp.stopAll();
       client.stop();
     }
   };

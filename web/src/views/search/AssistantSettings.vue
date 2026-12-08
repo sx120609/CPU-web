@@ -43,6 +43,9 @@
             <!-- ---------------------------------------------------- 能做的事、跟进、操作记录 -->
             <AgentAbilities ref="abilitiesRef" @changed="emit('changed')" />
 
+            <!-- ---------------------------------------------------- 技能 -->
+            <AgentSkills v-if="options.enabled" />
+
             <!-- ---------------------------------------------------- 模型与密钥 -->
             <section v-if="options.enabled" ref="keyRefSection" class="at-set">
               <h4>模型与密钥</h4>
@@ -131,6 +134,7 @@
                   <p v-else class="at-set-note">在那台电脑的桌面端“工具 → 拾间节点”里打开。</p>
                 </template>
                 <p v-else class="at-set-note">桌面端更新到新版后，可以给任务开“完全权限”：运行命令、读写任意位置的文件。</p>
+                <p v-if="options.node.features && !options.node.features.includes('files.patch')" class="at-set-note">这台电脑上的桌面版早于 {{ options.desktopExtrasVersion }}，任务用不了补丁改文件、后台命令和 MCP 工具。<a href="/download" target="_blank" rel="noopener">去更新</a></p>
               </template>
               <template v-else-if="nodeState && !nodeState.enabled">
                 <p class="at-set-text">这台电脑还没接上，任务只能用站内数据。开启拾间节点后可以上网查资料、读文档、点页面填表单、把结果存成文件。</p>
@@ -170,6 +174,7 @@ import { getDesktopBridge } from "@/utils/clientInfo";
 import { useDesktopNode } from "@/utils/desktopNode";
 import SjIcon from "./SjIcon.vue";
 import AgentAbilities from "./AgentAbilities.vue";
+import AgentSkills from "./AgentSkills.vue";
 import AgentProactiveKinds from "./AgentProactiveKinds.vue";
 import AgentProfile from "./AgentProfile.vue";
 

@@ -1031,6 +1031,12 @@ const renderNodeState = (state) => {
   el("node-workspace-hint").textContent = full
     ? "任务存文件、运行命令默认在这个文件夹里；开着完全权限时，别处的文件它也能读写"
     : "任务只能在这个文件夹里读写文本、存放下载的文档，不会覆盖已有的文件";
+  const mcpCount = Number(state.mcpCount) || 0;
+  el("node-mcp-title").textContent = state.mcpError ? "配置有错" : mcpCount ? `已配置 ${mcpCount} 个` : "还没有配置";
+  el("node-mcp-hint").textContent = state.mcpError
+    || (mcpCount
+      ? "任务要用时才启动它们；改了 mcp.json 点“重新载入”。每次调用默认先问你，可以在拾间AI 的设置里改"
+      : "在 mcp.json 里写上你要用的 MCP 服务器（写法和 Claude Desktop、Cursor 一样），任务就能调用它们的工具；每次调用默认先问你");
   const recent = Array.isArray(state.recent) ? state.recent : [];
   el("node-recent").textContent = recent.length
     ? recent.map((entry) => `${new Date(entry.at).toLocaleTimeString("zh-CN", { hour12: false })}  ${entry.ok ? "" : "没成功：" }${entry.text}`).join("\n")
@@ -1084,6 +1090,12 @@ const bindNode = () => {
   act("node-workspace-choose", async () => renderNodeState(await shell.personalNode.chooseWorkspace()), "没换成，请再试一次。");
   act("node-workspace-reset", async () => renderNodeState(await shell.personalNode.resetWorkspace()), "没改成，请再试一次。");
   act("node-workspace-open", () => shell.personalNode.openWorkspace(), "文件夹打不开。");
+  act("node-mcp-edit", () => shell.personalNode.openMcpConfig(), "mcp.json 打不开。");
+  act("node-mcp-reload", async () => {
+    const state = await shell.personalNode.reloadMcp();
+    renderNodeState(state);
+    say(state.mcpError ? state.mcpError : `载入了 ${Number(state.mcpCount) || 0} 个 MCP 服务器。`, Boolean(state.mcpError));
+  }, "没载入成，请再试一次。");
   const openBrowser = async (url) => {
     const result = await shell.personalNode.openBrowser(url);
     if (result && !result.ok) say(result.message || "这个网址打不开。", true);

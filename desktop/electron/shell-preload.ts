@@ -68,6 +68,8 @@ contextBridge.exposeInMainWorld("cpuShell", {
     openBrowser: (url?: string) => ipcRenderer.invoke("personal-node:open-browser", url),
     clearBrowserData: () => ipcRenderer.invoke("personal-node:clear-browser-data"),
     reconnect: () => ipcRenderer.invoke("personal-node:reconnect"),
+    openMcpConfig: () => ipcRenderer.invoke("personal-node:open-mcp-config"),
+    reloadMcp: () => ipcRenderer.invoke("personal-node:reload-mcp"),
     onState: (callback: (state: any) => void) => on("personal-node:state-changed", callback)
   },
 

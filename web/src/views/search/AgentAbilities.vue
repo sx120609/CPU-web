@@ -3,7 +3,24 @@
     <h4>拾小间能做的事</h4>
     <p class="at-set-text">对话之外，任务、跟进、定时和拾小间替你办事都按这里来。对外发言、删掉就回不来的事默认先问你；问你的事会出现在拾小间里，点同意才做。</p>
     <p v-if="!categories.length" class="at-set-note">{{ loadError || "正在读取…" }}</p>
-    <ul v-else class="ab-list">
+    <div v-else class="ab-preset">
+      <b>在你电脑上能做到哪一步</b>
+      <small>一次设好下面浏览器、文件、命令和 MCP 几项。</small>
+      <span class="ab-preset-row">
+        <span class="ab-preset-label">范围</span>
+        <span class="at-seg ab-seg" role="radiogroup" aria-label="在电脑上的范围">
+          <button v-for="item in SANDBOXES" :key="item.key" type="button" role="radio" :aria-checked="preset.sandbox === item.key" :class="{ 'is-on': preset.sandbox === item.key }" :disabled="saving === 'preset'" :title="item.hint" @click="applyPreset(item.key, preset.approval ?? 'onRequest')">{{ item.label }}</button>
+        </span>
+      </span>
+      <span class="ab-preset-row">
+        <span class="ab-preset-label">请示</span>
+        <span class="at-seg ab-seg" role="radiogroup" aria-label="什么时候先问你">
+          <button v-for="item in APPROVALS" :key="item.key" type="button" role="radio" :aria-checked="preset.approval === item.key" :class="{ 'is-on': preset.approval === item.key }" :disabled="saving === 'preset'" :title="item.hint" @click="applyPreset(preset.sandbox ?? 'workspace', item.key)">{{ item.label }}</button>
+        </span>
+      </span>
+      <small>{{ presetNote }}</small>
+    </div>
+    <ul v-if="categories.length" class="ab-list">
       <li v-for="category in categories" :key="category.key">
         <span class="ab-text">
           <b>{{ category.title }}</b>
@@ -81,6 +98,77 @@ const STATUS_LABELS: Record<AgentAction["status"], string> = {
   expired: "作废",
 };
 
+/**
+ * 仿 Codex 的两档预设，只管在用户电脑上做的几类事：
+ * 范围（只读／工作文件夹／完全）决定哪些类别打开，请示（每步都问／需要时问／不问）决定打开的类别是直接做还是先问。
+ * 站内数据、发消息、日程、以你的名义发言这些不动。
+ */
+type Sandbox = "readOnly" | "workspace" | "full";
+type Approval = "always" | "onRequest" | "never";
+const NODE_KEYS = ["browser", "files", "computerRead", "computer", "mcp"] as const;
+const SANDBOX_OPEN: Record<Sandbox, ReadonlyArray<string>> = {
+  readOnly: ["computerRead"],
+  workspace: ["browser", "files", "computerRead", "mcp"],
+  full: NODE_KEYS,
+};
+const SANDBOXES: Array<{ key: Sandbox; label: string; hint: string }> = [
+  { key: "readOnly", label: "只读", hint: "只能看你电脑上的文件，不点网页、不写文件、不运行命令" },
+  { key: "workspace", label: "工作文件夹", hint: "能用 AI 浏览器、在工作文件夹里存改文件、用 MCP，不运行命令" },
+  { key: "full", label: "完全", hint: "再加上运行命令、改任意位置的文件" },
+];
+const APPROVALS: Array<{ key: Approval; label: string; hint: string }> = [
+  { key: "always", label: "每步都问", hint: "每一步都等你点同意" },
+  { key: "onRequest", label: "需要时问", hint: "运行命令和 MCP 先问你，其余直接做" },
+  { key: "never", label: "不问", hint: "打开的都直接做" },
+];
+
+function presetLevels(sandbox: Sandbox, approval: Approval) {
+  const levels: Record<string, AgentPermissionLevel> = {};
+  for (const key of NODE_KEYS) {
+    const category = categories.value.find((item) => item.key === key);
+    if (!category) continue;
+    const pick = (level: AgentPermissionLevel) => (category.choices.includes(level) ? level : category.default);
+    if (!SANDBOX_OPEN[sandbox].includes(key)) levels[key] = pick("deny");
+    else if (approval === "always") levels[key] = pick("ask");
+    else if (approval === "never") levels[key] = pick("allow");
+    else levels[key] = category.default === "deny" ? pick("ask") : category.default;
+  }
+  return levels;
+}
+
+const presetChoice = ref<{ sandbox: Sandbox; approval: Approval } | null>(null);
+/** 当前档位对得上哪一组预设；对不上就是“自定义”。 */
+const preset = computed<{ sandbox: Sandbox | null; approval: Approval | null }>(() => {
+  const current = Object.fromEntries(categories.value.map((item) => [item.key, item.level]));
+  const matches = (sandbox: Sandbox, approval: Approval) => Object.entries(presetLevels(sandbox, approval)).every(([key, level]) => current[key] === level);
+  const chosen = presetChoice.value;
+  if (chosen && matches(chosen.sandbox, chosen.approval)) return chosen;
+  for (const approval of ["onRequest", "always", "never"] as Approval[]) {
+    for (const sandbox of ["workspace", "full", "readOnly"] as Sandbox[]) {
+      if (matches(sandbox, approval)) return { sandbox, approval };
+    }
+  }
+  return { sandbox: null, approval: null };
+});
+const presetNote = computed(() => {
+  if (!preset.value.sandbox) return "现在是自定义：下面各项是你单独调过的。点上面任意一档会按那一档重新设好。";
+  if (preset.value.sandbox === "full") return "“完全”还要在那台电脑的桌面端“工具 → 拾间节点”里打开完全权限才生效。";
+  return "要运行命令、改别处的文件，选“完全”。";
+});
+
+async function applyPreset(sandbox: Sandbox, approval: Approval) {
+  presetChoice.value = { sandbox, approval };
+  saving.value = "preset";
+  try {
+    categories.value = (await agentTaskApi.setPermissions(presetLevels(sandbox, approval), quiet)).categories;
+    emit("changed");
+  } catch {
+    ElMessage.error("没改成，稍后再试");
+  } finally {
+    saving.value = "";
+  }
+}
+
 const categories = ref<AgentPermissionCategory[]>([]);
 const followUps = ref<AgentFollowUp[]>([]);
 const actions = ref<AgentAction[] | null>(null);
@@ -154,6 +242,12 @@ defineExpose({ scrollIntoView: () => firstRef.value?.scrollIntoView({ block: "st
 .at-set h4 .at-set-link { color: var(--cpu-primary); font-size: 13px; font-weight: 400; }
 .at-set .ab-seg button.is-on { color: var(--cpu-text); background: var(--cpu-card); }
 .ab-follow .at-btn.is-quiet { color: var(--cpu-text); background: var(--sj-fill); }
+.ab-preset { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; padding: 12px; border: 0.5px solid var(--cpu-border); border-radius: 12px; }
+.ab-preset > b { color: var(--cpu-text); font-size: 13px; font-weight: 500; }
+.ab-preset > small { color: var(--cpu-text-muted); font-size: 12px; line-height: 1.5; }
+.ab-preset-row { display: flex; align-items: center; gap: 12px; }
+.ab-preset .ab-seg button { min-width: 64px; padding: 0 10px; white-space: nowrap; }
+.ab-preset-label { flex: none; width: 28px; color: var(--cpu-text-secondary); font-size: 12px; }
 .ab-list, .ab-follow, .ab-log { display: flex; flex-direction: column; margin: 2px 0 0; padding: 0; list-style: none; }
 .ab-list > li, .ab-follow > li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 0.5px solid var(--cpu-border); }
 .ab-list > li:first-child, .ab-follow > li:first-child { border-top: 0; }
@@ -175,6 +269,7 @@ defineExpose({ scrollIntoView: () => firstRef.value?.scrollIntoView({ block: "st
 @media (max-width: 640px) {
   .ab-list > li { flex-direction: column; align-items: stretch; gap: 8px; }
   .ab-seg { display: flex; }
+  .ab-preset-row .ab-seg { flex: 1; }
   .ab-seg button { flex: 1; }
   .ab-log > li { grid-template-columns: auto 1fr; }
   .ab-log .ab-text { grid-column: 1 / -1; }

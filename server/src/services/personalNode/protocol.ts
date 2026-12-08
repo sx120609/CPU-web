@@ -11,10 +11,12 @@ import { z } from "zod";
 export const PERSONAL_NODE_PROTOCOL_VERSION = 1;
 
 /** 协议号不变的前提下后加的能力；节点握手时报出自己会哪些，主站只派它会的。 */
-export const PERSONAL_NODE_FEATURES = ["browser.read", "files", "browser.act", "files.download", "files.binary", "system"] as const;
+export const PERSONAL_NODE_FEATURES = ["browser.read", "files", "browser.act", "files.download", "files.binary", "system", "files.patch", "system.bg", "mcp"] as const;
 export type PersonalNodeFeature = typeof PERSONAL_NODE_FEATURES[number];
 /** 节点会 system.* 但用户没打开“完全权限”时报这一项，好跟“桌面端太旧”分开说。 */
 export const PERSONAL_NODE_SYSTEM_AVAILABLE = "system.available";
+/** 桌面端从这一版起会打补丁改文件、跑后台命令、接 MCP；旧版节点报不出这几项，就提示用户更新到它。 */
+export const PERSONAL_NODE_EXTRAS_VERSION = "0.3.35";
 
 export const personalNodeHelloSchema = z.object({
   protocol: z.number().int().min(1).max(99),
@@ -115,6 +117,37 @@ export type PersonalNodeActionMap = {
     input: { path?: string };
     output: { path: string; entries: Array<{ name: string; dir: boolean; bytes: number; modifiedAt: string }>; truncated: boolean };
   };
+  /**
+   * 按补丁改文件（格式同 Codex 的 apply_patch：*** Begin Patch / *** Add File / *** Update File / *** Delete File / @@ / *** End Patch）。
+   * 相对路径落在工作文件夹里；绝对路径、~ 开头或跳出工作文件夹的要“完全权限”。一份补丁里的文件要么全改成、要么一个不动。
+   */
+  "files.patch": {
+    input: { patch: string };
+    output: { files: Array<{ path: string; change: "add" | "update" | "delete" | "move"; to?: string }> };
+  };
+  /** 在后台启动一条命令（开发服务器、长时间的下载或计算），马上返回编号；要“完全权限”。 */
+  "system.start": {
+    input: { command: string; cwd?: string };
+    output: { id: string; cwd: string; startedAt: string };
+  };
+  /** 看后台命令的新输出：从 offset 往后给；没结束 running 为 true。 */
+  "system.poll": {
+    input: { id: string; offset?: number };
+    output: { id: string; running: boolean; exitCode: number | null; output: string; nextOffset: number; dropped: boolean; command: string };
+  };
+  "system.stop": {
+    input: { id: string };
+    output: { id: string; stopped: boolean };
+  };
+  /** 用户在桌面端配置的 MCP 服务器和它们的工具。 */
+  "mcp.list": {
+    input: Record<string, never>;
+    output: { servers: Array<{ name: string; ok: boolean; error?: string; tools: Array<{ name: string; description: string; inputSchema: unknown }> }> };
+  };
+  "mcp.call": {
+    input: { server: string; tool: string; args: Record<string, unknown> };
+    output: { isError: boolean; content: string; truncated: boolean };
+  };
 };
 export type PersonalNodeAction = keyof PersonalNodeActionMap;
 
@@ -138,6 +171,12 @@ export const PERSONAL_NODE_ACTION_FEATURE: Record<PersonalNodeAction, PersonalNo
   "system.read": "system",
   "system.write": "system",
   "system.list": "system",
+  "files.patch": "files.patch",
+  "system.start": "system.bg",
+  "system.poll": "system.bg",
+  "system.stop": "system.bg",
+  "mcp.list": "mcp",
+  "mcp.call": "mcp",
 };
 
 /** system.run 一次最多等这么久（秒），和桌面端的上限一致。 */

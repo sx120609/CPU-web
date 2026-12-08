@@ -2,7 +2,7 @@ import { parseAssistantJson } from "../campusAssistant";
 import { coerceToolArgs, describeAgentTools } from "../personalAgent/engine";
 import { AgentTaskModelError, formatTokens, planTokenRound, taskTokensUsed } from "./billing";
 import { isDraftTool } from "./draftTools";
-import { agentToolCategory, agentToolIsAction, agentToolPermission, type AgentPermissionLevels } from "./permissions";
+import { agentCategoryPermission, agentToolCategory, agentToolIsAction, agentToolPermission, type AgentPermissionLevels } from "./permissions";
 import type { AgentTaskConfig } from "./config";
 import {
   AGENT_TASK_TOOL_MAP,
@@ -670,9 +670,11 @@ export async function runAgentTask(taskId: string, signal: AbortSignal, deps: Ag
         const finishStep = async (status: AgentTaskStepRecord["status"], detail = "") => {
           await deps.saveStep(taskId, { ...step, status, detail: detail.slice(0, 160) });
         };
-        const category = agentToolCategory(def.name, def.site);
+        const category = def.category?.(checked.data) ?? agentToolCategory(def.name, def.site);
         const label = def.label(checked.data);
-        const permission = levels ? agentToolPermission(levels, def.name, def.site) : (isDraftTool(def) ? "ask" : "allow");
+        const permission = levels
+          ? (def.category ? agentCategoryPermission(levels, category) : agentToolPermission(levels, def.name, def.site))
+          : (isDraftTool(def) ? "ask" : "allow");
         if (permission === "deny") {
           await finishStep("blocked", "你设了不许做");
           await deps.recordAction?.(task, { tool: def.name, category, label, status: "blocked", detail: "设置里不许做" });

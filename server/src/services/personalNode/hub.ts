@@ -4,6 +4,7 @@ import {
   PERSONAL_NODE_ACTION_FEATURE,
   PERSONAL_NODE_PROTOCOL_VERSION,
   PERSONAL_NODE_SYSTEM_AVAILABLE,
+  PERSONAL_NODE_EXTRAS_VERSION,
   PersonalNodeError,
   PersonalNodeErrorCode,
   type PersonalNodeAction,
@@ -39,6 +40,13 @@ const DEFAULT_TIMEOUT_MS: Record<PersonalNodeAction, number> = {
   "system.read": 30_000,
   "system.write": 30_000,
   "system.list": 30_000,
+  "files.patch": 30_000,
+  "system.start": 30_000,
+  "system.poll": 20_000,
+  "system.stop": 20_000,
+  // MCP 服务器第一次要先启动
+  "mcp.list": 60_000,
+  "mcp.call": 150_000,
 };
 
 interface PendingCommand {
@@ -165,6 +173,26 @@ export function countOnlinePersonalNodes() {
   return sessions.size;
 }
 
+/** 节点不会这个动作时，告诉模型（和用户）为什么、去哪改。 */
+export function unsupportedReason(features: string[], feature: string) {
+  const extras = features.includes("files.patch");
+  if (feature === "system" || (feature === "system.bg" && extras)) {
+    return features.includes(PERSONAL_NODE_SYSTEM_AVAILABLE) || extras
+      ? "用户没有在这台电脑上打开“完全权限”，不能运行命令，也不能读写工作文件夹以外的文件"
+      : "电脑上的桌面端版本太旧，还没有“完全权限”，请更新桌面端";
+  }
+  if (feature === "browser.act" && features.includes("files.binary")) {
+    return "用户在拾间节点里关掉了“允许操作网页”，现在只能读网页，不能点击和填写";
+  }
+  if (feature === "mcp" && extras) {
+    return "这台电脑还没有配置 MCP 服务器：请用户在桌面端「拾间节点」里点「MCP 服务器」，按说明填好后点「重新载入」";
+  }
+  if (feature === "files.patch" || feature === "system.bg" || feature === "mcp") {
+    return `电脑上的桌面端版本太旧（要 ${PERSONAL_NODE_EXTRAS_VERSION} 或更新）才能打补丁改文件、跑后台命令、用 MCP：请用户到拾间网站的下载页更新桌面端`;
+  }
+  return "电脑上的拾间节点版本太旧，还不支持这个操作，请更新桌面端";
+}
+
 export function personalNodeSupports(userId: number, action: PersonalNodeAction) {
   const session = sessions.get(userId);
   return Boolean(session && session.hello.features.includes(PERSONAL_NODE_ACTION_FEATURE[action]));
@@ -208,13 +236,7 @@ export function requestPersonalNode<A extends PersonalNodeAction>(
   }
   const feature = PERSONAL_NODE_ACTION_FEATURE[action];
   if (!session.hello.features.includes(feature)) {
-    const reason = feature === "system"
-      ? session.hello.features.includes(PERSONAL_NODE_SYSTEM_AVAILABLE)
-        ? "用户没有在这台电脑上打开“完全权限”，不能运行命令，也不能读写工作文件夹以外的文件"
-        : "电脑上的桌面端版本太旧，还没有“完全权限”，请更新桌面端"
-      : feature === "browser.act" && session.hello.features.includes("files.binary")
-        ? "用户在拾间节点里关掉了“允许操作网页”，现在只能读网页，不能点击和填写"
-        : "电脑上的拾间节点版本太旧，还不支持这个操作，请更新桌面端";
+    const reason = unsupportedReason(session.hello.features, feature);
     return Promise.reject(new PersonalNodeError(PersonalNodeErrorCode.unsupported, reason));
   }
   if (options.signal?.aborted) {

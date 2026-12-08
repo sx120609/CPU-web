@@ -146,6 +146,7 @@
             @enable-node="enableNode"
             @online="loadOptions().catch(() => undefined)"
           />
+          <p v-if="desktopOutdated" class="at-old-desktop">你电脑上的拾间桌面版是旧版{{ options?.node.appVersion ? `（${options.node.appVersion}）` : "" }}。更新到 {{ options?.desktopExtrasVersion }} 以后，任务能按补丁改文件、在后台跑命令、用你配置的 MCP 工具。<a href="/download" target="_blank" rel="noopener">去更新</a></p>
         </div>
 
         <!-- ------------------------------------------------------------ 对话 -->
@@ -487,6 +488,11 @@ async function enableNode() {
 // ------------------------------------------------------------------ 新手引导
 // 还没接上密钥，或者还没做过任务：新任务页上显示两步引导。做过任务、密钥也在，就不再占地方。
 const nodeOnlineAny = computed(() => Boolean(options.value?.node.online) || localNodeOnline.value);
+/** 节点在线但没报 files.patch：桌面端早于 0.3.35，补丁、后台命令、MCP 都没有。 */
+const desktopOutdated = computed(() => {
+  const node = options.value?.node;
+  return Boolean(node?.online && node.features && !node.features.includes("files.patch"));
+});
 const showOnboarding = computed(() => Boolean(options.value?.enabled) && (!sourceReady.value || tasks.value.length === 0));
 const onPhone = typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse) and (max-width: 900px)").matches);
 const sendingToComputer = ref(false);

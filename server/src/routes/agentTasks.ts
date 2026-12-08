@@ -39,6 +39,7 @@ import { describeProactiveKinds, getProactivePrefs, PROACTIVE_KINDS, setProactiv
 import { clearAgentProfile, clearMeals, deleteRouteCorrection, describeProfileForView, getAgentProfile, PROFILE_FIELDS, setProfileField, type ProfileKey } from "../services/agentTask/profile";
 import { campusPlacesFor } from "../services/agentTask/campusRoute";
 import { getPersonalNodeState } from "../services/personalNode/hub";
+import { deleteAgentSkill, describeSkillLibrary, installAgentSkill, listAgentSkills, setAgentSkillEnabled } from "../services/agentTask/skills";
 import { Errors, ok } from "../utils/response";
 import { onDeploymentDrain } from "../utils/deploymentDrain";
 
@@ -436,6 +437,56 @@ agentTaskRouter.post(
 );
 
 // 拾小间：它主动发的消息和跟它的对话。要写在 /:id 前面。
+// ------------------------------------------------------------ 技能
+const skillFileSchema = z.object({ path: z.string().max(200), content: z.string().max(200_000) }).strict();
+
+agentTaskRouter.get("/skills", async (req, res, next) => {
+  try {
+    await requireAgentTaskEnabled(actorOf(req));
+    ok(res, { skills: await listAgentSkills(actorOf(req).userId), library: describeSkillLibrary() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.post(
+  "/skills",
+  securityRateLimit("agent-task-skills", 30, 60_000),
+  validate(z.object({
+    source: z.enum(["upload", "github", "library"]),
+    markdown: z.string().max(60_000).optional(),
+    files: z.array(skillFileSchema).max(40).optional(),
+    sourceUrl: z.string().max(400).optional(),
+    libraryId: z.string().max(80).optional(),
+  }).strict()),
+  async (req, res, next) => {
+    try {
+      await requireAgentTaskEnabled(actorOf(req));
+      ok(res, { skill: await installAgentSkill(actorOf(req).userId, req.body) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+agentTaskRouter.put("/skills/:id", validate(z.object({ enabled: z.boolean() }).strict()), async (req, res, next) => {
+  try {
+    await requireAgentTaskEnabled(actorOf(req));
+    ok(res, { skill: await setAgentSkillEnabled(actorOf(req).userId, String(req.params.id), req.body.enabled) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+agentTaskRouter.delete("/skills/:id", async (req, res, next) => {
+  try {
+    await requireAgentTaskEnabled(actorOf(req));
+    ok(res, await deleteAgentSkill(actorOf(req).userId, String(req.params.id)));
+  } catch (error) {
+    next(error);
+  }
+});
+
 /** 节点连没连上：只读内存里的连接表，新手引导页轮询它来显示“节点已连接”。 */
 agentTaskRouter.get("/node", securityRateLimit("agent-task-node", 60, 60_000), async (req, res, next) => {
   try {

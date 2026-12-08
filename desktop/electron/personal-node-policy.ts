@@ -438,9 +438,13 @@ export const NODE_ACTION_TEXT_CHARS = 1500;
  * 节点跟主站报自己会什么。用户关了“允许操作网页”就不报 browser.act；
  * 开了“完全权限”报 system，没开报 system.available（会，但用户没让用），主站好告诉用户去哪开。
  */
-export const nodeFeatures = (interactive: boolean, fullAccess = false): string[] => [
+export const nodeFeatures = (interactive: boolean, fullAccess = false, mcp = false): string[] => [
   "browser.read", "files", ...(interactive ? ["browser.act"] : []), "files.download", "files.binary",
-  fullAccess ? "system" : "system.available"
+  fullAccess ? "system" : "system.available",
+  // 0.3.35 起：补丁改文件（工作文件夹里不要完全权限）、后台命令（要完全权限）、MCP（配了才报）
+  "files.patch",
+  ...(fullAccess ? ["system.bg"] : []),
+  ...(mcp ? ["mcp"] : [])
 ];
 
 /** browser.snapshot 给元素编的号：e1、e2…… */

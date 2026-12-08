@@ -62,6 +62,7 @@ export interface AgentTaskNodeState {
   platform?: string;
   lastSeenAt?: string;
   features?: string[];
+  appVersion?: string;
 }
 
 export interface AgentTaskOptions {
@@ -74,6 +75,8 @@ export interface AgentTaskOptions {
   platform: { model: string } | null;
   tokenLimitChoices: number[];
   node: AgentTaskNodeState;
+  /** 桌面端到这一版才有补丁、后台命令和 MCP。 */
+  desktopExtrasVersion?: string;
   openTasks: number;
   maxOpenTasks: number;
   maxSchedules: number;
@@ -277,6 +280,27 @@ const base = "/search/assistant/tasks";
 const quiet: RequestOptions = { cacheTtlMs: 0 };
 const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
+/** 用户装的技能（SKILL.md）。 */
+export interface AgentSkill {
+  id: string;
+  name: string;
+  description: string;
+  source: "upload" | "github" | "library";
+  sourceUrl: string;
+  enabled: boolean;
+  files: string[];
+  chars: number;
+  updatedAt: string;
+}
+export interface AgentSkillLibraryItem { id: string; name: string; description: string }
+export interface AgentSkillInstallInput {
+  source: "upload" | "github" | "library";
+  markdown?: string;
+  files?: Array<{ path: string; content: string }>;
+  sourceUrl?: string;
+  libraryId?: string;
+}
+
 export interface AgentTaskNodeStatus {
   online: boolean;
   deviceName: string;
@@ -347,6 +371,12 @@ export const agentTaskApi = {
   forgetRoute: (key: string, options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile/route?key=${encodeURIComponent(key)}`, options),
   clearMeals: (options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile/meals`, options),
   clearProfile: (options?: RequestOptions) => request.delete<AgentProfileView>(`${base}/profile`, options),
+  skills: (options?: RequestOptions) =>
+    request.get<{ skills: AgentSkill[]; library: AgentSkillLibraryItem[] }>(`${base}/skills`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
+  installSkill: (input: AgentSkillInstallInput, options?: RequestOptions) => request.post<{ skill: AgentSkill }>(`${base}/skills`, input, options),
+  setSkill: (id: string, enabled: boolean, options?: RequestOptions) =>
+    request.put<{ skill: AgentSkill }>(`${base}/skills/${encodeURIComponent(id)}`, { enabled }, options),
+  removeSkill: (id: string, options?: RequestOptions) => request.delete<{ ok: boolean }>(`${base}/skills/${encodeURIComponent(id)}`, options),
   node: (options?: RequestOptions) =>
     request.get<AgentTaskNodeStatus>(`${base}/node`, undefined, { ...quiet, ...options, cacheTtlMs: 0 }),
   sendToComputer: (goal: string, options?: RequestOptions) =>

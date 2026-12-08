@@ -313,8 +313,8 @@ check("取文件时带的来源页不比浏览器多给", () => {
 /* ------------------------------------------------------------ 操作网页 */
 
 check("关掉“允许操作网页”就不再报会操作", () => {
-  assert.deepEqual(nodeFeatures(true), ["browser.read", "files", "browser.act", "files.download", "files.binary", "system.available"]);
-  assert.deepEqual(nodeFeatures(false), ["browser.read", "files", "files.download", "files.binary", "system.available"]);
+  assert.deepEqual(nodeFeatures(true), ["browser.read", "files", "browser.act", "files.download", "files.binary", "system.available", "files.patch"]);
+  assert.deepEqual(nodeFeatures(false), ["browser.read", "files", "files.download", "files.binary", "system.available", "files.patch"]);
 });
 
 /* ------------------------------------------------------------ 完全权限 */
@@ -322,8 +322,8 @@ check("关掉“允许操作网页”就不再报会操作", () => {
 check("完全权限默认不报；开了才报 system，没开只报自己会", () => {
   assert.equal(nodeFeatures(true).includes("system"), false);
   assert.equal(nodeFeatures(true, false).includes("system"), false);
-  assert.deepEqual(nodeFeatures(true, true), ["browser.read", "files", "browser.act", "files.download", "files.binary", "system"]);
-  assert.deepEqual(nodeFeatures(false, true), ["browser.read", "files", "files.download", "files.binary", "system"]);
+  assert.deepEqual(nodeFeatures(true, true), ["browser.read", "files", "browser.act", "files.download", "files.binary", "system", "files.patch", "system.bg"]);
+  assert.deepEqual(nodeFeatures(false, true), ["browser.read", "files", "files.download", "files.binary", "system", "files.patch", "system.bg"]);
 });
 
 check("完全权限下的路径：绝对路径原样，~ 是主目录，相对路径落在工作文件夹里", () => {
