@@ -2162,7 +2162,8 @@ struct Index {
         publishBody: (): SharePublishBody => this.sharePublishBody() })
     } else if (this.commonFreeVisible) {
       NativeCommonFree({ store: this.scheduleStore, couple: this.coupleModel, sharing: this.sharingModel,
-        onAgenda: this.scheduleStore.agendaAvailable ? (date: string, start: string) => this.agendaEditor.openNew(date, start) : undefined,
+        onAgenda: this.scheduleStore.agendaAvailable
+          ? (date: string, start: string, end: string) => this.agendaEditor.openNew(date, start, false, end) : undefined,
         onDone: () => this.commonFreeVisible = false })
     } else if (this.overlayPickerVisible) {
       NativeOverlayPicker({ couple: this.coupleModel, sharing: this.sharingModel,

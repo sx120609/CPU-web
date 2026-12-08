@@ -46,11 +46,29 @@ test('overlapping courses in a strip column become one card with a count', () =>
 test('common free windows skip everybody\'s classes, the past and too-short gaps', () => {
   const terms = [['2026-11-10', '2026-11-11', '2026-11-12'], ['2026-11-11', '2026-11-12', '2026-11-13']];
   const busy = date => date === '2026-11-11' ? [[480, 580], [570, 640], [840, 900]] : [];
-  const days = plain(free.commonFreeDays(terms, busy, '2026-11-01', '2026-11-30', 480, 1350, 60, '2026-11-11', 601));
+  const days = plain(free.commonFreeDays(terms, busy, '2026-11-01', '2026-11-30', [[480, 1350]], 60, '2026-11-11', 601));
   // Only the dates both terms cover, from today.
   assert.deepEqual(days.map(day => day.date), ['2026-11-11', '2026-11-12']);
   // Today counts from 10:15 (10:01 rounded up to the quarter hour): 10:40-14:00 and 15:00-22:30.
   assert.deepEqual(days[0].windows.map(window => [window.start, window.end]), [[640, 840], [900, 1350]]);
   assert.deepEqual(days[0].busy, [[480, 640], [840, 900]]);
-  assert.equal(free.commonFreeDuration(105), '1 小时 45 分');
+  assert.equal(free.commonFreeDuration(105), '1 小时 45 分钟');
+  assert.equal(free.commonFreeDuration(120), '2 小时');
+});
+
+test('上午, 下午 and 晚上 combine; parts that touch are one span, so a window is not cut at 12:00 or 18:00', () => {
+  // iOS 4.22 ScheduleCommonFreeChecks: two people free all of 2026-09-08 but for nothing.
+  const terms = [['2026-09-08'], ['2026-09-08']];
+  const busy = () => [];
+  assert.deepEqual(plain(free.commonFreeSpans(['evening', 'morning', 'afternoon'])), [[480, 1350]]);
+  assert.deepEqual(plain(free.commonFreeSpans(['morning', 'evening'])), [[480, 720], [1080, 1350]]);
+  const whole = plain(free.commonFreeDays(terms, busy, '2026-09-08', '2026-09-08', [[480, 720], [720, 1080], [1080, 1350]], 60, '2026-09-01', 0));
+  assert.deepEqual(whole[0].windows.map(window => [window.start, window.end]), [[480, 1350]]);
+  const split = plain(free.commonFreeDays(terms, busy, '2026-09-08', '2026-09-08', free.commonFreeSpans(['morning', 'evening']), 60, '2026-09-01', 0));
+  assert.deepEqual(split[0].windows.map(window => [window.start, window.end]), [[480, 720], [1080, 1350]]);
+  // A class over noon: the morning ends where it starts, the afternoon starts where it ends.
+  const noon = plain(free.commonFreeDays(terms, () => [[690, 780]], '2026-09-08', '2026-09-08', free.commonFreeSpans(['morning', 'afternoon']), 60,
+    '2026-09-01', 0));
+  assert.deepEqual(noon[0].windows.map(window => [window.start, window.end]), [[480, 690], [780, 1080]]);
+  assert.equal(free.commonFreePeriodTitle('afternoon'), '下午');
 });

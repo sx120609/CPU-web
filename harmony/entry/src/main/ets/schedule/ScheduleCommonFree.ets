@@ -18,11 +18,23 @@ export interface CommonFreeDay {
   busy: number[][];
 }
 
-/** The part of the day looked at: 白天, 晚上 or 全天. */
-export function commonFreeSpan(span: string): number[] {
-  if (span === 'day') return [8 * 60, 18 * 60];
-  if (span === 'evening') return [18 * 60, 22 * 60 + 30];
-  return [8 * 60, 22 * 60 + 30];
+/** 上午, 下午 and 晚上, which can be combined; the evening runs to 22:30, when the last class is long over. */
+export const COMMON_FREE_PERIODS: string[] = ['morning', 'afternoon', 'evening'];
+
+export function commonFreePeriodTitle(period: string): string {
+  return period === 'morning' ? '上午' : period === 'afternoon' ? '下午' : '晚上';
+}
+
+export function commonFreePeriodRange(period: string): number[] {
+  if (period === 'morning') return [8 * 60, 12 * 60];
+  if (period === 'afternoon') return [12 * 60, 18 * 60];
+  return [18 * 60, 22 * 60 + 30];
+}
+
+/** The chosen parts of the day in order, those that touch joined into one span (上午 + 下午 is 08:00–18:00). */
+export function commonFreeSpans(periods: string[]): number[][] {
+  return commonFreeMerge(COMMON_FREE_PERIODS.filter((period: string) => periods.includes(period))
+    .map((period: string) => commonFreePeriodRange(period)));
 }
 
 function clockMinutes(value: string): number {
@@ -63,12 +75,14 @@ export function commonFreeBusy(store: NativeScheduleStore, date: string): number
 
 /**
  * The days from `from` to `to` (both included) that every timetable's term covers, with the windows
- * of at least `minimum` minutes between `earliest` and `latest`. Days before `today` are left out;
- * on `today` nothing before `nowMinute`, rounded up to the quarter hour, counts.
+ * of at least `minimum` minutes inside each of `spans` ([start, end] minutes; spans that touch count
+ * as one, so a window is not cut at 12:00 or 18:00). Days before `today` are left out; on `today`
+ * nothing before `nowMinute`, rounded up to the quarter hour, counts.
  */
 export function commonFreeDays(terms: string[][], busy: (date: string) => number[][], from: string, to: string,
-  earliest: number, latest: number, minimum: number, today: string, nowMinute: number): CommonFreeDay[] {
-  if (!terms.length || from > to || earliest >= latest || minimum <= 0) return [];
+  spans: number[][], minimum: number, today: string, nowMinute: number): CommonFreeDay[] {
+  const parts = commonFreeMerge(spans.filter((span: number[]) => span.length === 2 && span[0] < span[1]));
+  if (!terms.length || from > to || !parts.length || minimum <= 0) return [];
   let first = from;
   let last = to;
   for (const dates of terms) {
@@ -84,15 +98,18 @@ export function commonFreeDays(terms: string[][], busy: (date: string) => number
     guard += 1;
     if (date >= today) {
       const merged = commonFreeMerge(busy(date));
-      let cursor = earliest;
-      if (date === today) cursor = Math.max(cursor, Math.ceil(nowMinute / 15) * 15);
       const windows: CommonFreeWindow[] = [];
-      merged.forEach((range: number[]) => {
-        if (range[1] <= cursor || range[0] >= latest) return;
-        if (range[0] - cursor >= minimum) windows.push({ date, start: cursor, end: range[0] });
-        cursor = Math.max(cursor, range[1]);
+      parts.forEach((span: number[]) => {
+        let cursor = span[0];
+        const latest = span[1];
+        if (date === today) cursor = Math.max(cursor, Math.ceil(nowMinute / 15) * 15);
+        merged.forEach((range: number[]) => {
+          if (range[1] <= cursor || range[0] >= latest) return;
+          if (range[0] - cursor >= minimum) windows.push({ date, start: cursor, end: range[0] });
+          cursor = Math.max(cursor, range[1]);
+        });
+        if (latest - cursor >= minimum) windows.push({ date, start: cursor, end: latest });
       });
-      if (latest - cursor >= minimum) windows.push({ date, start: cursor, end: latest });
       result.push({ date, windows, busy: merged });
     }
     date = new Date(Date.UTC(Number(date.substring(0, 4)), Number(date.substring(5, 7)) - 1, Number(date.substring(8, 10)) + 1))
@@ -101,12 +118,12 @@ export function commonFreeDays(terms: string[][], busy: (date: string) => number
   return result;
 }
 
-/** "1 小时 45 分". */
+/** "1 小时 45 分钟". */
 export function commonFreeDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   if (hours === 0) return `${rest} 分钟`;
-  return rest === 0 ? `${hours} 小时` : `${hours} 小时 ${rest} 分`;
+  return rest === 0 ? `${hours} 小时` : `${hours} 小时 ${rest} 分钟`;
 }
 
 export function commonFreeClock(minutes: number): string {

@@ -139,6 +139,7 @@ export class NativeAgendaEditorModel {
   private agenda?: NativeAgendaModel;
   private baseDate: string = '';
   private baseStart: string = '';
+  private baseEnd: string = '';
   private timer: number = -1;
   private sequence: number = 0;
 
@@ -208,14 +209,16 @@ export class NativeAgendaEditorModel {
     this.visible = true;
   }
 
-  /** A new item on `date` (empty for none) at `start`. */
-  openNew(date: string, start: string = '', fromList: boolean = false): void {
+  /** A new item on `date` (empty for none) at `start`, until `end` when given (a free window of 找共同空闲). */
+  openNew(date: string, start: string = '', fromList: boolean = false, end: string = ''): void {
     if (!fromList) this.picked = [];
     this.reset(fromList);
     this.baseDate = agendaDayNumber(date) >= 0 ? date : '';
     this.baseStart = this.baseDate ? start : '';
+    this.baseEnd = this.baseStart && end > this.baseStart ? end : '';
     this.date = this.baseDate;
     this.start = this.baseStart;
+    this.end = this.baseEnd;
     this.visible = true;
   }
 
@@ -542,7 +545,7 @@ export class NativeAgendaEditorModel {
       this.parsedTitle = draft.title;
       this.date = draft.date || this.baseDate;
       this.start = draft.start || (draft.date ? '' : this.baseStart);
-      this.end = draft.end;
+      this.end = draft.start || draft.date ? draft.end : this.baseEnd;
       this.location = draft.location;
       this.remind = this.date ? draft.remind : -1;
       this.repeat = this.date ? (draft.repeat || 'none') : 'none';
@@ -551,7 +554,7 @@ export class NativeAgendaEditorModel {
       this.parsedTitle = '';
       this.date = this.baseDate;
       this.start = this.baseStart;
-      this.end = '';
+      this.end = this.baseEnd;
       this.location = '';
       this.remind = -1;
       this.repeat = 'none';
@@ -599,6 +602,7 @@ export class NativeAgendaEditorModel {
     this.hint = '';
     this.baseDate = '';
     this.baseStart = '';
+    this.baseEnd = '';
     this.origin = 'user';
     this.kind = '';
     this.extractSequence += 1;

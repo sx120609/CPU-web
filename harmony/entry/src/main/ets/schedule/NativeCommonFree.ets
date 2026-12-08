@@ -2,18 +2,22 @@ import { nativeScheduleStoreOf, NativeScheduleStore } from './NativeScheduleStor
 import { NativeScheduleCoupleModel } from './NativeScheduleCouple';
 import { NativeScheduleSharingModel } from './NativeScheduleSharing';
 import { SharedSchedule, sharedScheduleName, sharedScheduleSnapshot } from './ScheduleSharing';
-import { CommonFreeDay, commonFreeBusy, commonFreeClock, commonFreeDays, commonFreeDuration, commonFreeSpan,
-  commonFreeTermDates, CommonFreeWindow } from './ScheduleCommonFree';
+import { COMMON_FREE_PERIODS, CommonFreeDay, commonFreeBusy, commonFreeClock, commonFreeDays, commonFreeDuration,
+  commonFreePeriodTitle, commonFreeSpans, commonFreeTermDates, CommonFreeWindow } from './ScheduleCommonFree';
 import { occurrenceDateText } from './ScheduleOccurrences';
-import { scheduleTodayDate } from './ScheduleStyle';
+import { scheduleAlpha, scheduleTodayDate, SCHEDULE_TABULAR_DIGITS } from './ScheduleStyle';
 
-// 找共同空闲 (iOS NativeCommonFreeView): pick whose timetables to compare, the dates, the shortest
-// window worth having and the part of the day; the free times come out by date, each day drawn as
-// a bar of classes and gaps. A window can become a 日程.
+// 找共同空闲 (iOS 4.22 NativeCommonFreeView): pick whose timetables to compare, the dates, the shortest
+// window worth having and the parts of the day (上午, 下午, 晚上, any of them together); the free times
+// come out by date, each day drawn as a bar of classes and gaps. A window can become a 日程 from its
+// start to its end.
 
-const DURATIONS: number[] = [30, 60, 120, 180];
-const SPANS: string[] = ['day', 'evening', 'all'];
-const SPAN_TITLES: string[] = ['白天', '晚上', '全天'];
+// 至少空闲: half an hour to a whole working day, in half hours.
+const MINIMUM_LEAST: number = 30;
+const MINIMUM_MOST: number = 480;
+const MINIMUM_STEP: number = 30;
+const PARTNER_TINT: string = '#E2568A';
+const SHARE_TINT: string = '#0D9488';
 
 function shiftDate(date: string, days: number): string {
   return new Date(Date.UTC(Number(date.substring(0, 4)), Number(date.substring(5, 7)) - 1, Number(date.substring(8, 10)) + days))
@@ -25,14 +29,14 @@ export struct NativeCommonFree {
   @ObjectLink store: NativeScheduleStore;
   @ObjectLink couple: NativeScheduleCoupleModel;
   @ObjectLink sharing: NativeScheduleSharingModel;
-  onAgenda?: (date: string, start: string) => void;
+  onAgenda?: (date: string, start: string, end: string) => void;
   onDone: () => void = () => undefined;
   @State private withPartner: boolean = true;
   @State private chosen: string[] = [];
   @State private from: string = '';
   @State private to: string = '';
   @State private minimum: number = 60;
-  @State private span: string = 'all';
+  @State private periods: string[] = COMMON_FREE_PERIODS.slice();
   @State private days: CommonFreeDay[] = [];
   private mine?: NativeScheduleStore;
 
@@ -42,8 +46,11 @@ export struct NativeCommonFree {
     this.to = shiftDate(today, 6);
     const snapshot = this.store.completeSnapshot();
     this.mine = snapshot ? nativeScheduleStoreOf(snapshot) : this.store;
-    if (!this.couple.partnerStore()?.result && this.sharing.library.schedules.length) {
-      this.chosen = [this.couple.overlayCode || this.sharing.library.schedules[0].meta.code];
+    // A share whose publisher stopped sharing is listed and can be compared, but is never picked by default.
+    const live = this.sharing.library.schedules.filter((schedule: SharedSchedule) => !schedule.revoked);
+    if (!this.couple.partnerStore()?.result && live.length) {
+      const laid = live.find((schedule: SharedSchedule) => schedule.meta.code === this.couple.overlayCode);
+      this.chosen = [(laid ?? live[0]).meta.code];
     }
     this.compute();
   }
@@ -56,53 +63,65 @@ export struct NativeCommonFree {
     }.width('100%').padding({ left: 16, right: 64, top: 24, bottom: 6 })
     Scroll() {
       Column({ space: 18 }) {
-        this.title('和谁比', this.otherCount() === 0 ? '只看自己的空闲' : `共 ${this.otherCount() + 1} 人`)
-        Scroll() {
-          Row({ space: 10 }) {
-            this.person('我', '我的课表', '#0F766E', true, 'free-me', () => undefined)
-            if (this.couple.bound()) {
-              this.person(this.couple.status.partner.nickname || 'TA', this.couple.partnerStore()?.result ? '情侣课表' : '还没同步',
-                '#E2568A', this.withPartner && !!this.couple.partnerStore()?.result, 'free-partner',
-                () => { this.withPartner = !this.withPartner; this.compute(); })
-            }
-            ForEach(this.sharing.library.schedules, (schedule: SharedSchedule) => {
-              this.person(sharedScheduleName(schedule), schedule.calendar.school || '分享课表', '#0D9488',
-                this.chosen.includes(schedule.meta.code), 'free-share-' + schedule.meta.code, () => this.toggle(schedule.meta.code))
-            }, (schedule: SharedSchedule) => schedule.meta.code)
-          }.padding({ top: 2, bottom: 2 })
-        }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
-        if (!this.couple.bound() && !this.sharing.library.schedules.length) {
-          Text('保存同学的分享码或绑定情侣课表后，就能在这里一起比较。').fontSize(13).fontColor($r('app.color.app_text_secondary')).width('100%')
-        }
-        this.title('条件', '')
-        Column() {
-          this.dateRow('开始日期', this.from, true)
-          Divider().color($r('app.color.app_divider')).margin({ left: 14 })
-          this.dateRow('结束日期', this.to, false)
-          Divider().color($r('app.color.app_divider')).margin({ left: 14 })
-          Column({ space: 8 }) {
-            Text('至少空出').fontSize(13).fontColor($r('app.color.app_text_secondary')).width('100%')
-            this.segments(DURATIONS.map((value: number) => value < 60 ? `${value} 分钟` : `${value / 60} 小时`),
-              DURATIONS.indexOf(this.minimum), 'free-minimum', (index: number) => { this.minimum = DURATIONS[index]; this.compute(); })
-          }.padding({ left: 14, right: 14, top: 10, bottom: 10 })
-          Divider().color($r('app.color.app_divider')).margin({ left: 14 })
-          Column({ space: 8 }) {
-            Text('时段').fontSize(13).fontColor($r('app.color.app_text_secondary')).width('100%')
-            this.segments(SPAN_TITLES, SPANS.indexOf(this.span), 'free-span', (index: number) => { this.span = SPANS[index]; this.compute(); })
-          }.padding({ left: 14, right: 14, top: 10, bottom: 10 })
-        }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control'))
-        this.title('空闲时段', this.total() ? `${this.total()} 段` : '')
-        if (!this.days.length) {
-          this.empty('所选日期不在大家都有课表的学期内')
-        } else if (!this.total()) {
-          this.empty('这些天没有满足条件的共同空闲，试试缩短时长或换个时段')
-        } else {
-          ForEach(this.days.filter((day: CommonFreeDay) => day.windows.length > 0), (day: CommonFreeDay) => {
-            this.dayCard(day)
-          }, (day: CommonFreeDay) => day.date + ':' + day.windows.length + ':' + this.minimum + this.span)
-        }
-        Text('比较的是各自的课表（含停课、调课和调休），不包括日程等个人安排。').fontSize(12)
-          .fontColor($r('app.color.app_text_tertiary')).width('100%')
+        Column({ space: 8 }) {
+          this.title('和谁比', this.otherCount() === 0 ? '只看自己的空闲' : `共 ${this.otherCount() + 1} 人`)
+          Scroll() {
+            Row({ space: 10 }) {
+              this.person('我', '我的课表', '', $r('sys.symbol.person_fill'), true, false, 'free-me', () => undefined)
+              if (this.couple.bound()) {
+                this.person(this.couple.status.partner.nickname || 'TA', this.couple.partnerStore()?.result ? '情侣课表' : '还没同步',
+                  PARTNER_TINT, $r('sys.symbol.heart_fill'), this.withPartner && !!this.couple.partnerStore()?.result,
+                  !!this.couple.partnerStore()?.result, 'free-partner', () => { this.withPartner = !this.withPartner; this.compute(); })
+              }
+              ForEach(this.sharing.library.schedules, (schedule: SharedSchedule) => {
+                this.person(sharedScheduleName(schedule), schedule.revoked ? '已停止分享' : schedule.calendar.school || '分享课表',
+                  SHARE_TINT, undefined, this.chosen.includes(schedule.meta.code), true, 'free-share-' + schedule.meta.code,
+                  () => this.toggle(schedule.meta.code))
+              }, (schedule: SharedSchedule) => schedule.meta.code + (schedule.revoked ? ':revoked' : ''))
+            }.padding({ top: 2, bottom: 2 })
+          }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).width('100%')
+          if (this.revokedChosen()) {
+            this.footnote('已停止分享的课表不会再更新，比较的是最后保存的那份。')
+          }
+          if (!this.couple.bound() && !this.sharing.library.schedules.length) {
+            this.footnote('保存同学的分享码或绑定情侣课表后，就能在这里一起比较。')
+          }
+        }.width('100%')
+        Column({ space: 8 }) {
+          this.title('查找范围', '')
+          Column() {
+            this.dateRow('开始日期', this.from, true)
+            Divider().color($r('app.color.app_divider')).margin({ left: 14 })
+            this.dateRow('截止日期', this.to, false)
+            Divider().color($r('app.color.app_divider')).margin({ left: 14 })
+            this.minimumRow()
+            Divider().color($r('app.color.app_divider')).margin({ left: 14 })
+            Column({ space: 4 }) {
+              Row({ space: 8 }) {
+                Text('查找时段').fontSize(15).fontColor($r('app.color.app_text_primary')).layoutWeight(1)
+                ForEach(COMMON_FREE_PERIODS, (period: string) => { this.periodChip(period) }, (period: string) => period)
+              }.width('100%')
+              Text('每天 ' + commonFreeSpans(this.periods).map((span: number[]) => `${commonFreeClock(span[0])}–${commonFreeClock(span[1])}`)
+                .join('、')).fontSize(12).fontColor($r('app.color.app_text_secondary')).width('100%')
+                .fontFeature(SCHEDULE_TABULAR_DIGITS)
+            }.width('100%').padding({ left: 14, right: 14, top: 8, bottom: 10 })
+          }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control'))
+        }.width('100%')
+        Column({ space: 10 }) {
+          this.title('空闲时段', `${this.total()} 个时段`)
+          if (!this.days.length) {
+            this.empty('所选日期不在大家都有课表的学期内，请选择共同学期内的日期。')
+          } else if (!this.total()) {
+            this.empty('试试缩短时长，或多选几个时段。')
+          } else {
+            ForEach(this.days.filter((day: CommonFreeDay) => day.windows.length > 0), (day: CommonFreeDay) => {
+              this.dayCard(day)
+            }, (day: CommonFreeDay) => day.date + ':' + day.windows.map((window: CommonFreeWindow) => window.start + '-' + window.end).join(',')
+              + ':' + this.periods.join(','))
+          }
+          Text('比较的是各自的课表（含停课、调课和调休），不包括日程等个人安排。').fontSize(12)
+            .fontColor($r('app.color.app_text_tertiary')).width('100%').padding({ left: 4, right: 4 })
+        }.width('100%')
       }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 40 })
     }.width('100%').layoutWeight(1).scrollBar(BarState.Off).align(Alignment.Top)
     }.width('100%').height('100%').backgroundColor($r('app.color.app_surface'))
@@ -112,25 +131,45 @@ export struct NativeCommonFree {
   private title(text: string, trailing: string) {
     Row() {
       Text(text).fontSize(13).fontWeight(600).fontColor($r('app.color.app_text_secondary')).layoutWeight(1)
-      if (trailing) Text(trailing).fontSize(13).fontColor($r('app.color.app_text_secondary'))
-    }.width('100%').padding({ left: 4, right: 4 }).margin({ bottom: -8 })
+      if (trailing) Text(trailing).fontSize(13).fontColor($r('app.color.app_text_secondary')).fontFeature(SCHEDULE_TABULAR_DIGITS)
+    }.width('100%').padding({ left: 4, right: 4 })
   }
 
   @Builder
-  private person(name: string, detail: string, tint: string, selected: boolean, id: string, action: () => void) {
-    Column({ space: 4 }) {
-      Text(name.substring(0, 1)).fontSize(16).fontWeight(600).fontColor(selected ? '#FFFFFF' : tint)
-        .width(40).height(40).borderRadius(20).textAlign(TextAlign.Center)
-        .backgroundColor(selected ? tint : tint + '22')
-      Text(name).fontSize(13).fontWeight(600).fontColor($r('app.color.app_text_primary')).maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+  private footnote(text: string) {
+    Text(text).fontSize(12).fontColor($r('app.color.app_text_secondary')).width('100%').padding({ left: 4, right: 4 })
+  }
+
+  // A person to compare with: a round badge (a symbol, or the name's first character), the name and a
+  // line under it. The ones that can be turned off carry a check while chosen.
+  @Builder
+  private person(name: string, detail: string, tint: string, symbol: Resource | undefined, selected: boolean, toggles: boolean,
+    id: string, action: () => void) {
+    Column({ space: 5 }) {
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        Stack() {
+          if (symbol) {
+            SymbolGlyph(symbol).fontSize(19).fontColor([selected ? '#FFFFFF' : (tint || $r('app.color.app_accent'))])
+          } else {
+            Text(name.substring(0, 1)).fontSize(18).fontWeight(600).fontColor(selected ? '#FFFFFF' : tint)
+          }
+        }.width(46).height(46).borderRadius(23)
+          .backgroundColor(tint ? (selected ? tint : scheduleAlpha(tint, 0.14)) : $r('app.color.app_accent'))
+        if (selected && toggles) {
+          Stack() { SymbolGlyph($r('sys.symbol.checkmark_circle_fill')).fontSize(16).fontColor([tint]) }
+            .width(18).height(18).borderRadius(9).backgroundColor('#FFFFFF').offset({ x: 3, y: 3 })
+        }
+      }.width(46).height(46)
+      Text(name).fontSize(12).fontWeight(600).fontColor($r('app.color.app_text_primary')).maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).padding({ left: 4, right: 4 })
       Text(detail).fontSize(10).fontColor($r('app.color.app_text_secondary')).maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }.width(76).padding({ top: 10, bottom: 10 }).borderRadius(14)
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).padding({ left: 4, right: 4 })
+    }.width(80).padding({ top: 10, bottom: 10 }).borderRadius(16)
       .backgroundColor($r('app.color.app_control'))
-      .border({ width: selected ? 1.5 : 0, color: tint, radius: 14 })
+      .border({ width: 1.5, color: selected && toggles ? scheduleAlpha(tint, 0.6) : Color.Transparent, radius: 16 })
+      .opacity(toggles || id === 'free-me' ? 1 : 0.55)
       .id(id).accessibilityGroup(true).accessibilitySelected(selected).accessibilityText(name + '，' + detail)
-      .onClick(action)
+      .onClick(() => { if (toggles) action(); })
   }
 
   @Builder
@@ -142,16 +181,46 @@ export struct NativeCommonFree {
       .onClick(() => this.pickDate(start))
   }
 
+  // 至少空闲, with a stepper of half hours.
   @Builder
-  private segments(titles: string[], selected: number, id: string, pick: (index: number) => void) {
-    Row({ space: 2 }) {
-      ForEach(titles, (title: string, index: number) => {
-        Text(title).fontSize(13).fontWeight(index === selected ? 600 : 400).layoutWeight(1).height(30).textAlign(TextAlign.Center)
-          .borderRadius(8).fontColor(index === selected ? $r('app.color.app_text_primary') : $r('app.color.app_text_secondary'))
-          .backgroundColor(index === selected ? $r('app.color.app_surface') : Color.Transparent)
-          .id(id + '-' + index).onClick(() => pick(index))
-      }, (title: string) => title)
-    }.width('100%').padding(2).borderRadius(10).backgroundColor($r('app.color.app_divider'))
+  private minimumRow() {
+    Row({ space: 10 }) {
+      Text('至少空闲').fontSize(15).fontColor($r('app.color.app_text_primary')).layoutWeight(1)
+      Text(commonFreeDuration(this.minimum)).fontSize(15).fontColor($r('app.color.app_text_secondary')).fontFeature(SCHEDULE_TABULAR_DIGITS)
+      Row() {
+        this.stepButton('−', this.minimum > MINIMUM_LEAST, 'free-minimum-less', -MINIMUM_STEP)
+        Divider().vertical(true).height(16).color($r('app.color.app_text_tertiary')).opacity(0.5)
+        this.stepButton('+', this.minimum < MINIMUM_MOST, 'free-minimum-more', MINIMUM_STEP)
+      }.height(32).borderRadius(9).backgroundColor($r('app.color.app_divider'))
+    }.width('100%').padding({ left: 14, right: 14, top: 8, bottom: 8 })
+  }
+
+  @Builder
+  private stepButton(label: string, enabled: boolean, id: string, delta: number) {
+    Text(label).fontSize(20).fontWeight(500).width(44).height(32).textAlign(TextAlign.Center)
+      .fontColor(enabled ? $r('app.color.app_text_primary') : $r('app.color.app_text_tertiary'))
+      .id(id).accessibilityText(delta < 0 ? '缩短' : '延长')
+      .onClick(() => {
+        if (!enabled) return;
+        this.minimum = Math.max(MINIMUM_LEAST, Math.min(MINIMUM_MOST, this.minimum + delta));
+        this.compute();
+      })
+  }
+
+  // Multiple choice; the last chosen part of the day cannot be turned off.
+  @Builder
+  private periodChip(period: string) {
+    Text(commonFreePeriodTitle(period)).fontSize(14).fontWeight(this.periods.includes(period) ? 600 : 400)
+      .fontColor(this.periods.includes(period) ? $r('app.color.app_accent') : $r('app.color.app_text_primary'))
+      .padding({ left: 13, right: 13 }).height(32).borderRadius(16)
+      .backgroundColor(this.periods.includes(period) ? $r('app.color.app_accent_surface') : $r('app.color.app_divider'))
+      .id('free-period-' + period).accessibilitySelected(this.periods.includes(period))
+      .onClick(() => {
+        if (!this.periods.includes(period)) this.periods = COMMON_FREE_PERIODS.filter((item: string) => item === period || this.periods.includes(item));
+        else if (this.periods.length > 1) this.periods = this.periods.filter((item: string) => item !== period);
+        else return;
+        this.compute();
+      })
   }
 
   @Builder
@@ -164,60 +233,104 @@ export struct NativeCommonFree {
             .borderRadius(9).backgroundColor($r('app.color.app_accent_surface'))
         }
         Blank()
-        Text(`${day.windows.length} 段`).fontSize(12).fontColor($r('app.color.app_text_secondary'))
+        Text(`${day.windows.length} 个时段`).fontSize(12).fontColor($r('app.color.app_text_secondary'))
       }.width('100%')
       this.bar(day)
-      ForEach(day.windows, (window: CommonFreeWindow) => {
-        Row({ space: 12 }) {
-          Column().width(4).height(34).borderRadius(2).linearGradient({ angle: 180, colors: [['#14B8A6', 0], ['#0F766E', 1]] })
-          Column({ space: 2 }) {
-            Text(`${commonFreeClock(window.start)} – ${commonFreeClock(window.end)}`).fontSize(16).fontWeight(600)
-              .fontColor($r('app.color.app_text_primary'))
-            Text(commonFreeDuration(window.end - window.start)).fontSize(12).fontColor($r('app.color.app_text_secondary'))
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          if (this.onAgenda) {
-            Button('建日程').type(ButtonType.Capsule).height(30).fontSize(13).fontColor($r('app.color.app_accent'))
-              .backgroundColor($r('app.color.app_accent_surface'))
-              .onClick(() => {
-                const date = window.date;
-                const start = commonFreeClock(window.start);
-                this.onDone();
-                setTimeout(() => this.onAgenda?.(date, start), 400);
-              })
-          }
-        }.width('100%')
-      }, (window: CommonFreeWindow) => window.date + '@' + window.start)
+      Column({ space: 8 }) {
+        ForEach(day.windows, (window: CommonFreeWindow) => {
+          Row({ space: 12 }) {
+            Column().width(4).height(34).borderRadius(2).linearGradient({ angle: 180, colors: [['#14B8A6', 0], ['#0F766E', 1]] })
+            Column({ space: 2 }) {
+              Text(`${commonFreeClock(window.start)} – ${commonFreeClock(window.end)}`).fontSize(16).fontWeight(600)
+                .fontColor($r('app.color.app_text_primary')).fontFeature(SCHEDULE_TABULAR_DIGITS)
+              Text(commonFreeDuration(window.end - window.start)).fontSize(12).fontColor($r('app.color.app_text_secondary'))
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            if (this.onAgenda) {
+              Row({ space: 4 }) {
+                SymbolGlyph($r('sys.symbol.calendar_badge_plus')).fontSize(14).fontColor([$r('app.color.app_accent')])
+                Text('建日程').fontSize(13).fontWeight(600).fontColor($r('app.color.app_accent'))
+              }.height(30).padding({ left: 10, right: 12 }).borderRadius(15).backgroundColor($r('app.color.app_accent_surface'))
+                .accessibilityGroup(true).accessibilityText(`在 ${commonFreeClock(window.start)} 到 ${commonFreeClock(window.end)} 建日程`)
+                .onClick(() => {
+                  const date = window.date;
+                  const start = commonFreeClock(window.start);
+                  const end = commonFreeClock(window.end);
+                  this.onDone();
+                  setTimeout(() => this.onAgenda?.(date, start, end), 400);
+                })
+            }
+          }.width('100%')
+        }, (window: CommonFreeWindow) => window.date + '@' + window.start + '-' + window.end)
+      }.width('100%')
     }.width('100%').padding(14).borderRadius(16).backgroundColor($r('app.color.app_control'))
   }
 
-  // The day from the start to the end of the chosen span: classes grey, free windows in the brand colour.
+  // The day from the start to the end of the chosen time of day: classes grey, free windows in the
+  // brand colour, and the hours at both ends and in the middle under it.
   @Builder
   private bar(day: CommonFreeDay) {
-    Stack({ alignContent: Alignment.TopStart }) {
-      Column().width('100%').height(10).borderRadius(5).backgroundColor($r('app.color.app_divider'))
-      ForEach(day.windows, (window: CommonFreeWindow) => {
-        Column().width(`${this.share(window.end - window.start)}%`).height(10).borderRadius(5).backgroundColor('#14B8A6')
-          .position({ x: `${this.share(window.start - commonFreeSpan(this.span)[0])}%`, y: 0 })
-      }, (window: CommonFreeWindow) => window.date + '@' + window.start)
-    }.width('100%').height(10).accessibilityLevel('no')
+    Column({ space: 4 }) {
+      Stack({ alignContent: Alignment.TopStart }) {
+        Column().width('100%').height(10).backgroundColor($r('app.color.app_divider'))
+        ForEach(this.busyShown(day), (range: number[]) => {
+          Column().width(`${this.share(range[1] - range[0])}%`).height(10).borderRadius(3).backgroundColor($r('app.color.app_text_tertiary'))
+            .opacity(0.45).position({ x: `${this.share(range[0] - this.earliest())}%`, y: 0 })
+        }, (range: number[]) => range.join('-'))
+        ForEach(day.windows, (window: CommonFreeWindow) => {
+          Column().width(`${Math.max(1, this.share(window.end - window.start))}%`).height(10).borderRadius(3)
+            .linearGradient({ angle: 90, colors: [['#14B8A6', 0], ['#0F766E', 1]] })
+            .position({ x: `${this.share(window.start - this.earliest())}%`, y: 0 })
+        }, (window: CommonFreeWindow) => window.date + '@' + window.start)
+      }.width('100%').height(10).borderRadius(5).clip(true)
+      Row() {
+        Text(commonFreeClock(this.earliest())).fontSize(10).fontColor($r('app.color.app_text_tertiary')).fontFeature(SCHEDULE_TABULAR_DIGITS)
+        Blank()
+        Text(commonFreeClock(Math.floor((this.earliest() + this.latest()) / 2))).fontSize(10).fontColor($r('app.color.app_text_tertiary'))
+          .fontFeature(SCHEDULE_TABULAR_DIGITS)
+        Blank()
+        Text(commonFreeClock(this.latest())).fontSize(10).fontColor($r('app.color.app_text_tertiary')).fontFeature(SCHEDULE_TABULAR_DIGITS)
+      }.width('100%')
+    }.width('100%').accessibilityLevel('no')
+  }
+
+  // The classes inside the bar, cut to its ends.
+  private busyShown(day: CommonFreeDay): number[][] {
+    const earliest = this.earliest();
+    const latest = this.latest();
+    return day.busy.map((range: number[]) => [Math.max(range[0], earliest), Math.min(range[1], latest)])
+      .filter((range: number[]) => range[1] > range[0]);
+  }
+
+  private earliest(): number {
+    const spans = commonFreeSpans(this.periods);
+    return spans.length ? spans[0][0] : 8 * 60;
+  }
+
+  private latest(): number {
+    const spans = commonFreeSpans(this.periods);
+    return spans.length ? spans[spans.length - 1][1] : 22 * 60 + 30;
   }
 
   private share(minutes: number): number {
-    const span = commonFreeSpan(this.span);
-    return Math.max(0, Math.min(100, minutes * 100 / (span[1] - span[0])));
+    return Math.max(0, Math.min(100, minutes * 100 / Math.max(1, this.latest() - this.earliest())));
   }
 
   @Builder
-  private empty(text: string) {
-    Column({ space: 10 }) {
-      SymbolGlyph($r('sys.symbol.calendar')).fontSize(30).fontColor([$r('app.color.app_text_tertiary')])
-      Text(text).fontSize(14).fontColor($r('app.color.app_text_secondary')).textAlign(TextAlign.Center)
+  private empty(detail: string) {
+    Column({ space: 6 }) {
+      SymbolGlyph($r('sys.symbol.calendar')).fontSize(30).fontColor([$r('app.color.app_text_tertiary')]).margin({ bottom: 4 })
+      Text('没有合适的时段').fontSize(16).fontWeight(600).fontColor($r('app.color.app_text_primary'))
+      Text(detail).fontSize(14).fontColor($r('app.color.app_text_secondary')).textAlign(TextAlign.Center)
     }.width('100%').padding({ top: 28, bottom: 28, left: 20, right: 20 }).borderRadius(16).backgroundColor($r('app.color.app_control'))
   }
 
   private toggle(code: string): void {
     this.chosen = this.chosen.includes(code) ? this.chosen.filter((item: string) => item !== code) : this.chosen.concat([code]);
     this.compute();
+  }
+
+  private revokedChosen(): boolean {
+    return this.sharing.library.schedules.some((schedule: SharedSchedule) => schedule.revoked && this.chosen.includes(schedule.meta.code));
   }
 
   private otherCount(): number {
@@ -248,14 +361,13 @@ export struct NativeCommonFree {
 
   private compute(): void {
     const stores = this.participants();
-    const span = commonFreeSpan(this.span);
     const now = new Date(Date.now() + 8 * 3600000);
     this.days = commonFreeDays(stores.map((store: NativeScheduleStore) => commonFreeTermDates(store.calendar?.weeks ?? [])),
       (date: string) => {
         let ranges: number[][] = [];
         stores.forEach((store: NativeScheduleStore) => { ranges = ranges.concat(commonFreeBusy(store, date)); });
         return ranges;
-      }, this.from, this.to, span[0], span[1], this.minimum, scheduleTodayDate(Date.now()),
+      }, this.from, this.to, commonFreeSpans(this.periods), this.minimum, scheduleTodayDate(Date.now()),
       now.getUTCHours() * 60 + now.getUTCMinutes());
   }
 
