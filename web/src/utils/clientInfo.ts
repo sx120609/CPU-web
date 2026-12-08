@@ -216,7 +216,7 @@ export function isCampusAssistantDestination(destination?: string | null) {
     const path = decodeURIComponent(new URL(String(destination || ""), "https://cpu.local").pathname)
       .replace(/\\/g, "/")
       .replace(/\/+$/, "");
-    return path === "/search" || path === "/search/ai" || path === "/xiaojian";
+    return path === "/search" || path === "/search/ai" || path === "/xiaojian" || path === "/search/ai/xiaojian";
   } catch {
     return false;
   }

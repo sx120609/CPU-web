@@ -287,6 +287,8 @@ export const router = createRouter({
         {
           path: "xiaojian",
           name: "xiaojian",
+          // iOS 壳只按路径前缀 /search/ai 收起原生顶栏和底栏，拾小间在 iOS 上走这个地址（见下面的守卫）
+          alias: "search/ai/xiaojian",
           component: () => import("@/views/search/Result.vue"),
           meta: { title: "拾小间", fullHeightContent: true, chatPage: true, nativeChrome: "page" },
         },
@@ -440,6 +442,9 @@ router.beforeEach(async (to, from) => {
     if (IOS_SHELL_UA.test(navigator.userAgent)) return { path: "/search/ai", query: to.query, hash: to.hash, replace: true };
     nativeShell.openAssistant();
     return false;
+  }
+  if (to.path === "/xiaojian" && IOS_SHELL_UA.test(navigator.userAgent)) {
+    return { path: "/search/ai/xiaojian", query: to.query, hash: to.hash, replace: true };
   }
 
   if (auth.forumHidden && isForumDestination(to.path)) {
