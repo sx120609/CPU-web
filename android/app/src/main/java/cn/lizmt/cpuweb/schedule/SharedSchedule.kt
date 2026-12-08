@@ -77,7 +77,36 @@ data class SharedSchedule(
     /** The semester value of the store showing it, prefixed so it cannot be mistaken for one of the reader's terms. */
     val semesterValue: String get() = "share:${meta.code}"
 
-    val courseCount: Int get() = cells.sumOf { it.courses.size }
+    /**
+     * Courses counted by name: one that meets three times a week is one
+     * course. The server's `meta.courseCount` counts every meeting in the grid.
+     */
+    val courseCount: Int get() = courseCount(cells)
+
+    /** When this device last received the timetable; null for a copy saved before that was recorded. */
+    val localFetchedAt: Long? get() = fetchedAt.takeIf { it > 0 }
+
+    /** "更新于 12月8日 14:30" from the local receive time; null when unknown. */
+    fun receivedText(now: Long = System.currentTimeMillis()): String? {
+        val time = localFetchedAt ?: return null
+        val zone = TimeZone.getTimeZone("Asia/Shanghai")
+        val calendar = GregorianCalendar(zone, Locale.US).apply { timeInMillis = time }
+        val thisYear = GregorianCalendar(zone, Locale.US).apply { timeInMillis = now }.get(Calendar.YEAR)
+        val year = if (calendar.get(Calendar.YEAR) == thisYear) "" else "${calendar.get(Calendar.YEAR)}年"
+        return String.format(Locale.US, "更新于 %s%d月%d日 %02d:%02d", year, calendar.get(Calendar.MONTH) + 1,
+            calendar.get(Calendar.DAY_OF_MONTH), calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE))
+    }
+
+    /**
+     * Whether this share's term and [term] (the reader's own) have a date in
+     * common: only then can it be laid over the reader's timetable. An unknown
+     * own term does not stand in the way.
+     */
+    fun overlaps(term: Pair<String, String>?): Boolean {
+        if (term == null) return true
+        val own = termDates(weeks) ?: return false
+        return own.first <= term.second && term.first <= own.second
+    }
 
     /**
      * The week `today` ("yyyy-MM-dd") falls in. Before the term it is the
@@ -139,6 +168,16 @@ data class SharedSchedule(
 
     companion object {
         const val MAXIMUM_COURSES = 600
+
+        fun courseCount(cells: List<ScheduleCell>): Int =
+            cells.flatMap { it.courses }.mapNotNull { it.name.trim().takeIf { name -> name.isNotEmpty() } }.toSet().size
+
+        /** The first and last dates ("yyyy-MM-dd") of a term's weeks; null without weeks. */
+        fun termDates(weeks: List<CalendarWeek>): Pair<String, String>? {
+            val days = weeks.flatMap { it.days }.filter { it.length == 10 }
+            val first = days.minOrNull() ?: return null
+            return first to days.max()
+        }
         private const val CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789"
 
         /**
@@ -334,7 +373,7 @@ data class SharedSchedule(
         fun invitation(code: String, origin: String): String =
             "我的课表分享码：$code\n在药大拾间「课表 → 更多 → 共享课表」里输入就能看，也可以直接打开：${origin.trimEnd('/')}/schedule/share/$code"
 
-        /** "更新于 10月7日" from the server's ISO timestamp, in Beijing time. */
+        /** "更新于 10月7日" from the server's ISO timestamp, in Beijing time: for the user's own share. */
         fun updatedText(value: String): String? {
             val time = ScheduleJson.parseIsoTime(value) ?: return null
             val calendar = GregorianCalendar(TimeZone.getTimeZone("Asia/Shanghai"), Locale.US).apply { timeInMillis = time }
@@ -354,7 +393,14 @@ data class SharedScheduleLibrary(
     val account: String = "",
     val schedules: List<SharedSchedule> = emptyList(),
 ) {
-    /** Saves a previewed share under the reader's remark. Importing a code again replaces the saved copy. */
+    /** Whether a share with this code is already saved. */
+    fun contains(code: String): Boolean = schedules.any { it.meta.code == code }
+
+    /**
+     * Saves a previewed share under the reader's remark. Importing a code
+     * again updates the saved copy instead of adding a second one; the import
+     * page says so and fills in the saved remark first.
+     */
     fun save(schedule: SharedSchedule, remark: String): SharedScheduleLibrary {
         val saved = schedule.copy(remark = remark.trim())
         return if (schedules.any { it.meta.code == saved.meta.code }) {

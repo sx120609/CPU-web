@@ -203,6 +203,11 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         else ScheduleDormRoom(lifecycleScope, getSharedPreferences(DORM_PREFS, MODE_PRIVATE), { web.dormRoom(it) })
         alarms = RoutineAlarmSettings(this)
         overlay = OverlayChoice(if (debugFixture) null else getSharedPreferences(COUPLE_PREFS, MODE_PRIVATE))
+        // A share removed here, or gone with an account change, is no longer laid on top:
+        // otherwise 叠加到我的课表 would go on believing an overlay is on while nothing is drawn.
+        sharing.onLibraryChanged = { library ->
+            if (overlay.code.isNotEmpty() && !library.contains(overlay.code)) overlay.select("")
+        }
         shell = ShellCoordinator(lifecycleScope, web, schedule)
         shell.onOpenDorm = { page -> openDormSchedule(page) }
         agenda =AgendaRemote(this, lifecycleScope) { web.agenda(it) }

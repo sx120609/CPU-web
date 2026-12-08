@@ -36,6 +36,13 @@ class ScheduleSharing(
     var mine by mutableStateOf(listOf<ShareMeta>())
         private set
 
+    /**
+     * Told of every library this device keeps, the one read at launch
+     * included: what follows a saved share (叠加到我的课表) lets go of one
+     * that is gone.
+     */
+    var onLibraryChanged: ((SharedScheduleLibrary) -> Unit)? = null
+
     private var loaded = file == null
     private var pendingAccount = ""
     private var refreshing = false
@@ -51,6 +58,7 @@ class ScheduleSharing(
                 if (saved != null) library = saved
                 loaded = true
                 if (pendingAccount.isNotEmpty()) adopt(pendingAccount)
+                onLibraryChanged?.invoke(library)
             }
         }
     }
@@ -70,6 +78,7 @@ class ScheduleSharing(
     private fun commit(next: SharedScheduleLibrary) {
         if (next == library) return
         library = next
+        onLibraryChanged?.invoke(next)
         val target = file ?: return
         scope.launch(io) {
             runCatching {

@@ -19,14 +19,17 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,7 +53,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.animation.Crossfade
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,13 +76,25 @@ fun ScheduleSharingSheet(activity: MainActivity, store: ScheduleStore, onDismiss
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
-    var importing by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(DebugScheduleFixture.shareImportCode != null) }
+    /** The code just copied; its button shows a check for a moment. */
+    var copied by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(copied) {
+        if (copied != null) {
+            delay(1500)
+            copied = null
+        }
+    }
+    val clipboard = LocalClipboardManager.current
     var revokeTarget by remember { mutableStateOf<ShareMeta?>(null) }
     var removeTarget by remember { mutableStateOf<SharedSchedule?>(null) }
     var renameTarget by remember { mutableStateOf<SharedSchedule?>(null) }
     var renameText by remember { mutableStateOf("") }
     val semester = store.selectedSemester.ifEmpty { store.result?.currentSemester.orEmpty() }
     val semesterLabel = store.semesterOptions().firstOrNull { it.value == semester }?.label?.takeIf { it.isNotBlank() } ?: semester
+    // Courses counted by name in the term on screen, from the whole-semester copy the
+    // timetable already holds; nothing is loaded for this. The server counts meetings.
+    val ownCourseCount = store.completeSnapshot()?.data?.takeIf { it.currentSemester == semester }?.let { SharedSchedule.courseCount(it.cells) }
 
     // Either may fail offline; the saved state stays on screen.
     LaunchedEffect(Unit) {
@@ -128,13 +149,13 @@ fun ScheduleSharingSheet(activity: MainActivity, store: ScheduleStore, onDismiss
     removeTarget?.let { target ->
         CpuAlertDialog(
             onDismissRequest = { removeTarget = null },
-            title = { Text("移除「${target.name}」？") },
-            text = { Text("只从这台设备上移除，对方的分享不受影响。") },
+            title = { Text("移除共享课表「${target.name}」？") },
+            text = { Text("仅从你的列表移除，不影响对方课表。") },
             confirmButton = {
                 TextButton(onClick = {
                     removeTarget = null
                     sharing.remove(target.meta.code)
-                }) { Text("移除", color = MaterialTheme.colorScheme.error) }
+                }) { Text("移除课表", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { removeTarget = null }) { Text("取消") } },
         )
@@ -167,14 +188,29 @@ fun ScheduleSharingSheet(activity: MainActivity, store: ScheduleStore, onDismiss
         SectionLabel("分享我的课表")
         val share = sharing.share(semester)
         if (share != null) {
-            SelectionContainer {
-                Text(share.code, fontSize = 30.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.semantics { contentDescription = "分享码 " + share.code.toList().joinToString(" ") })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SelectionContainer {
+                        Text(share.code, fontSize = 30.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.semantics { contentDescription = "分享码 " + share.code.toList().joinToString(" ") })
+                    }
+                    Text(
+                        listOfNotNull(semesterLabel, ownCourseCount?.let { "$it 门课" }, SharedSchedule.updatedText(share.updatedAt)).joinToString(" · "),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val done = copied == share.code
+                IconButton(onClick = {
+                    clipboard.setText(AnnotatedString(share.code))
+                    copied = share.code
+                }, modifier = Modifier.semantics { stateDescription = if (done) "已复制" else "" }) {
+                    Crossfade(done, label = "copied") { check ->
+                        Icon(if (check) Icons.Rounded.Check else Icons.Rounded.ContentCopy, contentDescription = "复制分享码",
+                            tint = if (check) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp))
+                    }
+                }
             }
-            Text(
-                listOfNotNull(semesterLabel, "${share.courseCount} 门课", SharedSchedule.updatedText(share.updatedAt)).joinToString(" · "),
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Spacer(Modifier.height(10.dp))
             Button(onClick = {
                 val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -205,7 +241,8 @@ fun ScheduleSharingSheet(activity: MainActivity, store: ScheduleStore, onDismiss
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(other.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
-                        Text("${other.semester} · ${other.courseCount} 门课", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // The server's count is of meetings, not courses, so another term's code shows only its term.
+                        Text(other.semester, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { revokeTarget = other }, enabled = !busy) { Text("撤销", color = MaterialTheme.colorScheme.error) }
                 }
@@ -214,7 +251,6 @@ fun ScheduleSharingSheet(activity: MainActivity, store: ScheduleStore, onDismiss
 
         SectionLabel("共享给我的课表")
         sharing.library.schedules.forEach { schedule ->
-            var menu by remember(schedule.meta.code) { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
                     onDismiss()
@@ -235,18 +271,21 @@ fun ScheduleSharingSheet(activity: MainActivity, store: ScheduleStore, onDismiss
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "${schedule.name} 的更多操作") }
-                    CpuDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("修改备注") }, onClick = {
-                            menu = false
-                            renameText = schedule.remark
-                            renameTarget = schedule
-                        })
-                        DropdownMenuItem(text = { Text("移除", color = MaterialTheme.colorScheme.error) }, onClick = {
-                            menu = false
-                            removeTarget = schedule
-                        })
+                // 备注 and 移除 in plain sight (iOS 4.22).
+                Row(
+                    Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(40.dp, 32.dp).clickable {
+                        renameText = schedule.remark
+                        renameTarget = schedule
+                    }.semantics { contentDescription = "编辑共享课表「${schedule.name}」的备注" }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                    Box(Modifier.size(0.5.dp, 14.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)))
+                    Box(Modifier.size(40.dp, 32.dp).clickable { removeTarget = schedule }
+                        .semantics { contentDescription = "移除共享课表「${schedule.name}」" }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -272,96 +311,119 @@ private fun Footnote(text: String) {
 internal fun sharedSummary(schedule: SharedSchedule): String = listOfNotNull(
     schedule.meta.ownerName?.takeIf { it != schedule.name }?.let { "来自 $it" },
     "${schedule.courseCount} 门课",
-    SharedSchedule.updatedText(schedule.meta.updatedAt),
+    // When this device last received it, not when the publisher last saved it.
+    schedule.receivedText(),
 ).joinToString(" · ")
 
-/** Type a code, look at what it is, name it, keep it. */
+/** Type a code, look at what it is, name it, keep it (iOS 4.22 `NativeScheduleShareImportView`). */
 @Composable
 private fun ShareImportForm(sharing: ScheduleSharing, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var code by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf(TextFieldValue(DebugScheduleFixture.shareImportCode.orEmpty())) }
     var remark by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<SharedSchedule?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val complete = code.text.length == ShareCodeInput.LENGTH
+    val meta = MaterialTheme.colorScheme.onSurfaceVariant
+
+    fun load() {
+        if (!complete || loading) return
+        // A whole code goes: the keyboard steps aside for the preview below.
+        focus.clearFocus()
+        loading = true
+        error = ""
+        val input = code.text
+        scope.launch {
+            try {
+                val schedule = sharing.preview(input)
+                if (input == code.text) {
+                    sharing.library.schedules.firstOrNull { it.meta.code == schedule.meta.code }?.let { remark = it.remark }
+                    preview = schedule
+                }
+            } catch (failure: ShareRequestException) {
+                error = failure.message.orEmpty()
+            } catch (failure: SharedScheduleException) {
+                error = failure.message.orEmpty()
+            } finally {
+                loading = false
+            }
+        }
+    }
+    // A debug launch with a code in hand looks it up straight away.
+    LaunchedEffect(Unit) { if (DebugScheduleFixture.shareImportCode != null) load() }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("用分享码导入", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        TextButton(onClick = onBack) { Text("返回") }
+        Text(if (preview == null) "用分享码导入" else "确认课表", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f))
+        TextButton(onClick = onBack, enabled = !loading) { Text("返回") }
     }
     Spacer(Modifier.height(10.dp))
-    OutlinedTextField(
-        value = code,
-        onValueChange = {
-            code = it.take(200)
+    ShareCodeField(code, onValueChange = {
+        if (it.text != code.text) {
             preview = null
             error = ""
-        },
-        label = { Text("8 位分享码，或粘贴分享链接") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
-        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Spacer(Modifier.height(8.dp))
-    FilledTonalButton(
-        onClick = {
-            loading = true
-            error = ""
-            val input = code
-            scope.launch {
-                try {
-                    val schedule = sharing.preview(input)
-                    if (input == code) {
-                        sharing.library.schedules.firstOrNull { it.meta.code == schedule.meta.code }?.let { remark = it.remark }
-                        preview = schedule
-                    }
-                } catch (failure: ShareRequestException) {
-                    error = failure.message.orEmpty()
-                } catch (failure: SharedScheduleException) {
-                    error = failure.message.orEmpty()
-                } finally {
-                    loading = false
-                }
-            }
-        },
-        enabled = !loading && code.isNotBlank(), modifier = Modifier.fillMaxWidth(),
-    ) {
+        }
+        code = it
+    }, onSubmit = ::load, enabled = !loading)
+    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Sync, contentDescription = null, tint = meta, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("对方更新课表后，会自动同步。", fontSize = 12.sp, lineHeight = 17.sp, color = meta)
+    }
+    Text("分享码由对方在「课表 → 更多 → 共享课表」里生成，也可以直接粘贴分享链接。", fontSize = 12.sp, lineHeight = 17.sp, color = meta,
+        modifier = Modifier.padding(top = 2.dp))
+    Spacer(Modifier.height(14.dp))
+    FilledTonalButton(onClick = ::load, enabled = !loading && complete, modifier = Modifier.fillMaxWidth()) {
         Text("预览课表")
         if (loading) {
             Spacer(Modifier.width(8.dp))
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         }
     }
-    if (error.isNotEmpty()) Text(error, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-    Footnote("分享码由对方在「课表 → 更多 → 共享课表」里生成。")
+    if (error.isNotEmpty()) {
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(error, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+        }
+    }
     preview?.let { schedule ->
+        val saved = sharing.library.contains(schedule.meta.code)
         SectionLabel("这份课表")
-        listOf(
-            "来自" to (schedule.meta.ownerName ?: "没有留昵称"),
-            "学期" to schedule.meta.semester,
-            "课程" to "${schedule.courseCount} 门",
-            "教学周" to "${schedule.weeks.size} 周",
-        ).forEach { (label, value) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp))
-                Text(value, modifier = Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 6.dp)) {
+            listOf(
+                "来自" to (schedule.meta.ownerName ?: "没有留昵称"),
+                "学期" to schedule.meta.semester,
+                "课程" to "${schedule.courseCount} 门",
+                "教学周" to "${schedule.weeks.size} 周",
+            ).forEachIndexed { index, (label, value) ->
+                if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+                    Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(value, fontSize = 15.sp, color = meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        if (saved) Footnote("这份课表已添加。更新后换成对方现在的课表，备注保留。")
+        SectionLabel("备注")
         OutlinedTextField(
             value = remark, onValueChange = { remark = it.take(40) }, singleLine = true,
-            label = { Text("备注") }, placeholder = { Text(schedule.meta.ownerName ?: "例如 室友小王") },
+            placeholder = { Text("输入课表备注") },
             modifier = Modifier.fillMaxWidth(),
         )
-        Footnote("备注只保存在这台设备上，用来在列表里认出这份课表。")
-        Spacer(Modifier.height(10.dp))
+        Footnote("备注仅自己可见，填好才能导入，用来在列表里认出这份课表。")
+        Spacer(Modifier.height(12.dp))
         Button(
             onClick = {
                 sharing.save(schedule, remark)
                 onBack()
             },
-            enabled = remark.isNotBlank() || schedule.meta.ownerName != null,
+            enabled = remark.isNotBlank(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text("确认导入") }
+        ) { Text(if (saved) "更新" else "确认导入") }
     }
 }
 

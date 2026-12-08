@@ -321,7 +321,10 @@ fun ScheduleSurface(activity: MainActivity, store: ScheduleStore, onOpenShared: 
     val couple = activity.couple.takeIf { !store.readOnly }
     val partnerStore = couple?.partnerStore
     // A saved shared timetable laid on top takes the place of the partner's while it is on.
-    val overlayShared = if (store.readOnly) null else activity.sharing.library.schedules.firstOrNull { it.meta.code == activity.overlay.code }
+    // A share whose term has no date in common with the user's draws nothing, as on iOS.
+    val ownTerm = SharedSchedule.termDates(store.calendar?.weeks.orEmpty())
+    val overlayShared = if (store.readOnly) null else activity.sharing.library.schedules
+        .firstOrNull { it.meta.code == activity.overlay.code }?.takeIf { it.overlaps(ownTerm) }
     val composeScope = androidx.compose.runtime.rememberCoroutineScope()
     val overlayStore = remember(overlayShared?.meta?.code, overlayShared?.meta?.updatedAt) {
         overlayShared?.let { shared ->

@@ -95,7 +95,7 @@ adb shell am start -n cn.lizmt.cpuweb/cn.lizmt.cpuweb.schedule.MainActivity --ez
 | `--ei debugDay 4` | 选中星期几（1–7） |
 | `--es debugNow 09:00` | 固定“现在”，查看正在上、下一节等状态 |
 | `--es debugPriority 体育（羽毛球）` | 设置优先显示的课程，多个用逗号分隔，靠前的在上 |
-| `--es debugSheet sharing` | 启动后打开弹窗：`settings`（课表设置；旧的 `visual`、`display`、`style` 也打开它）、`sharing`（共享课表）、`couple`（情侣课表）、`widgets`（桌面小组件）、`dorm`（宿舍课表，配合 `--es debugDorm active` 显示示例宿舍）、`agenda`（日程与待办）、`agendaNew`（新建日程）、`agendaExtract`（截图识别读出两条示例日程，配合 `--ez debugAgenda true`）、`tools`（更多）、`overlay`（叠加到我的课表）、`commonFree`（找共同空闲）、`share`（分享）、`alarms`（上课闹钟）、`exams`（考试安排）、`monthDay`（今天的整天安排）、`deleted`（已删除的课程，带两门示例课，可点恢复）、`guide`（课表怎么用） |
+| `--es debugSheet sharing` | 启动后打开弹窗：`settings`（课表设置；旧的 `visual`、`display`、`style` 也打开它）、`sharing`（共享课表）、`shareImport`（共享课表里的「用分享码导入」，配合 `--es debugShareCode FRKEND23` 填好分享码并预览示例同学的课表）、`couple`（情侣课表）、`widgets`（桌面小组件）、`dorm`（宿舍课表，配合 `--es debugDorm active` 显示示例宿舍）、`agenda`（日程与待办）、`agendaNew`（新建日程）、`agendaExtract`（截图识别读出两条示例日程，配合 `--ez debugAgenda true`）、`tools`（更多）、`overlay`（叠加到我的课表）、`commonFree`（找共同空闲）、`share`（分享）、`alarms`（上课闹钟）、`exams`（考试安排）、`monthDay`（今天的整天安排）、`deleted`（已删除的课程，带两门示例课，可点恢复）、`guide`（课表怎么用） |
 | `--es debugUpdate updated` | 显示更新弹窗的示例：`available`（发现新版）、`ready`（已下载好）、`updated`（更新完成）；`check` 打开更新面板并向 `-PappUrl` 指向的站点真实检查一次，`auto` 走网站触发的后台检查（只在需要用户操作时打开面板） |
 | `--es debugCouple active` | 情侣课表的假接口状态：`active`（已绑定，TA 的课表和自己的有重合、有撞课、有各自的课）、`pending`（邀请码等待接受），不传为未绑定 |
 | `--ez debugOverlapNotice true` | 示例课表里周三有两门课排在同一时段；带上它才弹「同一时间排了两门课」的提示（每处只弹一次，清数据后再看） |

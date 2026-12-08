@@ -47,6 +47,12 @@ object DebugScheduleFixture {
     /** `--ez debugStripHint true`: the one-time line over the two-column day strip. */
     var stripHint = false
         private set
+    /**
+     * `--es debugSheet shareImport`: 共享课表 opens on 用分享码导入, with the code of
+     * `--es debugShareCode` typed in and looked up (the fake answers for FRKEND23).
+     */
+    var shareImportCode: String? = null
+        private set
     private var sheet = ""
     private var published = false
     private var coupleState = "none"
@@ -64,7 +70,7 @@ object DebugScheduleFixture {
 
     fun initialSheet(): ScheduleSheet? = when (sheet) {
         "settings", "visual", "display", "style" -> ScheduleSheet.Settings
-        "sharing" -> ScheduleSheet.Sharing
+        "sharing", "shareImport" -> ScheduleSheet.Sharing
         "couple" -> ScheduleSheet.Couple
         "widgets" -> ScheduleSheet.Widgets
         "dorm" -> ScheduleSheet.Dorm()
@@ -155,6 +161,7 @@ object DebugScheduleFixture {
             }
         }
         sheet = intent.getStringExtra("debugSheet").orEmpty()
+        shareImportCode = if (sheet == "shareImport") ShareCodeInput.normalized(intent.getStringExtra("debugShareCode").orEmpty()) else null
         // "debugCoupleLayout merged|split": the week view with somebody else's courses (absent: left as it is).
         intent.getStringExtra("debugCoupleLayout")?.let { activity.style.selectCoupleWeekLayout(CoupleWeekLayout.fromId(it)) }
         firstRun = intent.getBooleanExtra("debugFirstRun", false)
