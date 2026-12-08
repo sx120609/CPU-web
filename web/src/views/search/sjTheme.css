@@ -74,3 +74,17 @@ html[data-cpu-android-native] .layout-root.layout-root--chat-chrome > .main.main
 html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root.layout-root--assistant > .main.main--mobile-chat:not(.main--bare) { padding-top: 0 !important; }
 html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .sj-exit { display: grid; }
 html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--assistant .sj .at-exit { display: grid; }
+
+/* 状态栏沉浸：iOS 和安卓壳把 WebView 摆在状态栏下面，状态栏那一条是壳自己的底色（网页画不到）。
+   拾间AI 在壳里收起原生顶栏后，页面底色（--sj-page，见 MainLayout）改成和那一条一样，顶栏就和状态栏连成一片：
+   iOS 是 systemBackground（浅色纯白、深色纯黑），安卓是 CpuTheme 的 background（NEXT 只差一点）。
+   鸿蒙壳读 .layout-root 的背景色去涂状态栏。根也涂成页面底色：页面下沿让开横条的那一截露出来的是根。 */
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root.layout-root--sj { --sj-page: #ffffff; }
+html[data-cpu-ios-next][data-cpu-page-navigation][data-theme="dark"] .layout-root.layout-root--sj { --sj-page: #000000; }
+html[data-cpu-android-native] .layout-root.layout-root--sj.layout-root--chat-chrome { --sj-page: #f7f8f6; }
+html[data-cpu-android-native][data-theme="dark"] .layout-root.layout-root--sj.layout-root--chat-chrome { --sj-page: #111416; }
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root.layout-root--sj,
+html[data-cpu-android-native] .layout-root.layout-root--sj.layout-root--chat-chrome,
+html[data-cpu-harmony-native] .layout-root.layout-root--sj { background: var(--sj-page); }
+html[data-cpu-ios-next][data-cpu-page-navigation] .layout-root--sj .sj-theme,
+html[data-cpu-android-native] .layout-root--sj.layout-root--chat-chrome .sj-theme { --cpu-bg: var(--sj-page); }
