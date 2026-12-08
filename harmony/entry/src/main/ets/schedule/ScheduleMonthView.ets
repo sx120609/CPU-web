@@ -23,6 +23,9 @@ const COURSE_LINES: number = 3;
 // 日历：每天一格，格子里是公历日、农历或节日，下面直接列出当天的课，一门一行，放不下的收成
 // 「+N」；点一天进入那天的日视图。开着情侣课表时，自己的课统一用自己的颜色，每天最下面多一行
 // 「TA N 门」。六种课表风格只在月历的边框和表头上有区别，数据都来自 ScheduleMonth.ets。
+// 当天安排 lists this many rows before 「查看全天」.
+const PANEL_ROWS: number = 4;
+
 @Component
 export struct ScheduleMonthView {
   @ObjectLink store: NativeScheduleStore;
@@ -37,6 +40,8 @@ export struct ScheduleMonthView {
   private cachedDays: ScheduleMonthDay[] = [];
   // 上下拖动换月：格子跟着手指走的距离。
   @State private pull: number = 0;
+  // 当天安排 shows four rows; 「查看全天」 opens the rest of that one day (iOS 4.22's whole-day list).
+  @State private wholeDay: string = '';
 
   build() {
     Scroll() {
@@ -81,7 +86,7 @@ export struct ScheduleMonthView {
         Text(this.store.adjustmentOnDate(this.panelDate())?.kind === 'off' ? '放假，没有课' : '这天没有课').fontSize(13)
           .fontColor(this.metaColor()).width('100%')
       }
-      ForEach(this.panelBlocks(), (block: NativeCourseBlock) => {
+      ForEach(this.shownBlocks(), (block: NativeCourseBlock) => {
         Row({ space: 10 }) {
           Column().width(3).height(32).borderRadius(2).backgroundColor(this.lineInk(block.course.name))
           Column({ space: 2 }) {
@@ -99,7 +104,7 @@ export struct ScheduleMonthView {
             else this.onCourse(block, this.store.dateSlot(this.panelDate())?.day ?? block.day);
           })
       }, (block: NativeCourseBlock) => `${block.startSlot}-${block.endSlot}-${block.course.name}-${block.cancelled ? 1 : 0}`)
-      ForEach(this.panelAgenda(), (entry: NativeAgendaOccurrence) => {
+      ForEach(this.shownAgenda(), (entry: NativeAgendaOccurrence) => {
         Row({ space: 10 }) {
           Stack() {
             if (entry.done) Text('✓').fontSize(10).fontColor('#FFFFFF')
@@ -118,6 +123,16 @@ export struct ScheduleMonthView {
         }.width('100%').opacity(entry.done ? 0.55 : 1)
           .onClick(() => this.store.agendaOpen?.(entry.item.id, entry.date))
       }, (entry: NativeAgendaOccurrence) => entry.item.id + ':' + entry.date + ':' + (entry.done ? 1 : 0))
+      if (this.panelCount() > PANEL_ROWS) {
+        Row({ space: 4 }) {
+          Text(this.wholeDay === this.panelDate() ? '收起' : `查看全天 · 共 ${this.panelCount()} 项`).fontSize(13).fontWeight(600)
+            .fontColor(this.themeText())
+          SymbolGlyph(this.wholeDay === this.panelDate() ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+            .fontSize(12).fontColor([this.themeText()])
+        }.id('schedule-month-whole-day')
+          .accessibilityGroup(true).accessibilityText(this.wholeDay === this.panelDate() ? '收起' : `查看全天，共 ${this.panelCount()} 项`)
+          .onClick(() => { this.wholeDay = this.wholeDay === this.panelDate() ? '' : this.panelDate(); })
+      }
       if (this.store.agendaAvailable && this.store.agendaNew && !this.store.readOnly) {
         Text('＋ 添加日程').fontSize(14).fontWeight(600).fontColor(this.themeText()).width('100%')
           .id('schedule-month-add-agenda').onClick(() => this.store.agendaNew?.(this.panelDate(), ''))
@@ -144,6 +159,13 @@ export struct ScheduleMonthView {
 
   private panelAgenda(): NativeAgendaOccurrence[] {
     return this.store.agendaShown().length ? agendaOn(this.store.agendaShown(), this.panelDate()) : [];
+  }
+
+  private panelCount(): number { return this.panelBlocks().length + this.panelAgenda().length; }
+  private panelLimit(): number { return this.wholeDay === this.panelDate() ? Number.MAX_SAFE_INTEGER : PANEL_ROWS; }
+  private shownBlocks(): NativeCourseBlock[] { return this.panelBlocks().slice(0, this.panelLimit()); }
+  private shownAgenda(): NativeAgendaOccurrence[] {
+    return this.panelAgenda().slice(0, Math.max(0, this.panelLimit() - this.panelBlocks().length));
   }
 
   private panelInk(): string { return this.store.visualStyle === 'classic' ? this.text() : this.ink(); }

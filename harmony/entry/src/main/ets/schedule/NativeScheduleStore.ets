@@ -991,12 +991,29 @@ export class NativeScheduleStore {
    * it), or with no `change` puts it back. Reloads the timetable once the site has it.
    */
   async changeOccurrence(keys: string[], date: string, change?: NativeOccurrenceChange): Promise<string> {
-    if (!this.occurrenceSaver || !keys.length || !date) return '这项功能需要更新网站后才能使用';
+    const saver = this.occurrenceSaver;
+    if (!saver || !keys.length || !date) return '这项功能需要更新网站后才能使用';
     const semester = this.prioritySemester();
-    const message = await this.occurrenceSaver({ semester, keys, date, change });
-    if (!message) this.load(true);
+    // Changes made in quick succession are saved one after another, in the order they were made
+    // (iOS 4.22), so a later one never lands before an earlier one on the same course.
+    const run = (): Promise<string> => saver({ semester, keys, date, change });
+    const next = this.occurrenceQueue.then(run, run);
+    this.occurrenceQueue = next.catch((): string => '');
+    this.occurrencePending += 1;
+    let message = '';
+    try { message = await next; } catch (_) { message = '没能保存，请检查网络后再试'; }
+    this.occurrencePending -= 1;
+    if (!message) this.occurrenceSaved = true;
+    // The timetable is read again once, after the last change in the queue.
+    if (!this.occurrencePending && this.occurrenceSaved) {
+      this.occurrenceSaved = false;
+      this.load(true);
+    }
     return message;
   }
+  private occurrenceQueue: Promise<string> = Promise.resolve('');
+  private occurrencePending: number = 0;
+  private occurrenceSaved: boolean = false;
 
   // ---- 月视图 ----
 
