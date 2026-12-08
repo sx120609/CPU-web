@@ -74,6 +74,7 @@ object DebugScheduleFixture {
         "share" -> ScheduleSheet.Share
         "alarms" -> ScheduleSheet.Alarms
         "exams" -> ScheduleSheet.Exams()
+        "monthDay" -> ScheduleSheet.MonthDay(java.time.LocalDate.now().toString())
         "overlay" -> ScheduleSheet.Overlay
         "guide" -> ScheduleSheet.Guide
         "agendaNew" -> ScheduleSheet.AgendaEdit(newAgendaDraft(java.time.LocalDate.now().toString(), "14:00"))
