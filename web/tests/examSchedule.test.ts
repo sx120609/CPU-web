@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildExamIcs,
   examCountdownLabel,
-  examIcsFileName,
   examUrgency,
   parseExamTime,
   planExams,
 } from "../src/components/jwxt/examSchedule";
+import { examAgendaDraft, examAgendaId, examAgendaState } from "../src/components/jwxt/examAgenda";
+import { normalizeAgendaItem } from "../src/utils/agenda";
 
 test("exam times in the formats the school uses are read into a date and clock range", () => {
   assert.deepEqual(parseExamTime("2026-06-20 09:00-11:00"), { date: "2026-06-20", start: "09:00", end: "11:00" });
@@ -51,28 +51,28 @@ test("plans put upcoming exams first, then undated ones, then the most recently 
   assert.equal(plans[0].daysLeft, 1);
 });
 
-test("the calendar file has one event per dated exam with two reminders", () => {
-  const { content, count } = buildExamIcs([
-    { courseName: "药理学, 上", courseCode: "YL101", examTime: "2026-06-20 09:00-11:00", location: "A101", seat: "15", examType: "期末" },
-    { courseName: "只有日期", examTime: "2026-06-22" },
-    { courseName: "只有开始", examTime: "2026-06-23 14:00" },
-    { courseName: "待定", examTime: "待定" },
-  ], new Date(Date.UTC(2026, 5, 1, 2, 3, 4)));
-  const lines = content.split("\r\n");
-  assert.equal(count, 3);
-  assert.equal(lines.filter((line) => line === "BEGIN:VEVENT").length, 3);
-  assert.ok(lines.includes("DTSTART;TZID=Asia/Shanghai:20260620T090000"));
-  assert.ok(lines.includes("DTEND;TZID=Asia/Shanghai:20260620T110000"));
-  assert.ok(lines.includes("SUMMARY:考试：药理学\\, 上"));
-  assert.ok(lines.includes("LOCATION:A101"));
-  assert.ok(lines.includes("DESCRIPTION:座位号 15 · 期末"));
-  assert.ok(lines.includes("DTSTART;VALUE=DATE:20260622"));
-  assert.ok(lines.includes("DTEND;VALUE=DATE:20260623"));
-  // Only a start time: two hours are assumed.
-  assert.ok(lines.includes("DTEND;TZID=Asia/Shanghai:20260623T160000"));
-  assert.equal(lines.filter((line) => line === "BEGIN:VALARM").length, 5);
-  assert.ok(lines.includes("DTSTAMP:20260601T020304Z"));
-  assert.ok(lines.filter((line) => line.startsWith("UID:")).every((line) => /^[\x20-\x7e]+$/u.test(line)));
-  assert.equal(examIcsFileName([{ courseName: "药理/学" }]), "药大拾间-考试-药理学.ics");
-  assert.equal(examIcsFileName([{ courseName: "a" }, { courseName: "b" }]), "药大拾间-考试安排.ics");
+test("an exam becomes one agenda item with a stable id, and changes to it are noticed", () => {
+  const now = new Date(2026, 11, 8, 10, 0);
+  const [plan] = planExams([
+    { courseName: "药理学  上", courseCode: "YL101", examTime: "2026-12-30 09:00-11:00", location: "A101", seat: "15", examType: "期末" },
+  ], now);
+  const draft = examAgendaDraft(plan, "2026-2027-1", "药化24201505的考场");
+  assert.ok(draft);
+  assert.match(draft.id, /^[a-z0-9]{6,24}$/u);
+  assert.equal(draft.id, examAgendaId("2026-2027-1", plan.exam));
+  assert.notEqual(draft.id, examAgendaId("2025-2026-2", plan.exam));
+  assert.equal(draft.title, "考试：药理学 上");
+  assert.deepEqual([draft.date, draft.start, draft.end, draft.location], ["2026-12-30", "09:00", "11:00", "A101"]);
+  assert.equal(draft.note, "座位号 15\n期末\n药化24201505的考场");
+
+  // What the agenda stores after its own clean-up still counts as the same exam.
+  const stored = normalizeAgendaItem({ ...draft, remind: 1440, createdAt: 1, updatedAt: 1 });
+  assert.equal(examAgendaState(draft, stored), "added");
+  assert.equal(examAgendaState(draft, null), "none");
+  // The user changing the reminder is theirs to keep; a new room is not.
+  assert.equal(examAgendaState(draft, stored && { ...stored, remind: 60 }), "added");
+  assert.equal(examAgendaState(draft, stored && { ...stored, location: "B202" }), "changed");
+
+  const [undated] = planExams([{ courseName: "待定", examTime: "待定" }], now);
+  assert.equal(examAgendaDraft(undated, "2026-2027-1"), null);
 });

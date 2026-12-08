@@ -1,9 +1,9 @@
 <template>
   <div class="exams-pane">
-    <div v-if="classSchedule" class="data-note">
-      <span>以下考试整理自{{ classSchedule.publisher }} {{ publishedLabel }} 公布的《{{ classSchedule.title }}》日程，按你的班级挑出，最终以学校通知为准。</span>
+    <p v-if="classSchedule" class="data-note">
+      按班级整理自{{ classSchedule.publisher }} {{ publishedLabel }} 公布的《{{ classSchedule.title }}》，以学校通知为准。
       <a :href="classSchedule.sourceUrl" target="_blank" rel="noopener noreferrer">查看通知</a>
-    </div>
+    </p>
 
     <div class="ctrl-bar">
       <div class="ctrl-left">
@@ -54,7 +54,16 @@
       </div>
       <div class="ctrl-right" v-if="parsed">
         <span class="stat">{{ parsed.list?.length ?? 0 }} 场考试<template v-if="upcomingPlans.length"> · 待考 {{ upcomingPlans.length }} 场</template></span>
-        <el-button v-if="upcomingPlans.length" size="small" :icon="Calendar" @click="exportExams(upcomingPlans)">导入日历</el-button>
+        <el-button
+          v-if="agendaTargets.length"
+          size="small"
+          type="primary"
+          plain
+          :icon="Calendar"
+          :loading="agendaBusy"
+          @click="addToAgenda(agendaTargets)"
+        >{{ bulkAgendaLabel }}</el-button>
+        <span v-else-if="agendaAddedCount" class="agenda-done"><el-icon><CircleCheck /></el-icon>已加入课表安排</span>
       </div>
     </div>
 
@@ -134,9 +143,9 @@
           <b>{{ nextHeadline }}</b>
           <span>{{ nextDetail }}</span>
         </section>
-        <div class="exam-list">
+        <div v-if="activePlans.length" class="exam-list">
           <button
-            v-for="(plan, i) in plans"
+            v-for="(plan, i) in activePlans"
             :key="`${i}-${plan.exam.courseName}-${plan.exam.examTime}`"
             type="button"
             class="exam-card"
@@ -158,20 +167,56 @@
                 <span class="exam-countdown">{{ examCountdownLabel(plan) }}</span>
               </span>
               <span class="exam-meta">
-                <span v-if="plan.time && examClockText(plan.time)"><AppIcon name="clock" /> {{ examClockText(plan.time) }}</span>
-                <span v-else-if="!plan.time && plan.exam.examTime"><AppIcon name="clock" /> {{ plan.exam.examTime }}</span>
-                <span v-if="plan.exam.location"><AppIcon name="pin" /> {{ plan.exam.location }}</span>
-                <span v-else-if="plan.exam.arrangement === 'pending'" class="exam-pending"><AppIcon name="pin" /> 选分级班后显示考场</span>
-                <span v-else-if="plan.exam.arrangement === 'pendingClass'" class="exam-pending"><AppIcon name="pin" /> 选好班级后显示考场</span>
+                <span v-if="plan.time && examClockText(plan.time)"><el-icon><Clock /></el-icon> {{ examClockText(plan.time) }}</span>
+                <span v-else-if="!plan.time && plan.exam.examTime"><el-icon><Clock /></el-icon> {{ plan.exam.examTime }}</span>
+                <span v-if="plan.exam.location"><el-icon><Location /></el-icon> {{ plan.exam.location }}</span>
+                <span v-else-if="plan.exam.arrangement === 'pending'" class="exam-pending"><el-icon><Location /></el-icon> 选分级班后显示考场</span>
+                <span v-else-if="plan.exam.arrangement === 'pendingClass'" class="exam-pending"><el-icon><Location /></el-icon> 选好班级后显示考场</span>
               </span>
-              <span v-if="plan.exam.examType || plan.exam.seat || arrangementTag(plan.exam)" class="exam-tags">
+              <span v-if="plan.exam.examType || plan.exam.seat || arrangementTag(plan.exam) || agendaStateOf(plan) !== 'none'" class="exam-tags">
                 <span v-if="plan.exam.examType" class="exam-type">{{ plan.exam.examType }}</span>
                 <span v-if="arrangementTag(plan.exam)" class="exam-arrangement" :class="`is-${plan.exam.arrangement}`">{{ arrangementTag(plan.exam) }}</span>
                 <span v-if="plan.exam.seat">座位号 {{ plan.exam.seat }}</span>
+                <span v-if="agendaStateOf(plan) === 'added'" class="exam-in-agenda"><el-icon><Check /></el-icon>已在课表</span>
+                <span v-else-if="agendaStateOf(plan) === 'changed'" class="exam-in-agenda is-changed">课表里待更新</span>
               </span>
             </span>
           </button>
         </div>
+        <section v-if="endedPlans.length" class="exam-ended">
+          <button type="button" class="ended-toggle" :aria-expanded="endedOpen" @click="endedToggled = !endedOpen">
+            <span>已考完 {{ endedPlans.length }} 场</span>
+            <el-icon :class="{ 'is-open': endedOpen }"><ArrowDown /></el-icon>
+          </button>
+          <div v-if="endedOpen" class="exam-list">
+            <button
+              v-for="(plan, i) in endedPlans"
+              :key="`ended-${i}-${plan.exam.courseName}-${plan.exam.examTime}`"
+              type="button"
+              class="exam-card is-ended is-slim"
+              :aria-label="`${plan.exam.courseName}，已结束，查看详情`"
+              @click="openDetail(plan)"
+            >
+              <span class="exam-date" aria-hidden="true">
+                <template v-if="plan.time">
+                  <small>{{ monthOf(plan.time) }} 月</small>
+                  <b>{{ dayOf(plan.time) }}</b>
+                </template>
+                <b v-else>?</b>
+              </span>
+              <span class="exam-body">
+                <span class="exam-title-row">
+                  <span class="cname">{{ plan.exam.courseName }}</span>
+                  <span class="exam-countdown">已结束</span>
+                </span>
+                <span class="exam-meta">
+                  <span v-if="plan.time && examClockText(plan.time)">{{ examWeekday(plan.time) }} {{ examClockText(plan.time) }}</span>
+                  <span v-if="plan.exam.location">{{ plan.exam.location }}</span>
+                </span>
+              </span>
+            </button>
+          </div>
+        </section>
       </template>
 
       <section v-if="classSchedule?.notes.length && parsed?.list?.length" class="exam-notes">
@@ -204,8 +249,22 @@
         <p v-if="detail.exam.arrangement === 'retake'" class="exam-detail-hint">
           重修（补修）的考场以任课老师确认为准；和正常考试撞了时间，提前 30 分钟到冲突考场签到。
         </p>
+        <p v-if="detailAgenda" class="exam-detail-agenda">
+          <el-icon><CircleCheck /></el-icon>
+          <span v-if="detailAgendaState === 'changed'">已在课表安排里，但考试信息有变，点「更新课表安排」同步过去。</span>
+          <span v-else>已在课表安排里<template v-if="detailAgenda.remind >= 0">，{{ agendaRemindLabel(detailAgenda.remind) }}提醒</template>。</span>
+        </p>
         <div class="exam-detail-actions">
-          <el-button v-if="detail.time && detail.urgency !== 'ended'" type="primary" :icon="Calendar" @click="exportExams([detail])">导入日历</el-button>
+          <template v-if="detail.time && detail.urgency !== 'ended'">
+            <el-button
+              v-if="detailAgendaState !== 'added'"
+              type="primary"
+              :icon="Calendar"
+              :loading="agendaBusy"
+              @click="addToAgenda([detail])"
+            >{{ detailAgendaState === 'changed' ? '更新课表安排' : '加入课表安排' }}</el-button>
+            <el-button v-else :loading="agendaBusy" @click="removeFromAgenda(detail)">移出课表安排</el-button>
+          </template>
           <el-button @click="detailOpen = false">关闭</el-button>
         </div>
       </template>
@@ -214,27 +273,31 @@
 </template>
 
 <script setup lang="ts">
-import AppIcon from "@/components/common/AppIcon.vue";
 import { ref, computed, watch, onBeforeUnmount, onMounted } from "vue";
 import { ElDialog, ElDrawer, ElMessage } from "element-plus";
-import { Calendar, InfoFilled } from "@element-plus/icons-vue";
+import { ArrowDown, Calendar, Check, CircleCheck, Clock, InfoFilled, Location } from "@element-plus/icons-vue";
 import { jwxtApi } from "@/api/jwxt";
+import { useAgendaStore } from "@/stores/agenda";
 import { useAuthStore } from "@/stores/auth";
 import { useJwxtStore } from "@/stores/jwxt";
 import { useAcademicPortals } from "@/utils/academicSystem";
+import { agendaRemindLabel } from "@/utils/agenda";
 import { useFormFactor } from "@/utils/formFactor";
-import { saveWeekIcs } from "@/views/schedule/icsExport";
 import {
-  buildExamIcs,
   examClockText,
   examCountdownLabel,
-  examIcsFileName,
   examWeekday,
   planExams,
   type ExamLike,
   type ExamPlan,
   type ExamTimeRange,
 } from "./examSchedule";
+import {
+  EXAM_AGENDA_REMIND,
+  examAgendaDraft,
+  examAgendaState,
+  type ExamAgendaState,
+} from "./examAgenda";
 import {
   examClassChoiceParams,
   readExamClassChoice,
@@ -273,6 +336,7 @@ const AUTO_CLASS = "auto";
 
 const props = defineProps<{ data: any; loading?: boolean }>();
 const auth = useAuthStore();
+const agenda = useAgendaStore();
 const jwxt = useJwxtStore();
 const academicPortals = useAcademicPortals();
 const formFactor = useFormFactor();
@@ -286,6 +350,11 @@ onBeforeUnmount(() => window.clearInterval(clock));
 const plans = computed(() => planExams<StudentExam>(parsed.value?.list ?? [], now.value));
 const upcomingPlans = computed(() => plans.value.filter((plan) => plan.time && plan.urgency !== "ended"));
 const nextPlan = computed(() => upcomingPlans.value[0] ?? null);
+const activePlans = computed(() => plans.value.filter((plan) => plan.urgency !== "ended"));
+const endedPlans = computed(() => plans.value.filter((plan) => plan.urgency === "ended"));
+// 还有没考的时候考完的先收起来；全考完了就直接摊开。
+const endedToggled = ref<boolean | null>(null);
+const endedOpen = computed(() => endedToggled.value ?? activePlans.value.length === 0);
 const nextHeadline = computed(() => {
   const plan = nextPlan.value;
   if (!plan?.time) return "";
@@ -352,16 +421,79 @@ const detailRows = computed(() => {
   return rows.filter((row) => String(row.value).trim());
 });
 
-async function exportExams(list: ExamPlan<StudentExam>[]) {
-  const exams = list.map((plan) => plan.exam);
-  const { content, count } = buildExamIcs(exams);
-  if (!count) {
-    ElMessage.info("这些考试还没有具体日期，暂时不能导入");
+// ---------- 加入课表安排（日程） ----------
+
+const agendaSemester = computed(() => semester.value || parsed.value?.currentSemester || classSchedule.value?.semester || "");
+const agendaBusy = ref(false);
+
+function draftOf(plan: ExamPlan<StudentExam>) {
+  return examAgendaDraft(plan, agendaSemester.value, arrangementText(plan.exam));
+}
+function agendaItemOf(plan: ExamPlan<StudentExam>) {
+  const draft = draftOf(plan);
+  return draft && agenda.ready ? agenda.find(draft.id) : null;
+}
+function agendaStateOf(plan: ExamPlan<StudentExam>): ExamAgendaState {
+  if (!agenda.ready || plan.urgency === "ended") return "none";
+  return examAgendaState(draftOf(plan), agendaItemOf(plan));
+}
+
+const agendaTargets = computed(() => upcomingPlans.value.filter((plan) => agendaStateOf(plan) !== "added"));
+const agendaAddedCount = computed(() => upcomingPlans.value.length - agendaTargets.value.length);
+const bulkAgendaLabel = computed(() => {
+  const targets = agendaTargets.value;
+  if (targets.every((plan) => agendaStateOf(plan) === "changed")) return "更新课表安排";
+  return agendaAddedCount.value ? `加入课表安排（${targets.length}）` : "加入课表安排";
+});
+const detailAgenda = computed(() => (detail.value && agendaStateOf(detail.value) !== "none" ? agendaItemOf(detail.value) : null));
+const detailAgendaState = computed(() => (detail.value ? agendaStateOf(detail.value) : "none"));
+
+async function addToAgenda(list: ExamPlan<StudentExam>[]) {
+  if (!agenda.attach()) {
+    ElMessage.warning("登录后才能加入课表安排");
     return;
   }
-  const result = await saveWeekIcs(content, examIcsFileName(exams));
-  if (result === "downloaded") {
-    ElMessage.success(count > 1 ? `已导出 ${count} 场考试的日历文件，用日历应用打开即可导入` : "已导出日历文件，用日历应用打开即可导入");
+  agendaBusy.value = true;
+  try {
+    // 先拿到别处的改动，免得把已经加过的又当成新的。
+    await agenda.sync();
+    let added = 0;
+    let updated = 0;
+    for (const plan of list) {
+      const draft = draftOf(plan);
+      if (!draft) continue;
+      const existing = agenda.find(draft.id);
+      if (examAgendaState(draft, existing) === "added") continue;
+      // 已经有的只改考试信息，提醒等用户自己调过的不动。
+      const saved = agenda.save(existing ? draft : { ...draft, remind: EXAM_AGENDA_REMIND });
+      if (!saved) {
+        ElMessage.error(agenda.error || "没能加入课表安排，请稍后再试");
+        break;
+      }
+      if (existing) updated += 1;
+      else added += 1;
+    }
+    if (!added && !updated) return;
+    await agenda.sync();
+    const parts = [added ? `加入 ${added} 场` : "", updated ? `更新 ${updated} 场` : ""].filter(Boolean).join("、");
+    ElMessage.success(list.length === 1
+      ? `已${updated ? "更新" : "加入"}课表安排，在课表的考试当天能看到`
+      : `已${parts}考试，在课表的考试当天能看到`);
+  } finally {
+    agendaBusy.value = false;
+  }
+}
+
+async function removeFromAgenda(plan: ExamPlan<StudentExam>) {
+  const item = agendaItemOf(plan);
+  if (!item || !agenda.attach()) return;
+  agendaBusy.value = true;
+  try {
+    agenda.remove(item.id);
+    await agenda.sync();
+    ElMessage.success("已从课表安排移出");
+  } finally {
+    agendaBusy.value = false;
   }
 }
 const parsed = ref<any>(props.data?.parsed ?? null);
@@ -498,6 +630,7 @@ function onGroupChange(courseCode: string, value: string) {
 // 没有从外面拿到数据时自己取一次：不带学期，教务返回当前学期和学期列表。
 onMounted(() => {
   if (!parsed.value && !props.loading) void reload(true);
+  if (agenda.attach()) void agenda.sync();
 });
 
 async function reload(initial = false) {
@@ -535,20 +668,12 @@ function requestMessage(error: unknown) {
 .exams-pane { display: flex; flex-direction: column; gap: 12px; }
 
 .data-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  border: 1px solid rgba(245, 158, 11, 0.34);
-  border-radius: var(--cpu-radius-m);
-  background: rgba(245, 158, 11, 0.12);
-  color: var(--cpu-warn);
+  margin: 0;
+  color: var(--cpu-text-muted);
   font-size: var(--cpu-fs-xs);
   line-height: 1.6;
-  padding: 10px 12px;
 }
-.data-note a { margin-left: auto; color: var(--cpu-warn); font-weight: 500; white-space: nowrap; }
+.data-note a { margin-left: 4px; color: var(--cpu-primary); white-space: nowrap; }
 
 .ctrl-bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .ctrl-left {
@@ -622,6 +747,15 @@ function requestMessage(error: unknown) {
 .class-candidates .el-button { margin: 0; }
 
 .ctrl-right { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.ctrl-right .el-button { margin: 0; }
+.agenda-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--cpu-fs-xs);
+  color: var(--cpu-hue-green-ink);
+  white-space: nowrap;
+}
 
 /* 紧急程度：今天和 3 天内红，7 天内琥珀，更远绿，考完灰。 */
 .exam-next,
@@ -706,6 +840,8 @@ function requestMessage(error: unknown) {
   font-size: var(--cpu-fs-s);
   color: var(--cpu-text-secondary);
 }
+.exam-meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.exam-meta .el-icon { color: var(--cpu-text-muted); }
 .exam-pending { color: var(--cpu-text-muted); }
 .exam-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--cpu-fs-xs); color: var(--cpu-text-muted); }
 .exam-type,
@@ -717,6 +853,38 @@ function requestMessage(error: unknown) {
 }
 .exam-arrangement { background: var(--cpu-surface-subtle); color: var(--cpu-text-secondary); }
 .exam-arrangement.is-retake { background: var(--cpu-hue-amber-bg); color: var(--cpu-hue-amber-ink); }
+.exam-in-agenda {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--cpu-hue-green-ink);
+}
+.exam-in-agenda.is-changed { color: var(--cpu-hue-amber-ink); }
+
+.exam-ended { margin-top: 12px; }
+.ended-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--cpu-text-secondary);
+  font: inherit;
+  font-size: var(--cpu-fs-s);
+  cursor: pointer;
+}
+.ended-toggle:hover { color: var(--cpu-text); }
+.ended-toggle .el-icon { transition: transform 0.15s; }
+.ended-toggle .el-icon.is-open { transform: rotate(180deg); }
+.exam-card.is-slim { padding: 6px 12px; }
+.exam-card.is-slim .exam-date { width: 40px; padding: 3px 0; }
+.exam-card.is-slim .exam-date b { font-size: var(--cpu-fs-l); }
+.exam-card.is-slim .cname { font-size: var(--cpu-fs-s); font-weight: 500; }
+.exam-card.is-slim .exam-meta { font-size: var(--cpu-fs-xs); }
+.exam-card.is-ended .exam-date b { color: var(--cpu-text-muted); }
+
 .exam-card.is-ended .cname,
 .exam-card.is-ended .exam-meta { color: var(--cpu-text-muted); }
 .exam-card.is-ended .exam-type,
@@ -748,6 +916,16 @@ function requestMessage(error: unknown) {
 .exam-detail-list dt { color: var(--cpu-text-secondary); }
 .exam-detail-list dd { margin: 0; color: var(--cpu-text); overflow-wrap: anywhere; }
 .exam-detail-hint { margin: 12px 0 0; font-size: var(--cpu-fs-xs); line-height: 1.6; color: var(--cpu-hue-amber-ink); }
+.exam-detail-agenda {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: var(--cpu-fs-xs);
+  line-height: 1.6;
+  color: var(--cpu-text-secondary);
+}
+.exam-detail-agenda .el-icon { flex: 0 0 auto; margin-top: 3px; color: var(--cpu-hue-green-ink); }
 .exam-detail-actions { display: flex; gap: 10px; margin-top: 18px; }
 .exam-detail-actions .el-button { flex: 1; margin: 0; }
 
