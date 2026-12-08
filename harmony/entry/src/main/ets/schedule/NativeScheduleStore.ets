@@ -364,6 +364,8 @@ export class NativeScheduleStore {
   debugGreeting: string = '';
   // 只读：别人共享的课表。不加载也不保存个人修改，不写卡片和本地缓存。
   readOnly: boolean = false;
+  // 分享这一周的图片：画成静止的样子，没有“今天”和“现在”，什么时候打开都一样。
+  picture: boolean = false;
   // 课表风格（ScheduleStyle.ets），与配色、深浅色互不影响。
   visualStyle: string = 'minimal';
   // 显示设置：只影响周视图怎么画。默认值就是加这些开关之前的样子。
@@ -917,6 +919,7 @@ export class NativeScheduleStore {
   }
 
   shownIsToday(day: number): boolean {
+    if (this.picture) return false;
     if (!this.leadsWeek(day)) return this.isToday(day);
     const date = this.shownRawDate(day);
     return !!date && date === this.todayDate();
@@ -1232,6 +1235,29 @@ export class NativeScheduleStore {
     preview.status = week === this.selectedWeek ? this.status : preview.result ? 'loaded' : 'loading';
     preview.errorMessage = week === this.selectedWeek ? this.errorMessage : '';
     return preview;
+  }
+
+  /**
+   * The week as 分享这一周 draws it (iOS 4.22): this timetable's style, colours, priorities and shown
+   * days, at the standard row height and text size, without courses of other weeks, today or now.
+   * Classic is drawn light; the other styles keep the appearance on screen.
+   */
+  pictureWeek(week: string): NativeScheduleStore {
+    const picture = this.previewWeek(week);
+    picture.picture = true;
+    picture.readOnly = true;
+    picture.viewMode = 'week';
+    picture.visualStyle = this.visualStyle;
+    picture.palette = this.palette;
+    picture.dark = this.visualStyle === 'classic' ? false : this.dark;
+    picture.prioritiesBySemester = this.prioritiesBySemester;
+    picture.priorityRevision = this.priorityRevision;
+    picture.rowHeight = 100;
+    picture.textSize = 'standard';
+    picture.compactLayout = false;
+    picture.showOffWeek = false;
+    picture.showNowIndicator = false;
+    return picture;
   }
 
   selectedSemesterIndex(): number {

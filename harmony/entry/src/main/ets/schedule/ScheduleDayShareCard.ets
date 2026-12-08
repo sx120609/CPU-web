@@ -1,6 +1,6 @@
 import { NativeCourseBlock, NativeScheduleStore } from './NativeScheduleStore';
 import { occurrenceDateText } from './ScheduleOccurrences';
-import { scheduleCleanLocation, scheduleCourseAccent, scheduleStyleCourseColor } from './ScheduleStyle';
+import { scheduleAlpha, scheduleCleanLocation, scheduleCourseAccent, scheduleStyleCourseColor } from './ScheduleStyle';
 
 // 分享这一天 (iOS ScheduleDayShareCard): a tall card with the day's classes in time order, each in its
 // course colour, for a chat or a status update. Rendered off screen with componentSnapshot.
@@ -50,6 +50,20 @@ export function dayShareCardData(store: NativeScheduleStore, date: string, brand
     emptyText: adjustment?.kind === 'off' ? (adjustment.note || '放假') : '这天没有课' };
 }
 
+/**
+ * The day 分享这一天 offers (iOS 4.22 shareDayTarget): the day on screen in the day view, the date picked
+ * in the month; in the week today when it falls in the week shown, else its first day with classes, else
+ * Monday. Empty without a calendar.
+ */
+export function shareDayDate(store: NativeScheduleStore): string {
+  if (store.viewMode === 'month') return store.selectedDate || store.rawDate(store.selectedDay);
+  if (store.viewMode === 'day') return store.rawDate(store.selectedDay);
+  const days: number[] = [1, 2, 3, 4, 5, 6, 7];
+  const today = days.find((day: number) => store.isToday(day));
+  const busy = days.find((day: number) => store.displayBlocks(day).length > 0);
+  return store.rawDate(today ?? busy ?? 1);
+}
+
 /** "3 节课" and "08:00–11:35" for the card's header. */
 export function dayShareSummary(data: DayShareCardData): string[] {
   const held = data.items.filter((item: DayShareItem) => !item.cancelled);
@@ -96,17 +110,18 @@ export function dayShareCard(data: DayShareCardData) {
                 .decoration({ type: item.cancelled ? TextDecorationType.LineThrough : TextDecorationType.None })
                 .maxLines(2).flexShrink(1)
               if (item.cancelled) {
-                Text('停课').fontSize(12).fontWeight(600).fontColor('#8E8E93').padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                  .borderRadius(6).backgroundColor('#1F8E8E93')
+                Text('停课').fontSize(12).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                  .borderRadius(9).backgroundColor('#8E8E93')
               }
               if (item.moved) {
-                Text('调课').fontSize(12).fontWeight(600).fontColor('#C2410C').padding({ left: 6, right: 6, top: 2, bottom: 2 })
-                  .borderRadius(6).backgroundColor('#1FC2410C')
+                Text('调课').fontSize(12).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                  .borderRadius(9).backgroundColor('#EA580C')
               }
             }
             if (item.detail) Text(item.detail).fontSize(15).fontColor('#6E6E73')
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        }.width('100%').alignItems(VerticalAlign.Top)
+        }.width('100%').alignItems(VerticalAlign.Top).padding(16).borderRadius(18)
+          .backgroundColor(scheduleAlpha(item.cancelled ? '#8E8E93' : item.tint, 0.09))
       }, (item: DayShareItem) => item.id)
     }.width('100%').padding(22)
     Row() {

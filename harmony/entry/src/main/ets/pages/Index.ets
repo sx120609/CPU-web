@@ -10,7 +10,7 @@ import deviceInfo from '@ohos.deviceInfo';
 import window from '@ohos.window';
 import fs from '@ohos.file.fs';
 import { systemShare } from '@kit.ShareKit';
-import { scheduleText, scheduleCalendar, scheduleSemesterCalendar } from '../schedule/ScheduleExport';
+import { scheduleCalendar, scheduleSemesterCalendar } from '../schedule/ScheduleExport';
 import { SCHEDULE_STYLES, normalizeScheduleStyle, scheduleStyleSubtitle, scheduleStyleTitle } from '../schedule/ScheduleStyle';
 import { NativeScheduleSharing, NativeScheduleSharingModel, ShareApiReply, ShareApiRequest } from '../schedule/NativeScheduleSharing';
 import { CoupleApiReply, CoupleApiRequest, CoupleWeekLayoutRow, NativeScheduleCouple,
@@ -19,8 +19,9 @@ import { SCHEDULE_GUIDE_VERSION } from '../schedule/ScheduleGuide';
 import { NativeOverlayPicker } from '../schedule/NativeOverlayPicker';
 import { NativeCommonFree } from '../schedule/NativeCommonFree';
 import { NativeBackgroundCrop } from '../schedule/NativeBackgroundCrop';
-import { DayShareCardData, dayShareCard, dayShareCardData } from '../schedule/ScheduleDayShareCard';
-import { shareSnapshotImage } from '../schedule/ScheduleImageShare';
+import { DayShareCardData, dayShareCard, dayShareCardData, shareDayDate } from '../schedule/ScheduleDayShareCard';
+import { removeAbandonedShareFiles, shareSnapshotImage } from '../schedule/ScheduleImageShare';
+import { WeekShareData, weekShareData, weekShareImage } from '../schedule/ScheduleWeekShareImage';
 import { occurrenceDateText } from '../schedule/ScheduleOccurrences';
 import display from '@ohos.display';
 import { findScheduleOverlap, PlacedCourseBlock, placeScheduleBlocks, scheduleOverlapKey, scheduleOverlapText } from '../schedule/SchedulePlacement';
@@ -158,8 +159,9 @@ struct Index {
   @State private cardOptions: ScheduleWidgetDisplayOptions = defaultWidgetDisplayOptions();
   // 宿舍课表, a native sheet over the timetable.
   @State private dormModel: NativeDormModel = new NativeDormModel();
-  // 分享这一天: the card drawn off screen.
+  // 分享课表图片: the day card and the week, drawn off screen.
   private shareCard: DayShareCardData = { brand: '', title: '', subtitle: '', items: [], emptyText: '' };
+  private weekShare?: WeekShareData;
   @State private sharingModel: NativeScheduleSharingModel = new NativeScheduleSharingModel();
   @State private coupleModel: NativeScheduleCoupleModel = new NativeScheduleCoupleModel();
   // 共享课表是别人的课表，不叠情侣课表：给它一个始终未绑定的。
@@ -292,6 +294,7 @@ struct Index {
       });
       restoreNativeScheduleCache(context, this.scheduleStore);
       this.restoreSharedSchedules(context);
+      removeAbandonedShareFiles(context);
       // 冷启动先摆出本机缓存的课表，不等网页加载完、确认登录；网页随后回答未登录时照常换成登录页。
       if (this.selectedTab === 2 && this.scheduleStore.result) {
         this.scheduleMounted = true;
@@ -2783,22 +2786,21 @@ struct Index {
     }
   }
 
-  // 分享: the chosen day as a picture card, or the week as text.
+  // 分享课表图片 (iOS 4.22): the view on screen comes first, the day in the day view and the week otherwise.
   private shareSchedule(): void {
     if (!this.scheduleStore.result) {
       promptAction.showToast({ message: '请先加载课表' });
       return;
     }
-    const store = this.scheduleStore;
-    const date = store.viewMode === 'month' && store.selectedDate ? store.selectedDate : store.rawDate(store.selectedDay);
-    const week: promptAction.Button = { text: `这一周（第 ${store.selectedWeek} 周）· 文字`, color: '#168776' };
-    const options: promptAction.ActionMenuOptions = date
-      ? { title: '分享课表', buttons: [{ text: `这一天（${occurrenceDateText(date)}）· 图片`, color: '#168776' }, week] }
-      : { title: '分享课表', buttons: [week] };
-    promptAction.showActionMenu(options)
+    const date = shareDayDate(this.scheduleStore);
+    const week: promptAction.Button = { text: '这一周', color: '#168776' };
+    const day: promptAction.Button = { text: `这一天（${occurrenceDateText(date)}）`, color: '#168776' };
+    const buttons: [promptAction.Button, promptAction.Button?] = !date ? [week]
+      : this.scheduleStore.viewMode === 'day' ? [day, week] : [week, day];
+    promptAction.showActionMenu({ title: '分享课表图片', buttons })
       .then((result: promptAction.ActionMenuSuccessResponse) => {
-        if (date && result.index === 0) void this.shareDayCard(date);
-        else this.shareWeekText();
+        if (buttons[result.index] === week) void this.shareWeekImage();
+        else if (date) void this.shareDayCard(date);
       }).catch(() => undefined);
   }
 
@@ -2807,25 +2809,27 @@ struct Index {
     dayShareCard(this.shareCard)
   }
 
+  @Builder
+  private weekShareBuilder() {
+    if (this.weekShare) weekShareImage(this.weekShare)
+  }
+
   private async shareDayCard(date: string): Promise<void> {
     const context = AppStorage.get<common.UIAbilityContext>('abilityContext');
     if (!context) return;
     this.shareCard = dayShareCardData(this.scheduleStore, date, '拾间课表');
-    const message = await shareSnapshotImage(context, this.getUIContext(), () => { this.shareCardBuilder() }, `课表-${date}.png`);
+    const message = await shareSnapshotImage(context, this.getUIContext(), () => { this.shareCardBuilder() }, `拾间课表-${date}-日课表.png`);
     if (message) promptAction.showToast({ message });
   }
 
-  private shareWeekText(): void {
+  private async shareWeekImage(): Promise<void> {
     const context = AppStorage.get<common.UIAbilityContext>('abilityContext');
-    if (!context) return;
-    try {
-      const data = new systemShare.SharedData({ utd: 'general.plain-text', content: scheduleText(this.scheduleStore) });
-      const controller = new systemShare.ShareController(data);
-      void controller.show(context, { selectionMode: systemShare.SelectionMode.SINGLE })
-        .catch(() => promptAction.showToast({ message: '分享面板暂时不可用' }));
-    } catch (_) {
-      promptAction.showToast({ message: '分享面板暂时不可用' });
-    }
+    const data = weekShareData(this.scheduleStore, '拾间课表');
+    if (!context || !data) return;
+    this.weekShare = data;
+    const message = await shareSnapshotImage(context, this.getUIContext(), () => { this.weekShareBuilder() },
+      `拾间课表-第${data.store.selectedWeek}周-周课表.png`);
+    if (message) promptAction.showToast({ message });
   }
 
   // 导出日历文件: the week on screen, or the whole term (which the system calendar can import).

@@ -1081,7 +1081,8 @@ export struct NativeSchedulePage {
         this.toolTile('添加课程', $r('sys.symbol.plus'), '#2563EB', 'tools-course', () => this.onTools())
         this.toolTile('添加日程', $r('sys.symbol.calendar_badge_plus'), '#EA580C', 'tools-agenda',
           () => this.store.agendaNew?.(this.store.rawDate(this.store.selectedDay), ''))
-        this.toolTile('分享', $r('sys.symbol.share'), '#4F46E5', 'tools-share', () => this.onShare())
+        // NapTable's symbols: a picture for the image, the share arrow for the code, two people for the overlay.
+        this.toolTile('分享图片', $r('sys.symbol.picture'), '#4F46E5', 'tools-share', () => this.onShare())
       }.width('100%')
       this.toolSection('日历与日程')
       Column() {
@@ -1096,9 +1097,9 @@ export struct NativeSchedulePage {
       }.width('100%').borderRadius(16).backgroundColor(this.softSurfaceColor()).clip(true)
       this.toolSection('一起看')
       Column() {
-        this.toolRow('共享课表', '发分享码，或保存同学的课表', $r('sys.symbol.person_2'), '#0D9488', 'tools-sharing', () => this.onSharing())
+        this.toolRow('共享课表', '发分享码，或保存同学的课表', $r('sys.symbol.share'), '#0D9488', 'tools-sharing', () => this.onSharing())
         this.toolRow('叠加到我的课表', this.couple.overlaying() ? `正在叠加 ${this.couple.partnerName()}` : '把同学的课并排放进你的课表',
-          $r('sys.symbol.square_on_square_fill'), '#0891B2', 'tools-overlay', () => this.onOverlay())
+          $r('sys.symbol.person_2'), '#0891B2', 'tools-overlay', () => this.onOverlay())
         this.toolRow('找共同空闲', '和同学、TA 比一比哪天都有空', $r('sys.symbol.clock'), '#4F46E5', 'tools-free', () => this.onCommonFree())
         this.toolRow('情侣课表', '绑定后两人的课并排显示', $r('sys.symbol.heart_fill'), '#E2568A', 'tools-couple', () => this.onCouple())
         this.toolRow('宿舍课表', '一周谁有空、空闲时段和早八', $r('sys.symbol.house'), '#7C3AED', 'tools-dorm', () => this.onDorm())

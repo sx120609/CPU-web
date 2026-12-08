@@ -1541,6 +1541,8 @@ export struct NativeScheduleBody {
   }
 
   private dayStatus(day: number): ScheduleDayStatus {
+    // The share picture is drawn still: nothing has passed, nothing is on now.
+    if (this.view.picture) return { now: -1, completedBefore: -1 };
     const date = this.view.shownRawDate(day);
     const today = scheduleTodayDate(Date.now());
     const isToday = !!date && date === today;
