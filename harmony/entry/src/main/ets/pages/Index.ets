@@ -54,11 +54,13 @@ import { NativeCourseBlock, NativeScheduleCell, NativeScheduleRequest, NativeSch
   scheduleNormalizedTextSize } from '../schedule/NativeScheduleStore';
 import { CourseEditorRequest, NativeCourseEditor, NativeCourseEditorModel } from '../schedule/NativeCourseEditor';
 import { NativeAgendaModel } from '../schedule/NativeAgenda';
+import { NativeExamsModel } from '../schedule/NativeExams';
+import { NativeExamsSheet } from '../schedule/NativeExamsSheet';
 import { NativeAgendaEditor, NativeAgendaEditorModel } from '../schedule/NativeAgendaEditor';
 import { syncAgendaReminders, syncClassAlarms } from '../schedule/NativeAgendaReminders';
 import { ALARM_MORNING_LEADS, ALARM_NAP_LEADS, alarmMeetings, alarmSegmentText, planClassAlarms } from '../schedule/ScheduleClassAlarms';
 import { scheduleTodayDate } from '../schedule/ScheduleStyle';
-import { NativeAgendaItem, NativeOccurrenceChange, NativeOccurrenceRequest, nativeScheduleStoreOf } from '../schedule/NativeScheduleStore';
+import { NativeAgendaItem, NativeAgendaPickEntry, NativeOccurrenceChange, NativeOccurrenceRequest, nativeScheduleStoreOf } from '../schedule/NativeScheduleStore';
 import { setNativeScheduleHostCallbacks, clearNativeScheduleHostCallbacks } from '../schedule/NativeScheduleHost';
 import { ScheduleCardView } from '../schedulewidget/ScheduleCardView';
 import { ScheduleWidgetBinding, initialScheduleWidgetBinding, readScheduleWidgetPreview, saveScheduleWidgetTheme, refreshAllScheduleForms, clearScheduleWidgetAccount, readScheduleWidgetSettings, saveLocalScheduleSnapshot,
@@ -130,6 +132,8 @@ struct Index {
   @State private editorModel: NativeCourseEditorModel = new NativeCourseEditorModel();
   // 日程 come through the site's bridge and are drawn on scheduleStore; see NativeAgenda.ets.
   private agendaModel?: NativeAgendaModel;
+  @State private examsModel: NativeExamsModel = new NativeExamsModel();
+  @State private examsVisible: boolean = false;
   // 日程 are added, edited and listed in a panel over the timetable.
   @State private agendaEditor: NativeAgendaEditorModel = new NativeAgendaEditorModel();
   @State private scheduleStyleVisible: boolean = false;
@@ -320,6 +324,7 @@ struct Index {
       }
     };
     this.attachAgenda(context);
+    this.attachExams(context);
     if (context) {
       void preferences.getPreferences(context, { name: 'native_schedule_style' }).then(async (prefs) => {
         this.scheduleStore.palette = String(await prefs.get('palette', 'color-glass'));
@@ -373,6 +378,7 @@ struct Index {
       onReady: () => {
         this.scheduleStore.markBridgeReady();
         this.agendaModel?.refresh(true);
+        this.examsModel.refresh(true);
         // Ticks made on the 日程 card while the app was closed go to the site now.
         if (context) {
           void takePendingAgendaToggles(context).then((pending: PendingToggle[]) => {
@@ -385,6 +391,8 @@ struct Index {
         else if (this.webHeader.contentReady && !this.webHeader.authenticated) this.scheduleLoginGate();
         // 日程跟着账号走：登录后重新读，退出后网页回答未登录时清掉。
         this.agendaModel?.refresh(true);
+        // 考试也跟着账号走：没登录时网页回答未登录，本机那份随之清空。
+        this.examsModel.refresh(true);
         this.courseLiveViewScope(scope);
         // 共享课表按账号分开存；换了身份（本科/研究生）还是同一个账号。
         this.sharingModel.adopt(scope.split(':')[0]);
@@ -442,6 +450,7 @@ struct Index {
       onAgendaResult: (id: string, payload: string) => this.agendaModel?.accept(id, payload),
       onAgendaChanged: () => this.agendaModel?.refresh(true),
       onOpenAgenda: (request: string) => this.openAgendaRequest(request),
+      onExamsResult: (id: string, payload: string) => this.examsModel.accept(id, payload),
       onNativeLoginResult: (id: string, payload: string) => this.acceptNativeLoginResult(id, payload),
       onWebTaskResult: (id: string, payload: string) => this.acceptWebTaskResult(id, payload)
     });
@@ -480,7 +489,8 @@ struct Index {
       'editorResult',
       'agendaResult',
       'agendaChanged',
-      'openAgenda'
+      'openAgenda',
+      'examsResult'
     ];
   }
 
@@ -1322,19 +1332,59 @@ struct Index {
       if (!saved) return;
       void saved.put('items', raw).then(() => saved?.flush())
         .then(() => { if (context) void refreshAllScheduleForms(context).catch(() => undefined); }).catch(() => undefined);
-    }, (items: NativeAgendaItem[]) => {
-      if (context) syncAgendaReminders(context, items);
+    }, (_items: NativeAgendaItem[]) => {
+      if (context) syncAgendaReminders(context, this.scheduleStore.agendaShown());
     });
     this.agendaEditor.attach(model);
-    this.scheduleStore.agendaOpen = (id: string, _date: string) => this.openAgendaItem(id);
+    this.scheduleStore.agendaOpen = (id: string, _date: string) => {
+      if (this.scheduleStore.isExamEntry(id)) this.openExams();
+      else this.openAgendaItem(id);
+    };
     this.scheduleStore.agendaNew = (date: string, start: string) => this.agendaEditor.openNew(date, start);
     this.scheduleStore.agendaList = () => this.agendaEditor.openList();
+    this.scheduleStore.agendaPick = (entries: NativeAgendaPickEntry[]) => this.agendaEditor.openPick(entries);
+    this.scheduleStore.agendaHomework = (course: string, date: string, start: string) => this.agendaEditor.openHomework(course, date, start);
     this.scheduleStore.agendaToggle = (id: string, date: string, done: boolean) => model.toggle(id, date, done);
     if (!context) return;
     void preferences.getPreferences(context, { name: 'native_agenda' }).then(async (prefs) => {
       saved = prefs;
       model.restore(String(await prefs.get('items', '')));
     }).catch(() => undefined);
+  }
+
+  /** 考试安排: requests through the page, a saved copy for the first frame; the exams join the 日程. */
+  private attachExams(context?: common.UIAbilityContext): void {
+    const model = this.examsModel;
+    model.bind(this.scheduleStore);
+    let saved: preferences.Preferences | undefined;
+    model.attach((id: string, payload: string) => {
+      const requestId = JSON.stringify(id);
+      void this.controller.runJavaScript(`
+        Promise.resolve(typeof window.CPUTimeNativeExams === 'function' ? window.CPUTimeNativeExams(${payload}) : { missing: true })
+          .then(value => window.CPUHarmony.examsResult(${requestId}, JSON.stringify(value)))
+          .catch(() => window.CPUHarmony.examsResult(${requestId}, '{"missing":true}'));
+      `).catch(() => model.accept(id, '{"missing":true}'));
+    }, (raw: string) => {
+      if (!saved) return;
+      // The 日程 card reads the exams beside the 日程 (ScheduleCardExtras).
+      void saved.put('exams', JSON.stringify(this.scheduleStore.examItems)).then(() => saved?.put('examCache', raw))
+        .then(() => saved?.flush())
+        .then(() => { if (context) void refreshAllScheduleForms(context).catch(() => undefined); }).catch(() => undefined);
+    }, () => {
+      if (context) syncAgendaReminders(context, this.scheduleStore.agendaShown());
+    });
+    this.scheduleStore.examsOpen = () => this.openExams();
+    if (!context) return;
+    void preferences.getPreferences(context, { name: 'native_agenda' }).then(async (prefs) => {
+      saved = prefs;
+      model.restore(String(await prefs.get('examCache', '')));
+    }).catch(() => undefined);
+  }
+
+  /** 考试安排 over the timetable: a list with a countdown. */
+  private openExams(): void {
+    this.examsModel.refresh();
+    this.examsVisible = true;
   }
 
   /** One 日程 in the editor over the timetable; one not loaded yet opens 日程与待办 instead. */
@@ -1369,6 +1419,7 @@ struct Index {
       this.scheduleLayerVisible = true;
       this.scheduleStore.load(false);
       this.agendaModel?.refresh();
+      this.examsModel.refresh();
       return;
     }
     this.pendingWebNavigation = revision;
@@ -1997,7 +2048,7 @@ struct Index {
       onDisappear: () => { if (this.cropTarget) this.finishBackgroundCrop(undefined); } })
     .bindSheet(this.editorModel.visible || this.scheduleStyleVisible || this.widgetPanelVisible || this.sharingModel.visible
       || this.coupleModel.sheetVisible || this.agendaEditor.visible || this.overlayPickerVisible || this.commonFreeVisible
-      || this.dormModel.visible || this.courseLiveView.visible,
+      || this.dormModel.visible || this.courseLiveView.visible || this.examsVisible,
       this.nativePanelSheet(), {
       height: SheetSize.LARGE, showClose: true, dragBar: true,
       onWillDismiss: (action: DismissSheetAction) => { if (!this.editorModel.busy && !this.agendaEditor.busy) action.dismiss(); },
@@ -2009,6 +2060,7 @@ struct Index {
         this.commonFreeVisible = false;
         this.dormModel.close();
         this.courseLiveView.close();
+        this.examsVisible = false;
         if (this.overlayPickerVisible) {
           this.overlayPickerVisible = false;
           // A share removed from the library meanwhile is no longer laid over.
@@ -2023,7 +2075,7 @@ struct Index {
     return this.nativeScheduleVisible && this.startupFinished && !this.requiresLogin && !this.failed && !this.sharedVisible
       && this.cropTarget === '' && !(this.editorModel.visible || this.scheduleStyleVisible || this.widgetPanelVisible
       || this.sharingModel.visible || this.coupleModel.sheetVisible || this.agendaEditor.visible || this.overlayPickerVisible
-      || this.commonFreeVisible || this.dormModel.visible || this.courseLiveView.visible);
+      || this.commonFreeVisible || this.dormModel.visible || this.courseLiveView.visible || this.examsVisible);
   }
 
   private saveGuideSeen(): void {
@@ -2055,6 +2107,8 @@ struct Index {
       CourseLiveViewPanel({ model: this.courseLiveView,
         onCopyToken: (token: string) => promptAction.showToast({ message: !token ? '拿不到推送令牌，检查网络后再试'
           : this.bridge.copyText(token) ? '推送令牌已复制' : '复制失败' }) })
+    } else if (this.examsVisible) {
+      NativeExamsSheet({ model: this.examsModel })
     } else if (this.widgetPanelVisible) {
       this.widgetSettingsPanel()
     } else if (this.editorModel.visible) {

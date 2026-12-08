@@ -1,5 +1,5 @@
 import { NativeCourseBlock, NativeOccurrenceChange, NativeScheduleSemester, NativeScheduleStore,
-  NativeScheduleWeek } from './NativeScheduleStore';
+  NativeScheduleWeek, nativeScheduleStoreOf, NativeAgendaItem } from './NativeScheduleStore';
 import { NativeScheduleBody } from './NativeScheduleBody';
 import { ScheduleMonthView } from './ScheduleMonthView';
 import { scheduleMonthTitle } from './ScheduleMonth';
@@ -9,7 +9,7 @@ import { scheduleAccent, scheduleGridMetrics, scheduleSecondaryText, scheduleSof
 import { scheduleAlpha, scheduleCleanLocation, scheduleCourseAccent, scheduleMetaText, scheduleMinutesNow,
   scheduleSlotText, scheduleStyleCanvas, scheduleStyleCellBorder, scheduleStyleColumnGap, scheduleStyleCourseColor,
   scheduleStyleFont, scheduleStyleInk, scheduleStylePanelSurface, scheduleStyleTextFont, scheduleThemeText,
-  scheduleThemeTint, scheduleWeekday } from './ScheduleStyle';
+  scheduleThemeTint, scheduleTodayDate, scheduleWeekday } from './ScheduleStyle';
 import { ScheduleStyledDateHeader } from './ScheduleDateHeader';
 import { COUPLE_ACCENT, NativeScheduleCoupleModel } from './NativeScheduleCouple';
 import { couplePersonTone } from './ScheduleCouple';
@@ -21,7 +21,8 @@ import { SCHEDULE_GUIDE_VERSION, scheduleGuideDue, scheduleGuideItems, scheduleG
 import { backgroundCropRect } from './NativeBackgroundCrop';
 import { cancelledKeysOf, courseQuickActions, CourseQuickAction, movedKeys, occurrenceDateText, occurrenceKeysOf,
   originalSlotsOf } from './ScheduleOccurrences';
-import { agendaMinutes, agendaOn, NativeAgendaOccurrence } from './NativeAgenda';
+import { agendaDateOf, agendaDayNumber, agendaMinutes, agendaOn, NativeAgendaOccurrence } from './NativeAgenda';
+import { agendaHomework } from './NativeAgendaEditor';
 import { promptAction } from '@kit.ArkUI';
 
 const DAYS: string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -902,7 +903,8 @@ export struct NativeSchedulePage {
             .border({ width: entry.done ? 0 : 1.5, color: this.secondaryColor(), radius: 10 })
             .responseRegion({ x: -10, y: -10, width: 40, height: 40 })
             .accessibilityText(entry.done ? entry.item.title + '，已完成' : '完成' + entry.item.title)
-            .onClick(() => this.store.agendaToggle?.(entry.item.id, entry.date, !entry.done))
+            .visibility(this.store.isExamEntry(entry.item.id) ? Visibility.Hidden : Visibility.Visible)
+            .onClick(() => { if (!this.store.isExamEntry(entry.item.id)) this.store.agendaToggle?.(entry.item.id, entry.date, !entry.done); })
           Column({ space: 2 }) {
             Text(entry.item.title).fontSize(15).fontColor(this.textColor()).width('100%').maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -920,21 +922,67 @@ export struct NativeSchedulePage {
             })
         }.width('100%').opacity(entry.done ? 0.6 : 1)
       }, (entry: NativeAgendaOccurrence) => entry.item.id + ':' + entry.date + ':' + (entry.done ? 1 : 0))
+      if (this.courseHomework().length) {
+        Text(`这门课的作业 · ${this.courseHomework().length}`).fontSize(14).fontWeight(600)
+          .fontColor(scheduleMetaText(this.store.dark)).width('100%').margin({ top: 4 })
+        ForEach(this.courseHomework(), (item: NativeAgendaItem) => {
+          Row({ space: 10 }) {
+            Stack().width(20).height(20).borderRadius(10)
+              .border({ width: 1.5, color: this.secondaryColor(), radius: 10 })
+              .responseRegion({ x: -10, y: -10, width: 40, height: 40 })
+              .accessibilityText('完成' + item.title)
+              .onClick(() => this.store.agendaToggle?.(item.id, item.date || scheduleTodayDate(Date.now()), true))
+            Column({ space: 2 }) {
+              Text(item.title).fontSize(15).fontColor(this.textColor()).width('100%').maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(this.homeworkDue(item)).fontSize(12).width('100%')
+                .fontColor(this.homeworkLate(item) ? '#DC2626' : scheduleMetaText(this.store.dark))
+            }.layoutWeight(1)
+              .onClick(() => {
+                const id = item.id;
+                const date = item.date;
+                this.store.detailVisible = false;
+                setTimeout(() => this.store.agendaOpen?.(id, date), 350);
+              })
+          }.width('100%')
+        }, (item: NativeAgendaItem) => item.id + ':' + item.date + item.start + item.title)
+      }
     }.width('100%')
+  }
+
+  // The course's homework still open that is not listed above already.
+  private courseHomework(): NativeAgendaItem[] {
+    if (this.store.readOnly || !this.detailBlock || this.detailPeek.trim()) return [];
+    const shown = this.relatedAgenda().map((entry: NativeAgendaOccurrence) => entry.item.id);
+    return agendaHomework(this.store.agendaItems, this.detailName.trim())
+      .filter((item: NativeAgendaItem) => !shown.includes(item.id));
+  }
+
+  // 「截止 · 12月9日 08:00」, 「未设日期」.
+  private homeworkDue(item: NativeAgendaItem): string {
+    if (!item.date) return '未设日期';
+    return `截止 · ${occurrenceDateText(item.date)}${item.start ? ' ' + item.start : ''}${this.homeworkLate(item) ? ' · 已逾期' : ''}`;
+  }
+
+  private homeworkLate(item: NativeAgendaItem): boolean {
+    const today = scheduleTodayDate(Date.now());
+    if (!item.date) return false;
+    if (item.date !== today) return item.date < today;
+    return !!item.start && agendaMinutes(item.start) <= scheduleMinutesNow(Date.now());
   }
 
   private agendaShown(): boolean {
     // A cancelled meeting is not held: no 日程 of its own.
     return !this.store.readOnly && !this.detailPeek && !!this.detailDate && !this.detailBlock?.cancelled
-      && (this.store.agendaAvailable || this.relatedAgenda().length > 0);
+      && (this.store.agendaAvailable || this.relatedAgenda().length > 0 || this.courseHomework().length > 0);
   }
 
   private relatedAgenda(): NativeAgendaOccurrence[] {
-    if (this.store.readOnly || !this.detailDate || !this.detailBlock || !this.store.agendaItems.length) return [];
+    if (this.store.readOnly || !this.detailDate || !this.detailBlock || !this.store.agendaShown().length) return [];
     const name = this.detailName.trim();
     const start = agendaMinutes(this.store.blockStart(this.detailBlock));
     const end = agendaMinutes(this.store.blockEnd(this.detailBlock));
-    return agendaOn(this.store.agendaItems, this.detailDate).filter((entry: NativeAgendaOccurrence) => {
+    return agendaOn(this.store.agendaShown(), this.detailDate).filter((entry: NativeAgendaOccurrence) => {
       if (name.length >= 2 && (entry.item.title.includes(name) || entry.item.note.includes(name))) return true;
       const begins = agendaMinutes(entry.item.start);
       if (start < 0 || end < 0 || begins < 0) return false;
@@ -1041,6 +1089,10 @@ export struct NativeSchedulePage {
           () => this.onCalendar())
         this.toolRow('日程与待办', '作业、考试和自己的安排', $r('sys.symbol.checkmark_square'), '#EA580C', 'tools-agenda-list',
           () => this.onAgenda?.())
+        if (this.store.examsSupported && this.store.examsOpen) {
+          this.toolRow('考试安排', this.examsDetail(), $r('sys.symbol.doc_text_badge_clock'), '#DC2626', 'tools-exams',
+            () => this.store.examsOpen?.())
+        }
       }.width('100%').borderRadius(16).backgroundColor(this.softSurfaceColor()).clip(true)
       this.toolSection('一起看')
       Column() {
@@ -1068,6 +1120,16 @@ export struct NativeSchedulePage {
     }.width('100%').scrollBar(BarState.Off).align(Alignment.Top)
       .constraintSize({ maxHeight: Math.max(200, this.pageHeight - 130) })
     }.width('100%').backgroundColor(this.surfaceColor())
+  }
+
+  // 「下一场 药剂学 · 3 天后」, or what the row is for.
+  private examsDetail(): string {
+    const next = this.store.examItems[0];
+    if (!next) return '教务排的考试，带倒计时';
+    const today = scheduleTodayDate(Date.now());
+    const days = Math.round((Date.parse(next.date + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
+    const when = days <= 0 ? '今天' : days === 1 ? '明天' : days === 2 ? '后天' : `${days} 天后`;
+    return `下一场 ${next.title.replace(/^考试 · /, '')} · ${when}`;
   }
 
   @Builder
@@ -1113,6 +1175,9 @@ export struct NativeSchedulePage {
       this.onEdit(block);
     } else if (action === 'agenda') {
       this.store.agendaNew?.(date, this.store.blockStart(block));
+    } else if (action === 'homework') {
+      const next = this.nextMeeting(block.course.name, date);
+      this.store.agendaHomework?.(block.course.name, next[0], next[1]);
     } else if (action === 'adjust') {
       this.occurrence.open(this.store, block, occurrenceKeysOf(block.course), date, undefined, [block.startSlot, block.endSlot]);
     } else if (action === 'cancel') {
@@ -1133,6 +1198,23 @@ export struct NativeSchedulePage {
       else this.restore(movedKeys(this.store.occurrenceChanges ?? [], block.course.occurrenceKey ?? '', block.course.occurrenceFrom ?? ''),
         block.course.occurrenceFrom ?? '');
     }
+  }
+
+  // The next time a course meets after `date`: its date and start, or two empty strings. Read from the
+  // whole term when the app has it, so a class that meets next week is found too.
+  private nextMeeting(name: string, date: string): string[] {
+    const complete = this.store.completeSnapshot();
+    const term = complete ? nativeScheduleStoreOf(complete) : this.store;
+    const first = agendaDayNumber(date);
+    if (first < 0) return ['', ''];
+    for (let offset = 1; offset <= 140; offset += 1) {
+      const day = agendaDateOf(first + offset);
+      if (term.calendar?.semesterEnd && day > term.calendar.semesterEnd) break;
+      if (!term.dateSlot(day)) continue;
+      const block = term.blocksOnDate(day).find((candidate: NativeCourseBlock) => candidate.course.name === name);
+      if (block) return [day, term.blockStart(block)];
+    }
+    return ['', ''];
   }
 
   private restore(keys: string[], date: string): void {

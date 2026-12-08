@@ -164,6 +164,8 @@ import { CourseEditorRequest, NativeCourseEditor, NativeCourseEditorModel } from
 import { agendaDateOf, agendaDayNumber, AgendaReply, NativeAgendaDraft, NativeAgendaExtracted, NativeAgendaModel } from '../schedule/NativeAgenda';
 import { agendaToday, NativeAgendaEditor, NativeAgendaEditorModel } from '../schedule/NativeAgendaEditor';
 import { NativeAgendaItem } from '../schedule/NativeScheduleStore';
+import { NativeExam, NativeExamsModel } from '../schedule/NativeExams';
+import { NativeExamsSheet } from '../schedule/NativeExamsSheet';
 import { NativeScheduleSharing, NativeScheduleSharingModel, ShareApiData, ShareApiReply, ShareApiRequest } from '../schedule/NativeScheduleSharing';
 import { librarySave, RawShareDocument, readSharedSchedule, SharedSchedule, SharePublishBody, sharedScheduleSnapshot,
   sharePublishBody } from '../schedule/ScheduleSharing';
@@ -196,6 +198,7 @@ import { LengthMetrics } from '@kit.ArkUI';
 interface QaEditorReply { session?: string; hidden?: string[]; priority?: Record<string, number>; saved?: boolean; }
 interface QaAgendaRequest { action?: string; id?: string; date?: string; done?: boolean; on?: boolean; text?: string; data?: NativeAgendaItem; }
 interface QaExtractReply { items: NativeAgendaExtracted[]; message: string; }
+interface QaExamsReply { supported: boolean; authenticated: boolean; account: string; semester: string; list: NativeExam[]; }
 // One card of the gallery: a kind and size of card at a pinned moment, under a set of display options.
 interface QaCardSample { caption: string; binding: ScheduleWidgetBinding; width: number; height: number; now: number; }
 
@@ -209,6 +212,11 @@ struct ScheduleAcceptance {
   private agenda?: NativeAgendaModel;
   private agendaItems: NativeAgendaItem[] = [];
   private agendaRelay: boolean = false;
+  // \`--ps exams 1\`: 教务 lists five exams around today (one already added to 日程 as the Web's 考试 tab does, one
+  // over, one without a time). \`--ps panel exams\` opens 考试安排.
+  @StorageProp('qaExams') private examsSeed: string = '';
+  @State private exams: NativeExamsModel = new NativeExamsModel();
+  @State private examsShown: boolean = false;
   @State private sharing: NativeScheduleSharingModel = new NativeScheduleSharingModel();
   @State private sharedStore: NativeScheduleStore = new NativeScheduleStore();
   @State private sharedVisible: boolean = false;
@@ -373,6 +381,7 @@ struct ScheduleAcceptance {
       setTimeout(() => this.editor.accept(id, JSON.stringify(request.action === 'open' ? opened : saved)), 60);
     }, () => undefined);
     this.attachAgenda();
+    this.attachExams();
     this.sharing.attach((request: ShareApiRequest) => this.shareApi(request), () => undefined);
     this.couple.attach((request: CoupleApiRequest) => this.coupleApi(request), () => undefined);
     this.couple.restore(true, '', this.coupleLayout, !this.stripHint);
@@ -474,6 +483,8 @@ struct ScheduleAcceptance {
     this.agendaItems = [item('qaagenda0001', '有机化学实验报告', 0, '15:00', '16:30', '实验楼 B204'), item('qaagenda0002', '交药理学作业', 0, '', '', ''),
       item('qaagenda0003', '体检', 1, '', '', '校医院'), item('qaagenda0004', '英语答疑', 2, '10:00', '10:40', '文科楼'),
       item('qaagenda0005', '还图书馆的书', -3, '', '', ''), item('qaagenda0006', '买实验服', -1000, '', '', '')];
+    // The Web's 考试 tab wrote this one into 日程 (examAgenda.ts): the exam must show once, as this item.
+    if (this.examsSeed) this.agendaItems.push(item('exqa00000001', '考试：药理学 @江宁 教学楼 A201', 1, '09:00', '11:00', '江宁 教学楼 A201'));
     const model = new NativeAgendaModel(this.store);
     this.agenda = model;
     model.attach((id: string, payload: string) => {
@@ -488,6 +499,27 @@ struct ScheduleAcceptance {
     this.store.agendaList = () => this.agendaEditor.openList();
     this.store.agendaToggle = (id: string, date: string, done: boolean) => model.toggle(id, date, done);
     model.refresh(true);
+  }
+  private attachExams(): void {
+    if (!this.examsSeed) return;
+    const day = (offset: number): string => agendaDateOf(agendaDayNumber(agendaToday()) + offset);
+    const exam = (course: string, time: string, location: string, seat: string, type: string): NativeExam => ({ courseName: course,
+      examTime: time, location: location, seat: seat, examType: type, examName: '', courseCode: '', semester: '${semester}' });
+    const list: NativeExam[] = [
+      exam('药理学', day(1) + '(09:00-11:00)', '江宁 教学楼 A201', '23', '期末考试'),
+      exam('有机化学', day(2) + ' 14:00~16:00', '江宁 教学楼 B305', '41', '期末考试'),
+      exam('药物分析', day(6) + ' 08:30-10:30', '江宁 实验楼 C102', '', '期末考试'),
+      exam('大学英语（三）', day(-2) + '(14:00-16:00)', '江宁 文科楼 201', '12', '期末考试'),
+      exam('体育（三）', '', '', '', '期末考试')
+    ];
+    this.exams.bind(this.store);
+    this.exams.attach((id: string, payload: string) => {
+      const reply: QaExamsReply = { supported: true, authenticated: true, account: 'qa', semester: '${semester}', list: list };
+      setTimeout(() => this.exams.accept(id, JSON.stringify(reply)), 120);
+    }, () => undefined, () => undefined);
+    this.store.examsOpen = () => this.examsShown = true;
+    this.exams.refresh(true);
+    if (this.panel === 'exams') setTimeout(() => this.examsShown = true, 700);
   }
   private agendaApi(request: QaAgendaRequest): string {
     if (request.action === 'extract') {
@@ -580,7 +612,9 @@ struct ScheduleAcceptance {
   }
   @Builder
   private panelSheet() {
-    if (this.dorm.visible) {
+    if (this.examsShown) {
+      NativeExamsSheet({ model: this.exams })
+    } else if (this.dorm.visible) {
       NativeDormSheet({ model: this.dorm, dark: this.store.dark })
     } else if (this.layoutRowShown) {
       // As 课表样式 places it (Index.ets): a card of its own under 课表网格.
@@ -820,9 +854,9 @@ struct ScheduleAcceptance {
         }.width('100%').height('100%').padding({ top: this.topPadding() }).backgroundColor(scheduleSurface(this.store.dark))
       }
     }.width('100%').height('100%').backgroundColor(scheduleSurface(this.store.dark))
-      .bindSheet(this.editor.visible || this.sharing.visible || this.couple.sheetVisible || this.agendaEditor.visible || this.overlayPicker || this.commonFree || this.dorm.visible || this.layoutRowShown, this.panelSheet(),
+      .bindSheet(this.editor.visible || this.sharing.visible || this.couple.sheetVisible || this.agendaEditor.visible || this.overlayPicker || this.commonFree || this.dorm.visible || this.layoutRowShown || this.examsShown, this.panelSheet(),
         { height: SheetSize.LARGE, showClose: true, dragBar: true,
-        onDisappear: () => { this.editor.cancel(); this.sharing.close(); this.couple.close(); this.agendaEditor.close(); this.overlayPicker = false; this.commonFree = false; this.dorm.close(); this.layoutRowShown = false; } })
+        onDisappear: () => { this.editor.cancel(); this.sharing.close(); this.couple.close(); this.agendaEditor.close(); this.overlayPicker = false; this.commonFree = false; this.dorm.close(); this.layoutRowShown = false; this.examsShown = false; } })
   }
 }
 `);
@@ -854,6 +888,7 @@ ability = ability.replace('const routedUrl =', `AppStorage.setOrCreate('qaTheme'
     AppStorage.setOrCreate('qaCrop', String(want.parameters?.crop ?? ''));
     AppStorage.setOrCreate('qaHoliday', String(want.parameters?.holiday ?? ''));
     AppStorage.setOrCreate('qaDorm', String(want.parameters?.dorm ?? ''));
+    AppStorage.setOrCreate('qaExams', String(want.parameters?.exams ?? ''));
     AppStorage.setOrCreate('qaCards', String(want.parameters?.cards ?? ''));
     AppStorage.setOrCreate('qaCardStyle', String(want.parameters?.cardStyle ?? 'classic'));
     AppStorage.setOrCreate('qaCardOptions', String(want.parameters?.cardOptions ?? ''));

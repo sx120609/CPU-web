@@ -108,7 +108,8 @@ export struct ScheduleMonthView {
             .border({ width: entry.done ? 0 : 1.5, color: this.metaColor(), radius: 9 })
             .responseRegion({ x: -10, y: -10, width: 38, height: 38 })
             .accessibilityText(entry.done ? '标为未完成' : '标为完成')
-            .onClick(() => this.store.agendaToggle?.(entry.item.id, entry.date, !entry.done))
+            .visibility(this.store.isExamEntry(entry.item.id) ? Visibility.Hidden : Visibility.Visible)
+            .onClick(() => { if (!this.store.isExamEntry(entry.item.id)) this.store.agendaToggle?.(entry.item.id, entry.date, !entry.done); })
           Text(entry.item.title).fontSize(14).fontColor(this.panelInk()).layoutWeight(1).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .decoration({ type: entry.done ? TextDecorationType.LineThrough : TextDecorationType.None })
@@ -142,7 +143,7 @@ export struct ScheduleMonthView {
   }
 
   private panelAgenda(): NativeAgendaOccurrence[] {
-    return this.store.agendaItems.length ? agendaOn(this.store.agendaItems, this.panelDate()) : [];
+    return this.store.agendaShown().length ? agendaOn(this.store.agendaShown(), this.panelDate()) : [];
   }
 
   private panelInk(): string { return this.store.visualStyle === 'classic' ? this.text() : this.ink(); }
@@ -261,7 +262,7 @@ export struct ScheduleMonthView {
         .padding({ top: 3, left: 1, right: 1 })
       this.badge(day, 12)
       // Open 日程 that day: an orange dot.
-      if (this.store.agendaItems.length && agendaOn(this.store.agendaItems, day.date).some((entry: NativeAgendaOccurrence) => !entry.done)) {
+      if (this.store.agendaShown().length && agendaOn(this.store.agendaShown(), day.date).some((entry: NativeAgendaOccurrence) => !entry.done)) {
         Circle().width(5).height(5).fill('#EA580C').position({ x: 3, y: 3 }).accessibilityLevel('no')
       }
     }.width('100%').opacity(day.inMonth ? 1 : 0.45)
@@ -356,7 +357,7 @@ export struct ScheduleMonthView {
   private dayKey(day: ScheduleMonthDay): string {
     return [day.date, day.inMonth ? 1 : 0, day.week, day.subtitle, day.adjustmentKind,
       day.courses.map((block: NativeCourseBlock) => block.course.name).join('/'), this.partnerCount(day), this.couple.revision,
-      day.date === this.store.selectedDate ? 1 : 0, JSON.stringify(agendaOn(this.store.agendaItems, day.date).map((entry: NativeAgendaOccurrence) => entry.done))].join('|');
+      day.date === this.store.selectedDate ? 1 : 0, JSON.stringify(agendaOn(this.store.agendaShown(), day.date).map((entry: NativeAgendaOccurrence) => entry.done))].join('|');
   }
 
   private spokenDay(day: ScheduleMonthDay): string {

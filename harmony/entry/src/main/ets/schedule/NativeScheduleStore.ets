@@ -88,8 +88,17 @@ export interface NativeScheduleCell {
  * as the Web page and 药大拾间 NEXT, rules in server/src/shared/agenda.ts). Dates are YYYY-MM-DD and
  * times HH:MM; a repeating item keeps the days it was ticked off in `doneDates`.
  */
+/** One item on one day, as NativeAgenda's NativeAgendaOccurrence. */
+export interface NativeAgendaPickEntry {
+  item: NativeAgendaItem;
+  date: string;
+  done: boolean;
+}
+
 export interface NativeAgendaItem {
   id: string;
+  /** "todo" for a deadline (作业、交表), "event" otherwise; the page keeps it on an edit. */
+  kind?: string;
   title: string;
   date: string;
   start: string;
@@ -288,11 +297,22 @@ export class NativeScheduleStore {
   dataRevision: number = 0;
   // 自己的日程，画在自己的课表上（共享课表和预览里为空）。打开和勾选交给 Index 接上的回调。
   agendaItems: NativeAgendaItem[] = [];
+  // 考试安排 still ahead, as read-only 日程 (NativeExams.ets); never saved or sent as 日程.
+  examItems: NativeAgendaItem[] = [];
+  // The school's 教务 has exams (the site's academicViews); 「更多 → 考试安排」 shows only then.
+  examsSupported: boolean = false;
+  // Opens 考试安排.
+  examsOpen?: () => void;
   agendaOpen?: (id: string, date: string) => void;
   agendaToggle?: (id: string, date: string, done: boolean) => void;
   // 新建一条日程（date 为空是不设日期的待办）和打开「日程与待办」；站点答复过已登录时 agendaAvailable 为真。
   agendaNew?: (date: string, start: string) => void;
   agendaList?: () => void;
+  // Several items at one place on the grid (a merged cell, a class's count): the list to pick from.
+  // Each entry has the shape of NativeAgenda's NativeAgendaOccurrence.
+  agendaPick?: (entries: NativeAgendaPickEntry[]) => void;
+  // 记作业: a to-do titled 「课程名：」 due when the class next meets (`date` at `start`, empty for none).
+  agendaHomework?: (course: string, date: string, start: string) => void;
   agendaAvailable: boolean = false;
   // 微信也提醒。
   agendaRelay: boolean = false;
@@ -354,6 +374,23 @@ export class NativeScheduleStore {
   private priorityPersistence?: (raw: string) => void;
 
   attachPersistence(writer: (raw: string) => void): void { this.persistence = writer; }
+
+  /**
+   * What the timetable draws as 日程: the user's items and the exams still ahead. An exam the user
+   * already added from the site's 考试 tab (id `ex…`, 「考试：课程 @考场」) is drawn once, as theirs.
+   */
+  agendaShown(): NativeAgendaItem[] {
+    if (!this.examItems.length) return this.agendaItems;
+    const own = this.agendaItems.filter((item: NativeAgendaItem) => item.id.startsWith('ex') && item.title.startsWith('考试：'));
+    return this.agendaItems.concat(this.examItems.filter((exam: NativeAgendaItem) => {
+      const course = exam.title.replace(/^考试 · /, '');
+      return !own.some((item: NativeAgendaItem) => item.date === exam.date
+        && (item.title === `考试：${course}` || item.title.startsWith(`考试：${course} @`)));
+    }));
+  }
+
+  /** An exam from 教务 drawn as 日程: it opens 考试安排 and cannot be ticked. */
+  isExamEntry(id: string): boolean { return id.startsWith('exam:'); }
 
   /** The photo behind the timetable in the current appearance: the dark one in dark mode when there is one. */
   shownBackground(): string { return this.dark && this.backgroundDarkPath ? this.backgroundDarkPath : this.backgroundPath; }

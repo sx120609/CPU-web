@@ -1,7 +1,8 @@
 import { NativeCourseBlock, NativeScheduleStore } from './NativeScheduleStore';
 import { promptAction } from '@kit.ArkUI';
-import { AGENDA_ALL_DAY_CHIP, AGENDA_ALL_DAY_GAP, AGENDA_ALL_DAY_MORE, agendaAllDay, agendaAllDayHeight, agendaAllDayShown, agendaChips,
-  agendaDayNumber, agendaHeaderDot, agendaOn, NativeAgendaChip, NativeAgendaOccurrence } from './NativeAgenda';
+import { AGENDA_ALL_DAY_CHIP, AGENDA_ALL_DAY_GAP, AGENDA_ALL_DAY_MORE, agendaAllDay, agendaAllDayHeight, agendaAllDayShown, agendaAttached,
+  agendaChipCaption, agendaChips, agendaDayNumber, agendaHeaderDot, agendaOn, NativeAgendaChip,
+  NativeAgendaOccurrence } from './NativeAgenda';
 import { scheduleCardTone } from './ScheduleVisuals';
 import { scheduleAccent, scheduleCell, scheduleCellBorder, scheduleGridMetrics, ScheduleGridMetrics,
   scheduleSecondaryText, scheduleSurface, scheduleText, scheduleTint } from './ScheduleLayout';
@@ -34,8 +35,8 @@ const COUPLE_NOTE_SPACE: number = 17;
 const COUPLE_DAY_ROW: number = 50;
 const COUPLE_DAY_GAP: number = 3;
 const COUPLE_DAY_AXIS: number = 46;
-// Width of the bar a 日程 at the same time as a class is drawn as.
-const AGENDA_BAR: number = 4;
+// Height of the count a class carries for the 日程 that start during it.
+const AGENDA_BADGE: number = 14;
 
 // How a period's cell relates to the courses drawn over it.
 interface SlotCover {
@@ -222,6 +223,7 @@ export struct NativeScheduleBody {
                 .padding({ left: 1, right: 1, top: block.endSlot === block.startSlot || this.store.compactLayout ? 1 : 3,
                   bottom: (block.endSlot === block.startSlot || this.store.compactLayout ? 1 : 3) + (this.tileNoted(block) ? COUPLE_NOTE_SPACE : 0) })
               if (this.tileNoted(block)) this.coupleNote(block, day)
+              this.agendaBadge(block, day, false, this.cardText(block))
               }.width('100%').height('100%')
               }.type(ButtonType.Normal).width(this.weekColumn() / block.lanes - 2)
                 .height((block.endSlot - block.startSlot + 1) * this.weekStride() - this.metrics().gap - 2)
@@ -348,47 +350,47 @@ export struct NativeScheduleBody {
   }
 
   private allDayShownFor(day: number): NativeAgendaOccurrence[] {
-    const entries = agendaAllDay(this.store.agendaItems, this.view.shownRawDate(day));
+    const entries = agendaAllDay(this.store.agendaShown(), this.view.shownRawDate(day));
     return entries.slice(0, agendaAllDayShown(entries.length));
   }
 
   private allDayMore(day: number): number {
-    const count = agendaAllDay(this.store.agendaItems, this.view.shownRawDate(day)).length;
+    const count = agendaAllDay(this.store.agendaShown(), this.view.shownRawDate(day)).length;
     return count - agendaAllDayShown(count);
   }
 
   // A dot on a day with all-day items or to-dos still open.
   @Builder
   private agendaDot(day: number) {
-    if (this.store.agendaItems.length && agendaHeaderDot(this.store.agendaItems, this.view.shownRawDate(day))) {
+    if (this.store.agendaShown().length && agendaHeaderDot(this.store.agendaShown(), this.view.shownRawDate(day))) {
       Circle().width(5).height(5).fill(scheduleThemeFill(this.store.palette))
         .position({ x: 4, y: 4 }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
   }
 
-  // The day's timed items over one week column, at their clock time; beside a class they keep to the right.
+  // The day's timed items in free time over one week column, at their clock time (NapTable's cells). An
+  // item that starts during a class is a count on that class's card instead (agendaBadge).
   // The geometry is read here rather than passed in: a builder's arguments are taken once, so a passed row
   // height would keep the first layout's value after the grid settles or resizes.
   @Builder
   private agendaColumn(day: number, styled: boolean) {
-    ForEach(this.agendaChipsFor(day, styled), (chip: NativeAgendaChip) => {
-      if (chip.beside) {
-        // At the same time as a class: a thin bar on the class's right border, with no text, so the
-        // class's name stays readable. The class's quick look and the day view list the item.
-        Column().width(AGENDA_BAR).height(Math.max(8, chip.height - 6)).borderRadius(AGENDA_BAR / 2)
-          .backgroundColor(this.agendaInk()).opacity(chip.entry.done ? 0.3 : 0.75)
-          .position({ x: this.agendaWidth(styled) - AGENDA_BAR - 0.5, y: chip.y + 3 })
-          .responseRegion({ x: -8, y: 0, width: AGENDA_BAR + 10, height: '100%' })
-          .accessibilityText('日程，' + chip.entry.item.title + '，' + chip.entry.item.start + (chip.entry.done ? '，已完成' : ''))
-          .onClick(() => this.store.agendaOpen?.(chip.entry.item.id, chip.entry.date))
-      } else {
+    ForEach(this.agendaChipsFor(day, styled).filter((chip: NativeAgendaChip) => !chip.beside), (chip: NativeAgendaChip) => {
       Button() {
-        Column() {
-          Text((chip.entry.done ? '✓ ' : '') + chip.entry.item.title).fontSize(9).fontWeight(600).fontColor(this.agendaInk())
+        Column({ space: 1 }) {
+          if (chip.height >= 26) {
+            Text(this.agendaCaption(chip.entry)).fontSize(8).fontWeight(500).fontColor(this.agendaInk()).opacity(0.8)
+              .fontFamily(scheduleStyleTextFont(this.store.visualStyle)).maxLines(1).width('100%')
+              .textAlign(scheduleStyleLayout(this.store.visualStyle).centered ? TextAlign.Center : TextAlign.Start)
+          }
+          Text(chip.entry.item.title).fontSize(9).fontWeight(600).fontColor(this.agendaInk())
             .fontFamily(scheduleStyleTextFont(this.store.visualStyle))
             .textAlign(scheduleStyleLayout(this.store.visualStyle).centered ? TextAlign.Center : TextAlign.Start)
-            .lineHeight(11).maxLines(Math.max(1, Math.floor((chip.height - 4) / 11))).textOverflow({ overflow: TextOverflow.Ellipsis })
-            .decoration({ type: chip.entry.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+            .lineHeight(11).maxLines(Math.max(1, Math.floor((chip.height - (chip.height >= 26 ? 14 : 4) - (chip.entries.length > 1 ? 11 : 0)) / 11)))
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          if (chip.entries.length > 1 && chip.height >= 30) {
+            Text(`等 ${chip.entries.length} 项`).fontSize(8).fontWeight(600).fontColor(this.agendaInk()).maxLines(1).width('100%')
+              .textAlign(scheduleStyleLayout(this.store.visualStyle).centered ? TextAlign.Center : TextAlign.Start)
+          }
         }.width('100%').height('100%')
           .alignItems(scheduleStyleLayout(this.store.visualStyle).centered ? HorizontalAlign.Center : HorizontalAlign.Start)
           .justifyContent(FlexAlign.Start)
@@ -398,11 +400,32 @@ export struct NativeScheduleBody {
         .position({ x: 1, y: chip.y })
         .borderRadius(this.agendaRadius()).backgroundColor(this.agendaFill())
         .border({ width: 1, color: scheduleAlpha(this.agendaInk(), 0.6), radius: this.agendaRadius(), style: BorderStyle.Dashed })
-        .opacity(chip.entry.done ? 0.55 : 1)
-        .accessibilityText('日程，' + chip.entry.item.title + '，' + chip.entry.item.start + (chip.entry.item.end ? ' 至 ' + chip.entry.item.end : '') + (chip.entry.done ? '，已完成' : ''))
-        .onClick(() => this.store.agendaOpen?.(chip.entry.item.id, chip.entry.date))
-      }
-    }, (chip: NativeAgendaChip) => chip.entry.item.id + ':' + chip.entry.date + ':' + (chip.entry.done ? 1 : 0) + ':' + chip.y)
+        .accessibilityText(chip.entries.length > 1 ? `${chip.entries.length} 项日程，` + chip.entries.map((entry: NativeAgendaOccurrence) =>
+          entry.item.start + ' ' + entry.item.title).join('，')
+          : '日程，' + chip.entry.item.title + '，' + chip.entry.item.start + (chip.entry.item.end ? ' 至 ' + chip.entry.item.end : ''))
+        .onClick(() => this.openAgendaEntries(chip.entries))
+    }, (chip: NativeAgendaChip) => chip.entries.map((entry: NativeAgendaOccurrence) => entry.item.id).join(',') + ':' + chip.entry.date + ':' + chip.y + ':' + chip.height)
+  }
+
+  // On a class's card: the 日程 that start during it, as a calendar mark and a count (NapTable). The
+  // class's name stays readable; the quick look lists them under 「这节课的日程」.
+  @Builder
+  private agendaBadge(block: PlacedCourseBlock, day: number, styled: boolean, ink: string) {
+    if (this.badgeEntries(block, day, styled).length) {
+      Column() {
+        Row({ space: 1 }) {
+          SymbolGlyph($r('sys.symbol.calendar')).fontSize(8).fontColor([ink])
+          Text(String(this.badgeEntries(block, day, styled).length)).fontSize(9).fontWeight(FontWeight.Bold).fontColor(ink)
+            .fontFeature(SCHEDULE_TABULAR_DIGITS)
+        }.height(AGENDA_BADGE).padding({ left: 3, right: 4 }).borderRadius(AGENDA_BADGE / 2)
+          .backgroundColor(scheduleAlpha(ink, 0.14))
+          .responseRegion({ x: -6, y: -6, width: '100%', height: AGENDA_BADGE + 12 })
+          .accessibilityText(`${this.badgeEntries(block, day, styled).length} 项日程在这节课时间`)
+          .onClick(() => this.openAgendaEntries(this.badgeEntries(block, day, styled)))
+      }.width('100%').height('100%').justifyContent(FlexAlign.End).alignItems(HorizontalAlign.End)
+        .padding({ right: 2, bottom: 2 + (this.tileNoted(block) ? COUPLE_NOTE_SPACE : 0) })
+        .hitTestBehavior(HitTestMode.Transparent)
+    }
   }
 
   // The day view's list of the user's own items, above the classes in every style.
@@ -424,7 +447,8 @@ export struct NativeScheduleBody {
             .border({ width: entry.done ? 0 : 1.5, color: this.secondaryColor(), radius: 8 })
             .responseRegion({ x: -10, y: -11, width: 36, height: 38 })
             .accessibilityText(entry.done ? '标为未完成' : '标为完成')
-            .onClick(() => this.store.agendaToggle?.(entry.item.id, entry.date, !entry.done))
+            .visibility(this.store.isExamEntry(entry.item.id) ? Visibility.Hidden : Visibility.Visible)
+            .onClick(() => { if (!this.store.isExamEntry(entry.item.id)) this.store.agendaToggle?.(entry.item.id, entry.date, !entry.done); })
           Text(entry.item.title).fontSize(14).fontColor(this.textColor()).layoutWeight(1).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .decoration({ type: entry.done ? TextDecorationType.LineThrough : TextDecorationType.None })
@@ -440,12 +464,41 @@ export struct NativeScheduleBody {
   }
 
   private agendaChipsFor(day: number, styled: boolean): NativeAgendaChip[] {
-    if (!this.store.agendaItems.length) return [];
+    if (!this.store.agendaShown().length) return [];
     const slots = this.view.slots();
-    const courses = this.placed(day).map((block: PlacedCourseBlock) => [block.startSlot, block.endSlot]);
-    return agendaChips(this.store.agendaItems, this.view.shownRawDate(day),
+    return agendaChips(this.store.agendaShown(), this.view.shownRawDate(day),
       slots.map((slot: number) => this.view.slotStart(slot)), slots.map((slot: number) => this.view.slotEnd(slot)),
-      styled ? this.cellRow(false) : this.metrics().weekRow, styled ? STYLED_SLOT_GAP : this.metrics().gap, courses);
+      styled ? this.cellRow(false) : this.metrics().weekRow, styled ? STYLED_SLOT_GAP : this.metrics().gap, this.agendaRanges(day));
+  }
+
+  // The periods a day's classes take, once each: what the column's 日程 make way for.
+  private agendaRanges(day: number): number[][] {
+    const ranges: number[][] = [];
+    this.placed(day).forEach((block: PlacedCourseBlock) => {
+      if (!ranges.some((range: number[]) => range[0] === block.startSlot && range[1] === block.endSlot)) {
+        ranges.push([block.startSlot, block.endSlot]);
+      }
+    });
+    return ranges;
+  }
+
+  // What a course card counts: the items that start during its periods. With several courses side by side
+  // over the same periods, the rightmost carries the count.
+  private badgeEntries(block: PlacedCourseBlock, day: number, styled: boolean): NativeAgendaOccurrence[] {
+    if (!this.store.agendaShown().length || block.offWeek || this.view.viewMode !== 'week' || block.lane !== block.lanes - 1) return [];
+    const index = this.agendaRanges(day).findIndex((range: number[]) => range[0] === block.startSlot && range[1] === block.endSlot);
+    return index < 0 ? [] : agendaAttached(this.agendaChipsFor(day, styled), index);
+  }
+
+  private agendaCaption(entry: NativeAgendaOccurrence): string {
+    const slots = this.view.slots();
+    return agendaChipCaption(entry, slots.map((slot: number) => this.view.slotStart(slot)), slots.map((slot: number) => this.view.slotEnd(slot)));
+  }
+
+  // One item opens its editor; several (a merged cell, a class's count) open the list to pick from.
+  private openAgendaEntries(entries: NativeAgendaOccurrence[]): void {
+    if (entries.length === 1) this.store.agendaOpen?.(entries[0].item.id, entries[0].date);
+    else if (entries.length > 1) this.store.agendaPick?.(entries);
   }
 
   private agendaWidth(styled: boolean): number {
@@ -453,8 +506,8 @@ export struct NativeScheduleBody {
   }
 
   private agendaDayEntries(): NativeAgendaOccurrence[] {
-    if (!this.store.agendaItems.length) return [];
-    return agendaOn(this.store.agendaItems, this.view.shownRawDate(this.view.selectedDay));
+    if (!this.store.agendaShown().length) return [];
+    return agendaOn(this.store.agendaShown(), this.view.shownRawDate(this.view.selectedDay));
   }
 
   // ---- "Now" ----
@@ -747,6 +800,7 @@ export struct NativeScheduleBody {
       if (this.tileStripe() > 0) {
         Column().width(this.tileStripe()).height('100%').backgroundColor(this.tileAccent(block))
       }
+      if (!dayRow) this.agendaBadge(block, day, true, this.tileInk(block, day))
       if (dayRow && block.lanes === 1 && this.tileStatus(block, day) && this.store.visualStyle !== 'minimal') {
         Row() {
           Text(this.tileStatus(block, day)).fontSize(11).fontWeight(600).fontColor(this.themeText()).textAlign(TextAlign.End).maxLines(2)
@@ -1622,8 +1676,8 @@ export struct NativeScheduleBody {
   }
   // A week's row of all-day items and to-dos without a time, under the dates; 0 without any.
   private allDayHeight(): number {
-    if (this.view.viewMode !== 'week' || !this.store.agendaItems.length) return 0;
-    return agendaAllDayHeight(this.store.agendaItems, this.view.weekColumns().map((day: number) => this.view.shownRawDate(day)));
+    if (this.view.viewMode !== 'week' || !this.store.agendaShown().length) return 0;
+    return agendaAllDayHeight(this.store.agendaShown(), this.view.weekColumns().map((day: number) => this.view.shownRawDate(day)));
   }
   // The styled week's dates and 全天 row together, above its first period.
   private styledHead(): number { return STYLED_HEADER + this.allDayHeight(); }

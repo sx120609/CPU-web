@@ -80,7 +80,7 @@ test('tab handoff keeps the schedule visible until the destination paints and ig
   const nav = new ctx.module.exports.Navigation();
   const frames = []; const routes = []; const navigations = [];
   Object.assign(nav, {navigationRevision:0,pendingWebNavigation:0,selectedTab:2,nativeScheduleVisible:true,scheduleMounted:true,
-    scheduleStore:{load(){}},controller:{runJavaScript:async script => {
+    scheduleStore:{load(){}},examsModel:{refresh(){}},controller:{runJavaScript:async script => {
       vm.runInNewContext(script, {window:{CPUTimeNative:{openWebRoute:path=>{routes.push(path);return new Promise(resolve=>navigations.push(resolve));}},CPUHarmony:{navigationReady:revision=>nav.finishWebNavigation(revision)}},
         requestAnimationFrame:callback=>frames.push(callback)});
     }}});

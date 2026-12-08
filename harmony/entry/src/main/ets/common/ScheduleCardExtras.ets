@@ -2,7 +2,7 @@ import common from '@ohos.app.ability.common';
 import fs from '@ohos.file.fs';
 import preferences from '@ohos.data.preferences';
 import { NativeAgendaItem } from '../schedule/NativeScheduleStore';
-import { AgendaCardRow, agendaCardRows, agendaToggled } from '../schedule/NativeAgenda';
+import { AgendaCardRow, agendaCardRows, agendaToggled, examAlreadyInAgenda } from '../schedule/NativeAgenda';
 import { parseWidgetDisplayOptions } from './ScheduleWidgetOptions';
 
 // What the service cards carry besides the timetable: the style they are drawn in (iOS widgets follow
@@ -114,8 +114,12 @@ export async function agendaCardBinding(context: common.Context, dimension: numb
   for (const key of Object.keys(decor.images)) { try { fs.closeSync(decor.images[key]); } catch (_) {} }
   const card = await preferences.getPreferences(context, CARD_PREFS);
   const textSize = parseWidgetDisplayOptions(String(await card.get(OPTIONS_KEY, ''))).textSize;
-  if (!raw) return { state: 'empty', title: '日程', rows: '[]', count: 0, dimension, cardStyle: decor.cardStyle, textSize };
-  const items = readItems(raw);
+  if (!raw && !String(await prefs.get('exams', '')).length) return { state: 'empty', title: '日程', rows: '[]', count: 0, dimension, cardStyle: decor.cardStyle, textSize };
+  // The exams still ahead from 教务 (NativeExams.ets) join the 日程, once each; they cannot be ticked here.
+  const own = readItems(raw);
+  const exams = readItems(String(await prefs.get('exams', '[]')))
+    .filter((exam: NativeAgendaItem) => exam.date >= todayKey() && !examAlreadyInAgenda(exam, own));
+  const items = own.concat(exams);
   const all = agendaCardRows(items, todayKey(), 200);
   // A row or two more than the standard size shows: the card draws as many as fit at its text size.
   const rows: AgendaCardRow[] = all.slice(0, dimension === 4 ? 9 : 5);

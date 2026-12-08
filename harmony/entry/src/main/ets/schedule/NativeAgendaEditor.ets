@@ -1,5 +1,5 @@
 import { LengthMetrics } from '@kit.ArkUI';
-import { NativeAgendaItem, NativeScheduleStore } from './NativeScheduleStore';
+import { NativeAgendaItem, NativeAgendaPickEntry, NativeScheduleStore } from './NativeScheduleStore';
 import { agendaDateOf, agendaDayNumber, agendaOn, agendaWeekday, NativeAgendaDraft, NativeAgendaExtracted, NativeAgendaModel,
   NativeAgendaOccurrence } from './NativeAgenda';
 import { agendaImageDataUrl, pickAgendaScreenshot } from './NativeAgendaImage';
@@ -55,15 +55,30 @@ export function agendaShortDay(date: string, today: string = agendaToday()): str
   return `${Number(date.substring(5, 7))}月${Number(date.substring(8, 10))}日`;
 }
 
-/** What is still to do: past to-dos left unticked, then the ones without a day (Web `agendaOpen`). */
+/** What is still to do: past to-dos left unticked (oldest first), then the ones without a day (Web `agendaOpen`). */
 export function agendaOpenTodos(items: NativeAgendaItem[], today: string): NativeAgendaItem[] {
   const candidates = items.filter((item: NativeAgendaItem) => (!item.repeat || item.repeat === 'none') && !item.done);
   const todayNumber = agendaDayNumber(today);
-  const overdue = candidates.filter((item: NativeAgendaItem) => !item.start && agendaDayNumber(item.date) >= 0
-    && agendaDayNumber(item.date) < todayNumber).sort((a: NativeAgendaItem, b: NativeAgendaItem) => a.date.localeCompare(b.date));
+  // A to-do is owed until it is ticked, its time or not (NapTable keeps an overdue deadline listed);
+  // an event of a day gone by is over unless it had no time.
+  const overdue = candidates.filter((item: NativeAgendaItem) => (!item.start || item.kind === 'todo') && agendaDayNumber(item.date) >= 0
+    && agendaDayNumber(item.date) < todayNumber)
+    .sort((a: NativeAgendaItem, b: NativeAgendaItem) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
   const undated = candidates.filter((item: NativeAgendaItem) => !item.date)
     .sort((a: NativeAgendaItem, b: NativeAgendaItem) => a.createdAt - b.createdAt);
   return overdue.concat(undated);
+}
+
+/** The title a piece of homework for `course` starts with. */
+export function agendaHomeworkTitle(course: string): string { return course + '：'; }
+
+/** The to-dos still open that were written for `course`, due soonest first, undated last. */
+export function agendaHomework(items: NativeAgendaItem[], course: string): NativeAgendaItem[] {
+  const prefix = agendaHomeworkTitle(course);
+  return items.filter((item: NativeAgendaItem) => !!course && item.title.startsWith(prefix)
+    && (!item.repeat || item.repeat === 'none') && !item.done)
+    .sort((a: NativeAgendaItem, b: NativeAgendaItem) => (a.date ? 0 : 1) - (b.date ? 0 : 1)
+      || a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.createdAt - b.createdAt);
 }
 
 function draftSays(draft: NativeAgendaDraft): boolean {
@@ -110,6 +125,10 @@ export class NativeAgendaEditorModel {
   quickHint: string = '';
   message: string = '';
   origin: string = 'user';
+  // 'todo' for a deadline such as 作业; empty leaves the kind to the page.
+  kind: string = '';
+  // 'pick': several items at one place on the grid, to choose from; an item opened from there goes back to it.
+  picked: NativeAgendaPickEntry[] = [];
   // 截图识别: what is being read ('截图' / '这段通知'), the items found and the one shown.
   extracting: string = '';
   extracted: NativeAgendaExtracted[] = [];
@@ -128,6 +147,7 @@ export class NativeAgendaEditorModel {
   }
 
   openList(): void {
+    this.picked = [];
     this.mode = 'list';
     this.fromList = false;
     this.error = '';
@@ -135,7 +155,23 @@ export class NativeAgendaEditorModel {
     this.visible = true;
   }
 
+  /** Several items at one place on the grid (a merged cell, a class's count). */
+  openPick(entries: NativeAgendaPickEntry[]): void {
+    this.picked = entries.slice();
+    this.mode = 'pick';
+    this.fromList = false;
+    this.error = '';
+    this.message = '';
+    this.visible = true;
+  }
+
+  /** Back from one item: to the items it was picked from, or to 日程与待办. */
+  back(): void {
+    this.mode = this.picked.length ? 'pick' : 'list';
+  }
+
   openItem(item: NativeAgendaItem, fromList: boolean = false): void {
+    if (!fromList) this.picked = [];
     this.reset(fromList);
     this.id = item.id;
     this.text = item.title;
@@ -150,12 +186,31 @@ export class NativeAgendaEditorModel {
     this.done = item.done;
     this.doneDates = item.doneDates.slice();
     this.createdAt = item.createdAt;
+    this.kind = item.kind ?? '';
     this.touched = true;
+    this.visible = true;
+  }
+
+  /**
+   * 记作业: a to-do written from a class, titled 「课程名：」 and due when the class next meets
+   * (`date` at `start`, empty when it does not meet again), reminded the day before. It is an ordinary
+   * 日程; what ties it to the course is the title (iOS `NativeAgendaRules.homework`).
+   */
+  openHomework(course: string, date: string, start: string): void {
+    this.picked = [];
+    this.reset(false);
+    this.text = agendaHomeworkTitle(course);
+    this.touched = true;
+    this.kind = 'todo';
+    this.date = agendaDayNumber(date) >= 0 ? date : '';
+    this.start = this.date ? start : '';
+    this.remind = this.date ? 1440 : -1;
     this.visible = true;
   }
 
   /** A new item on `date` (empty for none) at `start`. */
   openNew(date: string, start: string = '', fromList: boolean = false): void {
+    if (!fromList) this.picked = [];
     this.reset(fromList);
     this.baseDate = agendaDayNumber(date) >= 0 ? date : '';
     this.baseStart = this.baseDate ? start : '';
@@ -165,6 +220,7 @@ export class NativeAgendaEditorModel {
   }
 
   close(): void {
+    this.picked = [];
     clearTimeout(this.timer);
     this.visible = false;
     this.busy = false;
@@ -266,6 +322,7 @@ export class NativeAgendaEditorModel {
       repeat: this.date ? this.repeat : 'none', until: this.repeat !== 'none' ? this.until : '',
       done: this.done, doneDates: this.doneDates, createdAt: this.createdAt, origin: this.origin
     };
+    if (this.kind) item.kind = this.kind;
     this.busy = true;
     this.error = '';
     this.agenda.save(item, (error: string) => {
@@ -543,6 +600,7 @@ export class NativeAgendaEditorModel {
     this.baseDate = '';
     this.baseStart = '';
     this.origin = 'user';
+    this.kind = '';
     this.extractSequence += 1;
     this.extracting = '';
     this.extracted = [];
@@ -560,6 +618,8 @@ export struct NativeAgendaEditor {
     Column({ space: 12 }) {
       if (this.model.mode === 'list') {
         this.listView()
+      } else if (this.model.mode === 'pick') {
+        this.pickView()
       } else {
         this.editView()
       }
@@ -574,7 +634,7 @@ export struct NativeAgendaEditor {
     Row({ space: 8 }) {
       if (this.model.fromList) {
         Text('‹').fontSize(26).fontColor($r('app.color.app_accent')).padding({ right: 4 })
-          .accessibilityText('返回日程与待办').onClick(() => { if (!this.model.busy) this.model.mode = 'list'; })
+          .accessibilityText(this.model.picked.length ? '返回' : '返回日程与待办').onClick(() => { if (!this.model.busy) this.model.back(); })
       }
       Text(this.model.isNew() ? '新建日程' : '编辑日程').fontSize(22).fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.app_text_primary')).layoutWeight(1)
@@ -731,6 +791,39 @@ export struct NativeAgendaEditor {
         .then((dataUrl: string) => this.model.extractImage(sequence, dataUrl))
         .catch(() => this.model.failExtract(sequence, '这张图片读不出来，换一张试试'));
     }).catch(() => undefined);
+  }
+
+  // ---- Several items at one place on the grid ----
+
+  @Builder
+  private pickView() {
+    Row() {
+      Text(this.pickTitle()).fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.app_text_primary')).layoutWeight(1)
+    }.width('100%').height(44).padding({ right: 42 })
+    Scroll() {
+      Column() {
+        ForEach(this.pickedEntries(), (entry: NativeAgendaPickEntry) => {
+          this.entryRow(entry.item.start ? (entry.item.end ? `${entry.item.start}–${entry.item.end}` : entry.item.start) : '全天',
+            false, entry.done, entry.item.title, this.entryDetail(entry.item),
+            () => this.model.toggle(entry.item.id, entry.date, !entry.done), () => this.model.openItem(entry.item, true))
+        }, (entry: NativeAgendaPickEntry) => entry.item.id + ':' + entry.date + ':' + (entry.done ? 1 : 0) + entry.item.title)
+      }.width('100%').borderRadius(16).backgroundColor($r('app.color.app_control')).clip(true)
+    }.layoutWeight(1).width('100%').scrollBar(BarState.Off).align(Alignment.Top)
+  }
+
+  // The picked items as they are now: ticking one off shows at once.
+  private pickedEntries(): NativeAgendaPickEntry[] {
+    const result: NativeAgendaPickEntry[] = [];
+    this.model.picked.forEach((entry: NativeAgendaPickEntry) => {
+      const item = this.store.agendaItems.find((candidate: NativeAgendaItem) => candidate.id === entry.item.id);
+      if (item) result.push({ item: item, date: entry.date, done: !item.repeat || item.repeat === 'none' ? item.done : item.doneDates.includes(entry.date) });
+    });
+    return result;
+  }
+
+  private pickTitle(): string {
+    const first = this.model.picked[0];
+    return first ? `${agendaShortDay(first.date)} · ${this.model.picked.length} 项日程` : '日程';
   }
 
   // ---- 日程与待办 ----

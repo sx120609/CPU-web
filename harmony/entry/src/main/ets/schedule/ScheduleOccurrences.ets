@@ -11,7 +11,7 @@ const WEEKDAYS: string[] = ['周日', '周一', '周二', '周三', '周四', '�
 
 /** One button at the foot of the course quick look (tapping a course is the only way in). */
 export interface CourseQuickAction {
-  // edit | adjust | cancel | readjust | restore | agenda
+  // edit | homework | adjust | cancel | readjust | restore | agenda
   id: string;
   label: string;
   // primary (one, filled) | secondary (outlined) | destructive (red text, asks first)
@@ -44,7 +44,7 @@ export function occurrenceDateText(date: string): string {
 }
 
 /**
- * The quick look's buttons, the first one filled: the whole course, then this meeting, then a
+ * The quick look's buttons, the first one filled: the whole course, 记作业, then this meeting, then a
  * 日程 for it, with 这次停课 last in red. A cancelled meeting only offers to come back; a moved
  * one to move again or go back; somebody else's course none.
  */
@@ -60,6 +60,8 @@ export function courseQuickActions(input: CourseQuickInput): CourseQuickAction[]
     }
   } else {
     if (input.editable) actions.push({ id: 'edit', label: '编辑整门课', kind: 'secondary' });
+    // 记作业 follows 编辑整门课, as in iOS's menu: a to-do due when the class next meets.
+    if (input.agenda) actions.push({ id: 'homework', label: '记作业', kind: 'secondary' });
     if (single) actions.push({ id: 'adjust', label: '调整这一次', kind: 'secondary' });
   }
   if (input.agenda && input.date) actions.push({ id: 'agenda', label: '在这节课加日程', kind: 'secondary' });

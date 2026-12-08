@@ -119,8 +119,6 @@ export function agendaExtracted(reply: AgendaReply | undefined): NativeAgendaExt
 const DAY_MS = 86400000;
 const AGENDA_UNREACHABLE = '没能保存，请检查网络后再试';
 const CHINA_OFFSET_MS = 8 * 3600000;
-/** An item without an end takes this long on the grid, so it can be read and tapped. */
-const UNTIMED_SPAN_MINUTES = 45;
 
 /** Days since 1970-01-01 for a valid YYYY-MM-DD, otherwise -1. */
 export function agendaDayNumber(date: string): number {
@@ -241,32 +239,143 @@ export function agendaGridOffset(minutes: number, starts: string[], ends: string
   return Math.max(0, starts.length * step - gap);
 }
 
-/** One timed item's place in a week column: y and height in vp; `beside` keeps it to the right of a class. */
+/**
+ * A timed item's place in a week column, in vp down the column's periods (NapTable's placement,
+ * iOS `NativeAgendaChip`). An item that starts during a class (`beside`) gets no card of its own: it
+ * counts on that class's card (`course`, an index into the column's class ranges), so the class's
+ * name stays readable. Items in free time that cover each other too much share one cell
+ * (`entries`, earliest first); `entry` is the one the cell shows on its face.
+ */
 export interface NativeAgendaChip {
   entry: NativeAgendaOccurrence;
+  entries: NativeAgendaOccurrence[];
   y: number;
   height: number;
   beside: boolean;
+  // The index in `courses` of the class a `beside` item belongs to, -1 otherwise.
+  course: number;
 }
 
+interface AgendaSpan {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The timed items of a day for a week column. `courses` are the [first, last] periods of its classes.
+ * An item whose start falls on a class (one before the first period is pinned onto period 1) belongs
+ * to that class. Any other gets a card whose top is its time, at least a period tall (its length when
+ * it has an end), stopped at the next class and the foot of the column. Squeezed under min(half a
+ * period, 22), or past the last period, the card is lifted instead, never over the class above it.
+ * One that still cannot get that much (a short break) counts with the nearer class. A finished item
+ * leaves the grid; the day list and the month keep it, struck through, so the tick can be undone there.
+ */
 export function agendaChips(items: NativeAgendaItem[], date: string, starts: string[], ends: string[],
   rowHeight: number, gap: number, courses: number[][]): NativeAgendaChip[] {
-  const bottom = Math.max(0, starts.length * (rowHeight + gap) - gap);
-  const chips: NativeAgendaChip[] = [];
+  const step = rowHeight + gap;
+  const height = Math.max(0, starts.length * step - gap);
+  if (rowHeight <= 0 || height <= 0) return [];
+  const obstacles: AgendaSpan[] = courses.map((range: number[]): AgendaSpan => {
+    const top = (range[0] - 1) * step;
+    return { top, bottom: Math.max(top, range[1] * step - gap) };
+  });
+  const minimum = Math.min(rowHeight / 2, 22);
+  const placed: NativeAgendaChip[] = [];
   agendaOn(items, date).forEach((entry: NativeAgendaOccurrence) => {
     const start = agendaMinutes(entry.item.start);
-    if (start < 0) return;
+    if (entry.done || start < 0) return;
+    const offset = agendaGridOffset(start, starts, ends, rowHeight, gap);
+    const y = Math.min(Math.max(0, offset), height);
     const endValue = agendaMinutes(entry.item.end);
-    const end = endValue > start ? endValue : start + UNTIMED_SPAN_MINUTES;
-    const y = Math.min(agendaGridOffset(start, starts, ends, rowHeight, gap), Math.max(0, bottom - 20));
-    const height = Math.max(20, Math.min(agendaGridOffset(end, starts, ends, rowHeight, gap) - y, Math.max(20, bottom - y)));
-    // Where each course is drawn, as the Web grid decides: an item pinned onto a class (one before
-    // the first period, say) keeps beside it too.
-    const step = rowHeight + gap;
-    const beside = courses.some((range: number[]) => (range[0] - 1) * step < y + height && y < range[1] * step - gap);
-    chips.push({ entry, y, height, beside });
+    const length = endValue > start ? Math.max(0, agendaGridOffset(endValue, starts, ends, rowHeight, gap) - offset) : 0;
+    const inside = obstacles.findIndex((span: AgendaSpan) => span.top <= y && y <= span.bottom);
+    if (inside >= 0) {
+      placed.push({ entry, entries: [entry], y, height: length, beside: true, course: inside });
+      return;
+    }
+    let top = y;
+    const desired = Math.max(length, rowHeight);
+    const above = obstacles.filter((span: AgendaSpan) => span.bottom <= top)
+      .reduce((value: number, span: AgendaSpan) => Math.max(value, span.bottom), 0);
+    if (top + desired > height) top = Math.max(above, height - desired);
+    const below = obstacles.filter((span: AgendaSpan) => span.top > top)
+      .reduce((value: number, span: AgendaSpan) => Math.min(value, span.top), height);
+    const bottom = Math.min(top + desired, below, height);
+    if (bottom - top < minimum) top = Math.max(above, bottom - minimum);
+    if (bottom - top < minimum) {
+      // A break too short to hold a card that can be tapped: it goes with the nearer class.
+      let before = -1;
+      let after = -1;
+      obstacles.forEach((span: AgendaSpan, index: number) => {
+        if (span.bottom <= y && (before < 0 || span.bottom > obstacles[before].bottom)) before = index;
+        if (span.top > y && (after < 0 || span.top < obstacles[after].top)) after = index;
+      });
+      const nearer = before >= 0 && after >= 0
+        ? (y - obstacles[before].bottom <= obstacles[after].top - y ? before : after) : before >= 0 ? before : after;
+      if (nearer >= 0) {
+        placed.push({ entry, entries: [entry], y, height: 0, beside: true, course: nearer });
+        return;
+      }
+    }
+    placed.push({ entry, entries: [entry], y: top, height: bottom - top, beside: false, course: -1 });
   });
-  return chips;
+  return placed.filter((chip: NativeAgendaChip) => chip.beside)
+    .concat(agendaClusters(placed.filter((chip: NativeAgendaChip) => !chip.beside)));
+}
+
+/** The items each class carries, by its index in `courses`, in the order they start. */
+export function agendaAttached(chips: NativeAgendaChip[], course: number): NativeAgendaOccurrence[] {
+  const result: NativeAgendaOccurrence[] = [];
+  chips.forEach((chip: NativeAgendaChip) => {
+    if (chip.beside && chip.course === course) chip.entries.forEach((entry: NativeAgendaOccurrence) => result.push(entry));
+  });
+  return result;
+}
+
+/**
+ * NapTable's cells for items in free time: in order down the column (then by time, then id), an item
+ * joins the cell above when they overlap by more than min(8, a fifth of either); the cell then spans
+ * both. A slight overlap keeps two cells, the later one covering the earlier one's bottom edge.
+ */
+export function agendaClusters(chips: NativeAgendaChip[]): NativeAgendaChip[] {
+  const ordered = chips.slice().sort((a: NativeAgendaChip, b: NativeAgendaChip) => a.y - b.y
+    || (a.entry.item.start < b.entry.item.start ? -1 : a.entry.item.start > b.entry.item.start ? 1 : 0)
+    || (a.entry.item.id < b.entry.item.id ? -1 : a.entry.item.id > b.entry.item.id ? 1 : 0));
+  const cells: NativeAgendaChip[] = [];
+  let group: NativeAgendaOccurrence[] = [];
+  let top = 0;
+  let bottom = 0;
+  const flush = () => {
+    if (group.length) cells.push({ entry: group[0], entries: group, y: top, height: bottom - top, beside: false, course: -1 });
+  };
+  ordered.forEach((chip: NativeAgendaChip) => {
+    const overlap = Math.min(bottom, chip.y + chip.height) - Math.max(top, chip.y);
+    const allowance = Math.min(8, (bottom - top) / 5, chip.height / 5);
+    if (group.length && overlap > allowance) {
+      group = group.concat([chip.entry]);
+      top = Math.min(top, chip.y);
+      bottom = Math.max(bottom, chip.y + chip.height);
+    } else {
+      flush();
+      group = [chip.entry];
+      top = chip.y;
+      bottom = chip.y + chip.height;
+    }
+  });
+  flush();
+  return cells;
+}
+
+/**
+ * The time on a week cell: 「课前 」 or 「课后 」 when it falls outside the periods, then the start,
+ * then 「 截止」 for a to-do (NapTable's caption).
+ */
+export function agendaChipCaption(entry: NativeAgendaOccurrence, starts: string[], ends: string[]): string {
+  const minute = agendaMinutes(entry.item.start);
+  const first = starts.length ? agendaMinutes(starts[0]) : 0;
+  const last = ends.length ? agendaMinutes(ends[ends.length - 1]) : 1440;
+  const edge = minute >= 0 && first >= 0 && minute < first ? '课前 ' : minute >= 0 && last >= 0 && minute > last ? '课后 ' : '';
+  return edge + entry.item.start + (entry.item.kind === 'todo' ? ' 截止' : '');
 }
 
 function chinaParts(epoch: number): string[] {
@@ -297,6 +406,12 @@ export function agendaReminders(items: NativeAgendaItem[], from: number, until: 
           if (item.location) when.push(item.location);
           result.push({ id: item.id, date, at, title: `日程提醒 · ${item.title}`.substring(0, 60), text: when.join(' · ') });
         }
+        // An exam from 教务 is reminded again 30 minutes before it starts (iOS NativeAgendaRules.reminders).
+        const soon = day * DAY_MS + (start - 30) * 60000 - CHINA_OFFSET_MS;
+        if (item.id.startsWith('exam:') && start >= 0 && soon > from && soon <= until) {
+          result.push({ id: item.id, date, at: soon, title: `考试提醒 · ${item.title.replace(/^考试 · /, '')}`.substring(0, 60),
+            text: ['30 分钟后开考', item.location].filter((part: string) => !!part).join(' · ') });
+        }
       }
       if (!item.repeat || item.repeat === 'none') break;
     }
@@ -310,6 +425,7 @@ export function agendaSanitize(raw: NativeAgendaItem): NativeAgendaItem | null {
   const text = (value: string): string => typeof value === 'string' ? value : '';
   return {
     id: raw.id,
+    kind: raw.kind === 'todo' ? 'todo' : 'event',
     title: raw.title,
     date: agendaDayNumber(text(raw.date)) >= 0 ? raw.date : '',
     start: agendaMinutes(text(raw.start)) >= 0 ? raw.start : '',
@@ -495,6 +611,17 @@ export class NativeAgendaModel {
       return [];
     }
   }
+}
+
+/**
+ * Whether the user already put this exam into their 日程 from the site's 考试 tab
+ * (web/src/components/jwxt/examAgenda.ts: id `ex…`, title 「考试：课程 @考场」): then the timetable shows
+ * that one, and the exam from 教务 steps aside, so the same exam is never drawn twice.
+ */
+export function examAlreadyInAgenda(exam: NativeAgendaItem, items: NativeAgendaItem[]): boolean {
+  const course = exam.title.replace(/^考试 · /, '');
+  return items.some((item: NativeAgendaItem) => item.id.startsWith('ex') && !item.id.startsWith('exam:') && item.date === exam.date
+    && (item.title === `考试：${course}` || item.title.startsWith(`考试：${course} @`)));
 }
 
 /** One line of the 日程 card. */

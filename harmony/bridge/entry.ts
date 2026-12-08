@@ -6,6 +6,7 @@ import { installHarmonySharing } from './sharing';
 import { installHarmonyCouple } from './couple';
 import { installHarmonyDorm } from './dorm';
 import { installHarmonyAgenda } from './agenda';
+import { installHarmonyExams } from './exams';
 import { installHarmonyShellObserver } from './shell';
 import { installHarmonyHeader } from './header';
 import { installHarmonyNavigation } from './navigation';
@@ -18,6 +19,7 @@ if (isNativeScheduleShell() && (window as any).CPUTimeNative) {
   installHarmonyDorm();
   // The live site's 日程 bridge is only for CPUTimeNative/ user agents; this shell brings its own.
   installHarmonyAgenda();
+  installHarmonyExams();
   let attempts = 0;
   let loginInstalled = false;
   const install = () => {

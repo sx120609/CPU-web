@@ -525,6 +525,10 @@ export class HarmonyJavaScriptProxy {
     this.nativeScheduleHost.openAgenda(request);
   }
 
+  examsResult(id: string, payload: string): void {
+    this.nativeScheduleHost.examsResult(id, payload);
+  }
+
   navigationReady(revision: number): void { this.nativeScheduleHost.navigationReady(revision); }
   headerChanged(payload: string): void { this.nativeScheduleHost.headerChanged(payload); }
 

@@ -45,16 +45,16 @@ test('the quick look offers each course its own buttons, one filled and 这次�
   const run = input => JSON.parse(JSON.stringify(rules.courseQuickActions({ partner: false, cancelled: false, moved: false, editable: true,
     occurrences: true, date: '2026-09-07', adjusted: false, agenda: true, ...input })));
   const ids = input => run(input).map(action => action.id);
-  assert.deepEqual(ids({}), ['edit', 'adjust', 'agenda', 'cancel']);
-  assert.deepEqual(run({}).map(action => action.kind), ['primary', 'secondary', 'secondary', 'destructive']);
+  assert.deepEqual(ids({}), ['edit', 'homework', 'adjust', 'agenda', 'cancel']);
+  assert.deepEqual(run({}).map(action => action.kind), ['primary', 'secondary', 'secondary', 'secondary', 'destructive']);
   assert.deepEqual(ids({ moved: true }), ['readjust', 'restore', 'agenda']);
   assert.equal(run({ moved: true })[0].kind, 'primary');
   assert.deepEqual(run({ cancelled: true }).map(action => [action.id, action.label, action.kind]), [['restore', '恢复这节课', 'primary']]);
   assert.deepEqual(ids({ partner: true }), []);
   // A site without single-meeting changes, a day off or make-up day, a graduate timetable.
-  assert.deepEqual(ids({ occurrences: false }), ['edit', 'agenda']);
-  assert.deepEqual(ids({ adjusted: true }), ['edit', 'agenda']);
-  assert.deepEqual(ids({ editable: false }), ['agenda']);
+  assert.deepEqual(ids({ occurrences: false }), ['edit', 'homework', 'agenda']);
+  assert.deepEqual(ids({ adjusted: true }), ['edit', 'homework', 'agenda']);
+  assert.deepEqual(ids({ editable: false }), ['homework', 'agenda']);
   assert.deepEqual(ids({ editable: false, agenda: false }), []);
   assert.deepEqual(ids({ cancelled: true, editable: false }), []);
 });

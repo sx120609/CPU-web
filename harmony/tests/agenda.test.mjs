@@ -10,7 +10,8 @@ const { transformSync } = require('esbuild');
 const context = vm.createContext({ module: { exports: {} } });
 vm.runInContext(transformSync(readFileSync(new URL('../entry/src/main/ets/schedule/NativeAgenda.ets', import.meta.url), 'utf8'),
   { loader: 'ts', format: 'cjs' }).code, context);
-const { agendaChips, agendaHeaderDot, agendaOn, agendaReminders, NativeAgendaModel } = context.module.exports;
+const { agendaAttached, agendaChipCaption, agendaChips, agendaClusters, agendaHeaderDot, agendaOn, agendaReminders,
+  NativeAgendaModel } = context.module.exports;
 
 const item = (fields) => ({ id: 'abcdef123456', title: '事', date: '', start: '', end: '', location: '', note: '', remind: -1,
   repeat: 'none', until: '', done: false, doneDates: [], createdAt: 0, ...fields });
@@ -50,6 +51,34 @@ test('week chips sit at their clock time and keep beside a class', () => {
     '2026-10-21', starts, ends, 50, 4, [[1, 1]]);
   assert.equal(early[0].y, 0);
   assert.equal(early[0].beside, true);
+});
+
+test('items starting in a class count on its card; free-time items share a cell only when they truly overlap', () => {
+  const starts = ['08:00', '08:55', '10:00', '10:55', '13:30', '14:25'];
+  const ends = ['08:45', '09:40', '10:45', '11:40', '14:15', '15:10'];
+  const items = [
+    item({ id: 'quiz00000001', title: '随堂测', date: '2026-10-21', start: '08:10' }),
+    item({ id: 'sign00000001', title: '签到', date: '2026-10-21', start: '09:00' }),
+    item({ id: 'lunch0000001', title: '午饭', date: '2026-10-21', start: '12:00', end: '12:40' }),
+    item({ id: 'call00000001', title: '电话', date: '2026-10-21', start: '12:05', end: '12:30' }),
+    item({ id: 'eve000000001', title: '组会', date: '2026-10-21', start: '19:00', kind: 'todo' }),
+  ];
+  // Classes in periods 1-2 and 5-6.
+  const chips = agendaChips(items, '2026-10-21', starts, ends, 60, 4, [[1, 2], [5, 6]]);
+  assert.deepEqual(json(agendaAttached(chips, 0).map((entry) => entry.item.id)), ['quiz00000001', 'sign00000001']);
+  const free = chips.filter((chip) => !chip.beside);
+  // Lunch and the call overlap well past the allowance: one cell for both.
+  const lunch = free.find((chip) => chip.entries.some((entry) => entry.item.id === 'lunch0000001'));
+  assert.equal(lunch.entries.length, 2);
+  // After the last period it is pinned to the foot of the column, so it counts on the last class, captioned so.
+  const [evening] = agendaAttached(chips, 1);
+  assert.equal(evening.item.id, 'eve000000001');
+  assert.equal(agendaChipCaption(evening, starts, ends), '课后 19:00 截止');
+  assert.equal(agendaChipCaption(chips[0].entry, starts, ends), '08:10');
+  // A slight overlap keeps two cells.
+  const cell = (id, y, height) => ({ entry: { item: item({ id }), date: '', done: false }, entries: [], y, height, beside: false, course: -1 });
+  assert.equal(agendaClusters([cell('a00000000001', 0, 60), cell('b00000000001', 56, 60)]).length, 2);
+  assert.equal(agendaClusters([cell('a00000000001', 0, 60), cell('b00000000001', 30, 60)]).length, 1);
 });
 
 test('reminders fire before each open occurrence', () => {

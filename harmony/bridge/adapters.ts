@@ -72,4 +72,5 @@ export const jwxtApi = {
   graduateSchedule: (params?: Record<string, unknown>) => get("graduate-schedule", params),
   calendar: (params?: Record<string, unknown>) => get("calendar", params),
   getScheduleEdits: (semester: string) => get("schedule-edits", { semester }),
+  exams: (params?: Record<string, unknown>) => get("exams", params),
 };
