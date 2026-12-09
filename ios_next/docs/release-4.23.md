@@ -25,3 +25,7 @@ Replaces 88 in review, adding a pass on the timetable's lag. Profiled on the iPa
 - The Live Activity loop no longer rewrites unchanged state to UserDefaults every five seconds.
 
 Checks: the timetable store checks, the iOS check scripts, `node --test ios_next/tests/*.mjs` (118), `swift test --package-path ios_next` (62), the server changelog test, and simulator passes of the week, day and month views. Not measured on a device.
+
+Archived on 2026-12-09 from `e455effb` with Xcode 27.2 as `~/Library/Developer/Xcode/Archives/2026-12-09/CpuTime-4.23-89.xcarchive`. All four bundles are 4.23 (89); `codesign --verify --deep --strict` and `check-legacy-linkage.py` passed (63 app and 7 widget ActivityKit imports weak). The `Linux deployment artifact` workflow passed for `e455effb` with artifact `cpu-web-linux-e455effb79332f74ba0c2b135cdfc6fcfd78aabc`.
+
+Uploaded with `xcodebuild -exportArchive` (build `45e2dce9-67d4-4b0f-beb3-ae67ffb4c7e8`, processed **VALID**). On 2026-12-09 around 22:15 (Asia/Shanghai) 4.23 was removed from review, build 88 replaced by 89, export compliance answered 「不属于上述的任意一种算法」, 「此版本的新增内容」 given the third line from `changelog.json`, the first review-note line rewritten for 89, and the version resubmitted. App Store Connect reports **WAITING_FOR_REVIEW** with build 89 and automatic release after approval.
