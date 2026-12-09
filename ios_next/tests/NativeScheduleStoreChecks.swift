@@ -229,6 +229,25 @@ struct NativeScheduleStoreChecks {
         await revalidationStore.load(force: true, background: true)
         precondition(revalidationStore.state == .loaded && revalidationStore.errorMessage == nil,
                      "A later successful revalidation still updates the timetable normally")
+        var bridgeUnavailable = false
+        let startingStore = NativeScheduleStore(loader: { _ in
+            if bridgeUnavailable { throw NativeScheduleStoreError.bridgeUnavailable }
+            return snapshot()
+        }, archive: nil)
+        await startingStore.load(semester: "fall", week: "3")
+        let archivedUpdate = startingStore.lastUpdatedAt
+        bridgeUnavailable = true
+        await startingStore.load(force: true, background: true)
+        precondition(startingStore.state == .stale && startingStore.errorMessage == nil
+                     && startingStore.lastUpdatedAt == archivedUpdate && startingStore.result != nil,
+                     "A page still starting after the bridge timeout keeps the verified timetable without an alert")
+        await startingStore.refresh()
+        precondition(startingStore.errorMessage == NativeScheduleStoreError.bridgeUnavailable.localizedDescription,
+                     "A manual refresh still reports a permanently unavailable bridge")
+        bridgeUnavailable = false
+        await startingStore.load(force: true, background: true)
+        precondition(startingStore.state == .loaded && startingStore.errorMessage == nil,
+                     "The later bridge-ready event can revalidate after an earlier startup timeout")
         var calls = 0
         let store = NativeScheduleStore(loader: { _ in calls += 1; return snapshot() })
         var watchSnapshots = 0

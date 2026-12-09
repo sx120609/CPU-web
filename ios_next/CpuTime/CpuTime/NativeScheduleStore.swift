@@ -1684,6 +1684,14 @@ public final class NativeScheduleStore: ObservableObject {
             state = result == nil ? .idle : .stale
         } catch {
             guard generation == requestGeneration else { return }
+            if background, result != nil, error as? NativeScheduleStoreError == .bridgeUnavailable {
+                // The page may still be loading after the bounded startup
+                // wait. Keep the verified archive quiet; bridgeReady schedules
+                // another revalidation when the page can actually answer.
+                state = .stale
+                errorMessage = nil
+                return
+            }
             handle(error, for: key)
         }
     }
@@ -2687,40 +2695,63 @@ public final class NativeScheduleWebViewLoader {
     }
 
     public func load(_ request: NativeScheduleRequest) async throws -> NativeScheduleSnapshot {
-        guard let webView else { throw NativeScheduleStoreError.webViewUnavailable }
-
         let functionBody = """
         const fetchSchedule = window.CPUTimeNativeScheduleFetch;
         const loadSchedule = window.CPUTimeNative?.loadSchedule;
         if (typeof fetchSchedule !== 'function' && typeof loadSchedule !== 'function') {
-          return JSON.stringify({version: 1, source: 'unknown', auth: {authenticated: true}, error: 'bridge-unavailable'});
+          return '__cpuScheduleBridgeStarting__';
         }
         const value = typeof fetchSchedule === 'function'
           ? await fetchSchedule(semester || null, week || null, Boolean(force), Boolean(background))
           : await loadSchedule({semester: semester || null, week: week || null, force: Boolean(force), background: Boolean(background)});
         return typeof value === 'string' ? value : JSON.stringify(value);
         """
-        let rawValue = try await webView.callAsyncJavaScript(
-            functionBody,
-            arguments: [
-                "semester": request.semester ?? "",
-                "week": request.week ?? "",
-                "force": request.force,
-                "background": request.background
-            ],
-            in: nil,
-            contentWorld: .page
-        )
-        guard let raw = rawValue as? String else {
-            throw NativeScheduleStoreError.invalidResponse
-        }
-        guard let data = raw.data(using: .utf8) else {
-            throw NativeScheduleStoreError.invalidResponse
-        }
-        do {
-            return try JSONDecoder.nativeScheduleDecoder.decode(NativeScheduleSnapshot.self, from: data)
-        } catch {
-            throw NativeScheduleStoreError.invalidResponse
+        // Archive restoration and a foreground change check can precede the
+        // first page's bridgeReady event. Re-enter WebKit until the actual
+        // fetch method exists, including across the initial document load.
+        // A fixed sleep or a single ready flag cannot establish that.
+        let deadline = ProcessInfo.processInfo.systemUptime + 12
+        while true {
+            try Task.checkCancellation()
+            guard let webView else { throw NativeScheduleStoreError.webViewUnavailable }
+            do {
+                let rawValue = try await webView.callAsyncJavaScript(
+                    functionBody,
+                    arguments: [
+                        "semester": request.semester ?? "",
+                        "week": request.week ?? "",
+                        "force": request.force,
+                        "background": request.background
+                    ],
+                    in: nil,
+                    contentWorld: .page
+                )
+                try Task.checkCancellation()
+                guard let raw = rawValue as? String else {
+                    throw NativeScheduleStoreError.invalidResponse
+                }
+                if raw != "__cpuScheduleBridgeStarting__" {
+                    guard let data = raw.data(using: .utf8),
+                          let snapshot = try? JSONDecoder.nativeScheduleDecoder.decode(NativeScheduleSnapshot.self, from: data) else {
+                        throw NativeScheduleStoreError.invalidResponse
+                    }
+                    return snapshot
+                }
+            } catch {
+                try Task.checkCancellation()
+                let failure = error as NSError
+                let completionWasLost = failure.code == WKError.javaScriptExceptionOccurred.rawValue
+                    && (failure.userInfo["WKJavaScriptExceptionMessage"] as? String)
+                        == "Completion handler for function call is no longer reachable"
+                // Navigation can invalidate the frame between the readiness
+                // check and its JavaScript call. Service/auth errors returned
+                // by a working bridge are real answers and are never replayed.
+                guard failure.domain == WKError.errorDomain,
+                      webView.isLoading || completionWasLost
+                        || failure.code == WKError.javaScriptInvalidFrameTarget.rawValue else { throw error }
+            }
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw NativeScheduleStoreError.bridgeUnavailable }
+            try await Task.sleep(nanoseconds: 125_000_000)
         }
     }
 
