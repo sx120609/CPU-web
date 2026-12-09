@@ -168,6 +168,33 @@ private struct ScheduleDayPageLift: ViewModifier {
     }
 }
 
+/// The courses of each day as the timetable lays them out, kept while the
+/// store's `layoutRevision` stays the same. A class held in state, so filling
+/// it in during a redraw does not ask for another.
+@available(iOS 17.0, *)
+final class ScheduleDayBlocksCache {
+    struct Key: Hashable {
+        let day: Int
+        let week: Int?
+        let semester: String
+        let cells: Int
+    }
+
+    private var revision = -1
+    private var entries: [Key: [NativeScheduleCourseBlock]] = [:]
+
+    func blocks(_ key: Key, revision: Int, make: () -> [NativeScheduleCourseBlock]) -> [NativeScheduleCourseBlock] {
+        if revision != self.revision {
+            self.revision = revision
+            entries.removeAll(keepingCapacity: true)
+        }
+        if let cached = entries[key] { return cached }
+        let value = make()
+        entries[key] = value
+        return value
+    }
+}
+
 @available(iOS 17.0, *)
 struct NativeScheduleView: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -294,6 +321,7 @@ struct NativeScheduleView: View {
     /// Where the day pager starts in the scrolling content.
     @State private var dayPagerTop: CGFloat = 0
     @State private var scrollOffset = ScheduleScrollOffset()
+    @State private var dayBlocksCache = ScheduleDayBlocksCache()
     /// Changed when a day page lands: the timetable scrolls back to its top.
     @State private var scrollResetToken = 0
     /// The month the day view's side calendar shows, while it is paged away
@@ -3395,14 +3423,19 @@ struct NativeScheduleView: View {
 
     /// "yyyy-MM-dd" moved by whole days.
     private static func shiftedDate(_ value: String, by days: Int) -> String? {
+        let formatter = utcDayFormatter
+        guard let date = formatter.date(from: value) else { return nil }
+        return formatter.string(from: date.addingTimeInterval(TimeInterval(days) * 86_400))
+    }
+
+    private static let utcDayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: value) else { return nil }
-        return formatter.string(from: date.addingTimeInterval(TimeInterval(days) * 86_400))
-    }
+        return formatter
+    }()
 
     private func styledDay(_ day: Int, week: Int?, result: NativeScheduleResult) -> ScheduleStyledDay {
         ScheduleStyledDay(
@@ -5352,6 +5385,17 @@ struct NativeScheduleView: View {
     }
 
     private func blocks(for day: Int, week: Int?, result: NativeScheduleResult) -> [NativeScheduleCourseBlock] {
+        // Each redraw asks for the same days many times over (the three pages,
+        // the weekend columns, clashes, off-week cards); they are laid out once
+        // for as long as nothing they come from changes.
+        let key = ScheduleDayBlocksCache.Key(day: day, week: week, semester: result.currentSemester,
+                                             cells: result.cells.count)
+        return dayBlocksCache.blocks(key, revision: store.layoutRevision) {
+            uncachedBlocks(for: day, week: week, result: result)
+        }
+    }
+
+    private func uncachedBlocks(for day: Int, week: Int?, result: NativeScheduleResult) -> [NativeScheduleCourseBlock] {
         let date = rawDayDate(day, week: week, result: result)
         let cancelled = isReadOnly ? [] : (store.occurrenceChanges ?? []).filter { $0.isCancelled && $0.date == date }
         return Self.dayBlocks(day: day, week: week, result: result, calendar: store.calendar,
@@ -5483,6 +5527,26 @@ struct NativeScheduleView: View {
     /// reappears in) a selected week just because the bridge was deployed
     /// before the normalized list was added.
     private static func nativeCourseWeekList(_ course: NativeScheduleCourse) -> [Int] {
+        // Asked for every course of every column on each redraw; the text of a
+        // course's weeks rarely changes, so each is read once.
+        let key = WeekListKey(weeks: course.weeks, weekList: course.weekList)
+        if let cached = weekListCache[key] { return cached }
+        let value = parseCourseWeekList(course)
+        if weekListCache.count > 2_000 { weekListCache.removeAll(keepingCapacity: true) }
+        weekListCache[key] = value
+        return value
+    }
+
+    private struct WeekListKey: Hashable {
+        let weeks: String
+        let weekList: [Int]
+    }
+
+    private static var weekListCache: [WeekListKey: [Int]] = [:]
+
+    private static let weekNumberExpression = try? NSRegularExpression(pattern: #"(\d{1,2})\s*(?:[-至到]\s*(\d{1,2}))?"#)
+
+    private static func parseCourseWeekList(_ course: NativeScheduleCourse) -> [Int] {
         let text = course.weeks
             .unicodeScalars
             .map { scalar -> String in
@@ -5510,7 +5574,7 @@ struct NativeScheduleView: View {
             .map(String.init)
             .filter { !$0.isEmpty }
         let sourceClauses = clauses.isEmpty ? [text] : clauses
-        let expression = try? NSRegularExpression(pattern: #"(\d{1,2})\s*(?:[-至到]\s*(\d{1,2}))?"#)
+        let expression = weekNumberExpression
         var values = Set<Int>()
         for clause in sourceClauses {
             guard let expression else { continue }
@@ -5580,14 +5644,26 @@ struct NativeScheduleView: View {
             + CGFloat(max(0, ScheduleSlot.all.count - 1)) * NativeScheduleDayColumn.slotGap
     }
 
+    /// Today in China, "yyyy-MM-dd". Every column, card and menu of a page
+    /// asks, hundreds of times a redraw: the answer is kept for the minute.
     private static var todayDate: String? {
+        let minute = Int(Date.now.timeIntervalSince1970 / 60)
+        if let cached = todayCache, cached.minute == minute { return cached.date }
+        let date = todayFormatter.string(from: .now)
+        todayCache = (minute, date)
+        return date
+    }
+
+    private static var todayCache: (minute: Int, date: String)?
+
+    private static let todayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: .now)
-    }
+        return formatter
+    }()
 
     private static let chinaCalendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)

@@ -356,9 +356,16 @@ final class NativeLiveActivityController: ObservableObject {
     private func persist() {
         guard let loadedAccount else { return }
         for (key, data) in [("ledger", try? JSONEncoder().encode(ledger)), ("identities", try? JSONEncoder().encode(identityRecords)), ("choices", try? JSONEncoder().encode(choices))] {
-            if let data { defaults.set(data, forKey: "cpu.liveActivity.v2.\(loadedAccount).\(key)") }
+            let name = "cpu.liveActivity.v2.\(loadedAccount).\(key)"
+            // The loop passes every few seconds; most passes change nothing worth writing.
+            if let data, persisted[name] != data {
+                defaults.set(data, forKey: name)
+                persisted[name] = data
+            }
         }
     }
+    /// What `persist` last wrote, by key.
+    private var persisted: [String: Data] = [:]
     private func loadAccount(_ account: String) {
         guard loadedAccount != account else { return }
         localHandoffComplete = false

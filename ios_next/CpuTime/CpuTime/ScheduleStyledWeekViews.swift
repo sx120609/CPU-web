@@ -41,11 +41,15 @@ nonisolated enum ScheduleStyleTime {
             return pinned
         }
 #endif
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        let parts = chinaCalendar.dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
+
+    private static let chinaCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+        return calendar
+    }()
 }
 
 /// "08:00" → 480; nil when it cannot be parsed.

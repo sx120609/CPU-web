@@ -13,3 +13,15 @@ Uploaded with `xcodebuild -exportArchive` and processed successfully. Submitted 
 Release is automatic after approval, immediately to all users, with existing ratings preserved. The change notes describe the launch error and automatic bridge recovery; the first review-note line describes this fix, with the existing review account and store assets retained. Export compliance follows the previous build's “不属于上述的任意一种算法” classification.
 
 Apple has not approved or released this version yet. The installed 4.22 loader remains affected until the user updates; the Web-only patch cannot intercept a request made before the page exists. Regression coverage used real desktop WKWebView with the production loader, not a physical iPhone.
+
+## Build 89: a smoother timetable
+
+Replaces 88 in review, adding a pass on the timetable's lag. Profiled on the iPad Pro 13-inch simulator with a real signed-in timetable while paging weeks back and forth: main-thread work fell from about 3.2 s to about 2.5 s over eight page turns, and the per-turn store reload (`commitWeekSelection`, about 800 ms across them) disappeared.
+
+- The store writes a published value only when it changes. Every write redrew the whole timetable, and on iOS 26 each write inside the load task flushed a redraw of its own; a cached week used to cause several.
+- While weeks are paged, the Watch, the Live Activity and the widgets get the last week's snapshot 0.7 s after paging stops, and an identical snapshot is not sent again. Signing out still clears them at once.
+- `todayDate` kept a new `DateFormatter` per call (hundreds per redraw); it is kept for the minute. Course week text is parsed once per distinct text with one compiled expression. Each day's laid-out courses are kept until the store's `layoutRevision` moves (timetable, calendar, term, periods, single-meeting changes or 优先显示).
+- The month pager keeps its pages' heights while a page moves instead of measuring three month grids on every frame, and measures afresh at rest.
+- The Live Activity loop no longer rewrites unchanged state to UserDefaults every five seconds.
+
+Checks: the timetable store checks, the iOS check scripts, `node --test ios_next/tests/*.mjs` (118), `swift test --package-path ios_next` (62), the server changelog test, and simulator passes of the week, day and month views. Not measured on a device.

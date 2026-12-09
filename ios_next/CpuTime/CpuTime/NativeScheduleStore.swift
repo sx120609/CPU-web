@@ -1327,9 +1327,9 @@ public struct NativeScheduleChangeNotice: Identifiable, Equatable, Sendable {
 @MainActor
 public final class NativeScheduleStore: ObservableObject {
     @Published public private(set) var state: NativeScheduleState = .idle
-    @Published public private(set) var result: NativeScheduleResult?
-    @Published public private(set) var calendar: NativeScheduleCalendar?
-    @Published public var selectedSemester: String = ""
+    @Published public private(set) var result: NativeScheduleResult? { didSet { layoutRevision &+= 1 } }
+    @Published public private(set) var calendar: NativeScheduleCalendar? { didSet { layoutRevision &+= 1 } }
+    @Published public var selectedSemester: String = "" { didSet { layoutRevision &+= 1 } }
     @Published public var selectedWeek: String = ""
     @Published public private(set) var errorMessage: String?
     @Published public private(set) var lastUpdatedAt: Date?
@@ -1340,15 +1340,36 @@ public final class NativeScheduleStore: ObservableObject {
     public private(set) var latestSnapshot: NativeScheduleSnapshot? {
         didSet {
             guard latestSnapshot != oldValue else { return }
+            // Its periods are the grid's rows (`ScheduleSlot.all`).
+            layoutRevision &+= 1
             if latestSnapshot?.occurrenceChanges != occurrenceChanges, latestSnapshot?.occurrenceChanges != nil || latestSnapshot == nil {
                 occurrenceChanges = latestSnapshot?.occurrenceChanges
             }
-            onLatestSnapshotChange?(latestSnapshot)
+            pendingLatestSnapshotChange?.cancel()
+            pendingLatestSnapshotChange = nil
+            // While weeks are paged the widgets hear only of the last one, once it stops.
+            // Signing out (nil) always reaches them at once.
+            guard deferSnapshotPublish, latestSnapshot != nil else {
+                onLatestSnapshotChange?(latestSnapshot)
+                return
+            }
+            pendingLatestSnapshotChange = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                guard let self, !Task.isCancelled else { return }
+                self.pendingLatestSnapshotChange = nil
+                self.onLatestSnapshotChange?(self.latestSnapshot)
+            }
         }
     }
+    private var pendingLatestSnapshotChange: Task<Void, Never>?
     /// The single meetings cancelled or moved this term; nil when the site
     /// cannot keep them, and the 调整这一次 / 这次停课 actions are then hidden.
-    @Published public private(set) var occurrenceChanges: [NativeScheduleOccurrenceChange]?
+    @Published public private(set) var occurrenceChanges: [NativeScheduleOccurrenceChange]? { didSet { layoutRevision &+= 1 } }
+    /// Moves on whenever something the timetable's course layout is worked out
+    /// from changes: the timetable, its calendar, the term, single-meeting
+    /// changes and their saves, and 优先显示. A view keeps its laid-out days
+    /// for as long as it stays the same.
+    public private(set) var layoutRevision = 0
 
     /// Cancels or moves one meeting of the course with these edit keys (one
     /// per row the site merged into it), or with `nil` puts it back as planned.
@@ -1401,7 +1422,7 @@ public final class NativeScheduleStore: ObservableObject {
     private var savingOccurrences: Set<String> = []
     /// Cancelled meetings ("key@date") being put back: drawn as held while
     /// the save is under way.
-    @Published public private(set) var restoringOccurrences: Set<String> = []
+    @Published public private(set) var restoringOccurrences: Set<String> = [] { didSet { layoutRevision &+= 1 } }
     /// The last load-modify-save of the schedule edits. Each one waits for the
     /// one before, so two quick actions cannot read the same state and have
     /// the later save undo the earlier one.
@@ -1428,13 +1449,18 @@ public final class NativeScheduleStore: ObservableObject {
         try await task.value
     }
     public var onWatchSnapshot: ((NativeScheduleSnapshot) -> Void)?
+    /// The last snapshot handed to the Watch and the Live Activity.
+    private var deliveredSnapshot: NativeScheduleSnapshot?
+    /// Set while a paged-to week loads: its snapshot waits in `pendingSnapshotPublish`.
+    private var deferSnapshotPublish = false
+    private var pendingSnapshotPublish: Task<Void, Never>?
     /// 最新快照变了（包括退出登录时清空成 `nil`）。小组件的本地课表跟着它写。
     public var onLatestSnapshotChange: ((NativeScheduleSnapshot?) -> Void)?
     public var onWatchReset: (() -> Void)?
     /// Display priority of overlapping courses, by semester and then by
     /// `NativeSchedulePriority.key`. Read with the schedule edits, kept across
     /// launches so the grid does not reshuffle once the edits arrive.
-    @Published public private(set) var prioritiesBySemester: [String: [String: Int]] = [:]
+    @Published public private(set) var prioritiesBySemester: [String: [String: Int]] = [:] { didSet { layoutRevision &+= 1 } }
     /// A store that shows somebody else's shared timetable. It never loads or
     /// saves edits and never feeds the Watch, widgets, Live Activity or the
     /// cold-start archive: those belong to the signed-in user's own timetable.
@@ -1621,8 +1647,8 @@ public final class NativeScheduleStore: ObservableObject {
     ) async {
         let requestedSemester = (semester ?? selectedSemester).trimmedNonEmpty
         let requestedWeek = (week ?? selectedWeek).trimmedNonEmpty
-        if let requestedSemester { selectedSemester = requestedSemester }
-        if let requestedWeek { selectedWeek = requestedWeek }
+        if let requestedSemester { setIfChanged(\.selectedSemester, requestedSemester) }
+        if let requestedWeek { setIfChanged(\.selectedWeek, requestedWeek) }
         webViewLoader?.prioritize(semester: selectedSemester, week: selectedWeek)
 
         let key = CacheKey(semester: requestedSemester ?? "", week: requestedWeek ?? "")
@@ -1802,6 +1828,7 @@ public final class NativeScheduleStore: ObservableObject {
             cache[CacheKey(semester: data.currentSemester, week: data.currentWeek)] = entry
             latestSnapshot = snapshot
             onWatchSnapshot?(snapshot)
+            deliveredSnapshot = nil
             return // Prewarming must never change the visible week's state or selection.
         }
         if selectedSemester == data.currentSemester, state == .loaded || state == .stale {
@@ -1812,6 +1839,7 @@ public final class NativeScheduleStore: ObservableObject {
         } else {
             latestSnapshot = snapshot
             onWatchSnapshot?(snapshot)
+            deliveredSnapshot = nil
         }
     }
 
@@ -1968,6 +1996,9 @@ public final class NativeScheduleStore: ObservableObject {
         selectedWeek = value
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // Paging: the Watch and the Live Activity hear of the week once it stops.
+            self.deferSnapshotPublish = true
+            defer { self.deferSnapshotPublish = false }
             await self.load(semester: self.selectedSemester, week: self.selectedWeek, force: false)
         }
     }
@@ -1989,6 +2020,10 @@ public final class NativeScheduleStore: ObservableObject {
         source = nil
         scheduleChangeNotice = nil
         latestSnapshot = nil
+        // Nothing of the old account may reach the Watch or the Live Activity late.
+        pendingSnapshotPublish?.cancel()
+        pendingSnapshotPublish = nil
+        deliveredSnapshot = nil
         errorMessage = nil
         lastUpdatedAt = nil
         displayedKey = nil
@@ -2104,16 +2139,16 @@ public final class NativeScheduleStore: ObservableObject {
             cache[resolvedKey] = entry
             cache[CacheKey(semester: resolvedKey.semester, week: "*")] = entry
         }
-        if let requestedSemester { selectedSemester = requestedSemester }
-        else if !data.currentSemester.isEmpty { selectedSemester = data.currentSemester }
-        if let requestedWeek { selectedWeek = requestedWeek }
-        else if let resolvedWeek = firstUsableWeek(in: data) { selectedWeek = resolvedWeek }
-        result = data
-        calendar = snapshot.calendar
-        source = snapshot.source == .unknown ? data.source : snapshot.source
-        lastUpdatedAt = snapshot.fetchedAt ?? .now
-        errorMessage = snapshot.error?.trimmedNonEmpty
-        state = snapshot.source == .cache ? .stale : .loaded
+        if let requestedSemester { setIfChanged(\.selectedSemester, requestedSemester) }
+        else if !data.currentSemester.isEmpty { setIfChanged(\.selectedSemester, data.currentSemester) }
+        if let requestedWeek { setIfChanged(\.selectedWeek, requestedWeek) }
+        else if let resolvedWeek = firstUsableWeek(in: data) { setIfChanged(\.selectedWeek, resolvedWeek) }
+        setIfChanged(\.result, data)
+        setIfChanged(\.calendar, snapshot.calendar)
+        setIfChanged(\.source, snapshot.source == .unknown ? data.source : snapshot.source)
+        setIfChanged(\.lastUpdatedAt, snapshot.fetchedAt ?? .now)
+        setIfChanged(\.errorMessage, snapshot.error?.trimmedNonEmpty)
+        setIfChanged(\.state, snapshot.source == .cache ? .stale : .loaded)
         // `key` can be empty on the first request (the bridge resolves the
         // semester/week). Record the resolved selection so a later refresh of
         // that same visible timetable does not clear it before the response
@@ -2121,12 +2156,7 @@ public final class NativeScheduleStore: ObservableObject {
         displayedKey = resolvedKey
         latestSnapshot = snapshot
         guard !isReadOnly else { return }
-        onWatchSnapshot?(snapshot)
-        #if os(iOS) && canImport(ActivityKit)
-        if #available(iOS 17.0, *) {
-            NativeLiveActivityController.shared.accept(snapshot)
-        }
-        #endif
+        publishSnapshot(snapshot)
         archiveDisplayed(snapshot)
     }
 
@@ -2441,27 +2471,64 @@ public final class NativeScheduleStore: ObservableObject {
         key: CacheKey
     ) {
         if let data = snapshot.data {
-            result = data
-            calendar = snapshot.calendar
-            source = snapshot.source == .unknown ? data.source : snapshot.source
-            if let requestedSemester { selectedSemester = requestedSemester }
-            else if !data.currentSemester.isEmpty { selectedSemester = data.currentSemester }
-            if let requestedWeek { selectedWeek = requestedWeek }
-            else if let resolvedWeek = firstUsableWeek(in: data) { selectedWeek = resolvedWeek }
-            lastUpdatedAt = snapshot.fetchedAt
+            // Each write to a published value redraws the whole timetable, so a
+            // value that is already there is not written again.
+            setIfChanged(\.result, data)
+            setIfChanged(\.calendar, snapshot.calendar)
+            setIfChanged(\.source, snapshot.source == .unknown ? data.source : snapshot.source)
+            if let requestedSemester { setIfChanged(\.selectedSemester, requestedSemester) }
+            else if !data.currentSemester.isEmpty { setIfChanged(\.selectedSemester, data.currentSemester) }
+            if let requestedWeek { setIfChanged(\.selectedWeek, requestedWeek) }
+            else if let resolvedWeek = firstUsableWeek(in: data) { setIfChanged(\.selectedWeek, resolvedWeek) }
+            setIfChanged(\.lastUpdatedAt, snapshot.fetchedAt)
             displayedKey = key
             latestSnapshot = snapshot
             if !isReadOnly {
-                onWatchSnapshot?(snapshot)
-                #if os(iOS) && canImport(ActivityKit)
-                if #available(iOS 17.0, *) {
-                    NativeLiveActivityController.shared.accept(snapshot)
-                }
-                #endif
+                publishSnapshot(snapshot)
             }
         }
-        self.state = state
-        errorMessage = snapshot.error?.trimmedNonEmpty
+        setIfChanged(\.state, state)
+        setIfChanged(\.errorMessage, snapshot.error?.trimmedNonEmpty)
+    }
+
+    /// Writes a published value only when it differs from the one there:
+    /// SwiftUI redraws every view that reads the store on each write, the
+    /// whole timetable included, whether or not the value moved.
+    private func setIfChanged<Value: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<NativeScheduleStore, Value>, _ value: Value
+    ) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
+    /// Hands the snapshot to the Watch and the Live Activity. While weeks are
+    /// being paged (`commitWeekSelection`) this waits until the paging stops
+    /// and passes on only the last one, so their work never lands between two
+    /// swipes; otherwise it happens at once.
+    private func publishSnapshot(_ snapshot: NativeScheduleSnapshot) {
+        pendingSnapshotPublish?.cancel()
+        pendingSnapshotPublish = nil
+        // The same snapshot again (a cached week painted twice) has nothing new for them.
+        guard snapshot != deliveredSnapshot else { return }
+        guard deferSnapshotPublish else {
+            deliverSnapshot(snapshot)
+            return
+        }
+        pendingSnapshotPublish = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.pendingSnapshotPublish = nil
+            self.deliverSnapshot(snapshot)
+        }
+    }
+
+    private func deliverSnapshot(_ snapshot: NativeScheduleSnapshot) {
+        deliveredSnapshot = snapshot
+        onWatchSnapshot?(snapshot)
+        #if os(iOS) && canImport(ActivityKit)
+        if #available(iOS 17.0, *) {
+            NativeLiveActivityController.shared.accept(snapshot)
+        }
+        #endif
     }
 
     private func handle(_ error: Error, for key: CacheKey) {
@@ -3044,6 +3111,14 @@ enum ScheduleMakeupRules {
 
     /// Monday is 1, Sunday is 7.
     private static func weekday(of date: String) -> Int? {
+        let calendar = weekdayFormatter.calendar!
+        let formatter = weekdayFormatter
+        guard let value = formatter.date(from: date), formatter.string(from: value) == date else { return nil }
+        let weekday = calendar.component(.weekday, from: value)
+        return weekday == 1 ? 7 : weekday - 1
+    }
+
+    private static let weekdayFormatter: DateFormatter = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
         let formatter = DateFormatter()
@@ -3051,8 +3126,6 @@ enum ScheduleMakeupRules {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
-        guard let value = formatter.date(from: date), formatter.string(from: value) == date else { return nil }
-        let weekday = calendar.component(.weekday, from: value)
-        return weekday == 1 ? 7 : weekday - 1
-    }
+        return formatter
+    }()
 }

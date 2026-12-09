@@ -260,9 +260,34 @@ private struct ScheduleMonthPagerLayout: Layout {
         set { drag = newValue }
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
-        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+    /// The months' heights at one width. Each frame of a slide lays the pager
+    /// out again; measuring three month grids every time made paging stutter.
+    /// The frame around the pager asks with more than one proposal per pass,
+    /// so the measurements are kept by proposed width (nil for none).
+    struct Cache {
+        var subviews: [LayoutSubview] = []
+        var measured: [CGFloat?: (width: CGFloat, heights: [CGFloat])] = [:]
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        // At rest every pass measures afresh, so a month that changed is never
+        // drawn at an old height; while a page moves the heights it started with stay.
+        if drag == 0 { cache = Cache() }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        if cache.subviews != Array(subviews) { cache = Cache(subviews: Array(subviews)) }
+        let width: CGFloat
+        let heights: [CGFloat]
+        if let kept = cache.measured[proposal.width] {
+            (width, heights) = kept
+        } else {
+            width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+            heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+            cache.measured[proposal.width] = (width, heights)
+        }
         guard heights.count == 3 else { return CGSize(width: width, height: heights.max() ?? 0) }
         let stride = width + gap
         let progress = stride > 0 ? min(1, abs(drag) / stride) : 0
@@ -270,7 +295,7 @@ private struct ScheduleMonthPagerLayout: Layout {
         return CGSize(width: width, height: heights[1] + (neighbour - heights[1]) * progress)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let page = ProposedViewSize(width: bounds.width, height: nil)
         let stride = bounds.width + gap
         // With three pages the middle one is on screen; a lone page stays put.
