@@ -885,6 +885,11 @@ export function installIosNextScheduleBridge(
     const selection = ++selectionRevision;
     const initialGeneration = generation;
     const explicitRefresh = Boolean(options.reportRefreshFailures && force && !background);
+    // Existing iOS builds turn any error into a modal over their archived
+    // timetable. A background read is only revalidation: cancellation keeps
+    // that verified snapshot stale, without inventing a successful update.
+    // Keep actual sign-out/account changes on the authorization path below.
+    const quietRevalidation = Boolean(options.reportRefreshFailures && background);
     // A refresh the user asked for that cannot reach 教务 must not look like it happened.
     const denied = () => {
       if (!explicitRefresh || !auth.isLoggedIn) return unauthorized();
@@ -901,6 +906,7 @@ export function installIosNextScheduleBridge(
       // site account disappeared. Let native keep its cached grid and render
       // a recoverable service state until the next foreground retry.
       if (!auth.ready) {
+        if (quietRevalidation) return cancelled();
         const info = nativeScheduleAuthInfo();
         return {
           version: 1,
@@ -1029,6 +1035,7 @@ export function installIosNextScheduleBridge(
       // A superseded selection can fail while its old network work is still
       // unwinding. Keep that expected race out of the native error surface.
       if (selection !== selectionRevision) return cancelled();
+      if (quietRevalidation) return cancelled();
       if (explicitRefresh) return refreshFailed(scheduleRefreshFailureMessage(error));
       return { version: 1, auth: { authenticated: true }, error: error instanceof Error ? error.message : "课表暂时无法加载，请重试。" };
     }

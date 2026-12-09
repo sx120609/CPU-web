@@ -202,6 +202,33 @@ struct NativeScheduleStoreChecks {
                     cells: [NativeScheduleCell(day: 1, bigSlot: 1, courses: [NativeScheduleCourse(name: "药理学")])]),
                 calendar: NativeScheduleCalendar(currentWeek: 3), auth: NativeScheduleAuth(authenticated: true))
         }
+        var revalidationUnavailable = false
+        let revalidationStore = NativeScheduleStore(loader: { request in
+            if revalidationUnavailable {
+                return request.background
+                    ? NativeScheduleSnapshot(cancelled: true)
+                    : NativeScheduleSnapshot(auth: NativeScheduleAuth(authenticated: true),
+                                             error: "课表没有更新：Network Error")
+            }
+            return snapshot()
+        }, archive: nil)
+        await revalidationStore.load(semester: "fall", week: "3")
+        let lastSuccessfulUpdate = revalidationStore.lastUpdatedAt
+        revalidationUnavailable = true
+        await revalidationStore.load(force: true, background: true)
+        precondition(revalidationStore.state == .stale && revalidationStore.errorMessage == nil,
+                     "A quiet Web revalidation failure must not trigger the existing iOS error alert")
+        precondition(revalidationStore.result?.cells.first?.courses.first?.name == "药理学"
+                     && revalidationStore.lastUpdatedAt == lastSuccessfulUpdate
+                     && revalidationStore.snapshotForWatch()?.data != nil,
+                     "Cancellation keeps the phone and Watch timetable without recording a successful refresh")
+        await revalidationStore.refresh()
+        precondition(revalidationStore.errorMessage?.contains("课表没有更新") == true,
+                     "An explicit refresh failure still reaches the user")
+        revalidationUnavailable = false
+        await revalidationStore.load(force: true, background: true)
+        precondition(revalidationStore.state == .loaded && revalidationStore.errorMessage == nil,
+                     "A later successful revalidation still updates the timetable normally")
         var calls = 0
         let store = NativeScheduleStore(loader: { _ in calls += 1; return snapshot() })
         var watchSnapshots = 0

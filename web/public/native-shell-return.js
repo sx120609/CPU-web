@@ -15,9 +15,16 @@
   // has not started (the Android and HarmonyOS shells give up after 30 s).
   var siteApp = Boolean(script && script.hasAttribute('data-site-app'));
   var harmony = /CPUWebHarmonyApp\//i.test(ua);
+  var ios = /CPUWebIOSApp\//i.test(ua);
   var leaving = false;
 
   function standIn(semester, week, force, background) {
+    // A cached iOS timetable can revalidate while the shared web view is on
+    // another page. Its existing cancellation contract keeps that grid stale
+    // without a launch-time error alert or taking the page away from the user.
+    if (ios && background) {
+      return Promise.resolve({ version: 1, auth: { authenticated: true }, cancelled: true });
+    }
     if (!force || background) {
       return Promise.resolve({
         version: 1,

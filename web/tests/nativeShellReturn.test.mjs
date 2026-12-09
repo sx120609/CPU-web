@@ -11,6 +11,7 @@ const bootstrap = readFileSync(path.resolve(here, '../public/transport-bootstrap
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15) CPUWebScheduleApp/59 CPUWebScheduleAppVersion/4.0.18 CPUTimeNative/1'
 const HARMONY = 'Mozilla/5.0 (Phone; OpenHarmony 5.0) ArkWeb/4.1 CPUWebHarmonyApp/28 CPUTimeNative/1'
+const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) CPUWebIOSApp/1 CPUTimeNative/1'
 const BROWSER = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1'
 
 function page({ ua = ANDROID, siteApp = false, bridge } = {}) {
@@ -52,6 +53,22 @@ test('an automatic request on another page explains how to recover and stays put
   view.elapse(1000)
   assert.deepEqual(view.visits, [])
   assert.equal(view.session.size, 0)
+})
+
+test('iOS background revalidation on another page keeps its cached timetable without an alert or navigation', async () => {
+  const view = page({ ua: IOS })
+  const background = await view.window.CPUTimeNativeScheduleFetch('2026-2027-1', '8', true, true)
+  assert.equal(background.cancelled, true)
+  assert.equal(background.error, undefined)
+  const firstLoad = await view.window.CPUTimeNativeScheduleFetch('2026-2027-1', '8', false, false)
+  assert.match(firstLoad.error, /刷新一下即可恢复/)
+  view.elapse(1000)
+  assert.deepEqual(view.visits, [])
+  assert.equal(view.session.size, 0)
+  const manual = await view.window.CPUTimeNativeScheduleFetch('2026-2027-1', '8', true, false)
+  assert.equal(manual.cancelled, true)
+  view.elapse(1000)
+  assert.deepEqual(view.visits, [['replace', '/home']])
 })
 
 test('a refresh the user asked for returns to the site app once and leaves the refresh for it', async () => {

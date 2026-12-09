@@ -628,6 +628,63 @@ test('an iOS refresh reports why 教务 did not answer', async () => {
   assert.equal(refresh.error, '教务暂时没有返回课表，课表没有更新，请稍后再刷新。');
 });
 
+test('iOS automatic revalidation keeps the cached timetable quiet on a service failure, then can update again', async () => {
+  const ctx = setup();
+  ctx.bridge.installIosNextScheduleBridge(undefined, { reportRefreshFailures: true });
+  let unavailable = false;
+  ctx.api.schedule = async () => {
+    if (unavailable) throw new Error('Network Error');
+    return { parsed: { ...sample(), scope: 'semester' } };
+  };
+  assert.ok((await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1')).data);
+  unavailable = true;
+  const background = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true, true);
+  assert.equal(background.cancelled, true);
+  assert.equal(background.error, undefined);
+  assert.equal(background.data, undefined, 'A failed revalidation must not invent fresh data');
+  const manual = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true, false);
+  assert.match(manual.error, /课表没有更新.*Network Error/);
+  unavailable = false;
+  const recovered = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true, true);
+  assert.ok(recovered.data);
+  assert.equal(recovered.error, undefined);
+  assert.equal(recovered.cancelled, undefined);
+});
+
+test('iOS automatic revalidation waits quietly when the cookie profile probe is unavailable', async () => {
+  const ctx = setup({ ready: false });
+  ctx.bridge.installIosNextScheduleBridge(undefined, { reportRefreshFailures: true });
+  ctx.auth.fetchMe = async () => {};
+  const background = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true, true);
+  assert.equal(background.cancelled, true);
+  assert.equal(background.error, undefined);
+  const manual = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true, false);
+  assert.match(manual.error, /课表服务暂时连不上/);
+});
+
+test('an iOS automatic revalidation still reports a changed or signed-out account', async () => {
+  const ctx = setup();
+  ctx.bridge.installIosNextScheduleBridge(undefined, { reportRefreshFailures: true });
+  ctx.api.schedule = async () => {
+    ctx.auth.isLoggedIn = false;
+    ctx.auth.user = null;
+    ctx.changed();
+    throw new Error('请先登录');
+  };
+  const result = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true, true);
+  assert.equal(result.auth.authenticated, false);
+  assert.equal(result.cancelled, undefined);
+  assert.equal(result.data, undefined);
+});
+
+test('other native shells retain their service-error contract during background reads', async () => {
+  const ctx = setup();
+  ctx.api.schedule = async () => { throw new Error('Network Error'); };
+  const result = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true, true);
+  assert.equal(result.error, 'Network Error');
+  assert.equal(result.cancelled, undefined);
+});
+
 test('Android and Harmony bridges keep reporting an expired session as unauthorized', async () => {
   const ctx = setup();
   ctx.jwxt.isLoggedIn = false;
