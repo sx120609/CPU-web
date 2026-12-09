@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity(), WebSessionHost {
     /** 上课闹钟's switches. */
     lateinit var alarms: RoutineAlarmSettings
         private set
+    /** 上课灵动岛（实验性）设置。 */
+    lateinit var island: CourseIslandSettings
+        private set
     /** The saved shared timetable laid over the user's own (叠加到我的课表). */
     lateinit var overlay: OverlayChoice
         private set
@@ -94,6 +97,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
 
     private var fileCallback: ValueCallback<Array<Uri>?>? = null
     private var permissionCallback: ((Boolean) -> Unit)? = null
+    private var notificationPermissionCallback: ((Boolean) -> Unit)? = null
 
     private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileCallback ?: return@registerForActivityResult
@@ -159,6 +163,24 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         callback(granted.values.all { it })
     }
 
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val callback = notificationPermissionCallback ?: return@registerForActivityResult
+        notificationPermissionCallback = null
+        callback(granted)
+    }
+
+    fun hasNotificationPermission(): Boolean = CourseIslandScheduler.hasNotificationPermission(this)
+
+    fun requestNotificationPermission(onResult: (Boolean) -> Unit) {
+        if (hasNotificationPermission() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            onResult(true)
+            return
+        }
+        notificationPermissionCallback?.invoke(false)
+        notificationPermissionCallback = onResult
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase)
         applyOverrideConfiguration(nativeConfigurationOverride())
@@ -202,6 +224,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         dorm = if (debugFixture) ScheduleDormRoom(lifecycleScope, null, { DebugScheduleFixture.dorm(it) })
         else ScheduleDormRoom(lifecycleScope, getSharedPreferences(DORM_PREFS, MODE_PRIVATE), { web.dormRoom(it) })
         alarms = RoutineAlarmSettings(this)
+        island = CourseIslandSettings(this)
         overlay = OverlayChoice(if (debugFixture) null else getSharedPreferences(COUPLE_PREFS, MODE_PRIVATE))
         // Pictures handed to the share sheet an hour or more ago are no longer being read.
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { ShareFiles.sweep(this@MainActivity) } }
@@ -253,6 +276,8 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         web.onRendererLost = { crashed -> if (reportsClientStats) clientStats.recordRendererLoss(crashed) }
         shell.onAccountChanged = { account ->
             widgets.handleAccountChanged(account)
+            if (account.isEmpty()) CourseIslandScheduler.stopAndCancel(this, clearDismissed = true)
+            else CourseIslandScheduler.sync(this, schedule)
             if (reportsClientStats) clientStats.report(force = true)
         }
         // Widgets read the timetable the app writes locally: follow every change of
@@ -266,6 +291,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
                     dorm.adopt(schedule.accountScope)
                     delay(400)
                     widgets.syncLocalDays(schedule, web)
+                    CourseIslandScheduler.sync(this@MainActivity, schedule)
                     // The partner sees the term that is running now, edits included. Wait until
                     // the timetable has settled so one launch uploads once.
                     if (debugFixture || web.authState.authenticated) {
@@ -463,6 +489,7 @@ class MainActivity : ComponentActivity(), WebSessionHost {
         if (reportsClientStats) clientStats.report()
         agenda.refresh()
         exams.refresh()
+        CourseIslandScheduler.sync(this, schedule)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
