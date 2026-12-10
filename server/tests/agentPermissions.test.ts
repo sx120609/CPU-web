@@ -43,7 +43,7 @@ test("工具归类：站内读数据的算读，没登记的新工具按先问�
   const levels = resolveAgentPermissionLevels({});
   assert.equal(agentToolPermission(levels, "computer_run"), "ask");
   assert.equal(agentToolPermission(levels, "computer_list"), "allow");
-  assert.match(describeAgentPermissionsForPrompt(levels), /先问用户：删除、以你的名义发言、在你电脑上运行命令、改文件/u);
+  assert.match(describeAgentPermissionsForPrompt(levels), /先问用户：加、改日程、删除、以你的名义发言、在你电脑上运行命令、改文件/u);
 });
 
 test("跟进：夜里 23 点到 7 点不去看，推到早上 7 点", () => {
@@ -127,7 +127,7 @@ test("直接做的照做并记一笔；先问的不做、请示用户；不许�
   const add = tool("agenda_add");
   const remove = tool("agenda_delete");
   const run = tool("computer_run");
-  const levels = resolveAgentPermissionLevels({ computer: "deny" });
+  const levels = resolveAgentPermissionLevels({ computer: "deny", agenda: "allow" });
   const h = harness([add, remove, run], levels, [round(call("agenda_add", "a"), call("agenda_delete", "b"), call("computer_run", "c")), final]);
   await runAgentTask("t1", new AbortController().signal, h.deps);
   assert.equal(h.record.status, "done");

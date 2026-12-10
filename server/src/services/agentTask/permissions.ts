@@ -4,7 +4,8 @@ import { prisma } from "../../prisma";
  * 拾小间（任务、跟进、定时、主动找我）能做的事按类别分档：
  * allow 直接做、ask 先问我（等用户点同意再做）、deny 不许做（工具清单里都不给）。
  * 读数据、查资料只有“直接做／不许做”；以用户名义对外发言只有“先问我／不许做”。
- * 对外、不可逆的默认先问我；替用户本人办的事默认直接做。
+ * 对外、不可逆的默认先问我；动用户日程的也先问我（用户没开口就往日程里加事会吓人一跳）；
+ * 其余替用户本人办的事默认直接做。
  */
 
 export type AgentPermissionLevel = "allow" | "ask" | "deny";
@@ -23,7 +24,7 @@ export const AGENT_PERMISSION_CATEGORIES: AgentPermissionCategory[] = [
   { key: "read", title: "读你的站内数据", detail: "课表、日程、成绩、考试、电费、借阅、站内消息、论坛和失物招领", choices: ["allow", "deny"], default: "allow", read: true },
   { key: "web", title: "上网查资料", detail: "搜索、读网页和 PDF 等文档、查学校资料库", choices: ["allow", "deny"], default: "allow", read: true },
   { key: "notify", title: "给你发消息", detail: "站内通知，绑了微信服务号的同时推到微信", choices: ["allow", "ask", "deny"], default: "allow" },
-  { key: "agenda", title: "加、改日程", detail: "往日程里加事、改时间和提醒、标记完成", choices: ["allow", "ask", "deny"], default: "allow" },
+  { key: "agenda", title: "加、改日程", detail: "往日程里加事、改时间和提醒、标记完成", choices: ["allow", "ask", "deny"], default: "ask" },
   { key: "schedule", title: "安排定时任务和跟进", detail: "自己设、改定时任务和跨天跟进，打开或调整“主动找我”", choices: ["allow", "ask", "deny"], default: "allow" },
   { key: "memory", title: "记住你交代的事", detail: "记下你的习惯、目标和偏好，以后都照着办", choices: ["allow", "ask", "deny"], default: "allow" },
   { key: "delete", title: "删除", detail: "删日程、删定时任务、忘掉记住的事", choices: ["allow", "ask", "deny"], default: "ask" },

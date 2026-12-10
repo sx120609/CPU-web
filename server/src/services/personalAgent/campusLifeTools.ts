@@ -78,6 +78,12 @@ export function rosterIncludesStudent(expectedEntries: string | null | undefined
     .some((line) => line.split(/[\s,，;；、|\t]+/u).some((token) => token.trim().toLowerCase() === target));
 }
 
+/** 应交名单上有几项（一行一项，空行不算）；没设名单的回 null。 */
+export function rosterSize(expectedEntries: string | null | undefined) {
+  const count = String(expectedEntries || "").split(/\r?\n/u).filter((line) => line.trim()).length;
+  return count || null;
+}
+
 /** 小工具是否对本人可用：本校开着这个工具入口，且通过工具自身的使用限制（与工具页同一判断）。 */
 async function isServiceToolUsableForAgent(code: ServiceToolCode, ctx: PersonalAgentToolContext) {
   if (!isSchoolPathEnabled(resolveSchoolId(ctx.schoolId), `/services/tools/${code}`)) return false;
@@ -184,7 +190,7 @@ export const campusLifeTools: PersonalAgentToolDefinition<any>[] = [
     name: "life_my_campus_tasks",
     scope: "campusLife",
     label: () => "正在检索我的平时分核对单、问卷与文件收集待办…",
-    description: "汇总站内小工具中与本人相关的事项：老师发布的成绩核对单（含本人的平时分/实验分明细行）、本人填写过的问卷、文件收集任务及提交状态。",
+    description: "汇总站内小工具中与本人相关的事项：老师发布的成绩核对单（含本人的平时分/实验分明细行）、本人填写过的问卷、要本人交的文件收集及提交状态、本人发起的文件收集及收齐情况。",
     schema: emptyArgsSchema,
     async execute(_args, ctx) {
       const blocked = guardToolScope(ctx, "campusLife");
@@ -274,6 +280,16 @@ export const campusLifeTools: PersonalAgentToolDefinition<any>[] = [
         })
         : [];
       const submittedTaskIds = new Set(submittedRows.map((row) => row.taskId));
+      // 本人发起的收集是在收别人的文件，本人交没交没有意义，要看的是收了多少份。
+      const runningTasks = fileTasks.filter((task) => task.createdById === ctx.userId);
+      const receivedRows = runningTasks.length
+        ? await prisma.fileCollectSubmission.groupBy({
+          by: ["taskId"],
+          where: { taskId: { in: runningTasks.map((task) => task.id) } },
+          _count: { _all: true },
+        })
+        : [];
+      const receivedByTask = new Map(receivedRows.map((row) => [row.taskId, row._count._all]));
 
       return {
         ok: true,
@@ -286,14 +302,24 @@ export const campusLifeTools: PersonalAgentToolDefinition<any>[] = [
           updatedAt: row.table.updatedAt.toISOString().slice(0, 10),
           myRowValues: compactForAgent(safeJsonParse<Record<string, unknown>>(row.payload, {}), { maxString: 80, maxKeys: 40 }),
         })),
-        fileCollectionTasks: fileTasks.map((task) => ({
+        fileCollectionsToSubmit: fileTasks
+          .filter((task) => rosterIncludesStudent(task.expectedEntries, studentId))
+          .map((task) => ({
+            title: task.title,
+            status: task.status,
+            submittedByMe: submittedTaskIds.has(task.id),
+            deadline: task.deadline ? shanghaiMinute(task.deadline) : null,
+            url: `/services/tools/file_collect?slug=${encodeURIComponent(task.slug)}`,
+          })),
+        fileCollectionsIRun: runningTasks.map((task) => ({
           title: task.title,
           status: task.status,
-          isCreatedByMe: task.createdById === ctx.userId,
-          submittedByMe: submittedTaskIds.has(task.id),
+          receivedSubmissions: receivedByTask.get(task.id) ?? 0,
+          expectedCount: rosterSize(task.expectedEntries),
           deadline: task.deadline ? shanghaiMinute(task.deadline) : null,
           url: `/services/tools/file_collect?slug=${encodeURIComponent(task.slug)}`,
         })),
+        fileCollectionsNote: "fileCollectionsToSubmit 是名单上有本人、要本人交的；fileCollectionsIRun 是本人发起、在收别人文件的，本人不用交，说“收了几份”而不是“你没交”。",
         recentSubmittedFiles: recentSubmissions.map((s) => ({
           title: s.task.title,
           submittedAt: shanghaiMinute(s.createdAt),

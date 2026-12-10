@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { z } from "zod";
 import { getSchool, type AcademicView } from "../../schools/registry";
+import { prisma } from "../../prisma";
+import { AGENDA_COLLECTION, AGENDA_MAX_ITEMS, normalizeAgendaItem } from "../../shared/agenda";
 import { HttpError } from "../../utils/response";
 import { withCache } from "../cache";
 import { JWXT_SOURCE_CACHE_REVISION } from "../jwxtCacheKeys";
@@ -144,6 +146,29 @@ export async function runWithJwxtSession<T>(
       message: jwxtErrorMessage(rawError),
     };
   }
+}
+
+/** 用户日程里已有的考试：按日期记下标题，判断一场考试是不是已经加进日程（考试页加的、AI 加的都算）。 */
+async function loadAgendaTitlesByDate(userId: number) {
+  const rows = await prisma.nextSyncRecord.findMany({
+    where: { userId, collection: AGENDA_COLLECTION, deletedAt: null },
+    take: AGENDA_MAX_ITEMS,
+    select: { data: true },
+  }).catch(() => []);
+  const byDate = new Map<string, string[]>();
+  for (const row of rows) {
+    let item = null;
+    try { item = row.data ? normalizeAgendaItem(JSON.parse(row.data)) : null; } catch { item = null; }
+    if (!item?.date) continue;
+    byDate.set(item.date, [...(byDate.get(item.date) ?? []), item.title]);
+  }
+  return byDate;
+}
+
+export function examInAgenda(byDate: Map<string, string[]>, date: string | null, courseName: string) {
+  const name = courseName.trim();
+  if (!date || !name) return false;
+  return (byDate.get(date) ?? []).some((title) => title.includes(name));
 }
 
 function extractDateFromExamTime(examTime?: string): string | null {
@@ -359,7 +384,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
         const cacheId = jwxtCacheId(token);
         const semester = String(args.semester || "").trim();
         const today = shanghaiNowParts(ctx.now).date;
-        const [examsSettled, midtermSettled] = await Promise.allSettled([
+        const [examsSettled, midtermSettled, agendaSettled] = await Promise.allSettled([
           examsSupported
             ? loadStudentExams({ token, schoolId: ctx.schoolId, userId: ctx.userId, semester })
             : Promise.resolve(null),
@@ -371,7 +396,9 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
               () => getMidtermGrades(token, { semester }),
             )
             : Promise.resolve(null),
+          examsSupported ? loadAgendaTitlesByDate(ctx.userId) : Promise.resolve(new Map<string, string[]>()),
         ]);
+        const agendaByDate = agendaSettled.status === "fulfilled" ? agendaSettled.value : new Map<string, string[]>();
         const errors = inspectSettledParts({
           exams: examsSupported ? examsSettled : null,
           midterm: wantMidterm ? midtermSettled : null,
@@ -383,6 +410,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
           const examDate = extractDateFromExamTime(exam.examTime);
           return {
             daysUntil: examDate ? diffCalendarDays(today, examDate) : null,
+            inAgenda: examInAgenda(agendaByDate, examDate, exam.courseName || ""),
             exam: dropEmptyFields({
               semester: exam.semester || semester || "",
               courseName: exam.courseName,
@@ -399,7 +427,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
           };
         });
         const classScheduleNotice = classScheduleNoticeFor(examsResult?.classSchedule);
-        const present = (item: (typeof annotatedExams)[number]) => ({ ...item.exam, daysUntil: item.daysUntil });
+        const present = (item: (typeof annotatedExams)[number]) => ({ ...item.exam, daysUntil: item.daysUntil, ...(item.inAgenda ? { inAgenda: true } : {}) });
         const upcoming = annotatedExams
           .filter((item) => item.daysUntil === null || item.daysUntil >= 0)
           .sort((a, b) => (a.daysUntil ?? 9999) - (b.daysUntil ?? 9999))
@@ -418,6 +446,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
           ...(examsSupported
             ? {
               upcomingExamsTotal: upcoming.length,
+              ...(upcoming.some((exam) => exam.inAgenda) ? { upcomingExamsInAgenda: upcoming.filter((exam) => exam.inAgenda).length } : {}),
               upcomingExams: upcoming.slice(0, limit),
               finishedExamsCount: finished.length,
               recentFinishedExams: finished.slice(0, Math.min(limit, 5)),

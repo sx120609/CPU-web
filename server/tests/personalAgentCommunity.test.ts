@@ -16,7 +16,9 @@ import {
   compactForAgent,
   normalizeGradeCheckStudentId,
   rosterIncludesStudent,
+  rosterSize,
 } from "../src/services/personalAgent/campusLifeTools";
+import { examInAgenda } from "../src/services/personalAgent/academicTools";
 import { defaultPersonalAgentPermissions } from "../src/services/personalAgent/store";
 import type { PersonalAgentToolContext } from "../src/services/personalAgent/types";
 
@@ -162,6 +164,21 @@ test("file-collection rosters match a student ID only as a whole entry", () => {
   assert.equal(rosterIncludesStudent("李四,20202404441", "2020240444"), false);
   assert.equal(rosterIncludesStudent(roster, ""), false);
   assert.equal(normalizeGradeCheckStudentId(" 2020 240444 "), "2020240444");
+});
+
+test("file collections the student runs report the roster size, not whether they submitted", () => {
+  assert.equal(rosterSize("张三 2020240444\n\n李四,20202404441\r\n2021000001\n"), 3);
+  assert.equal(rosterSize(""), null);
+  assert.equal(rosterSize(null), null);
+});
+
+test("an exam counts as in the agenda when that day has an entry naming the course", () => {
+  const byDate = new Map([["2027-01-05", ["考试：药物设计学 @E103", "复习"]]]);
+  assert.equal(examInAgenda(byDate, "2027-01-05", "药物设计学"), true);
+  assert.equal(examInAgenda(byDate, "2027-01-07", "药物设计学"), false);
+  assert.equal(examInAgenda(byDate, "2027-01-05", "药事管理"), false);
+  assert.equal(examInAgenda(byDate, null, "药物设计学"), false);
+  assert.equal(examInAgenda(byDate, "2027-01-05", " "), false);
 });
 
 test("external payloads are compacted before reaching the model", () => {
