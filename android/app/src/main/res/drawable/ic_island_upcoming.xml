@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Pure white monochrome hourglass icon for UPCOMING pre-class state. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6,2 V8 H6.01 L6,8.01 L10,12 L6,16 L6.01,16.01 H6 V22 H18 V16.01 H17.99 L18,16 L14,12 L18,8.01 L17.99,8 H18 V2 H6 Z M16,16.5 V20 H8 V16.5 L12,12.5 L16,16.5 Z M12,11.5 L8,7.5 V4 H16 V7.5 L12,11.5 Z" />
+</vector>
