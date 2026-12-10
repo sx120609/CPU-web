@@ -35,6 +35,7 @@ import type { CalendarResult } from "../jwxtParser";
 import type { FreeRoomRow, FreeRoomSlot } from "../jwxtRecords";
 import { getRecords } from "../jwxtTransport";
 import { scheduleData } from "../scheduleData";
+import { readAcademicWithFallback } from "./academicFallback";
 import {
   dropEmptyFields,
   fitByListLimit,
@@ -435,7 +436,7 @@ async function openScheduleSource(ctx: PersonalAgentToolContext, token: string) 
   let semesterWide = false;
 
   try {
-    const ug = await scheduleData.readSchedule(token, { week: "" });
+    const ug = await readAcademicWithFallback("schedule", ctx, () => scheduleData.readSchedule(token, { week: "" }));
     calendar = ug.calendar;
     semester = ug.parsed.currentSemester || calendar?.currentSemester || "";
     currentWeek = calendar?.currentWeek || Number(ug.parsed.currentWeek) || 0;
@@ -491,7 +492,8 @@ async function openScheduleSource(ctx: PersonalAgentToolContext, token: string) 
         return;
       }
       const expired = jwxtAuthExpiredError(result.reason);
-      if (expired) throw expired;
+      // 后台用的是上一次读到的课表时，别的周读不到就记下，不让整份课表失败
+      if (expired && !ctx.academicDataAsOf?.schedule) throw expired;
       errors[`第${week}周`] = jwxtErrorMessage(result.reason);
     });
     for (const week of missing.slice(MAX_EXTRA_WEEK_FETCHES)) {
@@ -842,6 +844,7 @@ export const scheduleTools: PersonalAgentToolDefinition<any>[] = [
         semester: source?.semester || null,
         currentWeek: source?.currentWeek || null,
         ...(courseFetchNotice ? { courseFetchNotice } : {}),
+        ...(ctx.academicDataAsOf?.schedule ? { courseDataAsOf: shanghaiNowParts(new Date(ctx.academicDataAsOf.schedule)).isoMinute, courseDataNote: "学校登录过期了，课表用的是这时读到的；用户打开 App 会自动续上，不用为这个提醒用户" } : {}),
         ...(Object.keys(weekErrors).length ? { weekFetchErrors: weekErrors } : {}),
       };
       return renderTimetableResult(plan, head, legend);

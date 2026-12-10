@@ -444,7 +444,9 @@ export const nodeFeatures = (interactive: boolean, fullAccess = false, mcp = fal
   // 0.3.35 起：补丁改文件（工作文件夹里不要完全权限）、后台命令（要完全权限）、MCP（配了才报）
   "files.patch",
   ...(fullAccess ? ["system.bg"] : []),
-  ...(mcp ? ["mcp"] : [])
+  ...(mcp ? ["mcp"] : []),
+  // 0.3.36 起：学校登录过期时在主站标签里静默续上
+  "jwxt"
 ];
 
 /** browser.snapshot 给元素编的号：e1、e2…… */

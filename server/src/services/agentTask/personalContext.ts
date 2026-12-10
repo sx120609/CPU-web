@@ -34,6 +34,7 @@ export async function buildAgentPersonalContext(userId: number, schoolIdFallback
     retriedAfterRecover: true,
     blockedScopes: new Set<PersonalAgentScopeKey>(),
     needsManualJwxtReauth: false,
+    academicFallback: true,
     signal,
     now: new Date(),
   };

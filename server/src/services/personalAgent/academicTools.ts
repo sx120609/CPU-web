@@ -7,6 +7,7 @@ import { HttpError } from "../../utils/response";
 import { withCache } from "../cache";
 import { JWXT_SOURCE_CACHE_REVISION } from "../jwxtCacheKeys";
 import { loadStudentExams, type ClassScheduleSummary } from "../studentExams";
+import { readAcademicWithFallback } from "./academicFallback";
 import { classifyJwxtError, JWXT_AUTH_EXPIRED_CODE } from "../jwxtErrors";
 import {
   getGrades,
@@ -386,7 +387,9 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
         const today = shanghaiNowParts(ctx.now).date;
         const [examsSettled, midtermSettled, agendaSettled] = await Promise.allSettled([
           examsSupported
-            ? loadStudentExams({ token, schoolId: ctx.schoolId, userId: ctx.userId, semester })
+            ? (semester
+              ? loadStudentExams({ token, schoolId: ctx.schoolId, userId: ctx.userId, semester })
+              : readAcademicWithFallback("exams", ctx, () => loadStudentExams({ token, schoolId: ctx.schoolId, userId: ctx.userId, semester })))
             : Promise.resolve(null),
           wantMidterm
             ? withCache(
@@ -443,6 +446,7 @@ export const academicTools: PersonalAgentToolDefinition<any>[] = [
         return fitByListLimit((limit) => ({
           today,
           ...(Object.keys(errors).length ? { partialErrors: errors } : {}),
+          ...(ctx.academicDataAsOf?.exams ? { examDataAsOf: shanghaiNowParts(new Date(ctx.academicDataAsOf.exams)).isoMinute, examDataNote: "学校登录过期了，考试安排用的是这时读到的；用户打开 App 会自动续上，不用为这个提醒用户" } : {}),
           ...(examsSupported
             ? {
               upcomingExamsTotal: upcoming.length,

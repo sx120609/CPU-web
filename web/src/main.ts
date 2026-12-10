@@ -14,6 +14,7 @@ import { installNativeAgendaBridge } from "./utils/nativeAgendaBridge";
 import { installNativeDormBridge } from "./utils/nativeDormBridge";
 import { installNativeExamsBridge } from "@/utils/nativeExamsBridge";
 import {
+  getDesktopBridge,
   isAndroidNativeApp,
   isDesktopNativeApp,
   isFlutterNativeShell,
@@ -491,6 +492,14 @@ installNativeAgendaBridge(router);
 installNativeDormBridge(router);
 installNativeExamsBridge();
 installJwxtDataPrewarmTriggers();
+// 桌面端：拾小间在后台读到学校登录过期时，桌面端请这个页面用本机保存的教务账号静默续一次
+getDesktopBridge()?.node?.handleJwxtRecover?.(async () => {
+  const auth = useAuthStore();
+  if (!auth.isLoggedIn || auth.user?.studentSso === false) return false;
+  const jwxt = useJwxtStore();
+  jwxt.hydrate();
+  return jwxt.recoverSession().catch(() => false);
+});
 // 安卓小组件读 App 写的本地课表：退出登录、换账号时要删掉。只在支持的安卓壳里按需加载。
 if (typeof (window as any).CPUAndroid?.saveScheduleWidgetLocalDays === "function") {
   void import("./views/schedule/widgetLocalDays")

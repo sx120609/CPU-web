@@ -21,6 +21,21 @@ const surface = argumentValue("cpu-desktop-surface") === "assistant" ? "assistan
 // clientInfo.ts 的 getVersionCode 语义是整数，用主版本号
 const versionCode = Number.parseInt(versionName.split(".")[0] || "0", 10) || 0;
 
+// 拾小间在后台读到学校登录过期时，主进程请主站页面用本机保存的账号静默续一次。
+let jwxtRecoverHandler: (() => Promise<boolean>) | null = null;
+ipcRenderer.on("site:jwxt-recover", (_event, id: unknown) => {
+  const handler = jwxtRecoverHandler;
+  void (async () => {
+    let ok = false;
+    try {
+      ok = handler ? (await handler()) === true : false;
+    } catch {
+      ok = false;
+    }
+    ipcRenderer.send("site:jwxt-recover-done", id, ok);
+  })();
+});
+
 contextBridge.exposeInMainWorld("CPUDesktop", {
   platform: "desktop",
   getVersionName: () => versionName,
@@ -64,6 +79,10 @@ contextBridge.exposeInMainWorld("CPUDesktop", {
     },
     openWorkspace: () => {
       void ipcRenderer.invoke("site:node-open-workspace");
+    },
+    /** 页面登记“静默续上教务登录”的做法，主进程需要时调用。 */
+    handleJwxtRecover: (handler: () => Promise<boolean>) => {
+      jwxtRecoverHandler = typeof handler === "function" ? handler : null;
     },
     onState: (callback: (state: unknown) => void) => {
       const listener = (_event: unknown, state: unknown): void => callback(state);

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, session, shell, Tray, webContents } from "electron";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { FetchTextResult, isHostAllowed, parseHttpsUrl, parseWebUrl, UserScript } from "./shared";
@@ -2154,7 +2154,8 @@ if (!app.requestSingleInstanceLock()) {
         pushNodeStateToSite(state);
       },
       parentWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined),
-      browserHost: nodeBrowserHost
+      browserHost: nodeBrowserHost,
+      recoverJwxt: () => recoverJwxtInSite()
     });
     personalNode = node;
 
@@ -2174,6 +2175,30 @@ if (!app.requestSingleInstanceLock()) {
       ...(tabs?.contentsOfKind("site") ?? []),
       ...(tabs?.contentsOfKind("assistant") ?? [])
     ].filter((contents) => !contents.isDestroyed() && Boolean(asSiteUrl(contents.getURL())));
+    /* ---- 拾小间在后台读到学校登录过期：请一个已打开的主站页面静默续上 ---- */
+    // 只请一个页面（优先主站标签），同时登录两次学校会要验证码。
+    const jwxtRecoverWaiters = new Map<string, (ok: boolean) => void>();
+    ipcMain.on("site:jwxt-recover-done", (event, id: unknown, ok: unknown) => {
+      if (typeof id !== "string") return;
+      const kind = contentsKind.get(event.sender.id);
+      if (kind !== "site" && kind !== "assistant") return;
+      jwxtRecoverWaiters.get(id)?.(ok === true);
+    });
+    function recoverJwxtInSite(): Promise<boolean> {
+      const contents = sitePages()[0];
+      if (!contents) return Promise.resolve(false);
+      const id = randomUUID();
+      return new Promise<boolean>((resolve) => {
+        const finish = (ok: boolean) => {
+          clearTimeout(timer);
+          jwxtRecoverWaiters.delete(id);
+          resolve(ok);
+        };
+        const timer = setTimeout(() => finish(false), 40_000);
+        jwxtRecoverWaiters.set(id, finish);
+        contents.send("site:jwxt-recover", id);
+      });
+    }
     function pushNodeStateToSite(state: PersonalNodeState): void {
       const payload = siteNodeState(state);
       for (const contents of sitePages()) contents.send("site:node-state-changed", payload);

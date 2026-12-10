@@ -9,6 +9,7 @@ import { campusPlacesFor, campusWeather, planDayCommute, rainyOn, COMMUTE_MODE_N
 import { suggestCanteens } from "./canteenSuggest";
 import { patrolFor } from "./patrol";
 import { buildAgentPersonalContext } from "./personalContext";
+import { recoverJwxtViaNode } from "./jwxtNodeRecovery";
 import { deliverProactive, describeProactiveForPrompt, getProactivePrefs, kindEnabled, type ProactiveItem, type ProactiveKind } from "./proactive";
 import { commuteModeOf, earlyMinutesOf, getAgentProfile, noteDormFromElectric } from "./profile";
 
@@ -244,6 +245,8 @@ export type WatchSources = {
   electric: Record<string, any> | null;
   library: Record<string, any> | null;
   timetable: Record<string, any> | null;
+  /** 学校登录过期、课表或考试用的是上一次读到的：那份数据读到的时间。 */
+  academicAsOf?: number | null;
 };
 
 /** 一次读齐：成绩、考试、电费、借阅，和接下来 7 天的课表日程。各项互不影响，读不到的是 null。 */
@@ -256,7 +259,8 @@ async function readWatchSources(ctx: PersonalAgentToolContext): Promise<WatchSou
     hasJwxt ? runTool("life_library_status", {}, ctx) : Promise.resolve(null),
     runTool("schedule_my_timetable_and_agenda", { days: 7 }, ctx),
   ]);
-  return { hasJwxt, grades, exams, electric, library, timetable };
+  const asOf = [ctx.academicDataAsOf?.schedule, ctx.academicDataAsOf?.exams].filter((value): value is number => typeof value === "number");
+  return { hasJwxt, grades, exams, electric, library, timetable, academicAsOf: asOf.length ? Math.min(...asOf) : null };
 }
 
 // ---------- 拾间AI 首页的“今天” ----------
@@ -279,6 +283,12 @@ export type TodaySnapshot = {
   loans: Array<{ title: string; dueDate: string; days: number; renewLeft: number | null }>;
   /** 读不到的原因，给用户一句话 */
   notes: string[];
+  /**
+   * 教务数据的状态：fresh 刚读到；stale 学校登录过期，用的是上一次读到的（academicAsOf）；
+   * expired 学校登录过期且没有备用；none 没连过教务。过期都不用找用户：打开 App 会自动续上。
+   */
+  jwxt?: "fresh" | "stale" | "expired" | "none";
+  academicAsOf?: number;
   /** 出门、换楼、饭点（知道宿舍和教室在哪栋楼时才有），给模型看 */
   commute?: string[];
 };
@@ -289,6 +299,15 @@ const num = (value: unknown) => (typeof value === "number" && Number.isFinite(va
 function startOf(time: string) {
   const match = time.match(/(\d{1,2}):(\d{2})/u);
   return match ? `${match[1].padStart(2, "0")}:${match[2]}` : "";
+}
+
+/** 教务数据读得怎么样（见 TodaySnapshot.jwxt）。 */
+export function jwxtStatusOf(sources: WatchSources): NonNullable<TodaySnapshot["jwxt"]> {
+  const plan = Array.isArray(sources.timetable?.dailyPlan) ? sources.timetable!.dailyPlan as Array<Record<string, any>> : [];
+  const knowsCourses = plan.some((day) => Array.isArray(day.courses));
+  if (!sources.hasJwxt) return "none";
+  if (sources.academicAsOf) return "stale";
+  return !knowsCourses || sources.timetable?.courseFetchNotice ? "expired" : "fresh";
 }
 
 export function buildTodaySnapshot(sources: WatchSources, now: Date): TodaySnapshot {
@@ -339,9 +358,10 @@ export function buildTodaySnapshot(sources: WatchSources, now: Date): TodaySnaps
     .filter((item): item is { loan: Loan; days: number } => item.days !== null && item.days <= 7)
     .slice(0, 4)
     .map(({ loan, days }) => ({ title: text(loan.title), dueDate: text(loan.dueDate).slice(0, 10), days, renewLeft: typeof loan.renewLeft === "number" ? loan.renewLeft : null }));
+  const jwxt = jwxtStatusOf(sources);
   const notes: string[] = [];
-  if (!sources.hasJwxt) notes.push("还没连上教务，课表、考试和成绩读不到。打开一次课表页登录教务就好。");
-  else if (!knowsCourses || sources.timetable?.courseFetchNotice) notes.push("教务登录好像过期了，课表、考试和成绩读不到。去课表页重新登录一下。");
+  if (jwxt === "none") notes.push("还没连上教务，课表、考试和成绩读不到。打开一次课表页登录教务就好。");
+  else if (jwxt === "expired") notes.push("学校的登录过期了，课表和考试暂时读不到；打开一次课表页就会自动续上。");
   return {
     at: now.getTime(),
     date: today,
@@ -355,6 +375,8 @@ export function buildTodaySnapshot(sources: WatchSources, now: Date): TodaySnaps
     electric,
     loans,
     notes,
+    jwxt,
+    ...(sources.academicAsOf ? { academicAsOf: sources.academicAsOf } : {}),
   };
 }
 
@@ -521,10 +543,25 @@ async function watchOne(row: WatchRow, now: Date): Promise<TodaySnapshot | null>
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
   try {
-    const built = await buildAgentPersonalContext(row.userId, "", controller.signal);
+    let built = await buildAgentPersonalContext(row.userId, "", controller.signal);
     if (!built) return null;
     built.personal.now = now;
-    const sources = await readWatchSources(built.personal);
+    let sources = await readWatchSources(built.personal);
+    // 学校登录过期：电脑在线就让它续上，再读一遍
+    if (jwxtStatusOf(sources) !== "fresh" && built.personal.studentSso && await recoverJwxtViaNode(row.userId, now)) {
+      const retry = new AbortController();
+      const retryTimer = setTimeout(() => retry.abort(), 60_000);
+      try {
+        const again = await buildAgentPersonalContext(row.userId, "", retry.signal);
+        if (again) {
+          again.personal.now = now;
+          built = again;
+          sources = await readWatchSources(again.personal);
+        }
+      } finally {
+        clearTimeout(retryTimer);
+      }
+    }
     const previous = parseWatchState(row.watchState);
     const result = evaluateWatch(sources, previous, now);
     const snapshot = buildTodaySnapshot(sources, now);
@@ -810,7 +847,11 @@ const PAGE_WAIT_MS = 9_000;
 
 
 /** 拾间AI 首页要的：“主动找我”开没开、今天的快照、最近替你做的事。 */
-export async function getAssistantToday(userId: number, now = new Date()) {
+/** 网页刚把教务登录续上时要的“马上重查”，同一个人隔这么久才认一次。 */
+const FORCED_REFRESH_GAP_MS = 2 * 60_000;
+const forcedRefreshAt = new Map<number, number>();
+
+export async function getAssistantToday(userId: number, now = new Date(), options: { refresh?: boolean } = {}) {
   const [row, recent] = await Promise.all([
     prisma.agentWatch.findUnique({ where: { userId }, select: { userId: true, enabled: true, watchState: true, watchedAt: true, snapshot: true, level: true, useModel: true } }),
     prisma.notification.findMany({
@@ -823,7 +864,9 @@ export async function getAssistantToday(userId: number, now = new Date()) {
   let snapshot = row?.enabled ? parseSnapshot(row.snapshot) : null;
   let refreshing = false;
   let checkedAt = row?.watchedAt ? row.watchedAt.getTime() : null;
-  if (row?.enabled && (!row.watchedAt || now.getTime() - row.watchedAt.getTime() > PAGE_REFRESH_MS)) {
+  const forced = Boolean(options.refresh) && now.getTime() - (forcedRefreshAt.get(userId) ?? 0) > FORCED_REFRESH_GAP_MS;
+  if (forced) forcedRefreshAt.set(userId, now.getTime());
+  if (row?.enabled && (forced || !row.watchedAt || now.getTime() - row.watchedAt.getTime() > PAGE_REFRESH_MS)) {
     const run = watchOne(row, now).catch((error) => {
       console.warn("[agent-watch] page refresh failed", userId, error instanceof Error ? error.message : error);
       return null;

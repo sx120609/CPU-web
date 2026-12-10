@@ -34,7 +34,11 @@ export function describeSnapshotForWake(snapshot: TodaySnapshot | null) {
     考试: snapshot.exams.map((exam) => `${addDays(snapshot.date, exam.daysUntil)} ${exam.examTime} ${exam.courseName}${exam.location ? ` @${exam.location}` : ""}${exam.seat ? ` 座位 ${exam.seat}` : ""}`),
     电费: snapshot.electric ? `${snapshot.electric.dorm} 余额 ${snapshot.electric.balance ?? "?"} 元${snapshot.electric.low ? "（偏低）" : ""}` : "读不到",
     借阅: snapshot.loans.map((loan) => `《${loan.title}》${loan.dueDate} 到期${typeof loan.renewLeft === "number" && loan.renewLeft > 0 ? "，可续借" : ""}`),
-    读不到的原因: snapshot.notes,
+    ...(snapshot.jwxt === "stale" && snapshot.academicAsOf
+      ? { 教务数据: `学校登录过期了，课表和考试用的是 ${shanghaiNowParts(new Date(snapshot.academicAsOf)).date} ${shanghaiNowParts(new Date(snapshot.academicAsOf)).time.slice(0, 5)} 读到的` }
+      : snapshot.jwxt === "expired" || snapshot.jwxt === "none" || (!snapshot.jwxt && snapshot.notes.length)
+        ? { 教务数据: "暂时读不到（学校登录过期或还没连教务）" }
+        : {}),
     ...(snapshot.commute?.length ? { 出门和换楼: snapshot.commute } : {}),
   };
   return JSON.stringify(data, null, 1);
@@ -58,7 +62,7 @@ export function buildWakePrompt(input: WakeInput & { brandName: string; nickname
     "- 再看时间和安排：现在是不是到了该提醒的时候（比如课前二十分钟、出门前、前一晚）。还没到就别现在说，把下次醒来定在那个时候之前一点。",
     "- 【最近发过的】里说过、而且没有变化的事不再说。宁可少说，不要刷屏。",
     "- 夜里 23:00 到早上 6:30 不会醒，也不会发。",
-    "- 数据读不到（比如教务登录过期导致课表读不到）：只在影响明天安排时提醒一句去课表页重新登录，不要天天说。",
+    "- 教务登录过期、课表或考试读不到：这不是你要告诉用户的事，一个字都别提（用户打开 App 时会自动续上）。用的是之前读到的课表就照常按它提醒；什么都读不到就只说别的事。",
     "",
     "【消息怎么写】",
     "- 一条消息一件事或一组相关的事。标题一句话点明最要紧的，正文写清时间、地点和要做什么，像朋友提醒你一样自然，不写“温馨提示”“请注意”这类套话。",

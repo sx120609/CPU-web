@@ -28,6 +28,7 @@ import {
 import { scheduleData } from "../services/scheduleData";
 import { loadScheduleWidgetData } from "../services/scheduleWidgetData";
 import { scheduleWidgetSessions } from "../services/scheduleWidgetSession";
+import { rememberAcademic } from "../services/personalAgent/academicFallback";
 import { refreshScheduleWidget } from "../services/scheduleWidgetRefresh";
 import {
   parseGraduateSchedule,
@@ -745,6 +746,8 @@ jwxtRouter.get("/schedule", authOptional, async (req, res, next) => {
         const latest = await scheduleWidgetSessions.latest(userId);
         if (latest?.token !== t) await scheduleWidgetSessions.rememberAuthorizedSession(userId, t);
         await warmUserWidgetCache(userId, t);
+        // 拾小间在后台读时学校登录多半过期了，记下这份当备用（只替开着拾小间的人记）
+        if (!semester && !week) await rememberAcademic("schedule", userId, data);
       })().catch(() => { console.warn("[schedule-widget] 页面课表已读取，小组件缓存同步暂时失败"); });
     }
     res.setHeader("Cache-Control", "private, no-store");
@@ -823,6 +826,7 @@ jwxtRouter.get("/exams", authOptional, async (req: any, res, next) => {
       groups: parseGroupParams(req.query.group),
       refresh: req.query.refresh === "1" || req.query.refresh === "true",
     });
+    if (req.user && !semester && !type) void rememberAcademic("exams", req.user.userId, parsed);
     // 按班级的部分会随选择变化，浏览器只短暂缓存。
     res.setHeader("Cache-Control", parsed.classSchedule ? "private, max-age=60" : "private, max-age=1800, stale-while-revalidate=604800");
     ok(res, { parsed, source: parsed.source });

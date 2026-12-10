@@ -604,7 +604,7 @@ searchRouter.get(
   securityRateLimit("campus-assistant-history", 30, 60_000),
   async (req, res, next) => {
     try {
-      const today = await getAssistantToday(req.user!.userId);
+      const today = await getAssistantToday(req.user!.userId, new Date(), { refresh: req.query.refresh === "1" });
       res.setHeader("Cache-Control", "private, no-store");
       ok(res, today);
     } catch (error) {

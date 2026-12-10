@@ -415,6 +415,7 @@ import { compressImageFile } from "@/utils/imageUpload";
 import { openImageGallery } from "@/utils/imageViewer";
 import { renderMarkdown } from "@/utils/markdown";
 import { normalizeAiTextControlEscapes } from "@/utils/markdownNormalize";
+import { recoverJwxtForToday } from "./assistantTodayJwxt";
 
 // 机理的引擎和播放器只在真的要画机理时才下载
 const ChemAnswer = defineAsyncComponent(() => import("@/views/search/chem/ChemAnswer.vue"));
@@ -775,7 +776,10 @@ async function loadToday(force = false) {
   if (!force && Date.now() - todayLoadedAt < 5 * 60_000) return;
   todayLoadedAt = Date.now();
   try {
-    today.value = await searchApi.assistantToday({ suppressErrorMessage: true, suppressAuthMessage: true, suppressAuthRedirect: true });
+    const quietOptions = { suppressErrorMessage: true, suppressAuthMessage: true, suppressAuthRedirect: true };
+    today.value = await searchApi.assistantToday(quietOptions);
+    // 学校登录过期：在这儿静默续上，再让拾小间重查一遍
+    if (await recoverJwxtForToday(today.value)) today.value = await searchApi.assistantToday(quietOptions, true);
     // 后台还在查：过一会儿再拿一次
     if (today.value.watch.refreshing) window.setTimeout(() => { void loadToday(true); }, 12_000);
   } catch {

@@ -24,6 +24,7 @@ import { DocumentTextError, extractDocumentText } from "./docText";
 import type { AgentTaskScheduleView } from "./schedules";
 import { ServerWebError, serverFetch, serverOpenPage, serverSearch, type ServerPage } from "./serverWeb";
 import { readAgentSkill } from "./skills";
+import { latestJwxtToken, recoverJwxtViaNode } from "./jwxtNodeRecovery";
 
 /**
  * 任务里能用的工具：个人模式原有的站内工具（照原来的分项授权），加上经由用户电脑上的拾间节点
@@ -920,11 +921,20 @@ const SITE_TASK_TOOLS: AgentTaskTool<any>[] = ALL_PERSONAL_AGENT_TOOLS.map((tool
   site: true,
   async execute(args: unknown, ctx: AgentTaskToolContext) {
     try {
-      return await tool.execute(args as never, ctx.personal);
+      const result = await tool.execute(args as never, ctx.personal) as Record<string, unknown> | null;
+      // 学校登录过期：电脑上的拾间节点在线就让它续上，再读一次
+      if (result?.errorCode === "JWXT_REAUTH_NEEDED" && ctx.personal.studentSso && await recoverJwxtViaNode(ctx.personal.userId)) {
+        const token = await latestJwxtToken(ctx.personal.userId);
+        if (token) {
+          ctx.personal.jwxtToken = token;
+          return await tool.execute(args as never, ctx.personal);
+        }
+      }
+      return result;
     } catch (error) {
       // 任务在后台跑，没法弹窗让用户重新登录教务：当成这项数据暂时取不到
       if (error instanceof JwxtReauthRequiredError) {
-        return { ok: false, errorCode: "JWXT_REAUTH_NEEDED", message: "学校教务的登录已过期，这项数据现在取不到；请在成果里提醒用户到课表页重新登录教务后再试" };
+        return { ok: false, errorCode: "JWXT_REAUTH_NEEDED", message: "学校的登录过期了，这项教务数据现在取不到；用户打开一次 App 或课表页就会自动续上，需要的话在成果里说一句即可" };
       }
       throw error;
     }

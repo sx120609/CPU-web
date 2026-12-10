@@ -166,6 +166,7 @@ import SjIcon from "./SjIcon.vue";
 import AssistantToday from "./AssistantToday.vue";
 import XiaojianMark from "./XiaojianMark.vue";
 import AgentApprovals from "./AgentApprovals.vue";
+import { recoverJwxtForToday } from "./assistantTodayJwxt";
 
 const props = defineProps<{
   docked?: boolean;
@@ -287,8 +288,11 @@ async function load() {
   if (value.pending && (value.pending.status === "queued" || value.pending.status === "running") && !follow) startFollow(value.pending.id);
 }
 
-async function loadToday() {
+async function loadToday(again = false) {
   today.value = await searchApi.assistantToday(quiet).catch(() => today.value);
+  // 学校登录过期：在这儿静默续上，再让拾小间重查一遍
+  if (await recoverJwxtForToday(today.value)) today.value = await searchApi.assistantToday(quiet, true).catch(() => today.value);
+  if (today.value?.watch.refreshing && !again) window.setTimeout(() => { void loadToday(true); }, 12_000);
 }
 
 async function reload() {

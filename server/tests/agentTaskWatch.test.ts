@@ -120,6 +120,19 @@ test("今天：只留今明两天，两周内的考试，七天内到期的书",
   const offline = buildTodaySnapshot(sources({ hasJwxt: false, timetable: { ok: true, dailyPlan: [] } }), new Date("2026-12-07T02:00:00Z"));
   assert.equal(offline.week, null);
   assert.match(offline.notes[0], /还没连上教务/u);
+  assert.equal(offline.jwxt, "none");
+  assert.equal(snapshot.jwxt, "fresh");
+
+  // 学校登录过期但有上一次读到的课表：照常用，不算读不到，也不催用户
+  const stale = buildTodaySnapshot(sources({ academicAsOf: Date.parse("2026-12-06T12:00:00Z") }), new Date("2026-12-07T02:00:00Z"));
+  assert.equal(stale.jwxt, "stale");
+  assert.deepEqual(stale.notes, []);
+  assert.equal(stale.days[0].courses.length, 1);
+
+  // 什么都读不到：说一句会自动续上，不叫用户去重新登录
+  const expired = buildTodaySnapshot(sources({ timetable: { ok: true, dailyPlan: [], courseFetchNotice: "x" } }), new Date("2026-12-07T02:00:00Z"));
+  assert.equal(expired.jwxt, "expired");
+  assert.doesNotMatch(expired.notes.join(""), /重新登录/u);
 });
 
 test("盯着：同一件事只提醒一次，电费回到正常后再低会再提醒", () => {
@@ -191,6 +204,8 @@ test("主动找我：给模型的提示带上主动程度、新情况和考试�
       electric: null,
       loans: [],
       notes: [],
+      jwxt: "stale",
+      academicAsOf: Date.parse("2026-12-06T12:30:00Z"),
     },
     pending: [{ key: "grade:x", kind: "grade", title: "成绩出了：药理学", content: "药理学：92", link: "/jwxt" }],
     note: "",
@@ -210,4 +225,8 @@ test("主动找我：给模型的提示带上主动程度、新情况和考试�
   assert.match(prompt.user, /成绩出了：药理学/u);
   assert.match(prompt.user, /2026-12-09 09:00-11:00 药物化学/u);
   assert.match(prompt.user, /13:30-15:10 药剂学 @E104/u);
+  // 学校登录过期不是要告诉用户的事
+  assert.match(prompt.user, /2026-12-06 20:30 读到的/u);
+  assert.match(prompt.system, /一个字都别提/u);
+  assert.doesNotMatch(prompt.system + prompt.user, /重新登录/u);
 });

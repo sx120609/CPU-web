@@ -305,6 +305,8 @@ export type DesktopNodeBridge = {
   showBrowser: () => void;
   openWorkspace: () => void;
   onState: (callback: (state: DesktopNodeState) => void) => () => void;
+  /** 0.3.36 起：登记“静默续上教务登录”的做法，拾小间在后台读到学校登录过期时桌面端会调用 */
+  handleJwxtRecover?: (handler: () => Promise<boolean>) => void;
 };
 
 // surface 往下的字段是新版桌面端才有的，旧版没有，用之前都要逐个判断。

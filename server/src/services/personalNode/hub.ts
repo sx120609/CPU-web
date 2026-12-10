@@ -22,6 +22,7 @@ import { onDeploymentDrain } from "../../utils/deploymentDrain";
 const HEARTBEAT_MS = 20_000;
 const DEFAULT_TIMEOUT_MS: Record<PersonalNodeAction, number> = {
   "browser.open": 50_000,
+  "jwxt.recover": 45_000,
   "browser.read": 20_000,
   "browser.links": 20_000,
   "files.write": 20_000,

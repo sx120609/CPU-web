@@ -330,6 +330,9 @@ export interface AssistantTodaySnapshot {
   electric: { balance: number | null; remainKwh: number | null; low: boolean; dorm: string } | null;
   loans: Array<{ title: string; dueDate: string; days: number; renewLeft: number | null }>;
   notes: string[];
+  /** 教务数据：fresh 刚读到；stale 学校登录过期、用的是 academicAsOf 时读到的；expired 读不到；none 没连教务 */
+  jwxt?: "fresh" | "stale" | "expired" | "none";
+  academicAsOf?: number;
 }
 
 export interface AssistantToday {
@@ -369,8 +372,8 @@ export const searchApi = {
     history: CampusAssistantMessage[],
     options: CampusAssistantStreamOptions,
   ) => streamAssistant(message, history, options),
-  assistantToday: (options?: RequestOptions) =>
-    request.get<AssistantToday>("/search/assistant/today", undefined, { ...options, cacheTtlMs: 0 }),
+  assistantToday: (options?: RequestOptions, refresh = false) =>
+    request.get<AssistantToday>("/search/assistant/today", refresh ? { refresh: "1" } : undefined, { ...options, cacheTtlMs: 0 }),
   setAssistantWatch: (enabled: boolean, options?: RequestOptions) =>
     request.put<{ watch: { enabled: boolean } }>("/search/assistant/watch", { enabled }, options),
   getPersonalAgentState: (options?: RequestOptions) =>

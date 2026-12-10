@@ -31,6 +31,10 @@ export interface PersonalAgentToolContext {
   blockedScopes: Set<PersonalAgentScopeKey>;
   /** 本轮因教务未登录或静默恢复失败而需要提示用户手动授权。 */
   needsManualJwxtReauth: boolean;
+  /** 后台读（拾小间、任务）：学校登录过期时改用上一次读到的课表、考试（academicFallback.ts）。 */
+  academicFallback?: boolean;
+  /** 用了上一次读到的数据时，那份数据读到的时间。 */
+  academicDataAsOf?: { schedule?: number; exams?: number };
   signal?: AbortSignal;
   now: Date;
 }

@@ -11,7 +11,7 @@ import { z } from "zod";
 export const PERSONAL_NODE_PROTOCOL_VERSION = 1;
 
 /** 协议号不变的前提下后加的能力；节点握手时报出自己会哪些，主站只派它会的。 */
-export const PERSONAL_NODE_FEATURES = ["browser.read", "files", "browser.act", "files.download", "files.binary", "system", "files.patch", "system.bg", "mcp"] as const;
+export const PERSONAL_NODE_FEATURES = ["browser.read", "files", "browser.act", "files.download", "files.binary", "system", "files.patch", "system.bg", "mcp", "jwxt"] as const;
 export type PersonalNodeFeature = typeof PERSONAL_NODE_FEATURES[number];
 /** 节点会 system.* 但用户没打开“完全权限”时报这一项，好跟“桌面端太旧”分开说。 */
 export const PERSONAL_NODE_SYSTEM_AVAILABLE = "system.available";
@@ -144,6 +144,8 @@ export type PersonalNodeActionMap = {
     input: Record<string, never>;
     output: { servers: Array<{ name: string; ok: boolean; error?: string; tools: Array<{ name: string; description: string; inputSchema: unknown }> }> };
   };
+  /** 0.3.36 起：在主站标签里用本机保存的教务账号把学校登录续上（拾小间在后台读到过期时用）。 */
+  "jwxt.recover": { input: Record<string, never>; output: { recovered: boolean } };
   "mcp.call": {
     input: { server: string; tool: string; args: Record<string, unknown> };
     output: { isError: boolean; content: string; truncated: boolean };
@@ -177,6 +179,7 @@ export const PERSONAL_NODE_ACTION_FEATURE: Record<PersonalNodeAction, PersonalNo
   "system.stop": "system.bg",
   "mcp.list": "mcp",
   "mcp.call": "mcp",
+  "jwxt.recover": "jwxt",
 };
 
 /** system.run 一次最多等这么久（秒），和桌面端的上限一致。 */

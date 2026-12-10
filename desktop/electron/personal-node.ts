@@ -109,6 +109,8 @@ export type PersonalNodeDeps = {
   onChange: (state: PersonalNodeState) => void;
   parentWindow: () => BrowserWindow | undefined;
   browserHost: NodeBrowserHost;
+  /** 让已打开的主站页面用本机保存的教务账号静默续上学校登录；续上返回 true。 */
+  recoverJwxt: () => Promise<boolean>;
 };
 
 export type PersonalNodeService = {
@@ -536,7 +538,8 @@ const ACTION_TEXT: Record<string, string> = {
   "system.poll": "看后台命令输出",
   "system.stop": "停掉后台命令",
   "mcp.list": "看 MCP 工具",
-  "mcp.call": "调用 MCP 工具"
+  "mcp.call": "调用 MCP 工具",
+  "jwxt.recover": "续上学校登录"
 };
 
 const cancelled = (): NodeActionError => new NodeActionError("NODE_CANCELLED", "已取消");
@@ -1400,6 +1403,7 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
       }
       case "mcp.list": await ensureMcpLoaded(); return mcp.list();
       case "mcp.call": await ensureMcpLoaded(); return mcp.call(input);
+      case "jwxt.recover": return { recovered: await deps.recoverJwxt() };
       default: throw new NodeActionError("NODE_UNSUPPORTED", "这个版本的桌面端还不会这个操作，请更新");
     }
   };
@@ -1407,6 +1411,13 @@ export const createPersonalNode = (deps: PersonalNodeDeps): PersonalNodeService 
   // 浏览器只有一个，指令一条一条来
   const execute = (action: string, rawInput: unknown, signal: AbortSignal): Promise<unknown> => {
     const input = (rawInput && typeof rawInput === "object" ? rawInput : {}) as Record<string, unknown>;
+    // 续学校登录不碰 AI 浏览器，也不用排在任务的长命令后面
+    if (action === "jwxt.recover") {
+      return run(action, input, signal).then(
+        (output) => { note(describe(action, input), true); return output; },
+        (error: unknown) => { note(describe(action, input), false); throw error; }
+      );
+    }
     const usesBrowser = action.startsWith("browser.");
     const task = queue.then(async () => {
       if (usesBrowser) markBusy(describe(action, input));
