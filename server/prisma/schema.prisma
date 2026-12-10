@@ -212,6 +212,8 @@ model User {
   greedyNailongAchievements    GreedyNailongAchievement[]
   yaodaMinesAttempts           YaodaMinesAttempt[]
   yaodaMinesAchievements       YaodaMinesAchievement[]
+  luckyDrawTickets             LuckyDrawTicket[]
+  luckyDrawWins                LuckyDrawWinner[]
   blocksOwned                  UserBlock[]                   @relation("BlockOwner")
   blocksReceived               UserBlock[]                   @relation("BlockTarget")
   treeholeStaff                TreeholeStaff?
@@ -3847,4 +3849,136 @@ model LearningAnswerAppeal {
 
   @@unique([cacheId, userId])
   @@index([userId, createdAt])
+}
+
+/// 站内抽奖活动：活动期间在拾间里做几件小事、扫校园打卡点，各领一个抽奖码，到点由后台开奖。
+/// 任务怎么判定完成见 services/luckyDraw/tasks.ts，开奖算法见 services/luckyDraw/draw.ts。
+model LuckyDrawCampaign {
+  id                Int       @id @default(autoincrement())
+  /// 网址里的名字：/campaign/<slug>
+  slug              String    @unique
+  title             String
+  /// 标题下面的一两句话
+  summary           String    @default("")
+  /// 活动规则全文，按段落显示
+  rules             String    @default("")
+  /// draft：只有管理员看得到；published：公开；drawn：已开奖
+  status            String    @default("draft")
+  startsAt          DateTime
+  endsAt            DateTime
+  /// 开奖时间：到点后管理员在后台点“开奖”，页面在此之前显示倒计时
+  drawAt            DateTime
+  /// 中奖后几天内填写领奖信息，过期可以补抽
+  claimDays         Int       @default(7)
+  /// 开启的任务，JSON 字符串数组（见 LUCKY_DRAW_TASKS）
+  tasks             String    @default("[]")
+  /// 只对这些学校开放，JSON 字符串数组；空数组为所有学校
+  schoolIds         String    @default("[]")
+  /// 集满这么多个打卡点再多送一个码；0 不送
+  checkpointBonusAt Int       @default(0)
+  /// 每人最多拿多少个码
+  maxTicketsPerUser Int       @default(20)
+  /// 开奖用的随机种子、参与码总数和码表摘要，开奖后公开，可据此复核
+  drawSeed          String?
+  drawTicketCount   Int?
+  drawListHash      String?
+  drawnAt           DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  prizes      LuckyDrawPrize[]
+  checkpoints LuckyDrawCheckpoint[]
+  tickets     LuckyDrawTicket[]
+  winners     LuckyDrawWinner[]
+
+  @@index([status, startsAt])
+}
+
+model LuckyDrawPrize {
+  id         Int     @id @default(autoincrement())
+  campaignId Int
+  /// 1 一等奖、2 二等奖……开奖时从小到大依次抽
+  rank       Int
+  name       String
+  quantity   Int
+  /// 奖品说明（规格、使用期限等）
+  note       String  @default("")
+  imageUrl   String?
+
+  campaign LuckyDrawCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  winners  LuckyDrawWinner[]
+
+  @@index([campaignId, rank])
+}
+
+/// 线下打卡点（如立牌）：旁边贴一张带二维码的卡片，扫码打开 /campaign/<slug>?spot=<token> 即打卡。
+model LuckyDrawCheckpoint {
+  id         Int      @id @default(autoincrement())
+  campaignId Int
+  name       String
+  /// 在哪里，例如“图书馆一楼大厅”
+  place      String   @default("")
+  /// 只给这所学校的同学看；为空时所有人都看得到
+  schoolId   String?
+  token      String   @unique
+  enabled    Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  campaign LuckyDrawCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, sortOrder])
+}
+
+/// 一个抽奖码。来源 source 是任务名（如 "task:schedule"）或打卡点（"spot:<id>"），每人每个来源只有一个。
+model LuckyDrawTicket {
+  id         Int      @id @default(autoincrement())
+  campaignId Int
+  userId     Int
+  source     String
+  /// 给人看的码，例如 "7K3Q9A"
+  code       String
+  createdAt  DateTime @default(now())
+
+  campaign LuckyDrawCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  winner   LuckyDrawWinner?
+
+  @@unique([campaignId, userId, source])
+  @@unique([campaignId, code])
+  @@index([campaignId, id])
+  @@index([userId])
+}
+
+/// 中奖记录。领奖信息只为发奖用：标记已发放时清掉电话和地址。
+model LuckyDrawWinner {
+  id               Int       @id @default(autoincrement())
+  campaignId       Int
+  prizeId          Int
+  userId           Int
+  ticketId         Int       @unique
+  /// 第几次抽出（补抽的往后排），复核开奖时用
+  drawIndex        Int
+  /// pending 待填信息；submitted 已填待发；delivered 已发放；forfeited 过期或放弃，已补抽
+  status           String    @default("pending")
+  /// mail 寄送；pickup 线下领取
+  claimMethod      String?
+  recipientName    String?
+  recipientPhone   String?
+  recipientAddress String?
+  claimNote        String?
+  submittedAt      DateTime?
+  deliveredAt      DateTime?
+  /// 发放备注（快递单号、领取时间地点），中奖人能看到
+  deliveryNote     String?
+  createdAt        DateTime  @default(now())
+
+  campaign LuckyDrawCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  prize    LuckyDrawPrize    @relation(fields: [prizeId], references: [id], onDelete: Cascade)
+  ticket   LuckyDrawTicket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([campaignId, status])
+  @@index([userId])
 }

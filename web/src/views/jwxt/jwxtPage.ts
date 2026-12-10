@@ -224,6 +224,14 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     loadCurrentTab(false);
   }
 
+  // 站内链接（如活动页的任务）用 ?tab=exams 直接打开考试标签；本校有、并且教务数据可用时才切过去。
+  let wantsExamsTab = route.query.tab === "exams";
+  watch(showExamsTab, (visible) => {
+    if (!wantsExamsTab || !visible || disposed) return;
+    wantsExamsTab = false;
+    tab.value = "exams";
+  }, { immediate: true });
+
   // 布局切换（课表标签出现或消失）时保留登录表单和已加载的数据，只校正当前标签。
   watch(showScheduleTab, () => {
     if (disposed) return;

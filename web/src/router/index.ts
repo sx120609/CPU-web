@@ -293,6 +293,8 @@ export const router = createRouter({
           meta: { title: "拾小间", fullHeightContent: true, chatPage: true, nativeChrome: "page" },
         },
         { path: "changelog", name: "changelog", component: () => import("@/views/changelog/Index.vue"), meta: { title: "更新日志", public: true } },
+        // 抽奖活动：推文放短地址 /campaign（自动换成当前活动），打卡点二维码是 /campaign/<名字>?spot=<口令>。
+        { path: "campaign/:slug?", name: "campaign", component: () => import("@/views/campaign/Index.vue"), meta: { title: "活动", public: true } },
         { path: "download", name: "download", component: () => import("@/views/Download.vue"), meta: { title: "客户端下载", public: true } },
         { path: "downloads", redirect: "/download" },
         {

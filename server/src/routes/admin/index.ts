@@ -174,6 +174,7 @@ import { fetchAiModelCatalog } from "../../services/aiModelCatalog";
 import { getAiRoutingState, loadAiServiceTraffic, probeAiService, saveAiRouting, testAiRoute } from "../../services/aiRouting";
 import { forumAdsAdminRouter } from "./forumAds";
 import { vipGiftCodesAdminRouter } from "./vipGiftCodes";
+import { luckyDrawAdminRouter } from "./luckyDraw";
 import { wechatAdminRouter } from "./wechat";
 import { forumReportAdminRouter } from "../forumReport";
 import { profileReviewAdminRouter } from "../profileReview";
@@ -193,6 +194,7 @@ import { getSchoolModuleStates, saveSchoolModuleOverrides } from "../../schools/
 export const adminRouter = Router();
 adminRouter.use("/forum-ads", forumAdsAdminRouter);
 adminRouter.use("/vip-gift-codes", vipGiftCodesAdminRouter);
+adminRouter.use("/lucky-draws", luckyDrawAdminRouter);
 adminRouter.use("/forum-reports", modOrAbove, forumReportAdminRouter);
 adminRouter.use("/profile-reviews", modOrAbove, profileReviewAdminRouter);
 adminRouter.use("/account-verifications", modOrAbove, accountVerificationAdminRouter);

@@ -139,6 +139,9 @@ async function eraseAccountData(tx: Prisma.TransactionClient, userId: number, pa
   await tx.courseRating.deleteMany({ where: { authorId: userId } });
   await tx.learningAnswerAppeal.deleteMany({ where: { userId } });
   // iOS 实时活动：推送令牌、推送计划（含情侣对方的课程）
+  // 抽奖：没开奖的活动收回抽奖码；已开奖的码留着，名单和复核要用，只清掉领奖时填的联系方式。
+  await tx.luckyDrawTicket.deleteMany({ where: { userId, winner: null, campaign: { status: { not: "drawn" } } } });
+  await tx.luckyDrawWinner.updateMany({ where: { userId }, data: { recipientName: null, recipientPhone: null, recipientAddress: null, claimNote: null } });
   await tx.liveActivityDevice.deleteMany({ where: { userId } });
   await tx.liveActivityRegistration.deleteMany({ where: { userId } });
   // 鸿蒙课程实况窗：推送令牌和加密的课程计划

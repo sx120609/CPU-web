@@ -106,6 +106,7 @@
       <el-tab-pane name="announcements" v-if="auth.isAdmin"><template #label><AppIcon name="announcement" /> 公告</template><AnnouncementsPane v-if="tab === 'announcements'" /></el-tab-pane>
       <el-tab-pane name="forum-ads" v-if="auth.isAdmin"><template #label><AppIcon name="promotion" /> 论坛广告</template><ForumAdsPane v-if="tab === 'forum-ads'" /></el-tab-pane>
       <el-tab-pane name="vip-gift-codes" v-if="isPlatformAdmin"><template #label><AppIcon name="gift" /> VIP 礼品码</template><VipGiftCodesPane v-if="tab === 'vip-gift-codes'" /></el-tab-pane>
+      <el-tab-pane name="lucky-draw" v-if="isPlatformAdmin"><template #label><AppIcon name="gift" /> 抽奖活动</template><LuckyDrawPane v-if="tab === 'lucky-draw'" /></el-tab-pane>
       <el-tab-pane name="epay" v-if="isPlatformAdmin"><template #label><AppIcon name="card" /> 支付对接</template><EpayPane v-if="tab === 'epay'" /></el-tab-pane>
       <el-tab-pane name="sponsor" v-if="isPlatformAdmin"><template #label><AppIcon name="star" /> 赞助</template><SponsorPane v-if="tab === 'sponsor'" /></el-tab-pane>
       <el-tab-pane name="wechat" v-if="isPlatformAdmin"><template #label><AppIcon name="forum" /> 微信服务号</template><WechatServicePane v-if="tab === 'wechat'" /></el-tab-pane>
@@ -151,6 +152,7 @@ const ApnsPane = defineAsyncComponent(() => import("./ApnsPane.vue"));
 const AnnouncementsPane = defineAsyncComponent(() => import("./AnnouncementsPane.vue"));
 const ForumAdsPane = defineAsyncComponent(() => import("./ForumAdsPane.vue"));
 const VipGiftCodesPane = defineAsyncComponent(() => import("./VipGiftCodesPane.vue"));
+const LuckyDrawPane = defineAsyncComponent(() => import("./LuckyDrawPane.vue"));
 const EpayPane = defineAsyncComponent(() => import("./EpayPane.vue"));
 const SponsorPane = defineAsyncComponent(() => import("./SponsorPane.vue"));
 const WechatServicePane = defineAsyncComponent(() => import("./WechatServicePane.vue"));
@@ -206,7 +208,7 @@ function switchManagedSchool(value: string) {
   // 各个面板各自缓存了数据，整页重新载入最稳。
   window.location.reload();
 }
-const PLATFORM_ADMIN_TABS = new Set(["navigation", "feeds", "jwxt-agents", "apns", "announcements", "vip-gift-codes", "epay", "sponsor", "wechat", "ai", "deployment", "database", "ios-clients", "android-clients", "harmony-clients", "desktop-installs", "cloud-usage", "media-storage", "filestore-settings", "features"]);
+const PLATFORM_ADMIN_TABS = new Set(["navigation", "feeds", "jwxt-agents", "apns", "announcements", "vip-gift-codes", "lucky-draw", "epay", "sponsor", "wechat", "ai", "deployment", "database", "ios-clients", "android-clients", "harmony-clients", "desktop-installs", "cloud-usage", "media-storage", "filestore-settings", "features"]);
 
 function allowedAdminTab(value: string) {
   if (PLATFORM_ADMIN_TABS.has(value)) return isPlatformAdmin.value;

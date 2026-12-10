@@ -55,6 +55,8 @@ import { coupleRouter } from "./couple";
 import { dormRouter } from "./dorm";
 import { nextSyncRouter } from "./nextSync";
 import { treeholeRouter } from "./treehole";
+import { luckyDrawRouter } from "./luckyDraw";
+import { observeLuckyDrawRequest } from "../services/luckyDraw/service";
 
 export const router = Router();
 export const apiAdmissionPaths: string[] = [];
@@ -82,6 +84,20 @@ function jwxtErrorMapper(error: unknown, req: Request, res: Response, next: Next
   }
   next(mapped);
 }
+
+/**
+ * 抽奖活动的任务（打开课表、看考试、问拾间AI、加日程）以接口请求成功为准：请求结束后对照
+ * services/luckyDraw/tasks.ts 的表发码。绝大多数请求不对应任何任务，在查库前就返回。
+ */
+router.use((req, res, next) => {
+  res.on("finish", () => {
+    if (res.statusCode >= 300 || !req.user) return;
+    const path = (req.originalUrl.split("?")[0] || "").replace(/^\/api(?=\/)/u, "");
+    void observeLuckyDrawRequest({ method: req.method, path, userId: req.user.userId, schoolId: req.user.schoolId })
+      .catch((error) => console.warn("[lucky-draw] task check failed", error instanceof Error ? error.message : error));
+  });
+  next();
+});
 
 function mount(path: string, ...handlers: RequestHandler[]) {
   apiAdmissionPaths.push('/api' + path);
@@ -127,6 +143,7 @@ mount("/course-bot", authRequired, courseBotRouter);
 mount("/lost-found", lostFoundRouter);
 mount("/integrations", integrationsRouter);
 mount("/oauth", oauthRouter);
+mount("/campaigns", authOptional, luckyDrawRouter);
 
 // 教务代登录：begin-login / login 公开，其余 handler 内部验 token
 mount("/jwxt", recordJwxtOutcomes, revokedCredentialGate, jwxtRouter, jwxtErrorMapper as unknown as RequestHandler);
