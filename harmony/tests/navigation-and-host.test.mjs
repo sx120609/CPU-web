@@ -18,6 +18,20 @@ test('only the actual HTTPS app origin is allowed inside the privileged Web inst
   assert.match(config.destinationUrlForDeepLink('cpuweb://schedule?widgetWeek=2'),/week=current.*widgetWeek=2/);
 });
 
+test('the web open-in-app link reaches the same in-app path, and only site paths are accepted',()=>{
+  const config=compile('../entry/src/main/ets/common/AppConfig.ets');
+  const web=compile('../../web/src/utils/openInApp.ts');
+  for(const path of ['/forum/topic/12?from=share#reply-3','/schedule/share/AB12CD','/services/tools/filestore/submit/x?a=1&b=中文']) {
+    assert.equal(config.sharedPagePathForDeepLink(web.appLaunchUrl('harmony',path)),path,path);
+  }
+  for(const uri of ['cpuweb://open?path=https%3A%2F%2Fexample.com','cpuweb://open?path=%2F%2Fexample.com','cpuweb://open?path=%2Flogin%3Fredirect%3D%2Fhome',
+    'cpuweb://open?path=%2Fapi%2Fuser%2Fme','cpuweb://open?path=%2Fx%0Ay','cpuweb://schedule?path=%2Fforum','https://cputime.cn/forum','cpuweb://open']) {
+    assert.equal(config.sharedPagePathForDeepLink(uri),'',uri);
+  }
+  // A shared-page link is not a timetable deep link.
+  assert.equal(config.destinationUrlForDeepLink(web.appLaunchUrl('harmony','/forum')),'');
+});
+
 test('Harmony identity preserves the website header without disabling its native schedule bridge',()=>{
   const config=compile('../entry/src/main/ets/common/AppConfig.ets');
   const client=compile('../../web/src/utils/clientInfo.ts',{

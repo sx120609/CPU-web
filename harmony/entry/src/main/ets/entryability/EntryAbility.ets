@@ -2,7 +2,7 @@ import UIAbility from '@ohos.app.ability.UIAbility';
 import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import Want from '@ohos.app.ability.Want';
 import window from '@ohos.window';
-import { APP_URL, destinationUrlForDeepLink } from '../common/AppConfig';
+import { APP_URL, destinationUrlForDeepLink, sharedPagePathForDeepLink } from '../common/AppConfig';
 import { refreshAllScheduleForms } from '../common/ScheduleWidgetService';
 import { requestNativeScheduleOpen } from '../schedule/NativeScheduleHost';
 import { promptAppUpdate } from '../common/AppUpdatePrompt';
@@ -23,6 +23,12 @@ export default class EntryAbility extends UIAbility {
     if (initial) {
       AppStorage.setOrCreate('launchUrl', APP_URL);
       AppStorage.setOrCreate('nativeTab', 2);
+    }
+    // 网页上的“在 App 中打开”：页面起来、登录确认后由 Index 打开（见 openAppLink）。
+    const appLinkPath = sharedPagePathForDeepLink(want.uri);
+    if (appLinkPath) {
+      AppStorage.setOrCreate('appLinkPath', appLinkPath);
+      return;
     }
     if (deepLinkUrl) {
       AppStorage.set('nativeTab', 2);

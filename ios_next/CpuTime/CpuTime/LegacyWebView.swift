@@ -41,6 +41,10 @@ struct LegacyWebView: View {
             LegacyWebSurface(session: session)
         }
         .onOpenURL { url in
+            if let path = NativeAppLink.path(from: url) {
+                session.open(path: path)
+                return
+            }
             guard url.scheme == "cputime-next", url.host == "schedule" else { return }
             session.open(.schedule)
         }
@@ -106,6 +110,12 @@ private final class LegacyWebSession: NSObject, ObservableObject, WKNavigationDe
         if webView.url == nil { webView.load(URLRequest(url: IOSNextWebConfiguration.appURL)) }
         else { webView.reload() }
     }
+    func open(path: String) {
+        guard let url = IOSNextWebConfiguration.routeURL(path) else { return }
+        error = nil
+        webView.load(URLRequest(url: url))
+    }
+
     func open(_ tab: ShellTab) {
         let url = IOSNextWebConfiguration.appURLFor(tab: tab)
         error = nil

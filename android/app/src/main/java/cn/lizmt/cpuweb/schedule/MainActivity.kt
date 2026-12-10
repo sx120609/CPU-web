@@ -387,6 +387,12 @@ class MainActivity : ComponentActivity(), WebSessionHost {
 
     /** Widgets open the native timetable at the current week (or the week they showed). */
     private fun handleLaunchIntent(intent: Intent?) {
+        val link = intent?.data
+        if (intent?.action == Intent.ACTION_VIEW && link?.scheme == "cpuweb" && link.host == "open") {
+            intent.data = null
+            link.getQueryParameter("path")?.let { shell.openLink(it.trim()) }
+            return
+        }
         if (intent?.action == Intent.ACTION_SEND) {
             sharedAgendaSource(intent)?.let { source ->
                 intent.action = null

@@ -271,6 +271,37 @@ final class NativeShellCoordinator: ObservableObject {
         webSession?.navigate(path: path)
     }
 
+    /// A site link opened from outside the app (`NativeAppLink`). It opens as
+    /// an in-app link would; while the launch probe or the login gate is up it
+    /// waits, and opens right after sign-in instead of the home tab.
+    func openLink(path: String) {
+        guard isConnected, isAuthResolved, !requiresLogin else {
+            pendingLink = path
+            return
+        }
+        pendingLink = nil
+        showLink(path)
+    }
+
+    private var pendingLink: String?
+
+    private func showLink(_ path: String) {
+        // The timetable is native. A page the shell opens itself is not
+        // reported back by the Web router, so /schedule is selected here; a
+        // dorm invite (`?dorm=1`) goes to the Web, which sends it to the dorm page.
+        let pathname = path.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? path
+        if pathname == "/schedule", !path.contains("dorm=1") {
+            userSelected(.schedule)
+            return
+        }
+        // Every other page opens in the Web tab, /schedule/share/… included.
+        var tab = ShellTab.from(path: path) ?? .profile
+        if tab == .schedule { tab = .profile }
+        setSelectedTab(tab)
+        webSession?.activate(tab: tab)
+        webSession?.navigate(path: path)
+    }
+
     private func handleRouteChanged(path: String, source: String) {
         // A stale session may navigate the shared WebView to the login page
         // before its account probe reports back. Do not gate on that route
@@ -387,6 +418,11 @@ final class NativeShellCoordinator: ObservableObject {
         IosClientHeartbeat.shared.report(force: true)
         webSession?.blocksInternalNavigation = false
         webSession?.setBackForwardNavigationGesturesEnabled(true)
+        if let path = pendingLink {
+            pendingLink = nil
+            showLink(path)
+            return
+        }
         guard navigateToHome else { return }
         setSelectedTab(.home)
         webSession?.activate(tab: .home)

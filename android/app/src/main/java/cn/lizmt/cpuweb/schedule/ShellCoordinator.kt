@@ -183,6 +183,36 @@ class ShellCoordinator(
         web.navigate(path, replace = replace)
     }
 
+    /**
+     * A site link opened from outside the app (`cpuweb://open?path=…`, the 在 App 中打开 button a
+     * shared page shows in a browser). It opens as an in-app link would; while the launch probe
+     * or the login gate is still up it waits, and opens right after sign-in instead of the home tab.
+     */
+    fun openLink(path: String) {
+        if (AppConfig.routeUrl(path) == null || ShellTab.isAuthPath(path)) return
+        if (!isAuthResolved || requiresLogin) {
+            pendingLink = path
+            return
+        }
+        pendingLink = null
+        showLink(path)
+    }
+
+    private var pendingLink: String? = null
+
+    private fun showLink(path: String) {
+        // The timetable (and a dorm invite on it) is native. A page the shell opens itself is not
+        // reported back by the Web router, so /schedule is handled here as the router would.
+        if (path.substringBefore('?').substringBefore('#') == "/schedule") {
+            handleNavigate(path)
+            return
+        }
+        // Every other page opens in the Web tab, /schedule/share/… included.
+        val tab = ShellTab.fromPath(path)?.takeIf { it != ShellTab.Schedule } ?: ShellTab.Profile
+        selectedTab = tab
+        web.navigate(path, replace = false)
+    }
+
     /** Opens the dorm page; the activity sets this to hand the page this term's timetable first. */
     var onOpenDorm: ((String) -> Unit)? = null
 
@@ -294,6 +324,11 @@ class ShellCoordinator(
         requiresLogin = false
         isAuthResolved = true
         web.blocksInternalNavigation = false
+        pendingLink?.let { path ->
+            pendingLink = null
+            showLink(path)
+            return
+        }
         if (!navigateToHome) return
         selectedTab = ShellTab.Home
         web.navigate(ShellTab.Home.path, replace = true)

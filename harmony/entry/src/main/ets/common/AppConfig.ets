@@ -95,6 +95,27 @@ export function destinationUrlForDeepLink(uri?: string): string {
   return target;
 }
 
+// 在 App 中打开：站内链接分享到 App 外打开时，网页用 `cpuweb://open?path=/forum/topic/1` 唤起 App。
+// 只接受站内路径；登录、注册页和接口不打开。
+export function sharedPagePathForDeepLink(uri?: string): string {
+  const raw = (uri ?? '').trim();
+  if (protocolOf(raw) !== 'cpuweb:' || hostOf(raw) !== 'open') return '';
+  const path = queryValue(raw, 'path').trim();
+  if (!path.startsWith('/') || path.startsWith('//') || path.indexOf('\\') >= 0 || path.length > 1024) return '';
+  for (let index = 0; index < path.length; index += 1) {
+    const code = path.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return '';
+  }
+  let pathname = path;
+  const query = pathname.indexOf('?');
+  if (query >= 0) pathname = pathname.substring(0, query);
+  const hash = pathname.indexOf('#');
+  if (hash >= 0) pathname = pathname.substring(0, hash);
+  const blocked: string[] = ['/login', '/register', '/api'];
+  if (blocked.some((prefix: string) => pathname === prefix || pathname.startsWith(prefix + '/'))) return '';
+  return path;
+}
+
 // Pages that own their navigation: the shell hides its top bar and tab bar for them, as the
 // Android (`PageChrome`) and iOS (`NativePageChrome`) shells do. 药苑之声 is a separate app
 // with its own header and a 返回主站 button.

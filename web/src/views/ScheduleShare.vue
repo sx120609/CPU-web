@@ -14,6 +14,8 @@
       </div>
     </header>
 
+    <OpenInAppCard v-if="!auth.isLoggedIn" class="shared-app-link" :path="route.fullPath" fallback-text="也可以直接在网页上看。" />
+
     <el-alert v-if="error" type="error" :closable="false" :title="error" />
     <div v-else-if="loading && !shared" class="loading-state"><el-skeleton :rows="8" animated /></div>
 
@@ -106,6 +108,7 @@ import { scheduleShareApi } from "@/api/scheduleShares";
 import { normalizeScheduleTheme, scheduleThemeCssVars, scheduleThemeDarkCssVars } from "@/components/jwxt/scheduleTheme";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useAuthStore } from "@/stores/auth";
+import OpenInAppCard from "@/components/common/OpenInAppCard.vue";
 import CourseQuickLook from "@/views/schedule/CourseQuickLook.vue";
 import ScheduleMonthView from "@/views/schedule/ScheduleMonthView.vue";
 import StyledDayView from "@/views/schedule/StyledDayView.vue";
@@ -520,6 +523,10 @@ onBeforeUnmount(() => {
   max-width: 720px;
   margin-left: auto;
   margin-right: auto;
+}
+.shared-app-link {
+  max-width: 720px;
+  margin: 0 auto 14px;
 }
 .shared-head {
   display: flex;

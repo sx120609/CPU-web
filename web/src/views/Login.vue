@@ -1,5 +1,8 @@
 <template>
   <AuthShell :title="ssoAvailable ? '使用学校统一认证登录' : '登录'" :subtitle="loginHint" @home="goHome">
+      <!-- 分享出去的站内链接在 App 外打开、需要登录时：可以直接到已登录的 App 里打开 -->
+      <OpenInAppCard v-if="appLinkPath" :path="appLinkPath" />
+
       <div v-if="schools.length > 1" class="school-picker">
         <span class="school-picker-label">学校</span>
         <el-select :model-value="site.school?.id" size="large" class="school-picker-select" :disabled="switchingSchool" @change="chooseSchool">
@@ -102,9 +105,10 @@ import AuthShell from "@/components/common/AuthShell.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useSiteStore } from "@/stores/site";
 import { loadCreds } from "@/utils/credCrypto";
-import { isOAuthAuthorizationRedirect, resolveLoginRedirect } from "@/utils/redirect";
+import { isOAuthAuthorizationRedirect, resolveLoginRedirect, resolveSafeRedirect } from "@/utils/redirect";
 import PrivacyConsent from "@/components/common/PrivacyConsent.vue";
 import AppIcon from "@/components/common/AppIcon.vue";
+import OpenInAppCard from "@/components/common/OpenInAppCard.vue";
 import { siteApi, type SchoolSummary } from "@/api/site";
 import { setSchoolChoice } from "@/api/request";
 
@@ -194,6 +198,13 @@ async function reloadCaptcha() {
   }
   form.captcha = "";
 }
+
+// 只有从别的页面被拦到登录页时才提供“在 App 中打开”；第三方应用的 OAuth 授权必须在这个浏览器里完成。
+const appLinkPath = computed(() => {
+  const requested = resolveSafeRedirect(route.query.redirect, "");
+  if (!requested || isOAuthAuthorizationRedirect(requested)) return "";
+  return requested;
+});
 
 function redirectTarget() {
   return resolveLoginRedirect(route.query.redirect, auth.user);

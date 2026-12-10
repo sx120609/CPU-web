@@ -156,6 +156,8 @@ struct Index {
   @State private cropTarget: string = '';
   // A desktop shortcut that asked for something (today | agenda | free), handled once the page is up.
   @StorageProp('scheduleShortcut') @Watch('runShortcut') private shortcut: string = '';
+  // 网页上的“在 App 中打开”带来的站内路径（cpuweb://open?path=…），登录确认后打开。
+  @StorageProp('appLinkPath') @Watch('openAppLink') private appLinkPath: string = '';
   // 卡片风格 (follow | classic | table | paper | board) and the photo behind the desktop cards.
   @State private cardStyleChoice: string = 'follow';
   @State private cardBackground: string = '';
@@ -770,6 +772,7 @@ struct Index {
     const wasLoginGate = this.requiresLogin;
     this.initialShellDecided = true;
     this.requiresLogin = false;
+    if (this.openAppLink()) return;
     if (wasLoginGate && navigateHome) {
       this.selectTab(0, '/home');
       return;
@@ -1126,6 +1129,36 @@ struct Index {
     } catch (_) {
       promptAction.showToast({ message: '图片读取失败' });
     }
+  }
+
+  // 在 App 中打开：课表直接切到原生课表（壳自己发起的跳转网页不会再转回来），宿舍邀请和其他页面交给网页路由。
+  // 还在启动判定或登录页时先留着。
+  private openAppLink(): boolean {
+    const path = this.appLinkPath;
+    if (!path || this.requiresLogin || !this.initialShellDecided) return false;
+    AppStorage.set('appLinkPath', '');
+    let pathname = path;
+    const query = pathname.indexOf('?');
+    if (query >= 0) pathname = pathname.substring(0, query);
+    const hash = pathname.indexOf('#');
+    if (hash >= 0) pathname = pathname.substring(0, hash);
+    const under = (prefix: string): boolean => pathname === prefix || pathname.startsWith(prefix + '/');
+    if (pathname === '/schedule' && path.indexOf('dorm=1') < 0) {
+      // Already on the timetable: the caller (login, launch) shows it as usual.
+      if (this.selectedTab === 2) return false;
+      this.selectTab(2);
+      return true;
+    }
+    let index = 4;
+    if (pathname === '/' || under('/home') || under('/forum') || under('/market') || under('/search') || under('/post')) {
+      index = 0;
+    } else if (under('/jwxt')) {
+      index = 1;
+    } else if (under('/services')) {
+      index = 3;
+    }
+    this.selectTab(index, path);
+    return true;
   }
 
   // 桌面快捷方式: 今日课表, 添加日程 and 找共同空闲 (resources/base/profile/shortcuts_config.json).

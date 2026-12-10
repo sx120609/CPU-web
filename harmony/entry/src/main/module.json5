@@ -48,6 +48,10 @@
               {
                 "scheme": "cpuweb",
                 "host": "schedule"
+              },
+              {
+                "scheme": "cpuweb",
+                "host": "open"
               }
             ]
           }

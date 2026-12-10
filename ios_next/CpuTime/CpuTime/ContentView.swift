@@ -157,6 +157,11 @@ struct ContentView: View {
                     NativeScheduleSharingService.shared.connect(to: scheduleStore)
                     NativeCoupleService.shared.connect(to: scheduleStore)
                     NativeDormService.shared.connect(to: scheduleStore)
+                    // 在 App 中打开: a shared site page, opened once signed in.
+                    if let path = NativeAppLink.path(from: url) {
+                        shell.openLink(path: path)
+                        return
+                    }
                     guard url.scheme == "cputime-next", url.host == "schedule" else { return }
                     guard !shell.requiresLogin else { return }
                     shell.userSelected(.schedule)

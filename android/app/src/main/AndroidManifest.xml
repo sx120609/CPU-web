@@ -55,6 +55,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 在 App 中打开：站内链接分享到 App 外打开时，网页用 cpuweb://open?path=… 唤起这里，在 App 内打开同一页面。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cpuweb" android:host="open" />
+            </intent-filter>
             <!-- 分享截图或通知到拾间：拾间AI 读成日程，填进课表里的日程编辑器。 -->
             <intent-filter android:label="@string/share_to_agenda">
                 <action android:name="android.intent.action.SEND" />
