@@ -166,7 +166,7 @@ final class NativeAgendaService: ObservableObject {
             }
             return copy
         }
-        items = saved + examItems
+        items = NativeExamRules.merged(saved, exams: examItems)
 #if DEBUG
         if debugPinned { return }
 #endif
@@ -193,7 +193,7 @@ final class NativeAgendaService: ObservableObject {
     }
 
     private func merge() {
-        let next = saved + examItems
+        let next = NativeExamRules.merged(saved, exams: examItems)
         if next != items { items = next }
         NativeAgendaReminders.sync(next)
     }
@@ -251,7 +251,7 @@ final class NativeAgendaService: ObservableObject {
             var stored = item
             if stored.id.isEmpty { stored.id = "debug\(Int(Date().timeIntervalSince1970))" }
             saved = saved.filter { $0.id != stored.id } + [stored]
-            items = saved + examItems
+            items = NativeExamRules.merged(saved, exams: examItems)
             return nil
         }
 #endif
@@ -275,7 +275,7 @@ final class NativeAgendaService: ObservableObject {
 #if DEBUG
         if debugPinned {
             saved = saved.filter { $0.id != id }
-            items = saved + examItems
+            items = NativeExamRules.merged(saved, exams: examItems)
             return nil
         }
 #endif
@@ -471,7 +471,7 @@ final class NativeAgendaService: ObservableObject {
             NativeAgendaItem(id: "debugball001", title: "羽毛球", date: weekDate(1), start: "19:00", end: "20:30", location: "体育馆",
                              repeatRule: "weekly", createdAt: 5),
         ]
-        items = saved + examItems
+        items = NativeExamRules.merged(saved, exams: examItems)
         available = true
     }
 #endif

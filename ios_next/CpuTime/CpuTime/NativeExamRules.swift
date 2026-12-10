@@ -162,4 +162,29 @@ enum NativeExamRules {
                 start: when.start, end: when.end, location: exam.place, note: exam.kindText, remind: 1440)
         }
     }
+
+    /// Whether the user already put this exam into their 日程 from the site's 考试 tab
+    /// (web/src/components/jwxt/examAgenda.ts: id `ex…`, title 「考试：课程 @考场」) on the same day.
+    /// Then the timetable shows that one, with the user's own reminder, and the exam from 教务
+    /// steps aside, so the same exam is never drawn or reminded of twice. Android and HarmonyOS
+    /// do the same (`NativeExams.covered`, `examAlreadyInAgenda`).
+    static func alreadyInAgenda(_ exam: NativeAgendaItem, saved: [NativeAgendaItem]) -> Bool {
+        let prefix = "考试 · "
+        guard isExam(exam.id), exam.title.hasPrefix(prefix) else { return false }
+        func squeezed(_ text: String) -> String {
+            text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }
+        let course = squeezed(String(exam.title.dropFirst(prefix.count)))
+        guard !course.isEmpty else { return false }
+        return saved.contains { item in
+            guard item.id.hasPrefix("ex"), !isExam(item.id), item.date == exam.date else { return false }
+            let title = squeezed(item.title)
+            return title == "考试：\(course)" || title.hasPrefix("考试：\(course) @")
+        }
+    }
+
+    /// The user's own 日程 and, after them, the exams from 教务 that none of them already is.
+    static func merged(_ saved: [NativeAgendaItem], exams: [NativeAgendaItem]) -> [NativeAgendaItem] {
+        saved + exams.filter { !alreadyInAgenda($0, saved: saved) }
+    }
 }

@@ -241,6 +241,18 @@ struct NativeAgendaChecks {
         // A row with a field missing or of another type still reads; one without a course is dropped by the caller.
         let loose = try! JSONDecoder().decode([NativeExam].self, from: Data(#"[{"courseName":" 药理学 ","examTime":null,"seat":12},{}]"#.utf8))
         precondition(loose[0].courseName == "药理学" && loose[0].examTime.isEmpty && loose[0].seat.isEmpty && loose[1].courseName.isEmpty)
+        // An exam the user added from the site's 考试 tab (「考试：课程 @考场」, id ex…) is drawn once: as theirs.
+        let added = [
+            NativeAgendaItem(id: "ex0abc1230def456", title: "考试：药理学 @仙林校区 B11-209", date: "2026-10-22", start: "09:30", end: "11:30", remind: 60),
+            NativeAgendaItem(id: "ex0abc1230def457", title: "考试：诊断学", date: "2026-10-28"),
+            NativeAgendaItem(id: "own1", title: "考试：诊断学", date: "2026-10-21"),
+        ]
+        let merged = NativeExamRules.merged(added, exams: examItems)
+        precondition(merged.map(\.id) == added.map(\.id) + [examItems[1].id],
+                     "药理学 steps aside for the user's own; 诊断学 on another day, or not from the 考试 tab, stays")
+        precondition(!NativeExamRules.alreadyInAgenda(examItems[0], saved: [NativeAgendaItem(id: "ex0abc1230def458", title: "考试：药理学实验", date: "2026-10-22")]),
+                     "another course that only begins with the name is not this exam")
+        precondition(NativeExamRules.merged([], exams: examItems) == examItems)
 
         // 作业: a to-do tied to its course by its title.
         let homeworkItems = [
