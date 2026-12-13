@@ -9,6 +9,7 @@ import {
   type FilestoreFile,
   type FilestoreSettings,
   type FilestoreSubmission,
+  type FilestoreSubmissionUpdate,
   type FilestoreSurveyField,
   type FilestoreTask,
   type FilestoreTemplate,
@@ -91,6 +92,9 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
   const fileQuery = ref("");
   const fileManagerVisible = ref(false);
   const qrVisible = ref(false);
+  const submissionEditVisible = ref(false);
+  const editingSubmission = ref<FilestoreSubmission | null>(null);
+  const savingSubmission = ref(false);
   const busy = reactive({
     visible: false,
     title: "正在处理",
@@ -675,6 +679,38 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     }
   }
 
+  function openSubmissionEditor(submission: FilestoreSubmission | number) {
+    const target = typeof submission === "number"
+      ? detail.value?.submissions?.find((item) => item.id === submission)
+      : submission;
+    if (!target) return;
+    editingSubmission.value = target;
+    submissionEditVisible.value = true;
+  }
+
+  async function saveSubmissionEdit(payload: FilestoreSubmissionUpdate) {
+    const taskId = detail.value?.id;
+    const submission = editingSubmission.value;
+    if (!taskId || !submission || savingSubmission.value) return false;
+    savingSubmission.value = true;
+    try {
+      const result = await filestoreApi.updateSubmission(submission.id, payload);
+      submissionEditVisible.value = false;
+      if (!result.changed) {
+        ElMessage.info("没有改动");
+        return true;
+      }
+      await loadDetail(taskId);
+      ElMessage.success(result.renamed ? `已保存，${result.renamed} 个文件已按新信息重命名` : "已保存");
+      return true;
+    } catch (error) {
+      ElMessage.error(requestErrorMessage(error, "保存失败"));
+      return false;
+    } finally {
+      savingSubmission.value = false;
+    }
+  }
+
   async function deleteSubmission(submission: FilestoreSubmission) {
     const taskId = detail.value?.id;
     const label = detail.value ? submissionOwner(detail.value, submission) : `#${submission.id}`;
@@ -735,6 +771,9 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     qrImageUrl,
     fileManagerVisible,
     qrVisible,
+    submissionEditVisible,
+    editingSubmission,
+    savingSubmission,
     busy,
     editorVisible,
     editorMode,
@@ -764,6 +803,8 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     previewFile,
     downloadFile,
     deleteFile,
+    openSubmissionEditor,
+    saveSubmissionEdit,
     deleteSubmission,
     bindTaskOwner,
   };

@@ -5,6 +5,7 @@
     <TaskEditor />
     <FileManagerDialog />
     <QrDialog />
+    <SubmissionEditDialog />
     <BusyDialog />
   </div>
 </template>
@@ -15,6 +16,7 @@ import { useMobileLayout } from "@/utils/mobileLayout";
 import BusyDialog from "./components/BusyDialog.vue";
 import FileManagerDialog from "./components/FileManagerDialog.vue";
 import QrDialog from "./components/QrDialog.vue";
+import SubmissionEditDialog from "./components/SubmissionEditDialog.vue";
 import TaskEditor from "./components/TaskEditor.vue";
 import WorkspaceDesktop from "./WorkspaceDesktop.vue";
 import WorkspaceMobile from "./WorkspaceMobile.vue";

@@ -1220,6 +1220,152 @@ async function repairFileCollectRemoteFilenames(taskId: number) {
   return result;
 }
 
+const REMOTE_DIRECT_FILE_PATH = /^file-collect\/\d+\/\d+\/\d+\/[^/]+$/;
+
+type EditableFileCollectSubmission = {
+  id: number;
+  taskId: number;
+  identity: string;
+  data: string;
+  answers: string;
+  status: string;
+  task: { id: number; fields: string; surveyFields: string; renameTemplate: string };
+  files: Array<{ id: number; path: string; originalName: string; storedName: string; size: number }>;
+};
+
+function sameSurveyAnswer(left: unknown, right: unknown) {
+  return JSON.stringify(left ?? "") === JSON.stringify(right ?? "");
+}
+
+// 世纪互联直传的文件路径里带着文件名；改名后跟着挪过去，否则下载时远端文件名对不上。
+async function moveRemoteFileCollectFileToStoredName(
+  taskId: number,
+  submissionId: number,
+  index: number,
+  file: { id: number; path: string; storedName: string },
+) {
+  if (!REMOTE_DIRECT_FILE_PATH.test(file.path)) return;
+  const targetPath = buildFileCollectRemoteRelativePath(taskId, submissionId, index, file.storedName);
+  if (targetPath === file.path) return;
+  try {
+    await moveOneDriveChinaItem(file.path, targetPath);
+    await prisma.fileCollectFile.update({ where: { id: file.id }, data: { path: targetPath } });
+  } catch (error) {
+    console.warn(`[filestore] rename remote file ${file.id} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+export async function updateFileCollectSubmission(
+  submission: EditableFileCollectSubmission,
+  body: Record<string, unknown>,
+  actor: FilestoreAccessUser | null,
+) {
+  const fields = parseStoredFields(submission.task.fields);
+  const surveyFields = parseStoredSurveyFields(submission.task.surveyFields);
+  const currentData = parseJsonObject(submission.data);
+  const currentAnswers = parseJsonAnswers(submission.answers);
+
+  const dataInput = body.data && typeof body.data === "object" && !Array.isArray(body.data)
+    ? body.data as Record<string, unknown>
+    : {};
+  const nextData: Record<string, string> = { ...currentData };
+  const changedFields: string[] = [];
+  for (const field of fields) {
+    if (!Object.prototype.hasOwnProperty.call(dataInput, field.key)) continue;
+    const value = String(dataInput[field.key] ?? "").trim().slice(0, 300);
+    if (value === (currentData[field.key] ?? "")) continue;
+    // 只校验改动过的字段：任务规则后来改严了，旧提交里没动的字段不该挡住这次修改。
+    if (field.required && !value) throw filestoreApiError(400, `${field.label}不能为空`);
+    if (value && field.pattern && !(new RegExp(field.pattern).test(value))) {
+      throw filestoreApiError(400, `${field.label}格式不正确`);
+    }
+    nextData[field.key] = value;
+    changedFields.push(field.key);
+  }
+
+  const answersInput = normalizeSurveyAnswerInput(body.answers);
+  const nextAnswers: Record<string, string | string[]> = { ...currentAnswers };
+  const changedAnswers: string[] = [];
+  for (const field of surveyFields) {
+    if (!Object.prototype.hasOwnProperty.call(answersInput, field.id)) continue;
+    if (sameSurveyAnswer(answersInput[field.id], currentAnswers[field.id])) continue;
+    const normalized = normalizeSurveyAnswers([field], { [field.id]: answersInput[field.id] });
+    const value = normalized[field.id];
+    if (value === undefined || (Array.isArray(value) ? !value.length : !value)) delete nextAnswers[field.id];
+    else nextAnswers[field.id] = value;
+    changedAnswers.push(field.id);
+  }
+
+  if (!changedFields.length && !changedAnswers.length) {
+    return { ok: true, changed: false, renamed: 0, submission: normalizeFilestoreSubmission(submission) };
+  }
+
+  const identity = submissionIdentity(nextData, fields);
+  if (identity && identity !== submission.identity && submission.status === "submitted") {
+    const other = await prisma.fileCollectSubmission.findFirst({
+      where: { taskId: submission.taskId, identity, status: "submitted", id: { not: submission.id } },
+      orderBy: { createdAt: "desc" },
+      include: { files: { orderBy: { id: "asc" } } },
+    });
+    if (other) {
+      const label = submissionIdentityLabel(nextData, fields);
+      throw filestoreApiError(409, `${label}“${identity}”已有另一份提交（#${other.id}），先删掉其中一份再改`, {
+        ...duplicateSubmissionPayload(other, identity, label),
+        error: `${label}“${identity}”已有另一份提交（#${other.id}），先删掉其中一份再改`,
+      });
+    }
+  }
+
+  const renameFiles = body.renameFiles !== false;
+  const namingData = filestoreNamingData(nextData, nextAnswers);
+  const renames = renameFiles
+    ? submission.files
+      .map((file, index) => ({
+        file,
+        index: index + 1,
+        storedName: renderStoredName(submission.task.renameTemplate, namingData, file.originalName, index + 1, submission.files.length),
+      }))
+      .filter((item) => item.storedName !== item.file.storedName)
+    : [];
+
+  await prisma.$transaction(async (tx) => {
+    await tx.fileCollectSubmission.update({
+      where: { id: submission.id },
+      data: {
+        data: JSON.stringify(nextData),
+        answers: JSON.stringify(nextAnswers),
+        identity,
+      },
+    });
+    for (const item of renames) {
+      await tx.fileCollectFile.update({ where: { id: item.file.id }, data: { storedName: item.storedName } });
+    }
+  });
+  for (const item of renames) {
+    await moveRemoteFileCollectFileToStoredName(submission.taskId, submission.id, item.index, {
+      id: item.file.id,
+      path: item.file.path,
+      storedName: item.storedName,
+    });
+  }
+
+  console.info(
+    `[filestore] submission ${submission.id} (task ${submission.taskId}) edited by user ${actor?.userId ?? "?"}: `
+    + `fields=${changedFields.join(",") || "-"} answers=${changedAnswers.join(",") || "-"} renamed=${renames.length}`,
+  );
+
+  const updated = await prisma.fileCollectSubmission.findUnique({
+    where: { id: submission.id },
+    include: { files: { orderBy: { id: "asc" } } },
+  });
+  return {
+    ok: true,
+    changed: true,
+    renamed: renames.length,
+    submission: normalizeFilestoreSubmission(updated),
+  };
+}
+
 function csvCell(value: unknown) {
   const text = String(value ?? "");
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -2111,6 +2257,19 @@ async function handleFilestoreUtilityRoute(req: Request, res: Response, user: Fi
     return true;
   }
   const submissionMatch = target.match(/^\/api\/submissions\/(\d+)$/);
+  if (req.method === "PATCH" && submissionMatch) {
+    const submission = await prisma.fileCollectSubmission.findUnique({
+      where: { id: Number(submissionMatch[1]) },
+      include: { task: true, files: { orderBy: { id: "asc" } } },
+    });
+    if (!submission || !canAccessFilestoreTask(user, submission.task)) {
+      res.status(404).json({ error: "提交记录不存在" });
+      return true;
+    }
+    const body = await parseFilestoreJsonBody(req, res);
+    res.json(await updateFileCollectSubmission(submission, body, user));
+    return true;
+  }
   if (req.method === "DELETE" && submissionMatch) {
     const submission = await prisma.fileCollectSubmission.findUnique({
       where: { id: Number(submissionMatch[1]) },

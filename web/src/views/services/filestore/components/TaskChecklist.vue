@@ -17,11 +17,11 @@
       <header>
         <div>
           <b>名单外提交</b>
-          <span>身份信息不在名单里的提交，可能是填错了学号 / 考试号</span>
+          <span>身份信息不在名单里的提交，可能是填错了学号 / 考试号，点一下就能改</span>
         </div>
       </header>
       <div v-if="unexpected.length" class="fs-check-chips is-info">
-        <span v-for="item in unexpected" :key="item.id">{{ unexpectedLabel(item) }}<small v-if="item.name && item.identity">{{ item.name }}</small></span>
+        <button v-for="item in unexpected" :key="item.id" type="button" class="fs-check-chip-btn" :aria-label="`修改 ${unexpectedLabel(item)} 的提交`" @click="openSubmissionEditor(item.id)">{{ unexpectedLabel(item) }}<small v-if="item.name && item.identity">{{ item.name }}</small><el-icon aria-hidden="true"><EditPen /></el-icon></button>
       </div>
       <p v-else class="fs-check-empty">暂无名单外提交。</p>
     </section>
@@ -30,11 +30,11 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { CopyDocument } from "@element-plus/icons-vue";
+import { CopyDocument, EditPen } from "@element-plus/icons-vue";
 import { unexpectedLabel } from "../shared";
 import { useInjectedFilestoreWorkspace } from "../workspace";
 
-const { detail, copyMissing } = useInjectedFilestoreWorkspace();
+const { detail, copyMissing, openSubmissionEditor } = useInjectedFilestoreWorkspace();
 const stats = computed(() => detail.value?.stats);
 const missing = computed(() => stats.value?.missing || []);
 const unexpected = computed(() => stats.value?.unexpected || []);
@@ -64,6 +64,24 @@ const unexpected = computed(() => stats.value?.unexpected || []);
   font-size: var(--cpu-fs-xs);
   font-weight: 500;
 }
+.fs-check-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--cpu-radius-pill);
+  background: color-mix(in srgb, var(--tone) 12%, var(--cpu-card));
+  color: color-mix(in srgb, var(--tone) 85%, var(--cpu-text));
+  font: inherit;
+  font-family: var(--cpu-font-mono);
+  font-size: var(--cpu-fs-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.fs-check-chip-btn .el-icon { font-size: 12px; opacity: 0.7; }
+.fs-check-chip-btn:hover { background: color-mix(in srgb, var(--tone) 20%, var(--cpu-card)); }
+.fs-check-chip-btn:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
 .fs-check-chips small { color: var(--cpu-text-secondary); font-family: var(--cpu-font-sans); font-size: var(--cpu-fs-xs); font-weight: 500; }
 .fs-check-empty { margin: 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.6; }
 

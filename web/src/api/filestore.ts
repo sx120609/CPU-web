@@ -80,6 +80,19 @@ export interface FilestoreSubmission {
   files: FilestoreFile[];
 }
 
+export interface FilestoreSubmissionUpdate {
+  data?: Record<string, string>;
+  answers?: Record<string, FilestoreSurveyAnswer>;
+  renameFiles?: boolean;
+}
+
+export interface FilestoreSubmissionUpdateResult {
+  ok: true;
+  changed: boolean;
+  renamed: number;
+  submission: FilestoreSubmission;
+}
+
 export interface FilestoreStats {
   submitted: number;
   inListSubmitted: number;
@@ -451,6 +464,11 @@ export const filestoreApi = {
     filestoreBlob(`/api/files/${id}/${action}`),
   deleteFile: (id: number) =>
     filestoreFetch<{ ok: true }>(`/api/files/${id}`, { method: "DELETE" }),
+  updateSubmission: (id: number, payload: FilestoreSubmissionUpdate) =>
+    filestoreFetch<FilestoreSubmissionUpdateResult>(`/api/submissions/${id}`, {
+      method: "PATCH",
+      json: payload,
+    }),
   deleteSubmission: (id: number) =>
     filestoreFetch<{ ok: true }>(`/api/submissions/${id}`, { method: "DELETE" }),
 };

@@ -6,6 +6,7 @@
         <b>{{ owner }}</b>
         <span>{{ identifier || `提交 #${submission.id}` }} · {{ formatDateTime(submission.createdAt) }}</span>
       </div>
+      <el-button text :icon="EditPen" aria-label="修改提交" @click="openSubmissionEditor(submission)" />
       <el-button text type="danger" :icon="Delete" aria-label="删除提交" @click="deleteSubmission(submission)" />
     </header>
 
@@ -41,7 +42,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { Delete, Download, MoreFilled, View } from "@element-plus/icons-vue";
+import { Delete, Download, EditPen, MoreFilled, View } from "@element-plus/icons-vue";
 import type { FilestoreFile, FilestoreSubmission } from "@/api/filestore";
 import { formatBytes } from "@/views/services/fileCollectExport";
 import { formatDateTime, formatSurveyAnswer, submissionIdentifier, submissionOwner } from "../shared";
@@ -49,7 +50,7 @@ import { useInjectedFilestoreWorkspace } from "../workspace";
 import FileBadge from "./FileBadge.vue";
 
 const props = defineProps<{ submission: FilestoreSubmission }>();
-const { detail, deleteSubmission, previewFile, downloadFile, deleteFile } = useInjectedFilestoreWorkspace();
+const { detail, openSubmissionEditor, deleteSubmission, previewFile, downloadFile, deleteFile } = useInjectedFilestoreWorkspace();
 
 const owner = computed(() => (detail.value ? submissionOwner(detail.value, props.submission) : ""));
 const identifier = computed(() => (detail.value ? submissionIdentifier(detail.value, props.submission) : ""));

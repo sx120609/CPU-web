@@ -163,7 +163,10 @@
                         </div>
                       </td>
                       <td class="fs-d-time">{{ formatDateTime(submission.createdAt) }}</td>
-                      <td>
+                      <td class="fs-d-row-actions">
+                        <el-tooltip content="修改提交" placement="top" :disabled="!canHover">
+                          <el-button text :icon="EditPen" aria-label="修改提交" @click="openSubmissionEditor(submission)" />
+                        </el-tooltip>
                         <el-tooltip content="删除提交" placement="top" :disabled="!canHover">
                           <el-button text type="danger" :icon="CircleClose" aria-label="删除提交" @click="deleteSubmission(submission)" />
                         </el-tooltip>
@@ -193,6 +196,7 @@ import {
   Document,
   Download,
   Edit,
+  EditPen,
   FolderAdd,
   FolderOpened,
   Grid,
@@ -247,6 +251,7 @@ const {
   previewFile,
   downloadFile,
   deleteFile,
+  openSubmissionEditor,
   deleteSubmission,
   bindTaskOwner,
 } = useInjectedFilestoreWorkspace();
@@ -405,6 +410,7 @@ function onMore(command: "owner" | "repair" | "repair-remote") {
 .fs-d-file-actions { display: flex; flex: 0 0 auto; }
 .fs-d-file-actions .el-button,
 .fs-d-table td > .el-button { width: 30px; min-width: 30px; min-height: 30px; margin: 0; padding: 0; }
+.fs-d-row-actions { white-space: nowrap; }
 
 @media (max-width: 1100px) {
   .fs-d-grid { grid-template-columns: 236px minmax(0, 1fr); }
