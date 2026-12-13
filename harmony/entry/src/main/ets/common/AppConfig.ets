@@ -1,10 +1,10 @@
 export const APP_NAME = '药大拾间';
-export const APP_URL = 'https://cputime.cn/home?client=harmony-app&appVersionCode=37&appVersionName=3.5.0';
+export const APP_URL = 'https://cputime.cn/home?client=harmony-app&appVersionCode=38&appVersionName=3.5.1';
 export const APP_HOST = 'cputime.cn';
 /** The site without the `/home` start path and client query: what a link sent to someone else is built on. */
 export const APP_ORIGIN = 'https://cputime.cn';
-export const VERSION_CODE = 37;
-export const VERSION_NAME = '3.5.0';
+export const VERSION_CODE = 38;
+export const VERSION_NAME = '3.5.1';
 export const USER_AGENT_SUFFIX = `CPUWebHarmonyApp/${VERSION_CODE} CPUWebHarmonyAppVersion/${VERSION_NAME}`;
 const PAYMENT_HOST = 'pay.kaipay.cn';
 
