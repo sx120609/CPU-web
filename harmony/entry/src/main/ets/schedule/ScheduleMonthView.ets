@@ -1,4 +1,4 @@
-import { NativeCourseBlock, NativeScheduleAdjustment, NativeScheduleStore } from './NativeScheduleStore';
+import { NativeAgendaItem, NativeCourseBlock, NativeScheduleAdjustment, NativeScheduleStore } from './NativeScheduleStore';
 import { scheduleCardTone } from './ScheduleVisuals';
 import { scheduleAccent, scheduleSecondaryText, scheduleSurface, scheduleText } from './ScheduleLayout';
 import { buildScheduleMonth, ScheduleMonthDay, ScheduleMonthDayInfo, scheduleMonthCourseLines, scheduleMonthCourseNames,
@@ -9,6 +9,7 @@ import { scheduleAlpha, scheduleCourseAccent, scheduleCourseFill, scheduleMetaTe
   scheduleTodayDate } from './ScheduleStyle';
 import { calendarDayBadge, calendarDayLabel, ChineseCalendar, OffDay, publishedHolidaysFromOffDays } from '../common/ChineseCalendar';
 import { systemLunarDate } from '../common/SystemLunarCalendar';
+import { ScheduleRenderMemo } from './ScheduleRenderMemo';
 import { NativeScheduleCoupleModel } from './NativeScheduleCouple';
 import { agendaOn, NativeAgendaOccurrence } from './NativeAgenda';
 import { occurrenceDateText } from './ScheduleOccurrences';
@@ -38,6 +39,7 @@ export struct ScheduleMonthView {
   private lunarKey: string = '';
   private cachedKey: string = '';
   private cachedDays: ScheduleMonthDay[] = [];
+  private memo: ScheduleRenderMemo = new ScheduleRenderMemo();
   // 上下拖动换月：格子跟着手指走的距离。
   @State private pull: number = 0;
   // 当天安排 shows four rows; 「查看全天」 opens the rest of that one day (iOS 4.22's whole-day list).
@@ -157,8 +159,18 @@ export struct ScheduleMonthView {
       .sort((left: NativeCourseBlock, right: NativeCourseBlock) => left.startSlot - right.startSlot);
   }
 
+  // A day's 日程 and 考试: every cell of the month asks for its own while the grid draws, worked out once a pass.
+  private agendaOnDate(date: string): NativeAgendaOccurrence[] {
+    // Reading the store here, cached value or not, keeps every element that asks redrawn when it changes.
+    if (!this.store) return [];
+    return this.memo.get<NativeAgendaOccurrence[]>(`on:${date}`, () => {
+      const items = this.memo.get<NativeAgendaItem[]>('agenda', () => this.store.agendaShown());
+      return items.length ? agendaOn(items, date) : [];
+    });
+  }
+
   private panelAgenda(): NativeAgendaOccurrence[] {
-    return this.store.agendaShown().length ? agendaOn(this.store.agendaShown(), this.panelDate()) : [];
+    return this.agendaOnDate(this.panelDate());
   }
 
   private panelCount(): number { return this.panelBlocks().length + this.panelAgenda().length; }
@@ -284,7 +296,7 @@ export struct ScheduleMonthView {
         .padding({ top: 3, left: 1, right: 1 })
       this.badge(day, 12)
       // Open 日程 that day: an orange dot.
-      if (this.store.agendaShown().length && agendaOn(this.store.agendaShown(), day.date).some((entry: NativeAgendaOccurrence) => !entry.done)) {
+      if (this.agendaOnDate(day.date).some((entry: NativeAgendaOccurrence) => !entry.done)) {
         Circle().width(5).height(5).fill('#EA580C').position({ x: 3, y: 3 }).accessibilityLevel('no')
       }
     }.width('100%').opacity(day.inMonth ? 1 : 0.45)
@@ -379,7 +391,7 @@ export struct ScheduleMonthView {
   private dayKey(day: ScheduleMonthDay): string {
     return [day.date, day.inMonth ? 1 : 0, day.week, day.subtitle, day.adjustmentKind,
       day.courses.map((block: NativeCourseBlock) => block.course.name).join('/'), this.partnerCount(day), this.couple.revision,
-      day.date === this.store.selectedDate ? 1 : 0, JSON.stringify(agendaOn(this.store.agendaShown(), day.date).map((entry: NativeAgendaOccurrence) => entry.done))].join('|');
+      day.date === this.store.selectedDate ? 1 : 0, JSON.stringify(this.agendaOnDate(day.date).map((entry: NativeAgendaOccurrence) => entry.done))].join('|');
   }
 
   private spokenDay(day: ScheduleMonthDay): string {

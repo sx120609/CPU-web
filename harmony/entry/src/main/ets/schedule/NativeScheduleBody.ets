@@ -1,4 +1,4 @@
-import { NativeCourseBlock, NativeScheduleStore } from './NativeScheduleStore';
+import { NativeAgendaItem, NativeCourseBlock, NativeScheduleStore } from './NativeScheduleStore';
 import { promptAction } from '@kit.ArkUI';
 import { AGENDA_ALL_DAY_CHIP, AGENDA_ALL_DAY_GAP, AGENDA_ALL_DAY_MORE, agendaAllDay, agendaAllDayHeight, agendaAllDayShown, agendaAttached,
   agendaChipCaption, agendaChips, agendaDayNumber, agendaHeaderDot, agendaOn, NativeAgendaChip,
@@ -22,6 +22,7 @@ import { ScheduleFireworks } from './ScheduleFireworks';
 import { ChineseCalendar, OffDay, publishedHolidaysFromOffDays } from '../common/ChineseCalendar';
 import { systemLunarDate } from '../common/SystemLunarCalendar';
 import { NativeScheduleAdjustment } from './NativeScheduleStore';
+import { ScheduleRenderMemo } from './ScheduleRenderMemo';
 
 const DAYS: string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 // Row gap and date-header height of the styled grids, as on iOS.
@@ -81,6 +82,7 @@ export struct NativeScheduleBody {
   @State private fireworksAt: number = 0;
   @StorageLink('cpuFireworksShown') private fireworksShown: string = '';
   private lunar?: ChineseCalendar;
+  private memo: ScheduleRenderMemo = new ScheduleRenderMemo();
   private lunarKey: string = '';
 
   aboutToAppear(): void {
@@ -158,7 +160,7 @@ export struct NativeScheduleBody {
       Row({ space: this.metrics().gap }) {
         Text('节次').fontSize(10).fontColor(this.secondaryColor()).width(this.metrics().axis).height(this.metrics().header).textAlign(TextAlign.Center)
           .borderRadius(10).backgroundColor(this.store.backgroundPath ? this.surfaceColor() : Color.Transparent)
-        ForEach(this.view.weekColumns(), (day: number) => {
+        ForEach(this.columns(), (day: number) => {
           Button() { this.calendarDay(day, this.view.shownIsToday(day), false) }
             .type(ButtonType.Normal).height(this.metrics().header).layoutWeight(1).padding(0).backgroundColor(Color.Transparent).borderRadius(10)
             .responseRegion({ x: 0, y: -4, width: '100%', height: 44 })
@@ -170,7 +172,7 @@ export struct NativeScheduleBody {
       if (this.allDayHeight() > 0) {
         Row({ space: this.metrics().gap }) {
           this.allDayAxis(this.metrics().axis, this.secondaryColor())
-          ForEach(this.view.weekColumns(), (day: number) => {
+          ForEach(this.columns(), (day: number) => {
             Column() { this.allDayCell(day) }.layoutWeight(1).height(this.allDayHeight())
           }, (day: number) => String(day))
         }.width('100%')
@@ -182,7 +184,7 @@ export struct NativeScheduleBody {
             this.nowBadge('week')
           }
         }.width(this.metrics().axis)
-        ForEach(this.view.weekColumns(), (day: number) => {
+        ForEach(this.columns(), (day: number) => {
           Stack({ alignContent: Alignment.TopStart }) {
             Column() {
               ForEach(this.view.slots(), (slot: number) => {
@@ -350,19 +352,19 @@ export struct NativeScheduleBody {
   }
 
   private allDayShownFor(day: number): NativeAgendaOccurrence[] {
-    const entries = agendaAllDay(this.store.agendaShown(), this.view.shownRawDate(day));
+    const entries = agendaAllDay(this.shownAgenda(), this.view.shownRawDate(day));
     return entries.slice(0, agendaAllDayShown(entries.length));
   }
 
   private allDayMore(day: number): number {
-    const count = agendaAllDay(this.store.agendaShown(), this.view.shownRawDate(day)).length;
+    const count = agendaAllDay(this.shownAgenda(), this.view.shownRawDate(day)).length;
     return count - agendaAllDayShown(count);
   }
 
   // A dot on a day with all-day items or to-dos still open.
   @Builder
   private agendaDot(day: number) {
-    if (this.store.agendaShown().length && agendaHeaderDot(this.store.agendaShown(), this.view.shownRawDate(day))) {
+    if (this.shownAgenda().length && agendaHeaderDot(this.shownAgenda(), this.view.shownRawDate(day))) {
       Circle().width(5).height(5).fill(scheduleThemeFill(this.store.palette))
         .position({ x: 4, y: 4 }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
@@ -464,15 +466,23 @@ export struct NativeScheduleBody {
   }
 
   private agendaChipsFor(day: number, styled: boolean): NativeAgendaChip[] {
-    if (!this.store.agendaShown().length) return [];
+    return this.remember<NativeAgendaChip[]>(`chips:${day}:${styled}`, () => this.layAgendaChips(day, styled));
+  }
+
+  private layAgendaChips(day: number, styled: boolean): NativeAgendaChip[] {
+    if (!this.shownAgenda().length) return [];
     const slots = this.view.slots();
-    return agendaChips(this.store.agendaShown(), this.view.shownRawDate(day),
+    return agendaChips(this.shownAgenda(), this.view.shownRawDate(day),
       slots.map((slot: number) => this.view.slotStart(slot)), slots.map((slot: number) => this.view.slotEnd(slot)),
       styled ? this.cellRow(false) : this.metrics().weekRow, styled ? STYLED_SLOT_GAP : this.metrics().gap, this.agendaRanges(day));
   }
 
   // The periods a day's classes take, once each: what the column's 日程 make way for.
   private agendaRanges(day: number): number[][] {
+    return this.remember<number[][]>(`ranges:${day}`, () => this.dayRanges(day));
+  }
+
+  private dayRanges(day: number): number[][] {
     const ranges: number[][] = [];
     this.placed(day).forEach((block: PlacedCourseBlock) => {
       if (!ranges.some((range: number[]) => range[0] === block.startSlot && range[1] === block.endSlot)) {
@@ -485,7 +495,7 @@ export struct NativeScheduleBody {
   // What a course card counts: the items that start during its periods. With several courses side by side
   // over the same periods, the rightmost carries the count.
   private badgeEntries(block: PlacedCourseBlock, day: number, styled: boolean): NativeAgendaOccurrence[] {
-    if (!this.store.agendaShown().length || block.offWeek || this.view.viewMode !== 'week' || block.lane !== block.lanes - 1) return [];
+    if (!this.shownAgenda().length || block.offWeek || this.view.viewMode !== 'week' || block.lane !== block.lanes - 1) return [];
     const index = this.agendaRanges(day).findIndex((range: number[]) => range[0] === block.startSlot && range[1] === block.endSlot);
     return index < 0 ? [] : agendaAttached(this.agendaChipsFor(day, styled), index);
   }
@@ -506,8 +516,8 @@ export struct NativeScheduleBody {
   }
 
   private agendaDayEntries(): NativeAgendaOccurrence[] {
-    if (!this.store.agendaShown().length) return [];
-    return agendaOn(this.store.agendaShown(), this.view.shownRawDate(this.view.selectedDay));
+    if (!this.shownAgenda().length) return [];
+    return agendaOn(this.shownAgenda(), this.view.shownRawDate(this.view.selectedDay));
   }
 
   // ---- "Now" ----
@@ -567,7 +577,7 @@ export struct NativeScheduleBody {
 
   // Only a week that holds today, among the days on screen, marks "now".
   private weekNowY(rowHeight: number, gap: number): number {
-    return this.view.weekColumns().some((day: number) => this.view.shownIsToday(day)) ? this.nowY(rowHeight, gap) : -1;
+    return this.columns().some((day: number) => this.view.shownIsToday(day)) ? this.nowY(rowHeight, gap) : -1;
   }
 
   private dayNowY(rowHeight: number, gap: number): number {
@@ -623,7 +633,7 @@ export struct NativeScheduleBody {
               .border({ width: { top: this.store.visualStyle === 'table' ? 0.6 : 0 }, color: scheduleStyleCellBorder(this.store.dark) })
           })
         }.width(this.styledAxis())
-        ForEach(this.view.weekColumns(), (day: number) => { this.styledColumn(day, false) }, (day: number) => String(day))
+        ForEach(this.columns(), (day: number) => { this.styledColumn(day, false) }, (day: number) => String(day))
       }.alignItems(VerticalAlign.Top)
       if (this.nowMarkY('styledWeek', 0) >= 0) {
         this.styledWeekNowLine()
@@ -1419,8 +1429,27 @@ export struct NativeScheduleBody {
 
   // ---- Data ----
 
+  // Reading the timetables here, cached value or not, keeps every element that asks redrawn when they change.
+  private remember<T>(key: string, compute: () => T): T {
+    if (!this.view || !this.store || !this.couple) return compute();
+    return this.memo.get<T>(key, compute);
+  }
+
+  // 日程 and 考试 as drawn, and the days the week shows: asked for by nearly every cell, worked out once a pass.
+  private shownAgenda(): NativeAgendaItem[] {
+    return this.remember<NativeAgendaItem[]>('agenda', () => this.store.agendaShown());
+  }
+
+  private columns(): number[] {
+    return this.remember<number[]>('columns', () => this.view.weekColumns());
+  }
+
   // The day's courses as drawn; with the couple timetable, the partner's of the same date beside them.
   private placed(day: number): PlacedCourseBlock[] {
+    return this.remember<PlacedCourseBlock[]>(`placed:${day}`, () => this.placeDay(day));
+  }
+
+  private placeDay(day: number): PlacedCourseBlock[] {
     const own = placeScheduleBlocks(this.view.shownBlocks(day).concat(this.view.cancelledBlocks(day)), this.store.displayPriorities());
     if (!this.couple.showing()) return own;
     const none: Record<string, number> = {};
@@ -1714,15 +1743,19 @@ export struct NativeScheduleBody {
   }
   // A week's row of all-day items and to-dos without a time, under the dates; 0 without any.
   private allDayHeight(): number {
-    if (this.view.viewMode !== 'week' || !this.store.agendaShown().length) return 0;
-    return agendaAllDayHeight(this.store.agendaShown(), this.view.weekColumns().map((day: number) => this.view.shownRawDate(day)));
+    return this.remember<number>('allDay', () => this.measureAllDay());
+  }
+
+  private measureAllDay(): number {
+    if (this.view.viewMode !== 'week' || !this.shownAgenda().length) return 0;
+    return agendaAllDayHeight(this.shownAgenda(), this.columns().map((day: number) => this.view.shownRawDate(day)));
   }
   // The styled week's dates and 全天 row together, above its first period.
   private styledHead(): number { return STYLED_HEADER + this.allDayHeight(); }
   private weekStride(): number { return this.metrics().weekRow + this.metrics().gap; }
   private dayStride(): number { return this.metrics().dayRow + this.metrics().dayGap; }
   private bodyWidth(): number { return Math.max(0, Math.min(this.pageWidth, 720) - 2 * this.metrics().inset); }
-  private dayCount(): number { return Math.max(1, this.view.weekColumns().length); }
+  private dayCount(): number { return Math.max(1, this.columns().length); }
   private weekColumn(): number {
     return Math.max(12, (this.bodyWidth() - this.metrics().axis - this.dayCount() * this.metrics().gap) / this.dayCount());
   }
@@ -1880,7 +1913,7 @@ export struct NativeScheduleBody {
   }
 
   private monthLabel(): string {
-    const date = this.view.shownRawDate(this.view.weekColumns()[0] ?? 1);
+    const date = this.view.shownRawDate(this.columns()[0] ?? 1);
     return date.length >= 10 ? `${Number(date.substring(5, 7))}月` : '节次';
   }
   private dayOfMonth(day: number): string {
