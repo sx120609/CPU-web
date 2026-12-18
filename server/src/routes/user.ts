@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "../prisma";
@@ -36,7 +36,7 @@ userRouter.get("/me", authRequired, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-userRouter.patch("/me", authRequired, async (req, res, next) => {
+const updateSelf: RequestHandler = async (req, res, next) => {
   try {
     const body = req.body as Record<string, unknown>;
     await submitProfileReview(req.user!.userId, body);
@@ -59,7 +59,16 @@ userRouter.patch("/me", authRequired, async (req, res, next) => {
     if (!user || ["deleting", "deleted"].includes(user.status)) throw Errors.unauthorized();
     ok(res, buildSelfUser(user));
   } catch (error) { next(error); }
-});
+};
+userRouter.patch("/me", authRequired, updateSelf);
+
+// wx.request 没有 PATCH。小程序只提交一次明确的数据授权或昵称，沿用本人鉴权和资料审核。
+// 不接受任意方法覆盖，也不把个人资料的其他写入操作开放给这个兼容入口。
+const miniProfileSchema = z.union([
+  z.object({ dataAuthAgreed: z.literal(true) }).strict(),
+  z.object({ nickname: z.string().trim().min(1).max(40) }).strict(),
+]);
+userRouter.post("/mini-program/profile", authRequired, validate(miniProfileSchema), updateSelf);
 
 // 修改自己的密码 —— SSO 账号无站内密码，拒绝
 const passwordSchema = z.object({
