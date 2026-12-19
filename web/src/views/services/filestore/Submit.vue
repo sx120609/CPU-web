@@ -11,7 +11,7 @@
 
     <template v-else>
       <header class="fs-s-hero">
-        <p class="fs-s-brand"><span aria-hidden="true">{{ site.schoolShortName.slice(0, 1) }}</span>{{ task.siteTitle || `${site.brandName}文件收集` }} · 文件提交</p>
+        <p class="fs-s-brand"><img :src="'/favicon.svg?v=20260830'" alt="" aria-hidden="true" decoding="async" />{{ task.siteTitle || `${site.brandName}文件收集` }} · 文件提交</p>
         <h1>{{ task.title }}</h1>
         <ul class="fs-s-chips">
           <li :class="task.status === 'open' ? 'is-open' : 'is-closed'"><span class="fs-s-dot" aria-hidden="true" />{{ task.status === "open" ? "正在收集" : "已停止提交" }}</li>
@@ -833,7 +833,7 @@ function goStatus() {
 
 .fs-s-hero { padding: 6px 4px 0; }
 .fs-s-brand { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); }
-.fs-s-brand span { display: grid; width: 24px; height: 24px; place-items: center; border-radius: var(--cpu-radius-s); background: var(--cpu-primary); color: #fff; font-size: var(--cpu-fs-s); font-weight: 700; }
+.fs-s-brand img { display: block; width: 28px; height: 28px; margin: -2px; flex: 0 0 auto; }
 .fs-s-hero h1 { margin: 10px 0 0; font-size: 30px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .fs-s-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .fs-s-chips li {

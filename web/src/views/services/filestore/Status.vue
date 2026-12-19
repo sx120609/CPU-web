@@ -11,7 +11,7 @@
 
     <template v-else>
       <header class="fs-st-hero">
-        <p class="fs-st-brand"><span aria-hidden="true">{{ site.schoolShortName.slice(0, 1) }}</span>{{ statusData.siteTitle || `${site.brandName}文件收集` }} · 提交成功名单</p>
+        <p class="fs-st-brand"><img :src="'/favicon.svg?v=20260830'" alt="" aria-hidden="true" decoding="async" />{{ statusData.siteTitle || `${site.brandName}文件收集` }} · 提交成功名单</p>
         <h1>{{ statusData.title }}</h1>
         <p class="fs-st-desc">这里显示已经成功提交的记录和文件名，文件内容不会在此页面公开。</p>
         <ul class="fs-st-chips">
@@ -152,7 +152,7 @@ async function load() {
 
 .fs-st-hero { padding: 6px 4px 0; }
 .fs-st-brand { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); }
-.fs-st-brand span { display: grid; width: 24px; height: 24px; place-items: center; border-radius: var(--cpu-radius-s); background: var(--cpu-primary); color: #fff; font-size: var(--cpu-fs-s); font-weight: 700; }
+.fs-st-brand img { display: block; width: 28px; height: 28px; margin: -2px; flex: 0 0 auto; }
 .fs-st-hero h1 { margin: 10px 0 0; font-size: 28px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .fs-st-desc { margin: 6px 0 0; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); line-height: 1.6; }
 .fs-st-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }

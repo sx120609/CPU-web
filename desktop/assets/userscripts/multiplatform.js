@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         药大拾间·全平台网课助手
 // @namespace    cn.lizmt.cpuweb.ocs
-// @version      4.15.8
+// @version      4.15.9
 // @description  药大拾间桌面端多平台网课助手；平台适配能力基于 OCS，答题只使用药大拾间独立 AI。
 // @author       enncy；药大拾间整合维护
 // @license      MIT
@@ -21165,16 +21165,12 @@ header-element .profile {
   cursor: move;
 }
 .cpu-assistant-brand-icon {
-  display: grid;
-  place-items: center;
+  display: block;
   flex: 0 0 46px;
   width: 46px;
   height: 46px;
-  color: white;
-  background: var(--cpu-ocs-primary);
-  border-radius: 14px;
-  font-size: 20px;
 }
+.cpu-assistant-brand-icon svg { display: block; width: 100%; height: 100%; }
 .cpu-assistant-brand-copy { display: grid; min-width: 0; gap: 2px; }
 .cpu-assistant-brand-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
 .cpu-assistant-brand-copy small { color: var(--cpu-ocs-muted); font-size: 12px; font-weight: 400; }
@@ -21744,7 +21740,7 @@ function installCpuUnifiedSurface(root, container, bridge) {
         profile.replaceChildren();
         const icon = document.createElement("span");
         icon.className = "cpu-assistant-brand-icon";
-        icon.textContent = "拾";
+        icon.innerHTML = '<svg viewBox="12 12 84 84" aria-hidden="true"><rect x="12" y="12" width="84" height="84" rx="18" fill="#0F8F7F"/><rect x="30" y="31" width="48" height="8" rx="2" fill="#FFFFFF"/><rect x="30" y="47" width="48" height="8" rx="2" fill="#FFFFFF"/><rect x="30" y="63" width="30" height="8" rx="2" fill="#FFFFFF"/><path d="M70 61l6 6l13 -17l6 5l-18 24l-13 -12z" fill="#F59E0B"/></svg>';
         const copy = document.createElement("span");
         copy.className = "cpu-assistant-brand-copy";
         copy.innerHTML = "<strong>药大拾间·全平台网课助手</strong><small>任务、答案与运行控制</small>";

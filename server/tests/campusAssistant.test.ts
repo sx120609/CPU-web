@@ -195,7 +195,7 @@ test("删除标记会阻止旧本地或云端快照复活会话", () => {
 test("云端学习通助手脚本提供可校验的版本与正文", async () => {
   const release = await readDesktopUserScriptRelease();
   assert.equal(release.name, "药大拾间·学习通助手");
-  assert.equal(release.version, "2.2.17");
+  assert.equal(release.version, "2.2.18");
   assert.match(release.sha256, /^[a-f0-9]{64}$/);
   assert.equal(release.size, Buffer.byteLength(release.source, "utf8"));
   assert.match(release.source, /cpu-learning-personal-center-guide-v3/);
@@ -220,7 +220,7 @@ test("云端学习通助手脚本提供可校验的版本与正文", async () =>
 test("云端多平台助手脚本与客户端安装包分离发布", async () => {
   const release = await readDesktopUserScriptRelease("multiplatform");
   assert.equal(release.name, "药大拾间·全平台网课助手");
-  assert.equal(release.version, "4.15.8");
+  assert.equal(release.version, "4.15.9");
   assert.match(release.sha256, /^[a-f0-9]{64}$/);
   assert.equal(release.size, Buffer.byteLength(release.source, "utf8"));
   assert.match(release.source, /fusioncourseh5\.zhihuishu\.com\/stuStudy/);

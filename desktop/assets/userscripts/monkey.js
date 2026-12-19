@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         药大拾间·学习通助手
 // @namespace    askAuto
-// @version      2.2.17
+// @version      2.2.18
 // @author       shushoujiu
 // @description  药大拾间桌面端的学习通助手：自动完成任务点，章节测验与考试由独立答题 AI 作答。
 // @icon         https://vitejs.dev/logo.svg
@@ -2583,7 +2583,8 @@
       #${panelId} button { cursor: pointer; }
       #${panelId} .cpu-la-header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--cpu-la-border); cursor: move; touch-action: none; user-select: none; }
       #${panelId} .cpu-la-header button { cursor: pointer; }
-      #${panelId} .cpu-la-mark { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 13px; background: var(--cpu-la-primary); color: var(--cpu-la-on-primary); font-size: 18px; font-weight: 800; }
+      #${panelId} .cpu-la-mark { display: block; width: 38px; height: 38px; flex: 0 0 auto; }
+      #${panelId} .cpu-la-mark svg { display: block; width: 100%; height: 100%; }
       #${panelId} .cpu-la-heading { min-width: 0; flex: 1; }
       #${panelId} .cpu-la-heading strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
       #${panelId} .cpu-la-heading span { display: block; color: var(--cpu-la-muted); font-size: 12px; }
@@ -2713,7 +2714,7 @@
     panel.setAttribute("aria-label", assistantName);
     panel.innerHTML = `
       <header class="cpu-la-header" title="拖动调整窗口位置">
-        <div class="cpu-la-mark">拾</div>
+        <div class="cpu-la-mark"><svg viewBox="12 12 84 84" aria-hidden="true"><rect x="12" y="12" width="84" height="84" rx="18" fill="#0F8F7F"/><rect x="30" y="31" width="48" height="8" rx="2" fill="#FFFFFF"/><rect x="30" y="47" width="48" height="8" rx="2" fill="#FFFFFF"/><rect x="30" y="63" width="30" height="8" rx="2" fill="#FFFFFF"/><path d="M70 61l6 6l13 -17l6 5l-18 24l-13 -12z" fill="#F59E0B"/></svg></div>
         <div class="cpu-la-heading"><strong>${assistantName}</strong><span>任务、答案与运行控制</span></div>
         <button class="cpu-la-shot" type="button" data-action="screenshot-search" title="截图搜题" aria-label="截图搜题"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><circle cx="12" cy="12" r="3.2"></circle></svg></button>
         <button class="cpu-la-run" type="button" data-action="toggle-runtime" title="暂停助手" aria-label="暂停助手"></button>
