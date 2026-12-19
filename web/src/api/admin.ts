@@ -1037,12 +1037,20 @@ export type AdminOverview = {
   androidClients: number;
   harmonyClients: number;
   desktopClients: number;
+  /** Optional: a server older than the mini program statistics leaves them out. */
+  miniProgramClients?: number;
   todayDesktopLogins: number;
   todayIosNativeLogins: number;
   todayIosPwaLogins: number;
+  todayMiniProgramLogins?: number;
   feeds: number;
   boards: number;
   dailyActiveSeries: Array<{
+    date: string;
+    count: number;
+  }>;
+  /** Accounts that signed in from the WeChat mini program each day, same days as dailyActiveSeries. */
+  miniProgramLoginSeries?: Array<{
     date: string;
     count: number;
   }>;

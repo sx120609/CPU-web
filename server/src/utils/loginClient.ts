@@ -5,10 +5,16 @@ export type LoginClient = "ios" | "android" | "harmony" | "web" | "desktop" | "u
 /** Stored analytics values for iOS; plain "ios" is the historical, unclassified bucket. */
 export const IOS_ANALYTICS_CLIENTS = ["ios", "ios-native", "ios-pwa"] as const;
 
+/**
+ * The WeChat mini program. It is counted on its own in the admin statistics, but it
+ * behaves as a web client everywhere else (announcement targeting, timetable edits).
+ */
+export const WECHAT_MINI_PROGRAM_CLIENT = "wechat-miniprogram";
+
 export interface LoginClientInfo {
   client: LoginClient;
   label: string;
-  analyticsClient: LoginClient | "ios-native" | "ios-pwa";
+  analyticsClient: LoginClient | "ios-native" | "ios-pwa" | typeof WECHAT_MINI_PROGRAM_CLIENT;
 }
 
 function normalizeClient(value: string | undefined | null): LoginClient | null {
@@ -32,6 +38,10 @@ export function detectLoginClient(req: Request): LoginClientInfo {
   if (ua.includes("cpuwebiosapp") || ua.includes("cputimenative/")) return toInfo("ios", "ios-native");
   const variant = req.get("x-cpu-client")?.trim().toLowerCase();
   if (variant === "ios-native" || variant === "ios-pwa") return toInfo("ios", variant);
+  // wx.request always carries WeChat's own servicewechat.com referer, which the page cannot change.
+  if (variant === WECHAT_MINI_PROGRAM_CLIENT || /^https:\/\/servicewechat\.com\//i.test(req.get("referer") ?? "")) {
+    return toInfo("web", WECHAT_MINI_PROGRAM_CLIENT);
+  }
   const explicit = normalizeClient(req.get("x-cpu-client"));
   if (explicit) return toInfo(explicit);
 
@@ -48,10 +58,11 @@ export function loginClientUsage(info: LoginClientInfo) {
     usedAndroidClient: info.client === "android" ? true : undefined,
     usedHarmonyClient: info.client === "harmony" ? true : undefined,
     usedDesktopClient: info.client === "desktop" ? true : undefined,
+    usedWechatMiniProgramClient: info.analyticsClient === WECHAT_MINI_PROGRAM_CLIENT ? true : undefined,
   };
 }
 
 function toInfo(client: LoginClient, analyticsClient: LoginClientInfo["analyticsClient"] = client): LoginClientInfo {
   const labels = { ios: "iOS", android: "安卓", harmony: "鸿蒙", desktop: "桌面端", web: "网页", unknown: "未知" };
-  return { client, analyticsClient, label: labels[client] };
+  return { client, analyticsClient, label: analyticsClient === WECHAT_MINI_PROGRAM_CLIENT ? "微信小程序" : labels[client] };
 }

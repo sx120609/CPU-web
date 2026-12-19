@@ -68,6 +68,7 @@ model User {
   usedAndroidClient         Boolean   @default(false)
   usedHarmonyClient         Boolean   @default(false)
   usedDesktopClient         Boolean   @default(false)
+  usedWechatMiniProgramClient Boolean @default(false)
   topicSubmissionLocked     Boolean   @default(false)
   aiReviewWhitelisted       Boolean   @default(false)
   dataAuthAgreedAt          DateTime?
@@ -3211,6 +3212,9 @@ model AdminDailyLogin {
   userId       Int
   dateKey      String
   client       String?
+  /// Signed in from the WeChat mini program at least once that day. Unlike client
+  /// (the day's last login), this stays set when the account later uses another client.
+  wechatMiniProgram Boolean @default(false)
   firstLoginAt DateTime @default(now())
   lastLoginAt  DateTime @default(now())
   createdAt    DateTime @default(now())

@@ -140,8 +140,8 @@ import { getAndroidClientDiagnostic, getAndroidClientStats } from "../../service
 import { getHarmonyClientStats } from "../../services/harmonyClientStats";
 import { getDesktopInstallReports, parseDesktopInstallReportRange } from "../../services/desktopInstallReports";
 import { migrateLegacyDataAvatars } from "../../services/userAvatarStorage";
-import { backfillAdminDailyLoginsFromLastLogin, getChinaDayRange, listAdminDailyLoginSeries } from "../../services/adminStats";
-import { IOS_ANALYTICS_CLIENTS } from "../../utils/loginClient";
+import { backfillAdminDailyLoginsFromLastLogin, getChinaDayRange, listAdminDailyLoginSeries, listWechatMiniProgramLoginSeries } from "../../services/adminStats";
+import { IOS_ANALYTICS_CLIENTS, WECHAT_MINI_PROGRAM_CLIENT } from "../../utils/loginClient";
 import { config } from "../../config";
 import {
   generateJwxtAgentToken,
@@ -532,7 +532,7 @@ adminRouter.get("/users", userDirectoryAccess, async (req, res, next) => {
       if (loginClient === "none") where.lastLoginAt = null;
       // "ios" keeps meaning every iOS login, including the native and Safari home-screen variants.
       else if (loginClient === "ios") where.lastLoginClient = { in: [...IOS_ANALYTICS_CLIENTS] };
-      else if (["ios-native", "ios-pwa", "android", "harmony", "desktop", "web", "unknown"].includes(loginClient)) where.lastLoginClient = loginClient;
+      else if (["ios-native", "ios-pwa", "android", "harmony", "desktop", WECHAT_MINI_PROGRAM_CLIENT, "web", "unknown"].includes(loginClient)) where.lastLoginClient = loginClient;
     }
     if (usedClient === "ios") where.usedIosClient = true;
     if (usedClient === "ios-native") where.usedIosNativeClient = true;
@@ -540,6 +540,7 @@ adminRouter.get("/users", userDirectoryAccess, async (req, res, next) => {
     if (usedClient === "android") where.usedAndroidClient = true;
     if (usedClient === "harmony") where.usedHarmonyClient = true;
     if (usedClient === "desktop") where.usedDesktopClient = true;
+    if (usedClient === WECHAT_MINI_PROGRAM_CLIENT) where.usedWechatMiniProgramClient = true;
     if (typeof usedIosClient === "boolean") where.usedIosClient = usedIosClient;
     if (typeof usedAndroidClient === "boolean") where.usedAndroidClient = usedAndroidClient;
     if (typeof usedHarmonyClient === "boolean") where.usedHarmonyClient = usedHarmonyClient;
@@ -584,6 +585,7 @@ adminRouter.get("/users", userDirectoryAccess, async (req, res, next) => {
           aiReviewWhitelisted: true,
           lastSeenAt: true, lastLoginAt: true, lastLoginClient: true,
           usedIosClient: true, usedIosNativeClient: true, usedIosPwaClient: true, usedAndroidClient: true, usedHarmonyClient: true, usedDesktopClient: true,
+          usedWechatMiniProgramClient: true,
           createdAt: true,
         },
       }),
@@ -2279,11 +2281,13 @@ adminRouter.get("/overview", modOrAbove, async (req, res, next) => {
       androidClients,
       harmonyClients,
       desktopClients,
+      miniProgramClients,
       todayDesktopLogins,
       todayIosNativeLogins,
       todayIosPwaLogins,
       todayLogins,
       dailyActiveSeries,
+      miniProgramLoginSeries,
     ] = await Promise.all([
       prisma.user.count({ where: { schoolId } }),
       prisma.user.count({ where: { schoolId, status: "banned" } }),
@@ -2302,11 +2306,13 @@ adminRouter.get("/overview", modOrAbove, async (req, res, next) => {
       prisma.user.count({ where: { schoolId, usedAndroidClient: true } }),
       prisma.user.count({ where: { schoolId, usedHarmonyClient: true } }),
       prisma.user.count({ where: { schoolId, usedDesktopClient: true } }),
+      prisma.user.count({ where: { schoolId, usedWechatMiniProgramClient: true } }),
       prisma.adminDailyLogin.count({ where: { dateKey: todayDateKey, client: "desktop", ...userOfSchool } }),
       prisma.adminDailyLogin.count({ where: { dateKey: todayDateKey, client: "ios-native", ...userOfSchool } }),
       prisma.adminDailyLogin.count({ where: { dateKey: todayDateKey, client: "ios-pwa", ...userOfSchool } }),
       prisma.user.count({ where: { schoolId, lastLoginAt: { gte: todayStart, lt: todayEnd } } }),
       listAdminDailyLoginSeries(30, new Date(), schoolId),
+      listWechatMiniProgramLoginSeries(30, new Date(), schoolId),
     ]);
     const dailyActiveToday = dailyActiveSeries[dailyActiveSeries.length - 1];
     if (dailyActiveToday) {
@@ -2328,11 +2334,14 @@ adminRouter.get("/overview", modOrAbove, async (req, res, next) => {
       androidClients,
       harmonyClients,
       desktopClients,
+      miniProgramClients,
       todayDesktopLogins,
       todayIosNativeLogins,
       todayIosPwaLogins,
+      todayMiniProgramLogins: miniProgramLoginSeries[miniProgramLoginSeries.length - 1]?.count ?? 0,
       todayLogins,
       dailyActiveSeries,
+      miniProgramLoginSeries,
     });
   } catch (e) { next(e); }
 });

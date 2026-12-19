@@ -1,4 +1,5 @@
 import { prisma } from "../prisma";
+import { WECHAT_MINI_PROGRAM_CLIENT } from "../utils/loginClient";
 import { getCachedJson, getEphemeralValue, runWithDistributedLock, setCachedJson, setEphemeralValue } from "./cache";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -108,6 +109,9 @@ function normalizeClient(input: string | null | undefined) {
 
 async function writeAdminDailyLoginRow(userId: number, dateKey: string, at: Date, client?: string | null) {
   const clientValue = normalizeClient(client);
+  // client keeps the day's last login; the mini program flag is only ever set, so a later
+  // login from the website or an app on the same day does not drop it from the count.
+  const wechatMiniProgram = clientValue === WECHAT_MINI_PROGRAM_CLIENT;
   await prisma.adminDailyLogin.upsert({
     where: {
       userId_dateKey: {
@@ -119,12 +123,14 @@ async function writeAdminDailyLoginRow(userId: number, dateKey: string, at: Date
       userId,
       dateKey,
       client: clientValue,
+      wechatMiniProgram,
       firstLoginAt: at,
       lastLoginAt: at,
     },
     update: {
       lastLoginAt: at,
       ...(clientValue ? { client: clientValue } : {}),
+      ...(wechatMiniProgram ? { wechatMiniProgram: true } : {}),
     },
   });
 }
@@ -229,4 +235,21 @@ export async function listAdminDailyLoginSeries(days = 30, now = new Date(), sch
     const bucket = normalizeBucket(buckets[index], dateKey);
     return { date: dateKey, count: Math.max(dbCounts.get(dateKey) ?? 0, bucket.count) };
   });
+}
+
+/** Accounts that signed in from the WeChat mini program on each of the last days, per school. */
+export async function listWechatMiniProgramLoginSeries(days = 30, now = new Date(), schoolId?: string): Promise<AdminDailyLoginPoint[]> {
+  const dateKeys = recentDateKeys(days, now);
+  const counts = new Map<string, number>();
+  try {
+    const rows = await prisma.adminDailyLogin.groupBy({
+      by: ["dateKey"],
+      where: { dateKey: { in: dateKeys }, wechatMiniProgram: true, ...(schoolId ? { user: { schoolId } } : {}) },
+      _count: { _all: true },
+    });
+    rows.forEach((row) => counts.set(row.dateKey, row._count._all));
+  } catch (error) {
+    console.warn("[admin-stats] failed to read mini program login rows", error);
+  }
+  return dateKeys.map((dateKey) => ({ date: dateKey, count: counts.get(dateKey) ?? 0 }));
 }

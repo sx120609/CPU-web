@@ -68,6 +68,11 @@
         <div class="ov-lbl">PC 客户端</div>
         <div class="ov-sub">{{ overview.todayDesktopLogins }} 今日登录 · Windows / macOS</div>
       </div>
+      <div class="ov-card" title="使用人数按账号去重。今日登录指当天在小程序登录过的账号，之后再用网页或 App 登录也照样计入。这项统计上线前的小程序登录记作网页，无法区分。">
+        <div class="ov-num">{{ overview.miniProgramClients ?? 0 }}</div>
+        <div class="ov-lbl">微信小程序（使用人数）</div>
+        <div class="ov-sub">{{ overview.todayMiniProgramLogins ?? 0 }} 今日登录 · {{ miniProgramSummary }}</div>
+      </div>
       <div class="ov-card">
         <div class="ov-num">{{ overview.feeds }} / {{ overview.boards }}</div>
         <div class="ov-lbl">同步源 / 板块</div>
@@ -257,19 +262,39 @@ const dailyActiveSummary = computed(() => {
   if (trackedDays <= 1) return "近 30 天按每日登录去重统计，历史数据会逐步累计";
   return `近 30 天日均 ${dailyActiveAverage.value} · 峰值 ${dailyActivePeak.value}`;
 });
+// Older servers send no mini program series; the chart then keeps its single line.
+const miniProgramSeries = computed(() => {
+  const counts = new Map((overview.value?.miniProgramLoginSeries ?? []).map((item) => [item.date, item.count]));
+  return overview.value?.miniProgramLoginSeries ? dailyActiveSeries.value.map((item) => counts.get(item.date) ?? 0) : null;
+});
+const miniProgramSummary = computed(() => {
+  const counts = overview.value?.miniProgramLoginSeries?.map((item) => item.count) ?? [];
+  if (!counts.some((count) => count > 0)) return "近 30 天暂无记录";
+  const average = Math.round((counts.reduce((sum, count) => sum + count, 0) / counts.length) * 10) / 10;
+  return `近 30 天日均 ${average} · 峰值 ${Math.max(...counts)}`;
+});
 const dailyActiveChartOption = computed<EChartsOption>(() => {
   const lastIndex = Math.max(0, dailyActiveSeries.value.length - 1);
+  const miniCounts = miniProgramSeries.value;
   return {
     animation: false,
+    legend: {
+      show: Boolean(miniCounts),
+      top: 0,
+      right: 0,
+      itemWidth: 14,
+      itemHeight: 8,
+      textStyle: { color: "#64748b", fontSize: 11 },
+    },
     grid: {
       left: 8,
       right: 8,
-      top: 20,
+      top: miniCounts ? 30 : 20,
       bottom: 16,
       containLabel: true,
     },
     tooltip: {
-      trigger: "item",
+      trigger: miniCounts ? "axis" : "item",
       confine: true,
       backgroundColor: "rgba(15, 23, 42, 0.92)",
       borderWidth: 0,
@@ -279,9 +304,13 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
         fontSize: 12,
       },
       formatter: (params: any) => {
-        const date = String(params?.data?.fullDate || params?.name || "");
-        const count = Number(params?.data?.value ?? params?.value ?? 0);
-        return `${date}<br/>登录人数：${count}`;
+        const items = Array.isArray(params) ? params : [params];
+        const date = String(items[0]?.data?.fullDate || items[0]?.name || "");
+        const lines = items.map((item: any) => {
+          const count = Number(item?.data?.value ?? item?.value ?? 0);
+          return item?.seriesName === "微信小程序" ? `其中微信小程序：${count}` : `登录人数：${count}`;
+        });
+        return [date, ...lines].join("<br/>");
       },
     },
     xAxis: {
@@ -317,6 +346,7 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
     },
     series: [
       {
+        name: "全部登录",
         type: "line",
         smooth: true,
         symbol: "circle",
@@ -325,10 +355,11 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
         data: dailyActiveSeries.value.map((item, index) => ({
           value: item.count,
           fullDate: item.date,
+          // Today's point in the line's own blue: green belongs to the mini program line.
           itemStyle: index === lastIndex
             ? {
-                color: "#10b981",
-                borderColor: "#ecfdf5",
+                color: miniCounts ? "#1d4ed8" : "#10b981",
+                borderColor: miniCounts ? "#dbeafe" : "#ecfdf5",
                 borderWidth: 2,
               }
             : undefined,
@@ -346,7 +377,8 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
           color: "rgba(59, 130, 246, 0.10)",
         },
         emphasis: {
-          focus: "series",
+          // With two lines the tooltip compares them, so neither should fade on hover.
+          focus: miniCounts ? "none" : "series",
           scale: true,
           itemStyle: {
             color: "#1d4ed8",
@@ -355,6 +387,17 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
           },
         },
       },
+      ...(miniCounts ? [{
+        name: "微信小程序",
+        type: "line" as const,
+        smooth: true,
+        symbol: "circle",
+        symbolSize: 8,
+        showSymbol: false,
+        data: miniCounts.map((count, index) => ({ value: count, fullDate: dailyActiveSeries.value[index]?.date })),
+        lineStyle: { width: 2, color: "#06a050" },
+        itemStyle: { color: "#06a050", borderColor: "#ffffff", borderWidth: 2 },
+      }] : []),
     ],
   };
 });
