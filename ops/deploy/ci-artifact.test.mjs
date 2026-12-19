@@ -261,7 +261,7 @@ test('a trickling HTTP mirror is abandoned promptly with its partial download in
 test('release artifact download uses the fast mirror before the legacy fallback', () => {
   assert.match(deploy, /DEPLOY_CI_FETCH_TIMEOUT_SECONDS="\$\{DEPLOY_CI_FETCH_TIMEOUT_SECONDS:-600\}"/u)
   assert.match(deploy, /DEPLOY_ARTIFACT_URL="\$\{DEPLOY_ARTIFACT_URL:-https:\/\/gh\.noki\.eu\.org\//u)
-  assert.match(deploy, /DEPLOY_ARTIFACT_FALLBACK_URL="\$\{DEPLOY_ARTIFACT_FALLBACK_URL:-https:\/\/ghfast\.top\//u)
+  assert.match(deploy, /DEPLOY_ARTIFACT_FALLBACK_URL="\$\{DEPLOY_ARTIFACT_FALLBACK_URL:-https:\/\/gh-proxy\.com\//u)
   assert.match(deploy, /DEPLOY_ARTIFACT_PRIMARY_TIMEOUT_SECONDS="\$\{DEPLOY_ARTIFACT_PRIMARY_TIMEOUT_SECONDS:-1800\}"/u)
   const download = shellFunction('download_ci_artifact')
   const primary = download.indexOf('"$DEPLOY_ARTIFACT_URL"')

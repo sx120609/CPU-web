@@ -80,7 +80,8 @@ DEPLOY_CI_GIT_LOW_SPEED_LIMIT="${DEPLOY_CI_GIT_LOW_SPEED_LIMIT:-1}"
 DEPLOY_CI_GIT_LOW_SPEED_SECONDS="${DEPLOY_CI_GIT_LOW_SPEED_SECONDS:-120}"
 # 优先下载按提交固定的可续传 Release 包，避免共享 latest 文件在镜像中命中旧缓存。
 DEPLOY_ARTIFACT_URL="${DEPLOY_ARTIFACT_URL:-https://gh.noki.eu.org/https://github.com/sx120609/CPU-web/releases/download/deploy-artifacts/cpu-web-linux-COMMIT_SHA.tar.gz}"
-DEPLOY_ARTIFACT_FALLBACK_URL="${DEPLOY_ARTIFACT_FALLBACK_URL:-https://ghfast.top/https://github.com/sx120609/CPU-web/releases/download/deploy-artifacts/cpu-web-linux-COMMIT_SHA.tar.gz}"
+# The production host cannot resolve ghfast.top; gh-proxy.com is the proxy it already pulls the code through.
+DEPLOY_ARTIFACT_FALLBACK_URL="${DEPLOY_ARTIFACT_FALLBACK_URL:-https://gh-proxy.com/https://github.com/sx120609/CPU-web/releases/download/deploy-artifacts/cpu-web-linux-COMMIT_SHA.tar.gz}"
 DEPLOY_ARTIFACT_PRIMARY_TIMEOUT_SECONDS="${DEPLOY_ARTIFACT_PRIMARY_TIMEOUT_SECONDS:-1800}"
 DEPLOY_ARTIFACT_RELEASE_TIMEOUT_SECONDS="${DEPLOY_ARTIFACT_RELEASE_TIMEOUT_SECONDS:-1800}"
 DEPLOY_ARTIFACT_RELEASE_LOW_SPEED_LIMIT="${DEPLOY_ARTIFACT_RELEASE_LOW_SPEED_LIMIT:-10240}"

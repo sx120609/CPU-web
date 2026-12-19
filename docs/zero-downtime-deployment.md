@@ -36,7 +36,7 @@
 | `DEPLOY_CI_FETCH_TIMEOUT_SECONDS` | HTTP下载不可用时才回退Git，单次默认最多600秒；只对长期停滞或超过总限时的进程终止，不永久占用部署锁 |
 | `DEPLOY_CI_GIT_LOW_SPEED_LIMIT` / `DEPLOY_CI_GIT_LOW_SPEED_SECONDS` | Git HTTP 连续 30 秒低于 10 KiB/s 时中止本次拉取，并进入受限重试 |
 | `DEPLOY_ARTIFACT_URL` | 制品分支拉取失败后的首选 Release 地址；默认使用生产机实测更快且支持断点续传的 `gh.noki.eu.org` 镜像 |
-| `DEPLOY_ARTIFACT_FALLBACK_URL` | 首选 Release 地址失败后的备用地址；默认回退到 `ghfast.top`，沿用同一分片继续下载 |
+| `DEPLOY_ARTIFACT_FALLBACK_URL` | 首选 Release 地址失败后的备用地址；默认回退到 `gh-proxy.com`（生产机拉取代码用的同一代理；生产机解析不了 `ghfast.top`），沿用同一分片继续下载 |
 | `DEPLOY_ARTIFACT_PRIMARY_TIMEOUT_SECONDS` | 首选 Release 镜像单次最多使用1800秒；低速或失败时提前保留分片并切换备用地址 |
 | `DEPLOY_ARTIFACT_RELEASE_TIMEOUT_SECONDS` | Release 单次下载总时限，默认1800秒；下载文件保留并在重试或下次部署时续传 |
 | `DEPLOY_ARTIFACT_RELEASE_LOW_SPEED_LIMIT` / `DEPLOY_ARTIFACT_RELEASE_LOW_SPEED_SECONDS` | Release连续30秒低于10 KiB/s时切换下载通道，保留分片；可按实际网络调整，并显示实时进度 |
