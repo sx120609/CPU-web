@@ -135,27 +135,86 @@ async function enrichModernGradeBreakdowns(token: string, listText: string) {
   });
 }
 
+/** 查“全部学期”时额外按学期单独补查的个数上限。 */
+const MODERN_GRADES_EXTRA_SEMESTERS = 2;
+
+/**
+ * 教务“全部学期”查询有时漏掉刚出分的本学期（学生在教务里单选本学期能看到，全部学期里却没有）。
+ * 取查询页下拉里比列表中最新学期还新的学期，最多两个，单独补查。
+ */
+export function gradeSemestersToBackfill(listedSemesters: string[], optionSemesters: string[]) {
+  const latest = listedSemesters.map((value) => value.trim()).filter(Boolean).sort().pop() ?? "";
+  return Array.from(new Set(optionSemesters.map((value) => value.trim())))
+    .filter((value) => /^\d{4}-\d{4}-\d$/.test(value) && value > latest)
+    .sort()
+    .reverse()
+    .slice(0, MODERN_GRADES_EXTRA_SEMESTERS);
+}
+
+function gradeListRows(text: string) {
+  try {
+    const parsed = JSON.parse(text) as { data?: unknown };
+    return Array.isArray(parsed.data) ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function gradeRowSemester(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "";
+  const row = value as Record<string, unknown>;
+  return String(row.xnxqid ?? row.kksj ?? "").trim();
+}
+
+async function backfillRecentGradeSemesters(token: string, listText: string, queryHtml: string) {
+  const rows = gradeListRows(listText);
+  if (!rows) return listText;
+  const missing = gradeSemestersToBackfill(
+    rows.map(gradeRowSemester),
+    parseGrades(queryHtml).semesters.map((option) => option.value),
+  );
+  if (!missing.length) return listText;
+  const extras = await Promise.all(missing.map(async (value) => {
+    try {
+      return gradeListRows(await fetchModernGradeList(token, value)) ?? [];
+    } catch (error) {
+      if (isUnauthorizedUpstreamError(error)) throw error;
+      console.warn(`[jwxt] grade backfill for ${value} failed; showing the all-semester list only`);
+      return [];
+    }
+  }));
+  const added = extras.flat().filter((row) => missing.includes(gradeRowSemester(row)));
+  if (!added.length) return listText;
+  const envelope = JSON.parse(listText) as Record<string, unknown> & { data: unknown[] };
+  return JSON.stringify({ ...envelope, data: [...added, ...envelope.data] });
+}
+
+function fetchModernGradeList(token: string, semester: string) {
+  return fetchModernPagedList(token, "/jsxsd/kscj/cjcx_list", {
+    kksj: semester,
+    kcxz: "",
+    kcsx: "",
+    kcmc: "",
+    xsfs: "all",
+    sfxsbcxq: "1",
+  });
+}
+
 async function loadModernGrades(token: string, semester: string) {
-  const [queryHtml, listText] = await Promise.all([
+  const [queryHtml, allText] = await Promise.all([
     jwxtFetchModernHtml(token, "/jsxsd/kscj/cjcx_frm"),
-    fetchModernPagedList(token, "/jsxsd/kscj/cjcx_list", {
-      kksj: semester,
-      kcxz: "",
-      kcsx: "",
-      kcmc: "",
-      xsfs: "all",
-      sfxsbcxq: "1",
-    }),
+    fetchModernGradeList(token, semester),
   ]);
+  const listText = semester ? allText : await backfillRecentGradeSemesters(token, allText, queryHtml);
   const semesters = parseGrades(queryHtml).semesters;
   const parsed = parseGrades(await enrichModernGradeBreakdowns(token, listText));
   return parsed.semesters.length ? parsed : { ...parsed, semesters };
 }
 
-function getCachedModernGrades(token: string, semester: string) {
+function getCachedModernGrades(token: string, semester: string, refresh = false) {
   const key = modernGradesCacheKey(token, semester);
   const cached = modernGradesCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+  if (!refresh && cached && cached.expiresAt > Date.now()) return cached.promise;
 
   pruneModernGradesCache();
   const promise = loadModernGrades(token, semester);
@@ -231,8 +290,8 @@ export async function getSchedule(token: string, args: { semester?: string; week
   return fromModern(async () => parseRecognizedSchedule(await jwxtFetchModernHtml(token, path)));
 }
 
-export async function getGrades(token: string, args: { semester?: string } = {}) {
-  return fromModern(() => getCachedModernGrades(token, args.semester ?? ""));
+export async function getGrades(token: string, args: { semester?: string; refresh?: boolean } = {}) {
+  return fromModern(() => getCachedModernGrades(token, args.semester ?? "", Boolean(args.refresh)));
 }
 
 export async function getMidtermGrades(token: string, args: { semester?: string } = {}) {

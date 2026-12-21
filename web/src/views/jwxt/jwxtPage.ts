@@ -312,8 +312,8 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     pyfa.value = null;
   }
 
-  function fetchTab(t: DataTab, identity: string = auth.academicIdentity, options?: { silent?: boolean }) {
-    const requestId = `${identity}:${t}`;
+  function fetchTab(t: DataTab, identity: string = auth.academicIdentity, options?: { silent?: boolean; refresh?: boolean }) {
+    const requestId = `${identity}:${t}${options?.refresh ? ":refresh" : ""}`;
     if (activeRequests.has(requestId)) return activeRequests.get(requestId)!;
     const request = jwxt.withSessionRetry(async () => {
       const silentOptions = options?.silent ? { silent: true } : undefined;
@@ -322,7 +322,7 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
         throw new Error("研究生入口当前先支持课表，请直接查看课表。");
       }
       if (t === "schedule") return jwxtApi.schedule(undefined, silentOptions);
-      if (t === "grades") return jwxtApi.grades(undefined, silentOptions);
+      if (t === "grades") return jwxtApi.grades(options?.refresh ? { refresh: true } : undefined, silentOptions);
       if (t === "progress") return jwxtApi.progress(silentOptions);
       return jwxtApi.pyfa(silentOptions);
     });
@@ -479,7 +479,7 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     const seq = ++tabLoadSeq;
     tabLoading.value = force || Boolean(cached) || !getTabData(current);
     try {
-      const data = await fetchTab(current, identity);
+      const data = await fetchTab(current, identity, force ? { refresh: true } : undefined);
       if (disposed || identity !== auth.academicIdentity || current !== tab.value) return;
       setTabData(current, data);
       writeJwxtTabCache(current, auth.academicIdentity, data);

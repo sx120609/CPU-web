@@ -768,20 +768,23 @@ jwxtRouter.get("/graduate-schedule", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/** 成绩（GET 接口，内部 POST 查询） */
+/** 成绩（GET 接口，内部 POST 查询）；refresh=1 跳过服务端缓存重新读取。 */
 jwxtRouter.get("/grades", async (req, res, next) => {
   try {
     const t = getToken(req);
     if (!t) throw Errors.unauthorized("请先登录教务系统");
     const semester = req.query.semester ? String(req.query.semester) : "";
+    const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const cacheId = jwxtTokenCacheId(t);
     const parsed = await withCache(
       "jwxt-grades",
       [JWXT_SOURCE_CACHE_REVISION, cacheId, semester || "_"],
       JWXT_GRADES_CACHE_TTL_MS,
-      async () => getGrades(t, { semester }),
+      async () => getGrades(t, { semester, refresh }),
+      { refresh },
     );
-    res.setHeader("Cache-Control", "private, max-age=1800, stale-while-revalidate=604800");
+    // 浏览器不缓存：刷新后再进页面不能又拿到 30 分钟前的旧成绩，服务端已有 30 分钟缓存。
+    res.setHeader("Cache-Control", refresh ? "private, no-store" : "private, no-cache");
     ok(res, { parsed, source: parsed.source });
   } catch (e) { next(e); }
 });
@@ -801,7 +804,7 @@ jwxtRouter.get("/midterm-grades", async (req, res, next) => {
       async () => getMidtermGrades(t, { semester }),
       { refresh },
     );
-    res.setHeader("Cache-Control", refresh ? "private, no-store" : "private, max-age=1800, stale-while-revalidate=604800");
+    res.setHeader("Cache-Control", refresh ? "private, no-store" : "private, no-cache");
     ok(res, { parsed, source: parsed.source });
   } catch (e) { next(e); }
 });

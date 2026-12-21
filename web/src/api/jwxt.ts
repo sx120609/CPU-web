@@ -269,9 +269,12 @@ export const jwxtApi = {
       params,
       ...(options?.silent ? ({ suppressErrorMessage: true } as any) : undefined),
     }),
-  grades: (params?: { semester?: string }, options?: { silent?: boolean }) =>
+  grades: (params?: { semester?: string; refresh?: boolean }, options?: { silent?: boolean }) =>
     inst.get<unknown, JwxtDataResponse>("/grades", {
-      params,
+      params: params && {
+        ...(params.semester ? { semester: params.semester } : {}),
+        ...(params.refresh ? { refresh: "1" } : {}),
+      },
       ...(options?.silent ? ({ suppressErrorMessage: true } as any) : undefined),
     }),
   midtermGrades: (params?: { semester?: string; refresh?: boolean }, options?: { silent?: boolean }) =>
