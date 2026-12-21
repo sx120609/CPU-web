@@ -1330,6 +1330,7 @@ test("assistant quota and model settings are restored from the database after a 
     }) => {
       requestedKeys = args.where?.key?.in ?? [];
       return [
+        { key: "forum.anonymous.policyVersion", value: "new-user-weekly-v2" },
         {
           key: "assistant.model",
           value: storedModel,
@@ -1355,6 +1356,7 @@ test("assistant quota and model settings are restored from the database after a 
     assert.deepEqual(getSiteConfig().assistantDailyQuotas, storedQuotas);
   } finally {
     siteSetting.findMany = (async () => [
+      { key: "forum.anonymous.policyVersion", value: "new-user-weekly-v2" },
       {
         key: "assistant.model",
         value: DEFAULT_CAMPUS_ASSISTANT_MODEL,
@@ -1379,6 +1381,7 @@ test("desktop learning platform config keeps 安全微伴 open by default", asyn
 
   try {
     siteSetting.findMany = (async () => [
+      { key: "forum.anonymous.policyVersion", value: "new-user-weekly-v2" },
       {
         key: "desktop.learningPlatforms",
         value: JSON.stringify({
@@ -1397,6 +1400,7 @@ test("desktop learning platform config keeps 安全微伴 open by default", asyn
     assert.equal(getSiteConfig().learningPlatforms.weban, true);
   } finally {
     siteSetting.findMany = (async () => [
+      { key: "forum.anonymous.policyVersion", value: "new-user-weekly-v2" },
       {
         key: "assistant.model",
         value: DEFAULT_CAMPUS_ASSISTANT_MODEL,
@@ -1620,7 +1624,7 @@ test("Qwen 拾间AI提示词强化知识库事实边界并识别模型标签", (
   assert.match(qwenPrompt, /普通密码错误直接升级为电话/);
   assert.match(qwenPrompt, /只输出一个合法 JSON 对象/);
   assert.match(qwenPrompt, /不要以“所以”“因为”“如果”/);
-  assert.doesNotMatch(qwenPrompt, /qwen3\.8:27b/);
+  assert.match(qwenPrompt, /你当前使用的模型是“qwen3\.8:27b”/);
   assert.doesNotMatch(buildSystemPrompt([], false, "deepseek-v4"), /事实准确性加强规则/);
 });
 

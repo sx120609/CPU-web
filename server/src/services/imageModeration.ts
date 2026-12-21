@@ -9,7 +9,7 @@ import { extractAiJsonTextResponse, normalizeAiJsonApiUrl, sendAiJsonRequestWith
 import { prepareForumImageForReview } from "./forumImageCompression";
 import { prepareMediaLocalFileForProcessing, resolveMediaLocalPathFromUploadUrl, resolveMediaPublicUrl } from "./mediaStorage";
 import { resolveModelCandidates, shouldFallbackToNextModel } from "./modelFallback";
-import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "./siteSettings";
+import { getSiteConfig, isDeepSeekOnlyEnabled, isAiProviderReady, resolveAiServiceCandidatesForScene } from "./siteSettings";
 
 const IMAGE_MARKDOWN_RE = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 const IMAGE_HTML_RE = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))[^>]*>/gi;
@@ -124,6 +124,7 @@ export function startForumImageModerationPoller() {
 
 export function shouldRunImageReview() {
   const config = getSiteConfig();
+  if (isDeepSeekOnlyEnabled()) return config.imageReviewEnabled;
   const providers = resolveAiServiceCandidatesForScene(config, "image-review");
   return Boolean(
     config.imageReviewEnabled

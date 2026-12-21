@@ -47,6 +47,7 @@ import { finishAiReviewLogError, finishAiReviewLogSuccess, startAiReviewLog } fr
 import { resolveModelCandidates } from "../modelFallback";
 import {
   getSiteConfig,
+  isDeepSeekOnlyEnabled,
   isAiProviderReady,
   resolveAiServiceCandidatesForScene,
 } from "../siteSettings";
@@ -646,7 +647,9 @@ export function buildPersonalAgentSystemPrompt(input: {
     "- 只有用户需要打开某个页面时才从 catalog 里挑最多 3 个 actionIds，不能编造 catalog 以外的 id。",
     "- 涉及数学、化学、药学公式时用标准 LaTeX：行内 $...$，独立 $$...$$（独占一行）；LaTeX 命令本身只有一个反斜杠，如 \\rightarrow；写进 JSON 字符串时按 JSON 规则转义成 \\\\rightarrow，解析后仍是一个，不要再多写。",
     "- 遵守中国法律法规；不提供违法违规内容，不讨论政治敏感议题和敏感历史事件。",
-    "- 用户明确要你现在画、生成一张新图片时 generateImage 写 true，imagePrompt 写可以直接交给图像模型的完整中文描述；其他情况 generateImage 为 false、imagePrompt 为空。不要主动推荐生图。",
+    isDeepSeekOnlyEnabled()
+      ? "- 目前暂停生成图片，generateImage 写 false，imagePrompt 留空。"
+      : "- 用户明确要你现在画、生成一张新图片时 generateImage 写 true，imagePrompt 写可以直接交给图像模型的完整中文描述；其他情况 generateImage 为 false、imagePrompt 为空。不要主动推荐生图。",
     "- 卡片只写在 proposals 字段里，answer 正文里不要贴 JSON 或代码块，也不要复述卡片的字段清单，用一两句话说明准备了什么即可。",
     "- 历史回答末尾的“[卡片状态]”是系统附注，说明那张卡片用户确认了还是放弃了；据此判断日程是否已经加过，自己的回答里不要写这行。",
     "- 只输出一个合法 JSON 对象，不要用 Markdown 代码块包裹；字段顺序固定，toolCalls 必须在最前：",

@@ -11,7 +11,7 @@ import { transcribeAudioBuffer } from "./audioTranscription";
 import { runWithDistributedLock } from "./cache";
 import { prepareMediaLocalFileForProcessing } from "./mediaStorage";
 import { appendAssistantReplyDisclosure, renderAssistantReplyImage } from "./assistantReply/image";
-import { getFeatures, getSiteOrigin } from "./siteSettings";
+import { getFeatures, getSiteOrigin, isDeepSeekOnlyEnabled } from "./siteSettings";
 import {
   loadWechatSchedule,
   parseWechatScheduleRequest,
@@ -1897,7 +1897,7 @@ async function logWechatMessage(input: {
 function renderWechatWelcome() {
   return [
     "欢迎关注拾小间。",
-    "可直接发送文字、语音或图片向拾间AI提问；需要生图时会直接发送生成图片。",
+    "可直接发送文字、语音或图片向拾间AI提问" + (isDeepSeekOnlyEnabled() ? "。" : "；需要生图时会直接发送生成图片。"),
     "绑定后可从菜单进入课表、教务中心和校园服务，并接收已开启的站内通知。",
     renderWechatFollowSettingsTip(),
     `绑定账号：${wechatSettingsUrl()}`,
@@ -1907,7 +1907,7 @@ function renderWechatWelcome() {
 function renderWechatHelp(bound: boolean, siteOrigin = normalizedSiteOrigin()) {
   return [
     "拾小间服务号",
-    "直接发送文字、语音或图片即可向拾间AI提问；需要生图时会直接发送生成图片。",
+    "直接发送文字、语音或图片即可向拾间AI提问" + (isDeepSeekOnlyEnabled() ? "。" : "；需要生图时会直接发送生成图片。"),
     "发送“今日课表”“明日课表”“本周课表”或“下周课表”可获取对应课程卡片。",
     "发送“状态”可查看绑定状态。",
     "",

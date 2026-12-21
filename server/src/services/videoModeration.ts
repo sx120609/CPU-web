@@ -1,3 +1,5 @@
+import { aiTransport } from "./aiTransport";
+import { transcribeMediaFile } from "./audioTranscription";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
@@ -9,7 +11,7 @@ import { finishAiReviewLogError, finishAiReviewLogSuccess, startAiReviewLog } fr
 import { extractAiJsonTextResponse, normalizeAiJsonApiUrl, sendAiJsonRequestWithProviderFallback } from "./aiJsonApi";
 import { prepareMediaLocalFileForProcessing, resolveMediaLocalPathFromUploadUrl, resolveMediaPublicUrl } from "./mediaStorage";
 import { resolveModelCandidates, shouldFallbackToNextModel } from "./modelFallback";
-import { DEFAULT_VIDEO_REVIEW_PROMPTS, getSiteConfig, isAiProviderReady, isOllamaAiProvider, resolveAiServiceCandidatesForScene } from "./siteSettings";
+import { DEFAULT_VIDEO_REVIEW_PROMPTS, getSiteConfig, isDeepSeekOnlyEnabled, isAiProviderReady, isOllamaAiProvider, resolveAiServiceCandidatesForScene } from "./siteSettings";
 
 const execFile = promisify(execFileCallback);
 
@@ -173,6 +175,7 @@ export function startForumVideoModerationPoller() {
 
 export function shouldRunVideoReview() {
   const config = getSiteConfig();
+  if (isDeepSeekOnlyEnabled()) return config.videoReviewEnabled;
   const providers = resolveAiServiceCandidatesForScene(config, "video-review");
   return Boolean(
     config.videoReviewEnabled
@@ -805,6 +808,10 @@ async function requestVideoReview(input: PreparedVideoReviewInput): Promise<Vide
 }
 
 async function transcribeVideoAudio(filePath: string) {
+  if (isDeepSeekOnlyEnabled()) {
+    const text = await transcribeMediaFile(filePath, "video-review");
+    return { text, status: text ? "ok" : "empty" };
+  }
   const config = getSiteConfig();
   const providers = resolveAiServiceCandidatesForScene(config, "video-review")
     .filter((provider) => !isOllamaAiProvider(provider.provider) && String(provider.apiUrl || "").trim());
@@ -839,7 +846,7 @@ async function transcribeVideoAudio(filePath: string) {
       form.append("response_format", "json");
       form.append("file", new Blob([audioBuffer], { type: "audio/wav" }), "video-audio.wav");
       try {
-        const response = await fetch(endpoint, {
+        const response = await aiTransport.fetch(endpoint, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${provider.apiKey}`,

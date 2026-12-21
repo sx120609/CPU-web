@@ -1,3 +1,4 @@
+import { isDeepSeekOnlyEnabled } from "../deepSeek";
 import { effortForModel, resolveDefaultEffort, resolveModelEffort, runtimeModelEffort, type ModelEffortSource, type ReasoningEffort } from "../modelEffort";
 import { ensureModelEffortRegistry } from "../modelEffortRegistry";
 import { prisma } from "../../prisma";
@@ -107,6 +108,7 @@ async function relayGet(relay: Pick<AgentTaskRelay, "baseUrl" | "name">, path: s
 
 /** 用这个密钥能调用哪些模型。密钥不对时抛 auth。 */
 export async function fetchRelayModels(relay: AgentTaskRelay, key: string): Promise<string[]> {
+  if (isDeepSeekOnlyEnabled()) throw new AgentTaskModelError("other", "全站 DeepSeek 模式下暂停个人密钥调用");
   const result = await relayGet(relay, "/v1/models", key);
   if (!result.ok) {
     const problem = classifyUpstreamError(result.status, result.text);

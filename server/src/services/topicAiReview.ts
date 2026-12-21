@@ -1,3 +1,4 @@
+import { DeepSeekRefusal } from "./deepSeek";
 import { reviewContentKeywords, applyKeywordReview, isKeywordManualReview } from "./contentKeywordReview";
 import { createHash } from "node:crypto";
 import { prisma } from "../prisma";
@@ -13,7 +14,7 @@ import {
   type AiProviderCandidate,
 } from "./aiJsonApi";
 import { resolveModelCandidates, shouldFallbackToNextModel } from "./modelFallback";
-import { getSiteConfig, isAiProviderReady, resolveAiServiceCandidatesForScene } from "./siteSettings";
+import { getSiteConfig, isDeepSeekOnlyEnabled, isAiProviderReady, resolveAiServiceCandidatesForScene } from "./siteSettings";
 import { isAutomaticManualReviewRetry } from "./forumSubmission";
 
 export type TopicAiReviewStatus =
@@ -249,6 +250,7 @@ export async function requestAiJson(
     if (!response.ok) {
       const text = responseErrorText || await response.text().catch(() => "");
       await finishAiReviewLogError(logId, `HTTP ${response.status}`, text);
+      if (isDeepSeekOnlyEnabled() && response.status === 400 && /content_policy_violation/iu.test(text)) throw new DeepSeekRefusal();
       const canFallback = index < candidates.length - 1 && shouldFallbackToNextModel(response.status, text);
       if (canFallback) {
         lastError = Errors.server(`AI 审核模型 ${model} 当前不可用，已自动尝试下一个备选模型`);
@@ -264,7 +266,13 @@ export async function requestAiJson(
       await finishAiReviewLogError(logId, "INVALID_JSON", detail);
       throw Errors.server(`AI 审核返回解析失败：${detail}`);
     }
-    const content = extractAiJsonTextResponse(json, responseMode);
+    let content: string;
+    try {
+      content = extractAiJsonTextResponse(json, responseMode);
+    } catch (error) {
+      await finishAiReviewLogError(logId, "CONTENT_FILTER", describeAiRequestError(error));
+      throw error;
+    }
     const completion = extractAiJsonCompletionMetadata(json, responseMode);
     if (
       /(?:qwen|ollama)/iu.test(model)
@@ -327,6 +335,12 @@ function buildAiReviewUnavailableResult(
   error: unknown,
   model = config.aiReviewModel,
 ): TopicAiReviewResult {
+  if (error instanceof DeepSeekRefusal) {
+    return {
+      status: "blocked_ai", riskLevel: "medium", riskScore: config.aiReviewThreshold,
+      reason: error.message, detail: JSON.stringify({ scope, contentFilter: true }), model,
+    };
+  }
   const detail = describeAiRequestError(error);
   return {
     status: "blocked_ai",

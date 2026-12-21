@@ -37,6 +37,8 @@ export type AiServiceTraffic = {
   shared: boolean;
 };
 export type AiRoutingOverview = {
+  deepSeekOnlyEnabled: boolean;
+  deepSeekOnlyReady: boolean;
   services: AiServiceConfig[];
   scenes: AiRoutingScene[];
   traffic: { windowMinutes: number; services: AiServiceTraffic[] };
@@ -1645,6 +1647,8 @@ export const adminApi = {
   siteConfig: (options?: RequestOptions) => request.get<SiteConfig>("/admin/site-config", undefined, options),
   aiModels: (payload?: { provider?: string; apiUrl?: string; apiKey?: string }) =>
     request.post<AiModelCatalog>("/admin/ai-models", payload ?? {}),
+  setDeepSeekOnly: (enabled: boolean) =>
+    request.patch<{ enabled: boolean }>("/admin/ai-routing/deepseek-only", { enabled }),
   aiRouting: (options?: RequestOptions) => request.get<AiRoutingOverview>("/admin/ai-routing", undefined, options),
   saveAiRouting: (payload: AiRoutingUpdate) => request.put<AiRoutingOverview>("/admin/ai-routing", payload),
   setAiServiceEnabled: (serviceId: string, enabled: boolean) =>

@@ -1,3 +1,4 @@
+import { isDeepSeekOnlyEnabled } from "../deepSeek";
 import { effectiveEffort, effortForModel, modelEffortLevels, type ReasoningEffort } from "../modelEffort";
 import { randomUUID } from "node:crypto";
 import type { AgentFollowUp, AgentTask, AgentTaskSchedule, AgentTaskStep } from "@prisma/client";
@@ -411,8 +412,8 @@ export function resolveAgentTaskRoute(config: Pick<AgentTaskConfig, "serviceId" 
   const site = getSiteConfig();
   if (!site.aiReviewEnabled) return null;
   let providers: AiProviderCandidate[] = resolveAiServiceCandidatesForScene(site, "assistant");
-  const model = config.model || site.assistantModel;
-  const own = config.serviceId ? site.aiServices.find((service) => service.id === config.serviceId && service.disabled !== true) : null;
+  const model = isDeepSeekOnlyEnabled() ? site.assistantModel : config.model || site.assistantModel;
+  const own = !isDeepSeekOnlyEnabled() && config.serviceId ? site.aiServices.find((service) => service.id === config.serviceId && service.disabled !== true) : null;
   if (own) {
     providers = [
       { serviceId: own.id, name: own.name, provider: own.provider, apiUrl: own.apiUrl, apiKey: own.apiKey },
@@ -453,8 +454,9 @@ async function resolveTaskRoute(task: { userId: number; keySource: string; model
   if (keySourceOf(task.keySource) === "platform") {
     const route = resolveAgentTaskRoute(config);
     if (!route) throw new AgentTaskModelError("other", "站内线路现在不可用");
-    return { route: { ...route, model: task.model || route.model }, own: false, relayName: "" };
+    return { route: isDeepSeekOnlyEnabled() ? route : { ...route, model: task.model || route.model }, own: false, relayName: "" };
   }
+  if (isDeepSeekOnlyEnabled()) throw new AgentTaskModelError("other", "全站 DeepSeek 模式下暂停个人密钥任务");
   const saved = await getUserRelayKey(task.userId);
   if (!saved) throw new AgentTaskModelError("auth", `还没有保存${config.relay.name}的密钥，或者保存的密钥读不出来了，重新贴一次。`);
   const model = task.model || saved.model;
@@ -1273,6 +1275,7 @@ async function resolveTaskSource(actor: AgentTaskActor, config: AgentTaskConfig,
     if (!platform) throw Errors.forbidden("站内线路只对管理员开放");
     return { keySource: "platform", model: platform.model };
   }
+  if (isDeepSeekOnlyEnabled()) throw Errors.badRequest("全站 DeepSeek 模式下暂停个人密钥任务");
   if (!saved) throw Errors.badRequest(`先填上你在${config.relay.name}的密钥，任务用它来调用模型`);
   // 模型列表取得到就核对一下；中转站一时连不上不拦着，真用不了任务会停下来说明
   const models = await listUserRelayModels(actor.userId).catch(() => null);

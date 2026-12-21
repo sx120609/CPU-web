@@ -6,7 +6,33 @@
       </template>
     </el-alert>
 
-    <template v-if="draft">
+    <section v-if="draft" class="air-group" :class="{ 'air-deepseek-on': deepSeekOnlyEnabled }">
+      <div class="air-group-head">
+        <div>
+          <h3>全站 DeepSeek 模式</h3>
+          <p v-if="deepSeekOnlyEnabled">站内模型统一使用 DeepSeek Flash，语音转写使用 DeepSeek ASR。关闭后恢复原有服务、模型和回退线路。</p>
+          <p v-else>开启后，所有用户的站内 AI 请求统一使用 DeepSeek 官方接口。开关单独保存，立即生效。</p>
+          <p>开启期间暂停生图、其他模型回退及个人密钥调用。个人密钥请求不会改扣站内额度。</p>
+          <p v-if="!deepSeekOnlyReady" class="air-deepseek-warning">
+            请添加并启用「DeepSeek 兼容接口」，填写 https://api.deepseek.com 和 API Key，然后保存线路。
+          </p>
+          <p v-else-if="dirty">切换只使用已保存的服务，当前线路草稿不会提交。</p>
+        </div>
+        <el-switch
+          v-model="deepSeekOnlyEnabled"
+          aria-label="全站 DeepSeek 模式"
+          inline-prompt
+          active-text="开启"
+          inactive-text="关闭"
+          :loading="switchingDeepSeek"
+          :disabled="loading || saving || refreshing || testingAll || Boolean(togglingId) || (!deepSeekOnlyEnabled && !deepSeekOnlyReady)"
+          :before-change="saveDeepSeekMode"
+          @change="onDeepSeekModeChange"
+        />
+      </div>
+    </section>
+
+    <template v-if="draft && !deepSeekOnlyEnabled">
       <header class="air-banner" :class="`is-${overall.level}`">
         <span class="air-dot" aria-hidden="true" />
         <div class="air-banner-text">
@@ -262,6 +288,9 @@ const REFRESH_INTERVAL_MS = 60_000;
 const TEST_BATCH_SIZE = 24;
 const TEST_FRESH_MS = 10 * 60_000;
 
+const deepSeekOnlyEnabled = ref(false);
+const deepSeekOnlyReady = ref(false);
+const switchingDeepSeek = ref(false);
 const loading = ref(false);
 const loadError = ref("");
 const refreshing = ref(false);
@@ -368,6 +397,26 @@ onMounted(async () => {
 
 onBeforeUnmount(() => clearInterval(refreshTimer));
 
+async function saveDeepSeekMode() {
+  if (switchingDeepSeek.value || saving.value || refreshing.value || togglingId.value) return false;
+  switchingDeepSeek.value = true;
+  const enabled = !deepSeekOnlyEnabled.value;
+  try {
+    const result = await adminApi.setDeepSeekOnly(enabled);
+    return result.enabled === enabled;
+  } catch {
+    // 请求层会展示服务端的具体错误，保留上一次保存成功的状态。
+    return false;
+  } finally {
+    switchingDeepSeek.value = false;
+  }
+}
+
+function onDeepSeekModeChange(enabled: boolean | string | number) {
+  ElMessage.success(enabled ? "全站 DeepSeek 模式已开启" : "已恢复各场景的 AI 线路");
+  if (!enabled) void refresh(true);
+}
+
 async function load() {
   loading.value = true;
   loadError.value = "";
@@ -383,6 +432,8 @@ async function load() {
 
 /** 用服务端的线路覆盖页面；草稿有未保存的改动时只更新请求统计，不动草稿。 */
 function applyOverview(overview: AiRoutingOverview, keepDraft = false) {
+  deepSeekOnlyEnabled.value = overview.deepSeekOnlyEnabled;
+  deepSeekOnlyReady.value = overview.deepSeekOnlyReady;
   trafficWindow.value = overview.traffic.windowMinutes;
   traffic.value = Object.fromEntries(overview.traffic.services.map((item) => [item.serviceId, item]));
   if (keepDraft && dirty.value) return;
@@ -392,7 +443,7 @@ function applyOverview(overview: AiRoutingOverview, keepDraft = false) {
 }
 
 async function probeServices(services: AiServiceConfig[] = draft.value?.services || []) {
-  if (!services.length) return;
+  if (deepSeekOnlyEnabled.value || switchingDeepSeek.value || !services.length) return;
   const results = await adminApi.probeAiServices(
     services.map((service) => ({ id: service.id, provider: service.provider, apiUrl: service.apiUrl, apiKey: service.apiKey })),
     { timeout: 45_000, suppressErrorMessage: true, preserveResponseCache: true },
@@ -401,7 +452,7 @@ async function probeServices(services: AiServiceConfig[] = draft.value?.services
 }
 
 async function refresh(silent = false) {
-  if (refreshing.value) return;
+  if (refreshing.value || switchingDeepSeek.value) return;
   refreshing.value = true;
   try {
     const [overview] = await Promise.all([
@@ -410,6 +461,7 @@ async function refresh(silent = false) {
     ]);
     applyOverview(overview, true);
     now.value = Date.now();
+    if (deepSeekOnlyEnabled.value) return;
     // 之前实测失败的线路顺带重测一遍，上游恢复后故障提示会自己消掉。
     const failed = Object.values(tests.value)
       .filter((test) => !test.ok && now.value - Date.parse(test.checkedAt) < TEST_FRESH_MS)
@@ -433,7 +485,7 @@ function setDisabled(service: AiServiceConfig, disabled: boolean) {
 /** 停用或恢复一个服务。返回值给开关用：状态由服务端的结果回写，开关自己不翻。 */
 async function toggleService(service: AiServiceConfig): Promise<boolean> {
   const state = draft.value;
-  if (!state || togglingId.value) return false;
+  if (!state || togglingId.value || switchingDeepSeek.value || deepSeekOnlyEnabled.value) return false;
   const enable = Boolean(service.disabled);
   const impact = enable ? [] : disableImpact(state, service.id);
   const stranded = impact.filter((item) => !item.next && item.scene.featureEnabled);
@@ -472,7 +524,7 @@ async function toggleService(service: AiServiceConfig): Promise<boolean> {
 
 async function save(message = "线路已保存") {
   const state = draft.value;
-  if (!state || saving.value) return false;
+  if (!state || saving.value || switchingDeepSeek.value || deepSeekOnlyEnabled.value) return false;
   const [problem] = draftProblems(state);
   if (problem) {
     ElMessage.warning(problem);
@@ -837,6 +889,14 @@ function requestMessage(error: unknown) {
   border: 1px solid var(--cpu-border-soft);
   border-radius: var(--cpu-radius-l);
   background: var(--cpu-card);
+}
+
+.air-deepseek-on {
+  border-color: var(--el-color-primary);
+}
+
+.air-group-head .air-deepseek-warning {
+  color: var(--cpu-warn);
 }
 
 .air-group-head {

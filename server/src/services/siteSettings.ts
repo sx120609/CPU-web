@@ -6,6 +6,9 @@
  * 用途："需要时一键关闭论坛 / 二手交流 / 课评"。
  * 默认值：全部为 on（即不破坏现有上线体验）。
  */
+import { DEEPSEEK_CHAT_URL, DEEPSEEK_MODEL, isDeepSeekService, isDeepSeekOnlyEnabled, updateDeepSeekModeCache } from "./deepSeek";
+import { Errors } from "../utils/response";
+export { isDeepSeekOnlyEnabled } from "./deepSeek";
 import { prisma } from "../prisma";
 import { broadcastSiteSettingsReload } from "./runtimeBroadcast";
 import { normalizeFallbackModelList } from "./modelFallback";
@@ -716,6 +719,7 @@ const GLOBAL_PINNED_TOPICS_KEY = "forum.globalPinnedTopics";
 const SITE_ORIGIN_KEY = "site.origin";
 const SITE_FILING_NUMBER_KEY = "site.filingNumber";
 const TOP_NAVIGATION_KEY = "site.topNavigation";
+const DEEPSEEK_ONLY_KEY = "ai.deepSeekOnly";
 const AI_SERVICES_KEY = "ai.services";
 const AI_SERVICE_FALLBACKS_KEY = "ai.serviceFallbacks";
 const ASSISTANT_SERVICE_ID_KEY = "assistant.serviceId";
@@ -1115,6 +1119,7 @@ export async function loadFeatures(): Promise<void> {
           SITE_ORIGIN_KEY,
           SITE_FILING_NUMBER_KEY,
           TOP_NAVIGATION_KEY,
+          DEEPSEEK_ONLY_KEY,
           AI_SERVICES_KEY,
           AI_SERVICE_FALLBACKS_KEY,
           ASSISTANT_SERVICE_ID_KEY,
@@ -1537,6 +1542,7 @@ export async function loadFeatures(): Promise<void> {
   sanitizeAiReviewConfig();
   sanitizeCampusAssistantConfig();
   sanitizeCommunityTrustConfig();
+  updateDeepSeekModeCache(rows.some((row) => row.key === DEEPSEEK_ONLY_KEY && row.value === "on"));
 }
 
 export function getFeatures(): Record<FeatureKey, boolean> {
@@ -1565,7 +1571,49 @@ export function isFeatureOn(f: FeatureKey): boolean {
 
 /** 业务读取的配置：已停用的 AI 服务已经从各场景的线路里折算掉。 */
 export function getSiteConfig(): SiteConfig {
-  return applyAiServiceAvailability(getStoredSiteConfig());
+  const config = getStoredSiteConfig();
+  return isDeepSeekOnlyEnabled() ? applyDeepSeekSettings(config) : applyAiServiceAvailability(config);
+}
+
+export function isConfiguredDeepSeekService(service: AiServiceConfig) {
+  return !service.disabled && isDeepSeekService(service.provider, service.apiUrl) && Boolean(service.apiKey.trim());
+}
+
+export async function setDeepSeekOnlyEnabled(enabled: boolean) {
+  if (enabled && !configCache.aiServices.some(isConfiguredDeepSeekService)) {
+    throw Errors.badRequest("请先在 AI 服务池保存 DeepSeek 官方接口和 API Key");
+  }
+  const value = enabled ? "on" : "off";
+  await prisma.siteSetting.upsert({
+    where: { key: DEEPSEEK_ONLY_KEY },
+    update: { value },
+    create: { key: DEEPSEEK_ONLY_KEY, value },
+  });
+  updateDeepSeekModeCache(enabled);
+  await broadcastSiteSettingsReload();
+}
+
+/** 只改本次读取的副本。密钥缺失时也不能回退到其他厂商或借用其他服务的密钥。 */
+export function applyDeepSeekSettings(config: SiteConfig): SiteConfig {
+  const services = config.aiServices.filter(isConfiguredDeepSeekService)
+    .map((service) => ({ ...service, provider: "deepseek", apiUrl: DEEPSEEK_CHAT_URL }));
+  if (!services.length) services.push({ ...DEFAULT_AI_SERVICES[0] });
+  const primary = services.find((service) => service.id === config.assistantServiceId) || services[0];
+  config.aiServices = services;
+  config.aiServiceFallbacks = emptyAiServiceFallbacks();
+  for (const scene of AI_SERVICE_SCENES) {
+    const service = services.find((item) => item.id === sceneServiceId(config, scene)) || primary;
+    applyAiServiceToLegacyFields(config, scene, service);
+    if (scene === "learning-assistant") {
+      config.learningAssistantModel = DEEPSEEK_MODEL;
+      for (const tier of Object.values(config.learningAssistantTiers)) tier.model = DEEPSEEK_MODEL;
+    } else {
+      const fields = AI_SCENE_MODEL_FIELDS[scene];
+      config[fields.model] = DEEPSEEK_MODEL;
+      if (fields.fallbackModels) config[fields.fallbackModels] = "";
+    }
+  }
+  return config;
 }
 
 /** 管理后台读写的配置：原样保留每个场景配置的主服务、模型和回退线路。 */
@@ -2221,6 +2269,9 @@ export async function setAiReviewConfig(input: Partial<SiteConfig>): Promise<Sit
     aiServices = updateLegacySelectedServices(aiServices, input);
   }
   aiServices = normalizeAiServiceList(aiServices, buildAiServicesFromLegacy(legacySource));
+  if (isDeepSeekOnlyEnabled() && !aiServices.some(isConfiguredDeepSeekService)) {
+    throw Errors.badRequest("全站 DeepSeek 模式已开启，请保留至少一个已启用且配置了密钥的 DeepSeek 官方服务");
+  }
   const selectedServices = new Map<AiServiceScene, AiServiceConfig>();
   for (const scene of AI_SERVICE_SCENES) {
     const legacy = legacyFieldForScene(legacySource, scene);

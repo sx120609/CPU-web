@@ -1,11 +1,15 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFile as execFileCallback } from "node:child_process";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
+import { DEEPSEEK_ASR_URL } from "./deepSeek";
+import { aiTransport } from "./aiTransport";
 import { normalizeAiJsonApiUrl } from "./aiJsonApi";
 import {
   getSiteConfig,
+  isDeepSeekOnlyEnabled,
+  resolveAiServiceForScene,
   isOllamaAiProvider,
   resolveAiServiceCandidatesForScene,
 } from "./siteSettings";
@@ -34,6 +38,11 @@ export async function transcribeAudioBuffer(
   const outputPath = path.join(runtimeDir, `${token}.wav`);
   try {
     await writeFile(inputPath, source);
+    if (isDeepSeekOnlyEnabled()) {
+      const text = await transcribeMediaFile(inputPath, "assistant");
+      if (!text) throw new Error("语音转写结果为空");
+      return text;
+    }
     await execFile("ffmpeg", [
       "-y",
       "-i",
@@ -60,7 +69,7 @@ export async function transcribeAudioBuffer(
         form.append("response_format", "json");
         if (options?.language) form.append("language", options.language);
         form.append("file", new Blob([new Uint8Array(audio)], { type: "audio/wav" }), "wechat-voice.wav");
-        const response = await fetch(normalizeAudioTranscriptionsUrl(provider.apiUrl), {
+        const response = await aiTransport.fetch(normalizeAudioTranscriptionsUrl(provider.apiUrl), {
           method: "POST",
           headers: { Authorization: `Bearer ${provider.apiKey}` },
           body: form,
@@ -92,6 +101,47 @@ export async function transcribeAudioBuffer(
 export function normalizeAudioTranscriptionsUrl(input: string) {
   return normalizeAiJsonApiUrl(input, "https://api.openai.com/v1/chat/completions")
     .replace(/\/(?:chat\/completions|responses)$/iu, "/audio/transcriptions");
+}
+
+// Both WeChat voice and video moderation send mono PCM to DeepSeek ASR.
+// At 16 kHz each 110s segment is below the 120s / 8 MiB limits.
+export async function transcribeMediaFile(inputPath: string, scene: "assistant" | "video-review") {
+  const { apiKey } = resolveAiServiceForScene(getSiteConfig(), scene);
+  if (!apiKey) throw new Error("请先配置 DeepSeek API Key");
+  const root = path.resolve(process.cwd(), "runtime", "audio-transcription");
+  await mkdir(root, { recursive: true });
+  const dir = await mkdtemp(path.join(root, "asr-"));
+  try {
+    await execFile("ffmpeg", [
+      "-nostdin", "-i", inputPath, "-vn", "-ac", "1", "-ar", "16000", "-acodec", "pcm_s16le",
+      "-f", "segment", "-segment_time", "110", "-reset_timestamps", "1", path.join(dir, "%06d.wav"),
+    ]);
+    const files = (await readdir(dir)).filter((file) => file.endsWith(".wav")).sort();
+    if (!files.length) throw new Error("语音转码后内容为空");
+    const results: string[] = [];
+    for (const file of files) {
+      const audio = await readFile(path.join(dir, file));
+      results.push(await transcribeDeepSeekWav(audio, apiKey));
+    }
+    return results.filter(Boolean).join("\n");
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+export async function transcribeDeepSeekWav(audio: Buffer, apiKey: string) {
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(audio)], { type: "audio/wav" }), "audio.wav");
+  const response = await aiTransport.fetch(DEEPSEEK_ASR_URL, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + apiKey },
+    body: form,
+    signal: AbortSignal.timeout(AUDIO_TRANSCRIBE_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error("语音转写失败，HTTP " + response.status);
+  const payload = await response.json() as { text?: unknown };
+  if (typeof payload.text !== "string") throw new Error("语音转写响应无效");
+  return payload.text.trim();
 }
 
 function normalizeAudioExtension(value: string | undefined) {

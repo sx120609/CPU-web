@@ -1,3 +1,5 @@
+import { aiTransport } from "./aiTransport";
+import { DEEPSEEK_MODELS_URL, isDeepSeekOnlyEnabled, isDeepSeekService } from "./deepSeek";
 import { createHash } from "node:crypto";
 import { buildAiUpstreamAuthHeaders, isAnthropicMessagesUrl } from "./aiUpstreamAuth";
 
@@ -19,6 +21,10 @@ const AI_MODEL_AVAILABILITY_SUCCESS_TTL_MS = 5 * 60 * 1000;
 const AI_MODEL_AVAILABILITY_FAILURE_TTL_MS = 15 * 1000;
 
 export function buildAiModelEndpointCandidates(apiUrl: string, provider?: string) {
+  if (isDeepSeekOnlyEnabled()) {
+    if (!isDeepSeekService(provider || "deepseek", apiUrl)) throw new Error("仅允许使用 DeepSeek 官方接口");
+    return [DEEPSEEK_MODELS_URL];
+  }
   const parsed = new URL(String(apiUrl || "").trim());
   const path = parsed.pathname.replace(/\/+$/, "");
   const basePath = path.replace(/\/(?:chat\/completions|responses|completions|messages|models?|model|api\/(?:chat|generate|tags))$/i, "");
@@ -96,7 +102,7 @@ export async function fetchAiModelCatalog(input: {
         Accept: "application/json",
         ...buildAiUpstreamAuthHeaders(endpoint, String(input.apiKey || ""), isAnthropicMessagesUrl(input.apiUrl)),
       };
-      const response = await fetch(endpoint, { method: "GET", headers, signal: controller.signal });
+      const response = await aiTransport.fetch(endpoint, { method: "GET", headers, signal: controller.signal });
       const text = await response.text();
       if (!response.ok) {
         errors.push(`${new URL(endpoint).pathname} 返回 ${response.status}`);

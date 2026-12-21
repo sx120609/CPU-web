@@ -40,6 +40,9 @@ import {
   getSiteConfig,
   getStoredSiteConfig,
   setAiServiceDisabled,
+  isConfiguredDeepSeekService,
+  isDeepSeekOnlyEnabled,
+  setDeepSeekOnlyEnabled,
   getSitePromptDefaults,
   getTopNavigation,
   getDefaultTopNavigation,
@@ -2526,11 +2529,28 @@ const aiRoutingUpstreamSchema = {
 
 async function aiRoutingOverview() {
   const state = getAiRoutingState();
-  return { ...state, traffic: await loadAiServiceTraffic(state.services) };
+  return {
+    ...state,
+    deepSeekOnlyEnabled: isDeepSeekOnlyEnabled(),
+    deepSeekOnlyReady: state.services.some(isConfiguredDeepSeekService),
+    traffic: await loadAiServiceTraffic(state.services),
+  };
 }
 
 adminRouter.get("/ai-routing", adminOnly, async (_req, res, next) => {
   try { ok(res, await aiRoutingOverview()); } catch (error) { next(error); }
+});
+
+adminRouter.patch("/ai-routing/deepseek-only", adminOnly, validate(z.object({
+  enabled: z.boolean(),
+}).strict()), async (req, res, next) => {
+  try {
+    await setDeepSeekOnlyEnabled(req.body.enabled);
+    await invalidateSiteSettingCaches();
+    ok(res, { enabled: isDeepSeekOnlyEnabled() });
+  } catch (error) {
+    next(error);
+  }
 });
 
 adminRouter.put("/ai-routing", adminOnly, validate(aiRoutingUpdateSchema), async (req, res, next) => {

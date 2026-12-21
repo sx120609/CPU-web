@@ -1,3 +1,5 @@
+import { aiTransport } from "./aiTransport";
+import { DEEPSEEK_CHAT_URL, DeepSeekRefusal, isDeepSeekOnlyEnabled, isDeepSeekRefusal } from "./deepSeek";
 import { meterAiResponse } from "./aiCost";
 import { splitPromptCacheBlocks, stripPromptCacheBreaksFromBody } from "./aiPromptCache";
 import { createHash } from "node:crypto";
@@ -250,6 +252,7 @@ export async function sendAiJsonRequest(input: {
     };
   };
 
+  if (isDeepSeekOnlyEnabled()) return execute(input.endpoint, Boolean(input.webSearch));
   if (input.webSearch && !isOllamaEndpoint(input.provider, input.endpoint)) {
     for (const endpoint of buildAiWebSearchEndpointAttempts(input.endpoint)) {
       const result = await execute(endpoint, true);
@@ -670,7 +673,8 @@ async function sendAiUpstreamRequestWithSignal(input: {
   const mode = detectAiJsonApiMode(input.endpoint);
   const anthropic = mode === "anthropic_messages";
   const supportKey = `${mode}:${input.endpoint}`;
-  const promptCacheKey = String(input.promptCacheKey || "").trim();
+  const deepSeek = isDeepSeekOnlyEnabled() && input.endpoint === DEEPSEEK_CHAT_URL;
+  const promptCacheKey = deepSeek ? "" : String(input.promptCacheKey || "").trim();
   // Claude 没有 prompt_cache_key，缓存由 sendAiUpstreamRequest 换格式时打在系统提示上的 cache_control 完成。
   let promptCacheKeyApplied = Boolean(promptCacheKey) && (anthropic || (promptCacheKeySupport.get(supportKey) ?? true));
   let promptCacheRetentionApplied = !anthropic
@@ -693,10 +697,24 @@ async function sendAiUpstreamRequestWithSignal(input: {
     if (omitReasoning) stripReasoning(body);
     if (anthropic) return body;
     if (omitTemperature) delete body.temperature;
+    if (deepSeek) {
+      // Wait for the final safety decision. Stream consumers also accept JSON.
+      delete body.stream;
+      delete body.stream_options;
+      body.safety_check = { level: "high" };
+      if (!body.reasoning_effort || body.reasoning_effort === "none") {
+        delete body.reasoning_effort;
+        body.thinking = { type: "disabled" };
+      }
+      if (body.web_search_options) {
+        delete body.web_search_options;
+        body.tools = [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }];
+      }
+    }
     return body;
   };
 
-  const execute = () => fetch(input.endpoint, {
+  const execute = () => aiTransport.fetch(input.endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -865,6 +883,7 @@ async function waitForAiResponseBodyClosed(response: Response) {
 }
 
 export function extractAiJsonTextResponse(json: any, mode: AiJsonApiMode) {
+  if (isDeepSeekOnlyEnabled() && isDeepSeekRefusal(json)) throw new DeepSeekRefusal();
   if (mode === "chat_completions") {
     return extractChatCompletionsText(json);
   }
@@ -1032,7 +1051,8 @@ export async function sendAiEffortProbe(input: {
     body = toAnthropicMessagesBody(body);
   }
   const timeout = AbortSignal.timeout(input.timeoutMs ?? 30_000);
-  const response = await fetch(input.endpoint, {
+  if (isDeepSeekOnlyEnabled()) throw new Error("全站 DeepSeek 模式下暂停外部模型试测");
+  const response = await aiTransport.fetch(input.endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...buildAiUpstreamAuthHeaders(input.endpoint, input.apiKey, mode === "anthropic_messages") },
     signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,

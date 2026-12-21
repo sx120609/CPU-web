@@ -1,3 +1,4 @@
+import { isDeepSeekOnlyEnabled } from "./deepSeek";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AiProviderCandidate } from "./aiJsonApi";
 
@@ -26,10 +27,10 @@ export function runWithAiRouteOverride<T>(override: AiRouteOverride, run: () => 
 }
 
 export function currentAiRouteOverride(): AiRouteOverride | null {
-  return store.getStore() ?? null;
+  return isDeepSeekOnlyEnabled() ? null : store.getStore() ?? null;
 }
 
 /** “拾间 AI”场景这次实际用的模型：用自己密钥时是用户选的，否则是后台配置的。 */
 export function assistantModelOf(config: { assistantModel: string }) {
-  return store.getStore()?.model ?? config.assistantModel;
+  return currentAiRouteOverride()?.model ?? config.assistantModel;
 }

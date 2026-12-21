@@ -1,3 +1,4 @@
+import { isDeepSeekOnlyEnabled } from "./deepSeek";
 import { recordGeneratedImage } from "./aiCost";
 import { randomUUID } from "node:crypto";
 import { normalizeAiJsonApiUrl, type AiProviderCandidate } from "./aiJsonApi";
@@ -154,6 +155,7 @@ export async function generateCampusAssistantImage(input: {
   signal?: AbortSignal;
   createdById?: number | null;
 }): Promise<CampusAssistantGeneratedImage> {
+  if (isDeepSeekOnlyEnabled()) throw new Error("全站 DeepSeek 模式暂停生成图片");
   const prompt = String(input.prompt || "").trim().slice(0, 2_000);
   if (!prompt) throw new Error("生图描述为空");
   const providers = selectCampusAssistantImageProviders(input.providers);
@@ -323,6 +325,7 @@ async function fetchWithTimeout(
   if (upstreamSignal?.aborted) abort();
   else upstreamSignal?.addEventListener("abort", abort, { once: true });
   try {
+    if (isDeepSeekOnlyEnabled()) throw new Error("全站 DeepSeek 模式暂停生成图片");
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(timeout);

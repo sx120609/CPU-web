@@ -1,3 +1,4 @@
+import { isDeepSeekOnlyEnabled } from "../deepSeek";
 import type { AiProviderCandidate } from "../aiJsonApi";
 import type { AiMeter } from "../aiCost";
 import { OWN_ROUTE_SERVICE_ID, type AiRouteOverride } from "../aiRouteOverride";
@@ -44,6 +45,7 @@ function relayProvider(relay: AgentTaskRelay, key: string, model: string, kind: 
  * 推理强度也用他给这个模型选的那一档。用不了时抛 OwnChatRouteError，不会悄悄改走站内额度。
  */
 export async function resolveOwnChatRoute(actor: { userId: number; isAdmin: boolean }): Promise<OwnChatRoute> {
+  if (isDeepSeekOnlyEnabled()) throw new OwnChatRouteError("unavailable", "全站 DeepSeek 模式下暂停个人密钥，请切换到站内模型。");
   const config = await getAgentTaskConfig();
   const relayName = config.relay.name;
   if (!agentTaskAllowedFor(config, actor.isAdmin)) throw new OwnChatRouteError("unavailable", "用自己的密钥对话暂未对你开放，先改用站内模型。");

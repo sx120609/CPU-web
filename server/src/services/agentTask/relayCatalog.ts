@@ -1,3 +1,4 @@
+import { isDeepSeekOnlyEnabled } from "../deepSeek";
 import { classifyUpstreamError } from "./billing";
 import type { AgentTaskRelay } from "./config";
 
@@ -342,6 +343,7 @@ const catalogCache = new Map<string, { until: number; value: RelayCatalog | null
 
 /** 读中转站的模型目录，十分钟内用缓存；读不到回 null（一分钟后再试）。从不抛错。 */
 export async function getRelayCatalog(relay: Pick<AgentTaskRelay, "baseUrl">): Promise<RelayCatalog | null> {
+  if (isDeepSeekOnlyEnabled()) return null;
   const base = baseOf(relay);
   const cached = catalogCache.get(base);
   if (cached?.pending) return cached.pending;
