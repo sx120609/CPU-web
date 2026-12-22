@@ -45,6 +45,7 @@
     "test:yaoda-nai": "node --import tsx --test tests/yaodaNai.test.ts",
     "test:greedy-nailong": "node --import tsx --test tests/greedyNailong.test.ts",
     "test:yaoda-mines": "node --import tsx --test tests/yaodaMines.test.ts",
+    "test:cpu-life": "node --import tsx --test tests/cpuLife.test.ts",
     "test:workshop": "node --import tsx --test tests/workshopPackage.test.ts tests/workshopPolicy.test.ts tests/workshopBridge.test.ts tests/workshopPlacements.test.ts tests/workshopAccountDeletion.test.ts",
     "knowledge:model": "node scripts/fetch-knowledge-model.mjs",
     "knowledge:guides": "node scripts/build-school-guides.mjs",

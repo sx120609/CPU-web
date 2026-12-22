@@ -213,6 +213,8 @@ model User {
   greedyNailongAchievements    GreedyNailongAchievement[]
   yaodaMinesAttempts           YaodaMinesAttempt[]
   yaodaMinesAchievements       YaodaMinesAchievement[]
+  cpuLifeSave                  CpuLifeSave?
+  cpuLifeAchievements          CpuLifeAchievement[]
   luckyDrawTickets             LuckyDrawTicket[]
   luckyDrawWins                LuckyDrawWinner[]
   blocksOwned                  UserBlock[]                   @relation("BlockOwner")
@@ -2128,6 +2130,36 @@ model YaodaMinesAttempt {
 }
 
 model YaodaMinesAchievement {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  code       String
+  unlockedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, code])
+  @@index([userId, unlockedAt])
+  @@index([code, unlockedAt])
+}
+
+/// 药大人生：每人一份云端进度，成绩和名次按存档算出的成长值取历史最高。
+model CpuLifeSave {
+  userId      Int      @id
+  data        Json
+  revision    Int      @default(1)
+  attempts    Int      @default(0)
+  bestScore   Int      @default(0)
+  bestCredits Int      @default(0)
+  bestDay     Int      @default(1)
+  createdAt   DateTime @default(now())
+  savedAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([bestScore, bestDay])
+}
+
+model CpuLifeAchievement {
   id         Int      @id @default(autoincrement())
   userId     Int
   code       String

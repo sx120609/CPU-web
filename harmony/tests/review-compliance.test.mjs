@@ -137,6 +137,7 @@ test('hidden native game routes cannot be opened directly', async () => {
     ['/services/tools/yaoda-can-fly/yaoda-nai', 'service-yaoda-nai'],
     ['/services/tools/yaoda-can-fly/greedy-nailong', 'service-greedy-nailong'],
     ['/services/tools/yaoda-can-fly/yaoda-mines', 'service-yaoda-mines'],
+    ['/services/tools/yaoda-can-fly/cpu-life', 'service-cpu-life'],
   ];
   const { guard } = loadMainRouteGuard({ hideGame: true });
   for (const [path, name] of gameRoutes) {

@@ -170,6 +170,7 @@ const STATIC_PAGES: Record<string, StaticPage> = {
   "/services/tools/yaoda-can-fly/yaoda-nai": { title: `合成药大奶`, description: GAME_DESCRIPTION, sitemap: true },
   "/services/tools/yaoda-can-fly/greedy-nailong": { title: `药大人能吃`, description: GAME_DESCRIPTION, sitemap: true },
   "/services/tools/yaoda-can-fly/yaoda-mines": { title: `清扫药大雷`, description: GAME_DESCRIPTION, sitemap: true },
+  "/services/tools/yaoda-can-fly/cpu-life": { title: `药大人生`, description: GAME_DESCRIPTION, sitemap: true },
   "/services/tools/voicehub": {
     title: "药苑之声",
     description: `${SEO_SCHOOL.name}校园广播站点歌：提交歌曲、参与投票、查看播出排期。`,

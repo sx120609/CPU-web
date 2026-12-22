@@ -98,6 +98,7 @@ export const SCHOOL_MODULES: readonly SchoolModuleDefinition[] = [
       "/tools/yaoda-nai",
       "/tools/greedy-nailong",
       "/tools/yaoda-mines",
+      "/tools/cpu-life",
     ],
     pages: ["/services/tools/yaoda-can-fly", "/services/tools/games"],
     tools: ["mini_games"],
