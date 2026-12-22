@@ -985,7 +985,7 @@ function formatTime(value: string) {
           <button data-cpu-button="surface" type="button" class="cl-button light" @click="dialog = 'help'">玩法</button>
         </div>
         <button v-if="status === 'guest'" data-cpu-button="surface" type="button" class="cl-link" @click="goToLogin">登录后存云端、上排行</button>
-        <small v-else class="cl-menu-status">{{ statusText }}</small>
+        <small v-else-if="started || status !== 'saved'" class="cl-menu-status">{{ statusText }}</small>
         <small class="cl-menu-note">同学原创的校园模拟，不代表学校；商品和账目都是虚构的</small>
       </section>
     </div>

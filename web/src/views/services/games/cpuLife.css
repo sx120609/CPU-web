@@ -33,6 +33,8 @@
 }
 
 .cl-shell :where(h1, h2, h3, p, dl, dd, ol, ul, figure, blockquote) { margin: 0; padding: 0; }
+/* 全站深色样式会把标题改成浅色，游戏始终是浅底，跟着外层的颜色走。 */
+.cl-shell h1, .cl-shell h2, .cl-shell h3 { color: inherit !important; }
 .cl-shell :where(ol, ul) { list-style: none; }
 .cl-shell :where(i, em) { font-style: normal; }
 .cl-shell button { color: inherit; font: inherit; cursor: pointer; }
