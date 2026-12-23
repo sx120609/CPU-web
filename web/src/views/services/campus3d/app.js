@@ -473,7 +473,7 @@ function inLegacyWorld(fn) {
 function strew(owners, place, ok = () => true) {
   const kept = new Map(), was = [];
   inLegacyWorld(() => { for (const o of owners()) { const items = place(o); kept.set(o, items); for (const q of items) was.push(q); } });
-  const live = owners().flatMap((o) => (kept.get(o) || kept.get(o.like) || seeded(JSON.stringify(o.p || o), () => place(o))).filter((q) => ok(q)));
+  const live = owners().flatMap((o) => { const was = kept.get(o) || kept.get(o.like); return (was || seeded(JSON.stringify(o.p || o), () => place(o))).filter((q) => ok(q, !was)); });
   live.was = was; return live;
 }
 // One more draw per strewn item (a colour, a height), again in legacy order.
@@ -2335,6 +2335,7 @@ const STEP_SURF = [];
 // Tools for the geometry of the corrections, also handed to `raise(K, b)` of a building that brings its own builder.
 // K.walk registers a raised surface people can stand on, K.buf the raw buffer of a material key.
 const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, insetPoly, clamp,
+    block: (b, q) => buildGeneric(outlineBuilding({ ...b, raise: undefined, parts: undefined, ...q, cls: { ...b.cls, ...q.cls } })), // one volume of a composed building
     framedUpper, roofClutter, addDisc, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
     addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
@@ -4114,7 +4115,7 @@ function buildCars() {
     }
     return out;
   }, free);
-  const lots = strew(() => D.lu.filter((l) => l.k === 'parking'), (l) => { const out = [], ob = obb(l.p); for (let u = -ob.L / 2 + 1.5; u < ob.L / 2 - 1; u += 2.5) for (const v of [-ob.W / 2 + 3, ob.W / 2 - 3]) if (rand() < 0.7) out.push([ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v, ob.ang + Math.PI / 2]); return out; }, free);
+  const lots = strew(() => D.lu.filter((l) => l.k === 'parking'), (l) => { const out = [], ob = obb(l.p); for (let u = -ob.L / 2 + 1.5; u < ob.L / 2 - 1; u += 2.5) for (const v of l.row ? [0] : [-ob.W / 2 + 3, ob.W / 2 - 3]) if (rand() < 0.7) out.push([ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v, ob.ang + Math.PI / 2]); return out; }, (q, fresh) => fresh || free(q));
   const gateRow = strew(() => [GATE], () => { const out = []; for (let a = 2.3; a < 31; a += 2.6) if (rand() < 0.7) { const [x, z] = gateP(a, 16.1); out.push([x, z, Math.atan2(GATE.nz, GATE.nx)]); } return out; });
   const parked = joinStrewn(kerbside, lots, gateRow), paint = carry(joinStrewn(movers, parked), () => pick(cols));
   const N = movers.length + parked.length;
