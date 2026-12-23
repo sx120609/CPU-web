@@ -14,7 +14,7 @@ function harness(request) {
     requestPointerLock: (...args) => { state.requests.push(args); return request(canvas, root, ...args); },
   };
   const ctx = vm.createContext({
-    renderer: { domElement: canvas }, mode: 'walk', DISPOSED: false,
+    renderer: { domElement: canvas }, mode: 'walk', DISPOSED: false, COAST: { on: false },
     WALK: { noLock: false, locked: false, keys: new Set(['KeyW']), zoomOn: true },
     document: { exitPointerLock: () => { state.exits++; root.pointerLockElement = null; } },
     performance: { now: () => 1000 }, walkAudioWake() {}, walkHud: () => state.hud++,

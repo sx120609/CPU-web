@@ -15,8 +15,8 @@ export const COASTER_INFO = Object.freeze({
 export const GRAVITY = 9.81;
 export const TRAIN = Object.freeze({ cars: 6, pitch: 3.1, length: 6 * 3.1 });
 export const STATION = Object.freeze({ x: 30, z0: -628, z1: -594, y: 1.3 });
-const LIFT_SPEED = 6.2, LAUNCH_SPEED = 3.2, STATION_SPEED = 3.4, BRAKE_SPEED = 7;
-const DRAG0 = 0.13, DRAG2 = 0.00052;           // rolling resistance and air drag, m/s² and 1/m
+const LIFT_SPEED = 8, LAUNCH_SPEED = 3.2, STATION_SPEED = 3.4, BRAKE_SPEED = 10;
+const DRAG0 = 0.12, DRAG2 = 0.0003;            // rolling resistance and air drag, m/s² and 1/m
 const DS = 0.5;                                // sample spacing along the finished track
 
 const RAD = Math.PI / 180;
@@ -41,23 +41,24 @@ export const SECTIONS = Object.freeze([
   { id: 'lift', name: '提升坡', len: 17, pitch: 29, drive: 'lift' },
   { id: 'lift', len: 82, drive: 'lift' },
   { id: 'lift', len: 19, pitch: -2, drive: 'lift' },
-  { id: 'crest', name: '最高点', len: 42, pitch: -4, heading: 122, drive: 'crest' },
+  { id: 'crest', name: '最高点', len: 42, pitch: -4, heading: 130, drive: 'crest' },
   { id: 'drop', name: '第一俯冲', len: 36, pitch: -66 },
-  { id: 'drop', len: 46.4, pitch: 0 },
-  { id: 'loop', name: '明湖立环', len: 64, heading: 97 },
-  { id: 'loop', len: 106, loop: true, shift: -6.5 },
+  { id: 'drop', len: 51.4, pitch: 0 },
+  { id: 'loop', name: '明湖立环', len: 58, heading: 104 },
+  { id: 'loop', len: 110, loop: true, shift: 6.5 },
   { id: 'loop', len: 16 },
 ]);
 // After the loop the track is a smooth curve through these points: [x, y, z, section starting here].
 export const TOUR = Object.freeze([
-  [-66, 3, -205], [-64, 14, -160, { id: 'library', name: '图书馆大道' }], [-60, 24, -112], [-72, 21, -64], [-108, 12, -8], [-140, 9, 36],
-  [-180, 9, 84], [-222, 5, 112, { id: 'mirror', name: '镜湖' }], [-268, 2.6, 112], [-318, 5, 98], [-362, 17, 116, { id: 'gate', name: '正门' }], [-388, 24, 170], [-376, 21, 234], [-336, 10, 278],
-  [-292, 4, 296], [-236, 10, 318, { id: 'woods', name: '南侧树林', drive: 'launch', target: 33 }], [-170, 20, 346], [-112, 32, 392, { id: 'gym', name: '体育馆上空' }], [-52, 37, 452], [10, 24, 512],
-  [66, 8, 572, { id: 'stadium', name: '体育场' }], [128, 5, 638, { id: 'stadium', drive: 'launch', target: 33 }], [204, 14, 668], [286, 20, 636], [338, 16, 566], [362, 13, 486], [366, 18, 400, { id: 'dorms', name: '宿舍区' }], [372, 26, 310], [392, 32, 220],
-  [414, 34, 130], [424, 34, 40], [434, 35, -50], [446, 35, -140], [446, 34, -230], [430, 34, -320], [404, 30, -400, { id: 'garden', name: '药用植物园' }], [384, 16, -474],
-  [366, 10, -548, { id: 'garden', drive: 'launch', target: 31 }], [330, 5, -626], [292, 3, -694], [272, 3, -752], [262, 9, -806], [228, 18, -850], [160, 22, -864, { id: 'forest', name: '北侧树林' }],
-  [80, 18, -852], [0, 14, -846, { id: 'forest', drive: 'launch', target: 28 }], [-80, 20, -858], [-150, 16, -846], [-204, 7, -806], [-214, 7, -758], [-178, 13, -724],
-  [-116, 15, -716, { id: 'brake', name: '刹车段', drive: 'brake' }], [-62, 14, -714], [-14, 11, -708, { id: 'approach', name: '进站', drive: 'approach' }], [20, 6.5, -684],
+  [-80, 2.4, -245], [-82, 2.6, -200], [-72, 7, -152], [-57, 20, -98, { id: 'library', name: '图书馆大道' }], [-68, 9, -52],
+  [-95, 6.5, -8, { id: 'library', drive: 'launch', target: 28 }], [-122, 7, 38], [-147, 8, 80, { id: 'mirror', name: '镜湖' }], [-176, 12.5, 107], [-215, 10, 115], [-256, 3.4, 115], [-300, 2.7, 109], [-342, 5, 93],
+  [-388, 15, 100, { id: 'gate', name: '正门' }], [-420, 20, 144], [-404, 11, 202], [-355, 15.5, 250], [-303, 2.6, 292], [-250, 6, 314, { id: 'woods', name: '南侧树林', drive: 'launch', target: 36 }], [-175, 8, 346, { id: 'woods' }], [-112, 20, 388],
+  [-37, 35, 413, { id: 'gym', name: '体育馆上空' }], [16, 21, 480], [54, 9, 556], [98, 3, 606, { id: 'stadium', name: '体育场' }], [150, 5, 648], [205, 14, 668], [258, 5, 648], [303, 4, 600], [340, 14, 522],
+  [366, 4, 442, { id: 'stadium', drive: 'launch', target: 33 }], [392, 4, 372], [408, 6, 304], [420, 14, 238, { id: 'dorms', name: '宿舍区' }], [431, 24, 176], [424, 9, 104], [419, 18, 30], [425.5, 8, -35, { id: 'dorms', drive: 'launch', target: 33 }],
+  [442, 7, -72], [459.5, 7, -101], [477, 7, -129], [495.5, 7.5, -158.5], [519, 9.5, -190, { id: 'dorms' }], [546, 19, -226], [559, 31, -262], [547, 32.5, -293], [521, 29.5, -318], [492, 29, -346], [461, 32, -382], [422, 18, -440], [395, 7.5, -490, { id: 'garden', name: '药用植物园', drive: 'launch', target: 29 }],
+  [380, 17, -548], [344, 6.5, -608, { id: 'garden' }], [310, 12.5, -664], [277, 2.4, -736], [250, 12, -800], [205, 22, -848],
+  [150, 9, -866, { id: 'forest', name: '北侧树林', drive: 'launch', target: 28 }], [100, 20, -862, { id: 'forest' }], [48, 7, -854], [-5, 20, -850], [-58, 7, -852], [-112, 17, -852], [-170, 10, -838], [-206, 2.6, -798], [-200, 3.4, -758], [-164, 10, -736],
+  [-112, 12, -732], [-72, 11.6, -732, { id: 'brake', name: '刹车段', drive: 'brake' }], [-30, 10.6, -729], [8, 7.8, -710], [27, 3.8, -678], [30, 1.9, -658, { id: 'approach', name: '进站', drive: 'approach' }],
 ]);
 
 function layout() {
@@ -156,8 +157,9 @@ export function buildCoaster() {
     if (sec.loop && Math.abs(a - prev) > 0.6) a = prev;
     prev = a; angle.push(a);
   }
-  // the ring closes on a whole number of turns; spread nothing, just blur a copy that keeps running past the ends
-  const turn = 2 * Math.PI * Math.round((angle[m - 1] - angle[0]) / (2 * Math.PI)), R = 14;
+  // The carried frame comes back to the start turned by some angle; count that in, so the blur can run past the ends.
+  const t0 = out[0].t, d0 = dot(up, t0), end = unit([up[0] - d0 * t0[0], up[1] - d0 * t0[1], up[2] - d0 * t0[2]]);
+  const twist = Math.atan2(dot(base[0], cross(t0, end)), dot(base[0], end)), turn = twist + 2 * Math.PI * Math.round((angle[m - 1] - angle[0] - twist) / (2 * Math.PI)), R = 28;
   const soft = angle.map((_, i) => {
     let a = 0, w = 0;
     for (let k = -R; k <= R; k++) { const j = i + k, g = Math.exp(-2 * (k / R) ** 2); a += (angle[(j + m) % m] + (j >= m ? turn : j < 0 ? -turn : 0)) * g; w += g; }

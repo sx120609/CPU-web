@@ -20,7 +20,7 @@ function harness(touch=false){
     return elements.get(id);
   };
   const ctx=vm.createContext({
-    mode:'walk',DISPOSED:false,TOUCH:touch,CLEANUP:[],
+    mode:'walk',DISPOSED:false,TOUCH:touch,CLEANUP:[],COAST:{on:false},COASTER:null,document:{hidden:false},
     WALK:{menu:false,noLock:true,locked:false,inspect:false,sound:!touch,keys:new Set(['KeyW']),pad:{x:.7,y:-1},jumpBuf:.15,zoomOn:true,x:1,y:0,z:2,yaw:0,vx:3,vz:4,trans:null},
     DRIVE:{on:false,gas:true,brake:true,x:5,y:0,z:6,vx:9,vz:1,v:9,a:0,bodyMat:{color:{}}},RIDE:{on:false,x:7,y:0,z:8,hop:0,v:4,a:0,frameMat:{color:{}}},
     NET:{on:true,count:2,hidden:false,shirt:1},PRESENCE_API:{},AUD:null,

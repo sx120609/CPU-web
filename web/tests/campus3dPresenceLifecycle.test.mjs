@@ -22,7 +22,7 @@ function harness(overrides = {}) {
     opts: { presence }, THREE, CSS2DObject: Tag, scene, mode: 'walk', DISPOSED: false, TOUCH: false,
     performance: { now: () => state.now },
     document: { createElement: () => ({ style: {}, remove: () => state.nodesRemoved++ }) },
-    camera: { position: new THREE.Vector3() }, DRIVE: { on: false }, RIDE: { on: false }, WALK: { noLock:true,x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0 },
+    camera: { position: new THREE.Vector3() }, DRIVE: { on: false }, RIDE: { on: false }, COAST: { on: false }, COASTER: null, WALK: { noLock:true,x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0 },
     _c2: new THREE.Color(), angDiff: (a,b) => Math.atan2(Math.sin(a-b),Math.cos(a-b)), clamp: (v,a,b) => Math.max(a,Math.min(b,v)), toast() {},
     // Geometry production is independent of lifetime ownership. Use small real
     // Three geometries, then execute the actual avatar construction and disposal.

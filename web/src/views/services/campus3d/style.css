@@ -313,6 +313,60 @@ button:active { filter: brightness(.94); }
 #loading .msg { margin-top: 10px; font-size: 12px; color: var(--label-2); min-height: 1.4em; }
 #loading.done { opacity: 0; pointer-events: none; }
 
+/* On the roller coaster: everything else leaves the screen, the instruments are drawn over the picture. */
+.coasting .sidebar, .coasting .dock, .coasting .card, .coasting .mini, .coasting .scale, .coasting .legal, .coasting .netchip, .coasting .tour, .coasting .lbl,
+.coasting .mapctl > :not(#walkSettings) { display: none; }
+.coasting .walkpause .keys { display: none; }
+.coasting .toast { top: calc(18px + env(safe-area-inset-top, 0px)); bottom: auto; left: 50%; right: auto; margin: 0; translate: -50% 0; }
+.coasthud { position: absolute; inset: 0; z-index: 6; pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 0 14px rgba(0, 0, 0, .28); }
+.coasthud[hidden] { display: none; }
+.coasthud p { margin: 0; }
+.coasthud::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 190px; background: linear-gradient(transparent, rgba(0, 0, 0, .42)); }
+.c-name { position: absolute; left: 0; right: 0; top: calc(13% + env(safe-area-inset-top, 0px)); text-align: center; font-size: 34px; font-weight: 700; letter-spacing: .06em; opacity: 0; transform: translateY(8px); transition: opacity .5s, transform .5s; }
+.c-name.on { opacity: 1; transform: none; }
+.c-count { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font: 800 104px/1 var(--font); font-variant-numeric: tabular-nums; }
+.c-count.a { animation: coastPopA .95s both; }
+.c-count.b { animation: coastPopB .95s both; }
+@keyframes coastPopA { from { opacity: 0; transform: scale(1.5); } 25%, 70% { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.92); } }
+@keyframes coastPopB { from { opacity: 0; transform: scale(1.5); } 25%, 70% { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.92); } }
+.c-gauges { position: absolute; left: 50%; bottom: calc(24px + var(--safe-b, env(safe-area-inset-bottom, 0px))); transform: translateX(-50%); display: grid; grid-template-columns: 92px 132px 92px; align-items: end; row-gap: 12px; text-align: center; }
+.c-gauges span { display: block; font-size: 12px; font-weight: 600; opacity: .85; }
+.c-gauges b { font: 700 24px/1.15 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.c-gauges .main b { font-size: 50px; line-height: 1; }
+.c-gauges small { margin-left: 3px; font-size: 12px; font-weight: 600; opacity: .85; }
+.c-lap { grid-column: 1 / -1; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .35); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.c-lap i { display: block; height: 100%; border-radius: 2px; background: #fff; transform: scaleX(0); transform-origin: left; }
+.c-keys { position: absolute; right: 24px; bottom: calc(24px + var(--safe-b, env(safe-area-inset-bottom, 0px))); display: none; gap: 14px; font-size: 13px; font-weight: 600; }
+.c-keys kbd { display: inline-block; min-width: 14px; margin-right: 6px; padding: 3px 6px; border-radius: 6px; font: 600 12px/1.1 var(--font); text-align: center; text-shadow: none; color: #fff; background: rgba(20, 22, 26, .5); }
+.locked .c-keys { display: flex; }
+.c-tools { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(24px + var(--safe-b, env(safe-area-inset-bottom, 0px))); display: flex; gap: 10px; }
+.locked .c-tools { display: none; }
+.c-tools button { display: grid; justify-items: center; align-content: center; gap: 2px; width: 56px; height: 56px; padding: 0; border-radius: 50%; font-size: 11px; font-weight: 600; color: var(--label); text-shadow: none; cursor: pointer; pointer-events: auto; }
+.c-tools svg { width: 20px; height: 20px; }
+.c-end { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 40px)); padding: 20px 20px 6px; border-radius: var(--r-xl); text-align: center; color: var(--label); text-shadow: none; pointer-events: auto; }
+.c-end[hidden] { display: none; }
+.c-end h3 { margin: 0 0 6px; font-size: 20px; }
+.c-end p { font-size: 14px; line-height: 1.5; color: var(--label-2); }
+.c-end kbd { display: none; padding: 2px 6px; border-radius: 5px; font: 600 11px/1.2 var(--font); background: rgba(118, 118, 128, .22); }
+.locked .c-end kbd { display: inline-block; }
+#coastFade { position: absolute; inset: 0; z-index: 8; background: #000; opacity: 0; pointer-events: none; transition: opacity .32s; }
+#coastFade.on { opacity: 1; }
+#coastPauseLeave[hidden], #infoRide[hidden] { display: none; }
+.actions:has(#infoRide:not([hidden])) #infoFly { background: var(--accent-tint); color: var(--accent); }
+@media (max-width: 760px) and (orientation: portrait) {
+  .c-name { font-size: 26px; }
+  .c-gauges { grid-template-columns: 80px 116px 80px; bottom: calc(22px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+  .c-tools { flex-direction: column; bottom: calc(126px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .c-name { top: calc(62px + env(safe-area-inset-top, 0px)); font-size: 24px; }
+  .c-count { top: 26%; font-size: 76px; }
+  .c-gauges { bottom: calc(12px + var(--safe-b, env(safe-area-inset-bottom, 0px))); row-gap: 8px; }
+  .c-gauges .main b { font-size: 38px; }
+  .c-gauges b { font-size: 20px; }
+  .c-tools { bottom: calc(14px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+}
+
 @media (max-width: 760px) and (min-height: 501px), (max-width: 760px) and (orientation: portrait) {
   .sidebar[data-open="false"] .collapsible, .sidebar[data-open="false"] .segmented { display: none; }
   .appbar { gap: 8px; padding: 6px 6px 6px 8px; }

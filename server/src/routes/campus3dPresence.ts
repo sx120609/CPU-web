@@ -50,14 +50,14 @@ const credsSchema = z.object({
   key: z.string().regex(/^[0-9a-f]{32}$/),
 });
 
-// [x, y, z, heading, mode, colour, speed]; mode 0 walk, 1 swim, 2 drive, 3 ride
+// [x, y, z, heading, mode, colour, speed]; mode 0 walk, 1 swim, 2 drive, 3 ride, 4 on the coaster
 const syncSchema = credsSchema.extend({
   s: z.tuple([
     z.number().finite().min(-3000).max(3000),
     z.number().finite().min(-20).max(200),
     z.number().finite().min(-3000).max(3000),
     z.number().finite().min(-100).max(100),
-    z.number().int().min(0).max(3),
+    z.number().int().min(0).max(4),
     z.number().int().min(0).max(15),
     z.number().finite().min(-60).max(60),
   ]),

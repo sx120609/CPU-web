@@ -16,7 +16,7 @@ import { GRADUATE_RESIDENCE, graduateVolumes } from './graduateResidences.js';
 import { sportsPitches, courtFrame, sportsPlaces, SPORTS_SOURCE } from './sportsGrounds.js';
 import { STADIUM_STAND, stadiumStandLayout } from './stadiumStand.js';
 import { SAFETY_CENTER_PASSAGE, annotateCoveredAccess, splitCoveredGround, groundFootprints, buildingSolidAt, buildingTopAt, passageApproach } from './coveredAccess.js';
-import { createCoaster } from './coasterScene.js';
+import { createCoaster, STATION_FOOTPRINT } from './coasterScene.js';
 import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
 
 export function mountCampus3D(root, opts) {
@@ -201,6 +201,7 @@ const ICON = {
   briefcase: 'M4 8h16v11H4zM9 8V5.5h6V8M4 13h16',
 };
 ICON.box = 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8';
+ICON.coaster = 'M3 19h9.5a6.5 6.5 0 1 0-6.5-6.5C6 17 11 19 21 19';
 ICON.shield = 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z';
 const SVGNS = 'http://www.w3.org/2000/svg';
 function svgIcon(k) {
@@ -210,6 +211,7 @@ function svgIcon(k) {
 function elt(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function iconFor(p) {
   const n = p.name;
+  if (p.coaster) return 'coaster';
   if (p.water || /河道/.test(n)) return 'waves';
   const rules = [[/图书馆/, 'book'], [/博物馆/, 'columns'], [/行政楼|会议中心|大礼堂/, 'briefcase'], [/门$/, 'flag'], [/教学楼|求.楼|经管文/, 'cap'], [/驿站|文创/, 'box'], [/广场/, 'flag'], [/警务/, 'shield'], [/医务|医学楼/, 'cross'], [/樱花/, 'leaf'], [/旧馆/, 'ball'],
     [/实验楼|科学楼|化学楼|分析楼|理学楼|研发楼|科研楼|安评|同位素|实训|兴药楼|中心$/, 'flask'], [/食堂/, 'fork'], [/苑|公寓/, 'bed'], [/门诊/, 'cross'],
@@ -3210,19 +3212,17 @@ function crownGeometry(sp) {
 }
 let TREE_GROUPS = [], TREE_MESHES = [], LEAF_TEX = {}, WOOD_MAT = null;
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _c2 = new THREE.Color(), _e = new THREE.Euler();
-// Keep every crown out of the buildings: a tree standing inside a footprint goes, one whose crown would cut
-// into a wall shrinks until it clears, and one that would have to shrink too far goes as well.
 // ---- the roller coaster (fictional; see rollerCoaster.js) ----
 let COASTER = null, COASTER_TRACK = null;
-// Trees whose crown would reach into the space the train sweeps are taken out.
+// Is something `top` metres tall at (x, z) in the way of the train, whose riders need `reach` metres to the side, or of the station?
+function inCoasterWay(x, z, top, reach) {
+  if (!COASTER_TRACK) { const C = COASTER_TRACK = { C: buildCoaster(), G: new Grid(12) }; for (let i = 0; i < C.C.n; i += 3) { const px = C.C.pos[i * 3], pz = C.C.pos[i * 3 + 2]; C.G.add(i, [px - 7, pz - 7, px + 7, pz + 7]); } }
+  if (pip(x, z, STATION_FOOTPRINT) || nearestOnPoly(x, z, STATION_FOOTPRINT)[0] < reach - 1.7) return true;
+  const P = COASTER_TRACK.C.pos;
+  return COASTER_TRACK.G.at(x, z).some((i) => P[i * 3 + 1] - 2 < top && Math.hypot(P[i * 3] - x, P[i * 3 + 2] - z) < reach);
+}
 function clearTreesFromCoaster() {
-  const C = COASTER_TRACK ||= buildCoaster(), G = new Grid(12);
-  for (let i = 0; i < C.n; i += 3) { const x = C.pos[i * 3], z = C.pos[i * 3 + 2]; G.add(i, [x - 7, z - 7, x + 7, z + 7]); }
-  const keep = TREES.filter((t) => {
-    const S = SPECIES[t.type], top = (S.base + 2 * S.ry) * t.s, reach = S.rx * t.s * 0.8 + 1.7;
-    for (const i of G.at(t.x, t.z)) if (C.pos[i * 3 + 1] - 2 < top && Math.hypot(C.pos[i * 3] - t.x, C.pos[i * 3 + 2] - t.z) < reach) return false;
-    return true;
-  });
+  const keep = TREES.filter((t) => { const S = SPECIES[t.type]; return !inCoasterWay(t.x, t.z, (S.base + 2 * S.ry) * t.s, S.rx * t.s + 1.8); });
   TREES.length = 0; TREES.push(...keep);
 }
 function buildRollerCoaster() {
@@ -3235,6 +3235,8 @@ function buildRollerCoaster() {
   COASTER = createCoaster({ low: QUALITY === 'low', nightMats: NIGHT_MATS, siteFree, groundAt });
   WSEG.push(...COASTER.colliders.walls); WCYL.push(...COASTER.colliders.posts); WCAPS.push(...COASTER.colliders.caps); scene.add(COASTER.group);
 }
+// Keep every crown out of the buildings: a tree standing inside a footprint goes, one whose crown would cut
+// into a wall shrinks until it clears, and one that would have to shrink too far goes as well.
 function clearTreesFromBuildings() {
   const polys = [];
   for (const b of BLD) {
@@ -3403,6 +3405,7 @@ function grassMaskBuild() {
   g.drawImage(courtMaskCanvas(),0,0,W,H);
   const d = g.getImageData(0, 0, W, H).data, m = new Uint8Array(W * H);
   for (let i = 0, o = 0; i < W * H; i++, o += 4) { const r = d[o], gg = d[o + 1], b = d[o + 2]; m[i] = gg > r * 1.06 && gg > b * 1.12 ? 1 : 0; }
+  const fb = pBox(STATION_FOOTPRINT); for (let z = Math.floor(fb[1] - REG.z0); z < fb[3] - REG.z0; z++) m.fill(0, z * W + Math.floor(fb[0] - REG.x0), z * W + Math.ceil(fb[2] - REG.x0));
   return { m, W, H };
 }
 function updateGrass() {
@@ -3431,7 +3434,7 @@ function buildHedges() {
   const segs = [];
   const add = (line, color) => {
     const cum = cumLen(line), L = cum[cum.length - 1];
-    for (let s2 = 1.5; s2 < L - 1.5; s2 += 3.2) { const q = sampleAt(line, cum, s2); if (blocked(q.x, q.z) || inWater(q.x, q.z)) continue; segs.push([q.x, q.z, Math.atan2(q.dz, q.dx), color]); }
+    for (let s2 = 1.5; s2 < L - 1.5; s2 += 3.2) { const q = sampleAt(line, cum, s2); if (blocked(q.x, q.z) || inWater(q.x, q.z) || inCoasterWay(q.x, q.z, 0.9, 2.5)) continue; segs.push([q.x, q.z, Math.atan2(q.dz, q.dx), color]); }
   };
   for (const r of D.r) {
     const inside = inCampus(r.p[0][0], r.p[0][1]) && inCampus(r.p[r.p.length - 1][0], r.p[r.p.length - 1][1]);
@@ -3528,6 +3531,7 @@ function buildLamps() {
     const line = offsetLine(r.p, 2), cum = cumLen(line);
     for (let s = 8; s < cum[cum.length - 1]; s += 24) { const q = sampleAt(line, cum, s); if (!inWater(q.x, q.z) && !blocked(q.x, q.z)) poles.push([q.x, q.z, 0, 3.4]); }
   }
+  for (let i = poles.length; i--;) if (inCoasterWay(poles[i][0], poles[i][1], poles[i][3] + 0.8, 3)) poles.splice(i, 1);
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
   const lampParts = (h) => {
     const pole = [], head = [], at = (g, x, y, z) => { g.translate(x, y, z); return g; };
@@ -3726,7 +3730,7 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
     low=Math.min(low,y);high=Math.max(high,y);
     for(const [dx,dz] of [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius],[radius*.707,radius*.707],[-radius*.707,radius*.707],[radius*.707,-radius*.707],[-radius*.707,-radius*.707]]){
       const px=x+dx,pz=z+dz;
-      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||pip(px,pz,ACTIVITY_CENTER.site))return false;
+      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||pip(px,pz,ACTIVITY_CENTER.site)||(COASTER&&pip(px,pz,STATION_FOOTPRINT)))return false;
     }
   }
   // Prevent initial spawns within enclosed model footprints. Bespoke A-labs
@@ -4622,7 +4626,8 @@ function buildPlaces() {
   PLACES.push(...sportsPlaces(COURTS));
   PLACES.push({ name: '龙眠大道', cat: 'transit', x: -520, z: 330, h: 4, sub: '地铁 1 号线高架沿路而行' });
   PLACES.push({ name: GRADUATE_PHASE_FIVE.name, cat: 'life', x: GRADUATE_PHASE_FIVE.center[0], z: GRADUATE_PHASE_FIVE.center[1], h: 4, major: true, sub: '北门西侧 · 通知参考范围', referenceArea: GRADUATE_PHASE_FIVE.referenceArea, viewFrom: GRADUATE_PHASE_FIVE.viewFrom });
-  if (COASTER) PLACES.push({ name: COASTER_INFO.name, cat: 'scenic', x: COASTER.labelAt[0], z: COASTER.labelAt[2], h: COASTER.labelAt[1], major: true, sub: COASTER_INFO.sub, desc: COASTER_INFO.desc, src: COASTER_INFO.src, coaster: true });
+  if (COASTER) PLACES.push({ name: COASTER_INFO.name, cat: 'scenic', x: COASTER.labelAt[0], z: COASTER.labelAt[2], h: COASTER.labelAt[1], major: true, sub: COASTER_INFO.sub, desc: COASTER_INFO.desc, src: COASTER_INFO.src, coaster: true, tags: '过山车胶囊飞车',
+    viewFrom: [STATION_FOOTPRINT[0][0] - 9, COASTER.labelAt[2]], viewTarget: [COASTER.labelAt[0], COASTER.labelAt[2]] });
   mapNames();
   for (const p of PLACES) {
     p.icon = iconFor(p); p.color = placeColor(p);
@@ -4742,7 +4747,7 @@ function buildPlaceList() {
   const render = (q = '') => {
     list.replaceChildren();
     for (const cat of order) {
-      const Q = q.toUpperCase(), items = PLACES.filter((p) => p.cat === cat && (q ? p.name.toUpperCase().includes(Q) || (p.sub || '').includes(q) || (p.bld && p.bld.some((i) => BLD[i].name.includes(q))) : !p.unit));
+      const Q = q.toUpperCase(), items = PLACES.filter((p) => p.cat === cat && (!p.coaster || coasterOpen()) && (q ? p.name.toUpperCase().includes(Q) || p.tags?.includes(q) || (p.sub || '').includes(q) || (p.bld && p.bld.some((i) => BLD[i].name.includes(q))) : !p.unit));
       if (!items.length) continue;
       const h = document.createElement('h3'); h.textContent = CATS[cat].name; list.appendChild(h);
       items.sort((a, b) => (b.major ? 1 : 0) - (a.major ? 1 : 0) || a.name.localeCompare(b.name, 'zh-CN'));
@@ -4987,6 +4992,7 @@ function walkResolve(x, z, feet, RR = WALK_R) {
       }
     }
     for (const o of NET.others.values()) {
+      if (o.m === 4) continue; // up on the coaster
       const dx = x - o.x, dz = z - o.z;
       if (Math.abs(dx) > 3.6 || Math.abs(dz) > 3.6) continue;
       if (o.m === 2) {
@@ -5710,75 +5716,268 @@ function updateRide(dt) {
   const spd = $('#speedo b'); if (spd) spd.textContent = String(Math.round(Math.abs(R.v) * 3.6));
 }
 // ======================= riding the coaster =======================
-// The player takes the front row. Views: the rider's eyes, a boom behind the train, and a trackside camera that hops ahead.
-const COAST = { on: false, near: false, cam: 'fp', camYaw: 0, camPitch: 0, lookT: 9, lap: 0, go: 0, side: null, snd: null };
-const COAST_EYE = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() }, COAST_Q = new THREE.Quaternion(), COAST_E = new THREE.Euler(0, 0, 0, 'YXZ'), COAST_M = new THREE.Matrix4();
+// The player takes the front row. phase: board (getting in) → count → ride → end (back at the platform) → leave (fading out).
+// Views: the rider's eyes, a boom behind the train, and trackside cameras that hop ahead of it.
+const COAST = { on: false, phase: '', near: false, rode: false, cam: 'fp', camYaw: 0, camPitch: 0, yaw: 0, pitch: 0, lookT: 9, lap: 0, go: 0, s0: 0, from: null, snap: true, boom: 3.6, side: null,
+  g: 1, top: 0, gmax: 1, time: 0, name: '', nameT: 0, hudT: 0, fadeT: 0, sec: null, clack: 0, cheerAt: -9, snd: null };
+const COAST_EYE = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() }, COAST_LOOK = new THREE.Quaternion(), COAST_Q = new THREE.Quaternion(), COAST_Q2 = new THREE.Quaternion(), COAST_BASE = new THREE.Quaternion();
+const COAST_E = new THREE.Euler(0, 0, 0, 'YXZ'), COAST_M = new THREE.Matrix4(), COAST_V = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), COAST_RAY = new THREE.Ray();
 const COAST_VIEWS = { fp: ['tail', '车尾视角'], tail: ['side', '轨道旁视角'], side: ['fp', '第一排视角'] };
+const coasterOpen = () => Boolean(COASTER && COASTER.group.visible);
+const coasterAt = (s) => { const C = COASTER.C; return Math.floor((((s % C.length) + C.length) % C.length) / C.ds) % C.n; };
 function nearCoaster() {
-  if (!COASTER || !COASTER.group.visible) return false;
-  const b = COASTER.boardPoint; return Math.abs(WALK.x - b.x) < 10 && Math.abs(WALK.z - b.z) < 24;
+  if (!coasterOpen()) return false;
+  const x = WALK.x, z = WALK.z; return pip(x, z, STATION_FOOTPRINT) || nearestOnPoly(x, z, STATION_FOOTPRINT)[0] < 3;
+}
+// Everything that jumps the player somewhere else happens behind a short fade to black. It runs on a timer, not on the
+// frame clock, so pausing half way never leaves the screen black.
+function coasterFade(then) {
+  clearTimeout(COAST.fadeT); $('#coastFade').classList.add('on');
+  COAST.fadeT = setTimeout(() => { if (DISPOSED) return; then(); $('#coastFade').classList.remove('on'); }, 340);
 }
 function enterCoaster() {
-  if (!COASTER || COAST.on) return;
+  if (!coasterOpen() || COAST.on) return;
   if (DRIVE.on) exitCar(); if (RIDE.on) exitBike();
-  COASTER.recall(); COASTER.setRider(true);
-  Object.assign(COAST, { on: true, near: false, cam: REDUCED_MOTION.matches ? 'side' : 'fp', camYaw: 0, camPitch: 0, lookT: 9, lap: COASTER.sim.laps, go: 2.2, side: null });
-  WALK.vx = WALK.vz = WALK.vy = 0; WALK.trans = null; WALK.swim = false; setUnderwater(false);
-  walkAudioWake(); coasterSound(true); walkHud(); LOCK_EL.focus({ preventScroll: true });
-  toast(TOUCH ? '安全压杠已锁好，马上发车 · 拖动看四周 · 右侧按钮切换视角' : '安全压杠已锁好，马上发车 · 鼠标看四周 · V 切换视角 · E 下车', 4200);
+  Object.assign(COAST, { on: true, phase: 'board', near: false, cam: REDUCED_MOTION.matches ? 'side' : 'fp', camYaw: 0, camPitch: 0, yaw: 0, pitch: 0, lookT: 9 });
+  WALK.vx = WALK.vz = WALK.vy = 0;
+  resetWalkInput(); walkAudioWake(); walkHud(); LOCK_EL.focus({ preventScroll: true });
+  // the train is standing right here: just sit down; otherwise bring it in while the screen is black
+  const b = COASTER.boardPoint, here = COASTER.atStation() && Math.hypot(camera.position.x - b.x, camera.position.z - b.z) < 40 && camera.position.y < 12;
+  if (here && !REDUCED_MOTION.matches) seatCoaster(true); else coasterFade(() => seatCoaster(false));
+}
+function seatCoaster(glide) {
+  if (!COAST.on) return;
+  COASTER.recall(); COASTER.setRider(true); WALK.trans = null; WALK.swim = false; setUnderwater(false);
+  COAST.from = glide ? { t: 0, p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov } : null;
+  coasterCount(glide ? 4 : 3.4);
+  if (TOUCH || WALK.noLock) toast('安全压杠已锁好 · 拖动画面看四周', 2600);
+}
+function coasterCount(wait) {
+  Object.assign(COAST, { phase: 'count', go: wait, lap: COASTER.sim.laps, s0: COASTER.sim.s, side: null, snap: true, top: 0, gmax: 1, time: 0, name: '', nameT: 0, sec: null, hudT: 0 });
+  $('#coastEnd').hidden = true;
+}
+function coasterAgain() { if (COAST.on && COAST.phase === 'end') { walkAudioWake(); coasterCount(3.2); } }
+// Leaving mid-ride is always possible: a short fade, then the platform. The train finishes its lap without the player.
+function leaveCoaster() {
+  if (!COAST.on || COAST.phase === 'leave') return;
+  COAST.phase = 'leave'; coasterFade(exitCoaster);
 }
 function exitCoaster() {
   if (!COAST.on) return;
-  COAST.on = false; coasterSound(false); COASTER.setRider(false); COASTER.sim.hold = false;
-  const p = COASTER.exitPoint, [x, z] = walkSpot(p.x, p.z);
-  Object.assign(WALK, { x, z, y: floorAt(x, z, 3), yaw: p.yaw, pitch: 0, vx: 0, vz: 0, vy: 0, ground: true, swim: false, trans: null, stepY: 0 });
+  clearTimeout(COAST.fadeT); $('#coastFade').classList.remove('on');
+  Object.assign(COAST, { on: false, phase: '', side: null, from: null }); COASTER.setRider(false); COASTER.sim.hold = false;
+  const p = COASTER.exitPoint, y = floorAt(p.x, p.z, 4), [x, z] = walkResolve(p.x, p.z, y);
+  Object.assign(WALK, { x, z, y: floorAt(x, z, y), yaw: p.yaw, pitch: 0, vx: 0, vz: 0, vy: 0, ground: true, swim: false, trans: null, stepY: 0 });
+  camera.fov = WALK.fov; camera.updateProjectionMatrix();
   walkHud();
 }
 function rideCoaster() {
-  if (!COASTER) return;
-  if (mode !== 'walk') setMode('walk', COASTER.boardPoint);
+  if (!coasterOpen() || COAST.on) return;
+  if (!$('#info').hidden) $('#infoClose').click();
+  if (mode !== 'walk') { setMode('walk', COASTER.boardPoint); $('#toast').hidden = true; } else if (!TOUCH) walkLock();
   enterCoaster();
 }
-function nextCoasterView() { const [cam, name] = COAST_VIEWS[COAST.cam]; COAST.cam = cam; COAST.camYaw = COAST.camPitch = 0; COAST.side = null; toast(name, 1400); }
-function coasterSound(on) {
-  if (!on) { if (COAST.snd) { try { COAST.snd.src.stop(); } catch (_) { } COAST.snd = null; } return; }
-  if (!WALK.sound || !AUD || COAST.snd) return;
-  const C = AUD.C, nb = C.createBuffer(1, C.sampleRate * 2, C.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const src = C.createBufferSource(), low = C.createBiquadFilter(), lg = C.createGain(), wind = C.createBiquadFilter(), wg = C.createGain();
-  src.buffer = nb; src.loop = true; low.type = 'lowpass'; low.frequency.value = 120; lg.gain.value = 0; wind.type = 'bandpass'; wind.frequency.value = 700; wind.Q.value = 0.6; wg.gain.value = 0;
-  src.connect(low); low.connect(lg); lg.connect(AUD.out); src.connect(wind); wind.connect(wg); wg.connect(AUD.out); src.start();
-  COAST.snd = { src, low, lg, wind, wg };
+function nextCoasterView() { const [cam, name] = COAST_VIEWS[COAST.cam]; Object.assign(COAST, { cam, camYaw: 0, camPitch: 0, yaw: 0, pitch: 0, side: null, snap: true }); toast(name, 1400); }
+// 画面选项 → 过山车: off takes away the drawing, its label, list entry, map line, collisions and boarding.
+function setCoaster(on) {
+  if (!COASTER) return;
+  if (!on) { if (COAST.on) exitCoaster(); if (selected?.coaster) $('#infoClose').click(); }
+  COASTER.group.visible = on; shadowDirty = true; coasterSolid(on);
+  $('#t-coaster').setAttribute('aria-pressed', String(on));
+  $('#q').dispatchEvent(new Event('input'));
 }
-function updateCoasterRide(dt) {
-  const R = COAST, T = COASTER.sim, v = T.v;
-  if (R.go > 0) { R.go -= dt; if (R.go <= 0) COASTER.dispatch(); }
-  if (T.laps > R.lap) { exitCoaster(); toast('到站了，欢迎再来', 2600); return; }
-  seatLook(R, dt, v > 2, 0); COASTER.eye(COAST_EYE);
-  const look = COAST_Q.setFromEuler(COAST_E.set(R.camPitch, R.camYaw, 0));
-  if (R.cam === 'fp') { camera.position.copy(COAST_EYE.pos); camera.quaternion.copy(COAST_EYE.quat).multiply(look); }
-  else if (R.cam === 'tail') {
-    COASTER.pose(T.s - 27, COAST_M); const e = COAST_M.elements;
-    camera.position.set(e[12] + e[4] * 4.2, e[13] + e[5] * 4.2, e[14] + e[6] * 4.2); camera.up.set(e[4], e[5], e[6]); camera.lookAt(COAST_EYE.pos); camera.up.set(0, 1, 0); camera.quaternion.multiply(look);
-  } else {
-    if (!R.side || T.s > R.side.until) {
-      const at = T.s + clamp(v * 2.2, 18, 70); COASTER.pose(at, COAST_M); const e = COAST_M.elements, k = R.side && R.side.k > 0 ? -1 : 1;
-      const l = Math.hypot(e[0], e[2]) || 1, x = e[12] - e[2] / l * 13 * k, z = e[14] + e[0] / l * 13 * k;
-      R.side = { x, y: Math.max(groundAt(x, z) + 2, e[13] + 1.5), z, until: at + clamp(v * 1.4, 14, 45), k };
-    }
-    camera.position.set(R.side.x, R.side.y, R.side.z); camera.lookAt(COAST_EYE.pos); camera.quaternion.multiply(look);
+// A collider parked at infinite height is out of everybody's reach, and the collision grids need no rebuild.
+function coasterSolid(on) {
+  const { walls, posts, caps } = COASTER.colliders, saved = COASTER.solidAt ||= { w: walls.map((w) => w[4]), p: posts.map((c) => c[3]), c: caps.map((c) => c.y) };
+  walls.forEach((w, i) => { w[4] = on ? saved.w[i] : Infinity; }); posts.forEach((c, i) => { c[3] = on ? saved.p[i] : Infinity; }); caps.forEach((c, i) => { c.y = on ? saved.c[i] : Infinity; });
+}
+
+// ---- cameras ----
+let CROWNS = null;
+function crownAt(x, y, z, pad = 0.5) {
+  if (!CROWNS) { CROWNS = new Grid(12); TREES.forEach((t, i) => { const r = SPECIES[t.type].rx * t.s + 1; CROWNS.add(i, [t.x - r, t.z - r, t.x + r, t.z + r]); }); }
+  for (const i of CROWNS.at(x, z)) {
+    const t = TREES[i], S = SPECIES[t.type], d = Math.hypot(x - t.x, z - t.z);
+    if (y < (S.base + 2 * S.ry) * t.s + pad && d < (y > S.base * t.s - pad ? S.rx * t.s + pad : trunkR(t) + pad)) return true;
   }
+  return false;
+}
+// May a camera be here: above ground and water, out of buildings, trees and the station, and clear of track and columns.
+function coasterCamFree(x, y, z, track = 4.5) {
+  if (!inRegion(x, z) || y < Math.max(groundAt(x, z), WATER_Y) + 1.2 || camBlocked(x, y, z) || crownAt(x, y, z)) return false;
+  if (y < 12 && pip(x, z, STATION_FOOTPRINT)) return false;
+  if (!track) return true;
+  const P = COASTER.C.pos, r2 = track * track;
+  for (let i = 0; i < P.length; i += 12) if ((P[i] - x) ** 2 + (P[i + 1] - y) ** 2 + (P[i + 2] - z) ** 2 < r2) return false;
+  return !COASTER.colliders.posts.some((c) => Math.hypot(c[0] - x, c[1] - z) < 3);
+}
+function coasterSees(from, to) {
+  const d = COAST_RAY.direction.subVectors(to, from), l = d.length(); d.divideScalar(l); COAST_RAY.origin.copy(from);
+  if (pickRay(COAST_RAY, l - 1.5)) return false;
+  for (let t = 2; t < l - 2; t += 2.5) if (crownAt(from.x + d.x * t, from.y + d.y * t, from.z + d.z * t, 0)) return false;
+  return true;
+}
+// The next trackside spot: a little ahead of the train, on the other side than last time, with the train in plain sight
+// when it arrives, passes and leaves.
+function coasterSideCam() {
+  const s = COASTER.sim.s, v = COASTER.sim.v, k0 = COAST.side && COAST.side.k > 0 ? -1 : 1, [at0, now, a, b, c] = COAST_V, lead0 = clamp(v * 1.9, 16, 60);
+  let spare = null;
+  COASTER.pose(s - 8, COAST_M); now.setFromMatrixPosition(COAST_M).y += 1;
+  for (const lead of [lead0, lead0 * 1.35, lead0 * 0.65]) {
+    const at = s + lead, e = COAST_M.elements;
+    COASTER.pose(s + lead * 0.5, COAST_M); a.setFromMatrixPosition(COAST_M).y += 1; COASTER.pose(at + 12, COAST_M); c.setFromMatrixPosition(COAST_M).y += 1; COASTER.pose(at, COAST_M); b.setFromMatrixPosition(COAST_M).y += 1;
+    const l = Math.hypot(e[0], e[2]) || 1, nx = -e[2] / l, nz = e[0] / l;
+    for (const [d, h] of [[12, 1.4], [15, 5], [9, -1.6], [21, 9], [13, 13], [30, 16]]) for (const k of [k0, -k0]) {
+      const x = e[12] + nx * d * k, z = e[14] + nz * d * k, y = Math.max(Math.max(groundAt(x, z), WATER_Y) + 1.8, e[13] + h);
+      if (!coasterCamFree(x, y, z)) continue;
+      at0.set(x, y, z); const n = coasterSees(at0, now) + coasterSees(at0, a) + coasterSees(at0, b) + coasterSees(at0, c);
+      const cam = { x, y, z, k, until: at + clamp(v * 1.3, 12, 42) };
+      if (n === 4) return cam;
+      if (n > (spare ? spare.n : 0)) spare = { ...cam, n };
+    }
+  }
+  if (spare) return spare;
+  COASTER.pose(s + lead0, COAST_M); const e = COAST_M.elements;
+  return { x: e[12] - 12, y: e[13] + 24, z: e[14] + 12, k: k0, until: s + lead0 + 20 };
+}
+function coasterCamera(dt) {
+  const R = COAST, T = COASTER.sim, v = T.v, still = REDUCED_MOTION.matches, e = COAST_M.elements, [p, u, f, w] = COAST_V;
+  seatLook(R, dt, v > 2, 0);
+  const lk = R.snap ? 1 : 1 - Math.exp(-dt * 16); R.yaw += (R.camYaw - R.yaw) * lk; R.pitch += (R.camPitch - R.pitch) * lk;
+  COAST_LOOK.setFromEuler(COAST_E.set(R.pitch, R.yaw, 0)); COASTER.eye(COAST_EYE);
+  let fov, rate;
+  if (R.cam === 'fp') {
+    // look a little into the curve ahead, and take part of the banking out while the car is more or less upright
+    COASTER.pose(T.s + clamp(v * 0.3, 0, 9), COAST_M); COAST_M.extractBasis(f, u, w); COAST_Q.copy(COAST_EYE.quat).slerp(COAST_Q2.setFromRotationMatrix(COAST_M.makeBasis(w, u, f.negate())), 0.4);
+    const level = 0.35 * smooth(0.3, 0.8, w.set(0, 1, 0).applyQuaternion(COAST_Q).y);
+    if (level > 0) COAST_Q.slerp(COAST_Q2.setFromRotationMatrix(COAST_M.lookAt(u.set(0, 0, 0), f.set(0, 0, -1).applyQuaternion(COAST_Q), w.set(0, 1, 0))), level);
+    p.copy(COAST_EYE.pos); fov = 78 + (still ? 0 : Math.min(14, v * 0.4)); rate = 16;
+  } else if (R.cam === 'tail') {
+    let want = 1.9;
+    for (const h of [4.2, 3]) { COASTER.pose(T.s - 27, COAST_M); if (coasterCamFree(e[12] + e[4] * h, e[13] + e[5] * h, e[14] + e[6] * h, 0)) { want = h; break; } }
+    R.boom += (want - R.boom) * (R.snap ? 1 : Math.min(1, dt * 3.5));
+    COASTER.pose(T.s - 27, COAST_M); u.set(e[4], e[5], e[6]); p.set(e[12], e[13], e[14]).addScaledVector(u, R.boom);
+    u.lerp(w.set(0, 1, 0), 0.5 * smooth(0.2, 0.8, u.y)).normalize();
+    COASTER.pose(T.s - 5, COAST_M); f.setFromMatrixPosition(COAST_M).addScaledVector(w.set(e[4], e[5], e[6]), 1.2);
+    COAST_Q.setFromRotationMatrix(COAST_M.lookAt(p, f, u)); fov = 62 + (still ? 0 : Math.min(12, v * 0.35)); rate = 9;
+  } else {
+    if (!R.side || T.s > R.side.until) { R.side = coasterSideCam(); R.snap = true; }
+    p.set(R.side.x, R.side.y, R.side.z); COASTER.pose(T.s - 6, COAST_M); f.setFromMatrixPosition(COAST_M).y += 1;
+    COAST_Q.setFromRotationMatrix(COAST_M.lookAt(p, f, u.set(0, 1, 0))); fov = clamp(Math.atan(13 / p.distanceTo(f)) * 114.6, 20, 58); rate = 14;
+  }
+  if (camera.aspect < 1) fov = Math.min(98, fov * (1 + (1 - camera.aspect) * 0.36));
+  if (R.snap) COAST_BASE.copy(COAST_Q); else COAST_BASE.slerp(COAST_Q, 1 - Math.exp(-dt * rate));
+  camera.position.copy(p); camera.quaternion.copy(COAST_BASE).multiply(COAST_LOOK);
+  if (R.cam === 'fp' && !still && v > 6) {
+    const a = Math.min(1, (v / 34) ** 2), t = R.time;
+    camera.position.addScaledVector(u.set(0, 1, 0).applyQuaternion(COAST_BASE), (Math.sin(t * 67) + Math.sin(t * 109 + 1)) * 0.006 * a);
+    camera.quaternion.multiply(COAST_Q2.setFromEuler(COAST_E.set(Math.sin(t * 53) * 0.0014 * a, Math.sin(t * 41 + 2) * 0.0011 * a, Math.sin(t * 61 + 4) * 0.0016 * a)));
+  }
+  if (R.snap) camera.fov = fov; else camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
+  R.snap = false;
+  if (R.from) {
+    const F = R.from; F.t = Math.min(1, F.t + dt / 0.9); const k = smooth(0, 1, F.t);
+    camera.position.lerpVectors(F.p, u.copy(camera.position), k); camera.quaternion.slerpQuaternions(F.q, COAST_Q2.copy(camera.quaternion), k); camera.fov = F.fov + (fov - F.fov) * k;
+    if (F.t >= 1) R.from = null;
+  }
+  camera.updateProjectionMatrix();
+  controls.target.copy(camera.position).add(camera.getWorldDirection(u).multiplyScalar(20));
+}
+
+// ---- the ride itself, once a frame while it is not paused ----
+function updateCoasterRide(dt) {
+  const R = COAST, T = COASTER.sim, v = T.v, C = COASTER.C;
+  if (R.phase === 'board') return;
+  if (R.phase === 'count') {
+    R.go -= dt;
+    if (R.go <= 0) { R.phase = 'ride'; R.rode = true; COASTER.dispatch(); coasterShot('hiss', 0.7); }
+  } else if (R.phase === 'ride') {
+    R.time += dt; R.top = Math.max(R.top, v);
+    if (T.laps > R.lap) {
+      COASTER.recall(); R.phase = 'end'; R.go = 14;
+      $('#coastStats').textContent = `最高 ${Math.round(R.top * 3.6)} km/h · 最大 ${R.gmax.toFixed(1)} G · 用时 ${Math.floor(R.time / 60)} 分 ${Math.floor(R.time % 60)} 秒`; $('#coastEnd').hidden = false;
+    }
+  } else if (R.phase === 'end') { R.go -= dt; if (R.go <= 0) leaveCoaster(); }
+  coasterCamera(dt);
   WALK.x = COAST_EYE.pos.x; WALK.z = COAST_EYE.pos.z; WALK.y = COAST_EYE.pos.y - EYE; VEH_FOCUS.copy(COAST_EYE.pos);
-  const fov = (R.cam === 'fp' ? 78 : R.cam === 'tail' ? 66 : 50) + (REDUCED_MOTION.matches || R.cam === 'side' ? 0 : Math.min(14, v * 0.4));
-  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
-  const d = camera.getWorldDirection(new THREE.Vector3()); controls.target.copy(camera.position).addScaledVector(d, 20);
-  $('#speedo b').textContent = String(Math.round(v * 3.6));
-  if (R.snd) { const t = AUD.C.currentTime, k = Math.min(1, v / 34), out = WALK.sound ? 1 : 0; R.snd.lg.gain.setTargetAtTime(out * (0.05 + 0.5 * k), t, 0.1); R.snd.low.frequency.setTargetAtTime(90 + v * 9, t, 0.1); R.snd.wg.gain.setTargetAtTime(out * 0.42 * k * k, t, 0.12); R.snd.wind.frequency.setTargetAtTime(450 + v * 34, t, 0.12); }
+  const i = coasterAt(T.s - 1), g = v > 0.5 ? C.gUp[i] : 1;
+  R.g += (g - R.g) * Math.min(1, dt * 8); if (R.phase === 'ride') R.gmax = Math.max(R.gmax, R.g);
+  coasterHud(dt, C.section[i]);
+}
+function coasterHud(dt, sec) {
+  const R = COAST, T = COASTER.sim, set = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
+  // the section's name shows for a moment as the train rolls into it
+  if (R.phase === 'ride' && sec.name && sec.id !== 'station' && sec.name !== R.name) { R.name = sec.name; R.nameT = 2.6; set('#coastName', sec.name); }
+  R.nameT -= dt; $('#coastName').classList.toggle('on', R.nameT > 0 && R.phase !== 'end');
+  const n = R.phase === 'count' ? Math.ceil(R.go) : 0, text = n > 0 && n <= 3 ? String(n) : R.phase === 'ride' && R.time < 0.9 ? '发车' : '';
+  if ($('#coastCount').textContent !== text) { set('#coastCount', text); $('#coastCount').className = 'c-count ' + (n % 2 ? 'a' : 'b'); }
+  R.hudT -= dt; if (R.hudT > 0) return; R.hudT = 0.1;
+  set('#coastSpeed', String(Math.round(T.v * 3.6))); set('#coastHigh', String(Math.max(0, Math.round(COAST_EYE.pos.y)))); set('#coastG', R.g.toFixed(1));
+  $('#coastBar').style.transform = `scaleX(${R.phase === 'end' ? 1 : clamp((T.s - R.s0) / COASTER.C.length, 0, 1).toFixed(4)})`;
+}
+
+// ---- sound: rolling, wind and one-shots, heard from the seat or from wherever the listener stands ----
+const COAST_SHOTS = { // seconds, filter, from Hz, to Hz, Q, gain
+  clack: [0.07, 'bandpass', 2300, 1300, 2, 0.34], hiss: [1.2, 'highpass', 4200, 2600, 0.5, 0.13], launch: [1.6, 'bandpass', 240, 2300, 0.8, 0.55],
+};
+function coasterSound(on) {
+  if (!on) { if (COAST.snd) { try { COAST.snd.src.stop(); COAST.snd.bus.disconnect(); } catch (_) { } COAST.snd = null; } return; }
+  if (!AUD || COAST.snd) return;
+  const C = AUD.C, noise = C.createBuffer(1, C.sampleRate * 2, C.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = C.createBufferSource(), bus = C.createGain(), pan = C.createStereoPanner ? C.createStereoPanner() : null; src.buffer = noise; src.loop = true; bus.gain.value = 0;
+  const band = (type, f, q) => { const fl = C.createBiquadFilter(), g = C.createGain(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; src.connect(fl); fl.connect(g); g.connect(bus); return { f: fl.frequency, g: g.gain }; };
+  const S = COAST.snd = { src, bus, pan, noise, low: band('lowpass', 100, 0.7), roar: band('bandpass', 420, 2.5), wind: band('bandpass', 700, 0.6) };
+  if (pan) { bus.connect(pan); pan.connect(AUD.out); } else bus.connect(AUD.out);
+  src.start(); return S;
+}
+function coasterShot(kind, k = 1) {
+  const S = COAST.snd; if (!S || !AUD) return;
+  const C = AUD.C, t = C.currentTime;
+  if (kind === 'cheer') { // a handful of voices sliding up and tailing off
+    for (let i = 0; i < 5; i++) {
+      const o = C.createOscillator(), fl = C.createBiquadFilter(), g = C.createGain(), f0 = 430 + i * 85 + Math.random() * 60, t0 = t + Math.random() * 0.3, len = 1.3 + Math.random() * 0.9;
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * 1.55, t0 + 0.3); o.frequency.exponentialRampToValueAtTime(f0 * 1.05, t0 + len);
+      fl.type = 'bandpass'; fl.frequency.value = 1050 + i * 210; fl.Q.value = 2.4;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.045 * k, t0 + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.connect(fl); fl.connect(g); g.connect(S.bus); o.start(t0); o.stop(t0 + len + 0.05);
+    }
+    return;
+  }
+  const [len, type, f0, f1, q, gain] = COAST_SHOTS[kind], src = C.createBufferSource(), fl = C.createBiquadFilter(), g = C.createGain();
+  src.buffer = S.noise; src.loop = true; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + len * 0.7);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * k, t + (len > 1 ? 0.25 : 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(fl); fl.connect(g); g.connect(S.bus); src.start(t, Math.random()); src.stop(t + len + 0.02);
+}
+function updateCoasterSound(dt) {
+  const R = COAST, T = COASTER.sim, v = T.v, seat = R.on && R.phase !== 'board' && R.cam !== 'side', [p, near, side] = COAST_V;
+  if (mode !== 'walk' || !AUD || !WALK.sound || !coasterOpen()) { coasterSound(false); return; }
+  let gap = 0;
+  if (!seat) { gap = Infinity; for (const c of COASTER.cars) { const d = p.setFromMatrixPosition(c.matrix).distanceTo(camera.position); if (d < gap) { gap = d; near.copy(p); } } }
+  if (gap > 190) { coasterSound(false); return; }
+  const S = R.snd || coasterSound(true), t = AUD.C.currentTime, k = Math.min(1, v / 34), set = (a, x, c = 0.1) => a.setTargetAtTime(x, t, c);
+  set(S.bus.gain, seat ? 1 : 1.15 / (1 + (gap / 15) ** 2));
+  if (S.pan) set(S.pan.pan, seat ? 0 : clamp(near.sub(camera.position).normalize().dot(side.set(1, 0, 0).applyQuaternion(camera.quaternion)) * 0.85, -1, 1));
+  set(S.low.g, v < 0.2 ? 0 : 0.1 + 0.62 * k); set(S.low.f, 85 + v * 8); set(S.roar.g, 0.2 * k * k); set(S.roar.f, 300 + v * 15);
+  set(S.wind.g, seat ? 0.5 * k * k : 0.08 * k); set(S.wind.f, 420 + v * 36);
+  const sec = COASTER.C.section[coasterAt(T.s - 1)], was = R.sec; R.sec = sec;
+  if (sec.drive === 'lift' && v > 0.5) { R.clack += v * dt; if (R.clack > 0.85) { R.clack = 0; coasterShot('clack'); } }
+  if (!was || was === sec) return;
+  if (sec.drive === 'launch' && was.drive !== 'launch') coasterShot('launch');
+  if (sec.drive === 'brake' && was.drive !== 'brake') coasterShot('hiss');
+  if ((sec.id !== was.id && /^(drop|loop)$/.test(sec.id) || sec.drive === 'launch') && t - R.cheerAt > 5) { R.cheerAt = t; coasterShot('cheer', seat ? 0.8 : 1); }
+}
+// The train runs all day, seen or not. Pausing a ride (settings, lost pointer lock) stops it where it is.
+function updateCoaster(dt) {
+  if (!coasterOpen()) return;
+  if (!(COAST.on && walkMotionPaused())) COASTER.update(dt);
+  updateCoasterSound(dt);
 }
 // ======================= multiplayer =======================
 // While exploring, the page syncs its own position four times a second through the host's presence API and gets the
 // people nearby back. Others are drawn with a short delay and interpolated between updates, as walkers, swimmers,
 // drivers or riders, with their nickname over their head; they are solid like everyone else. "隐身" keeps receiving
-// others but stops showing you to them.
+// others but stops showing you to them. Modes on the wire: 0 walk, 1 swim, 2 car, 3 bike, 4 on the coaster; a page that
+// does not know a mode draws a standing person.
 const PRESENCE_API = opts.presence || null;
 const NET_PAL = ['#f1f1ef', '#1c1d20', '#9aa0a6', '#c9ccd0', '#2c4a7a', '#8c2a2a', '#4a4f55', '#e8e2d2', '#2f6d4f', '#c48f2a', '#7b8ea3', '#d7b46a'];
 const NET = { generation: 0, on: false, busy: false, inflight: false, sid: null, key: null, name: '', t: 0, fail: 0, retry: 0, hidden: false, count: 0, shirt: 0, others: new Map(), greeted: false };
@@ -5824,7 +6023,7 @@ function makeAvatar(name) {
 }
 function netDrop(pid) {
   const o = NET.others.get(pid); if (!o) return;
-  NET.others.delete(pid); o.tag.removeFromParent(); o.el.remove(); scene.remove(o.root);
+  NET.others.delete(pid); o.tag.removeFromParent(); o.el.remove(); scene.remove(o.root); if (o.coast) scene.remove(o.coast);
   // The geometry, skin and trim are shared; only these three materials belong to this avatar.
   o.shirt.dispose(); o.carMat.dispose(); o.frameMat.dispose();
 }
@@ -5877,10 +6076,28 @@ async function netSync() {
 }
 function netState() {
   const paused=walkMotionPaused();
+  if (COAST.on && COAST.phase !== 'board') {
+    const p = COASTER.pose(COASTER.sim.s, new THREE.Matrix4()).elements;
+    return [p[12], p[13], p[14], Math.atan2(p[2], p[0]), 4, NET.shirt, paused ? 0 : COASTER.sim.v];
+  }
   if (DRIVE.on) return [DRIVE.x, DRIVE.y, DRIVE.z, angDiff(DRIVE.a, 0), 2, nearestPal(DRIVE.bodyMat.color), paused?0:DRIVE.v];
   if (RIDE.on) return [RIDE.x, RIDE.y + RIDE.hop, RIDE.z, angDiff(RIDE.a, 0), 3, nearestPal(RIDE.frameMat.color), paused?0:RIDE.v];
   const W = WALK;
   return [W.x, W.y, W.z, Math.atan2(-Math.cos(W.yaw), -Math.sin(W.yaw)), W.swim ? 1 : 0, NET.shirt, paused?0:Math.hypot(W.vx, W.vz)];
+}
+// Metres round the track of a point on it, finer than the track's own samples.
+function trackS(x, y, z) {
+  const C = COASTER.C, s = COASTER.nearestS(x, y, z), i = Math.round(s / C.ds) % C.n * 3;
+  return i / 3 * C.ds + clamp((x - C.pos[i]) * C.tan[i] + (y - C.pos[i + 1]) * C.tan[i + 1] + (z - C.pos[i + 2]) * C.tan[i + 2], -C.ds, C.ds);
+}
+// Someone else on the coaster rides a car of their own along the track. Where that would sit inside the train drawn
+// here, only the name is shown.
+function drawRemoteRider(o, A, B, k) {
+  const L = COASTER.C.length, wrap = (d) => ((d % L) + L * 1.5) % L - L / 2, s = A.m === 4 ? A.s + wrap(B.s - A.s) * k : B.s, gap = wrap(COASTER.sim.s - s);
+  if (!o.coast) { o.coast = COASTER.remoteCar(); o.coast.matrixAutoUpdate = false; scene.add(o.coast); }
+  const e = COASTER.pose(s, o.coast.matrix).elements; o.coast.matrixWorldNeedsUpdate = true;
+  o.coast.visible = coasterOpen() && (gap < -3.5 || gap > 20);
+  o.x = e[12]; o.y = e[13]; o.z = e[14]; o.root.position.set(o.x, o.y, o.z);
 }
 function netReceive(r) {
   if (DISPOSED || !NET.on || mode !== 'walk') return;
@@ -5890,7 +6107,7 @@ function netReceive(r) {
     const [pid, name, x, y, z, a, m, c, v] = e;
     let o = NET.others.get(pid);
     if (!o) { o = makeAvatar(name); Object.assign(o, { x, y, z, a }); NET.others.set(pid, o); }
-    o.samples.push({ t: now, x, y, z, a, m, c, v }); if (o.samples.length > 10) o.samples.shift();
+    o.samples.push({ t: now, x, y, z, a, m, c, v, s: m === 4 && COASTER ? trackS(x, y, z) : 0 }); if (o.samples.length > 10) o.samples.shift();
     o.last = now;
   }
   for (const [pid, o] of NET.others) if (now - o.last > 2500) netDrop(pid);
@@ -5921,8 +6138,9 @@ function updateNet(dt) {
     else for (let i = 0; i < S.length - 1; i++) if (S[i].t <= tr && S[i + 1].t >= tr) { A = S[i]; B = S[i + 1]; k = (tr - A.t) / Math.max(1, B.t - A.t); break; }
     o.x = A.x + (B.x - A.x) * k; o.y = A.y + (B.y - A.y) * k; o.z = A.z + (B.z - A.z) * k; o.a = A.a + angDiff(B.a, A.a) * k; o.v = A.v + (B.v - A.v) * k; o.m = B.m;
     o.root.position.set(o.x, o.y, o.z); o.root.rotation.y = -o.a;
-    const mm = o.m, spd = Math.abs(o.v);
-    o.car.visible = mm === 2; o.bike.visible = mm === 3; o.body.visible = mm !== 2;
+    const mm = o.m, spd = Math.abs(o.v), up = mm === 4 && COASTER;
+    if (up) drawRemoteRider(o, A, B, k); else if (o.coast) o.coast.visible = false;
+    o.car.visible = mm === 2; o.bike.visible = mm === 3; o.body.visible = mm !== 2 && !up;
     if (mm === 2) o.carMat.color.set(NET_PAL[B.c % NET_PAL.length]);
     else o.shirt.color.set(NET_PAL[(mm === 3 ? B.c + 3 : B.c) % NET_PAL.length]);
     if (mm === 3) o.frameMat.color.set(NET_PAL[B.c % NET_PAL.length]);
@@ -5936,7 +6154,7 @@ function updateNet(dt) {
       else l.rotation.x = (leg ? 1 : -0.8) * sw * sd;
     });
     const d = Math.hypot(o.x - cp.x, o.z - cp.z);
-    o.el.style.display = d < 80 ? '' : 'none'; o.el.style.opacity = String(clamp(1.4 - d / 60, 0.25, 1));
+    o.el.style.display = d < 80 && (!up || coasterOpen()) ? '' : 'none'; o.el.style.opacity = String(clamp(1.4 - d / 60, 0.25, 1));
   }
 }
 // ---- aiming and inspecting buildings ----
@@ -5948,7 +6166,7 @@ function placeOf(own) {
 function walkAim() {
   const live = !WALK.trans && (WALK.locked || WALK.noLock || TOUCH);
   if (live && nearCoaster()) {
-    if (!COAST.near) { COAST.near = true; DRIVE.near = RIDE.near = -1; WALK.vehKey = 'k'; WALK.aimOwn = -2; WALK.aim = null; $('#xhair').classList.add('on'); $('#xhint').hidden = false; $('#xhintName').textContent = '坐过山车'; }
+    if (!COAST.near) { COAST.near = true; DRIVE.near = RIDE.near = -1; WALK.vehKey = 'k'; WALK.aimOwn = -2; WALK.aim = null; $('#xhair').classList.add('on'); $('#xhint').hidden = false; $('#xhintName').textContent = COAST.rode ? '再坐一次' : '坐过山车'; }
     return;
   }
   COAST.near = false;
@@ -5976,7 +6194,7 @@ function walkAim() {
   $('#xhint').hidden = !WALK.aim; if (WALK.aim) $('#xhintName').textContent = WALK.aim.name;
 }
 function walkInspect(p = WALK.aim) {
-  if (COAST.on) { exitCoaster(); return; }
+  if (COAST.on) return;
   if (p === WALK.aim && COAST.near) { WALK.vehKey = null; enterCoaster(); return; }
   if (DRIVE.on) { exitCar(); return; }
   if (RIDE.on) { exitBike(); return; }
@@ -6029,7 +6247,7 @@ function walkLockChange() {
   $('#app').classList.toggle('locked', l && mode === 'walk');
   if (l) {
     if (WALK.inspect && !$('#info').hidden) $('#infoClose').click(); WALK.inspect = false;
-    if (!WALK.hinted) { WALK.hinted = true; toast('WASD 移动 · 空格跳 · Shift 冲刺 · C 蹲 · E 查看 · Esc 暂停', 3600); }
+    if (!WALK.hinted && !COAST.on) { WALK.hinted = true; toast('WASD 移动 · 空格跳 · Shift 冲刺 · C 蹲 · E 查看 · Esc 暂停', 3600); }
   }
   else { WALK.keys.clear(); WALK.zoomOn = false; }
   walkHud();
@@ -6041,15 +6259,17 @@ on(document, 'pointerlockchange', walkLockChange);
 on(document, 'pointerlockerror', walkLockError);
 function walkHud() {
   const on = mode === 'walk';
-  const veh = COAST.on || DRIVE.on || RIDE.on;
+  const veh = DRIVE.on || RIDE.on, coast = on && COAST.on;
+  $('#app').classList.toggle('coasting', coast); $('#coastHud').hidden = !coast; $('#coastPauseLeave').hidden = !coast;
+  $('#walkPause h3').textContent = coast ? '过山车已暂停' : '自由探索';
   $('#speedo').hidden = !(on && veh); $('#carExit').hidden = !(on && veh && TOUCH); $('#walkCrouch').hidden = on && veh;
   if(on&&veh&&walkMotionPaused())$('#speedo b').textContent='0';
   $('#drvGas').hidden = $('#drvBrake').hidden = true;
   $('#vehView').hidden = !(on && veh && TOUCH);
-  $('#xhair').hidden = !on || WALK.menu || veh || (!TOUCH && !WALK.noLock && !WALK.locked);
+  $('#xhair').hidden = !on || WALK.menu || veh || coast || (!TOUCH && !WALK.noLock && !WALK.locked);
   $('#walkPause').hidden = !on || WALK.menu || WALK.noLock || WALK.locked;
   $('#walkPause').classList.toggle('mini', WALK.inspect);
-  $('#walkbtns').hidden = !(on && TOUCH && !WALK.menu); $('#walkpad').hidden = !(on && TOUCH && !WALK.menu);
+  $('#walkbtns').hidden = $('#walkpad').hidden = !(on && TOUCH && !WALK.menu && !coast);
   $('#walkSettings').hidden = !on || WALK.locked;
   $('#walkSettings').setAttribute('aria-expanded', String(WALK.menu));
   $('#walkSound').setAttribute('aria-pressed', String(WALK.sound));
@@ -6089,9 +6309,10 @@ function keepWalkSettingsFocus(e) {
 let AUD = null, GROUND_CTX = null;
 function syncWalkAudio() {
   if(!AUD)return;
-  const enabled=WALK.sound&&mode==='walk'&&!walkMotionPaused();
+  const enabled=WALK.sound&&mode==='walk'&&!walkMotionPaused()&&!document.hidden;
   AUD.out.gain.setTargetAtTime(enabled ? .5 : 0,AUD.C.currentTime,.02);
 }
+on(document, 'visibilitychange', syncWalkAudio);
 function walkAudioWake() {
   if (AUD === false || !WALK.sound) return;
   if (!AUD) {
@@ -6106,7 +6327,7 @@ function walkAudioWake() {
   if (AUD.C.state === 'suspended') AUD.C.resume().catch(() => { });
   syncWalkAudio();
 }
-function walkAudioClose() { if (AUD) AUD.C.close().catch(() => { }); AUD = null; }
+function walkAudioClose() { coasterSound(false); if (AUD) AUD.C.close().catch(() => { }); AUD = null; }
 function surfaceHard() {
   const W = WALK;
   if (W.y > 0.05 || onBridge(W.x, W.z) || hardCourtAt(W.x,W.z)) return true;
@@ -6199,7 +6420,7 @@ LOCK_EL.addEventListener('pointerdown', (e) => {
   }
   walkAudioWake();
   const r = LOCK_EL.getBoundingClientRect();
-  const stick = e.pointerType === 'touch' && stickId == null && e.clientX - r.left < r.width * 0.42;
+  const stick = e.pointerType === 'touch' && stickId == null && !COAST.on && e.clientX - r.left < r.width * 0.42;
   WALK_PTR.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), stick });
   if (stick) { stickId = e.pointerId; stickAt(e.clientX, e.clientY, true); }
   try { LOCK_EL.setPointerCapture(e.pointerId); } catch (_) { }
@@ -6236,11 +6457,17 @@ on(window, 'keydown', (e) => {
   if (mode !== 'walk' || WALK.menu) return;
   const t = keyTarget(e); if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
   // With pointer lock the browser's own Esc releases the mouse and pauses; Esc again leaves exploration.
+  if (e.code === 'Escape' && COAST.on && WALK.noLock) { e.preventDefault(); openWalkSettings(); return; } // no mouse to release: settings are the pause
   if (e.code === 'Escape') { if (!WALK.locked && performance.now() - WALK.unlockT > 400) setMode('orbit'); return; }
-  if (t && (/^(BUTTON|SUMMARY|A)$/.test(t.tagName) || t.isContentEditable)) return;
+  if (t && (/^(BUTTON|SUMMARY|A)$/.test(t.tagName) || t.isContentEditable) && !(COAST.on && /^Key/.test(e.code))) return;
   const live = WALK.locked || WALK.noLock;
+  if (COAST.on) {
+    if (/^(Space|Arrow)/.test(e.code)) e.preventDefault();
+    if (!live || e.repeat) return;
+    if (e.code === 'KeyE' || e.code === 'KeyF') leaveCoaster(); else if (e.code === 'KeyV') nextCoasterView(); else if (e.code === 'Space' || e.code === 'Enter') coasterAgain();
+    return;
+  }
   if (e.code === 'KeyE' || e.code === 'KeyF') { if (live && !e.repeat) walkInspect(); return; }
-  if (COAST.on && e.code === 'KeyV' && !e.repeat) { nextCoasterView(); return; }
   if (RIDE.on && e.code === 'KeyV' && !e.repeat) { RIDE.cam = RIDE.cam === 'fp' ? 'chase' : 'fp'; RIDE.camYaw = 0; RIDE.camW = RIDE.a + Math.PI; RIDE.camPitch = RIDE.cam === 'fp' ? -0.14 : 0.24; RIDE.lookT = 9; return; }
   if (RIDE.on && e.code === 'KeyB' && !e.repeat) { walkSound('bell'); return; }
   if (DRIVE.on && e.code === 'KeyV' && !e.repeat) { DRIVE.cam = DRIVE.cam === 'chase' ? 'seat' : 'chase'; DRIVE.camYaw = 0; DRIVE.camW = DRIVE.a + Math.PI; DRIVE.camPitch = DRIVE.cam === 'chase' ? 0.2 : 0; DRIVE.lookT = 9; return; }
@@ -6253,9 +6480,13 @@ on(window, 'keyup', (e) => WALK.keys.delete(e.code));
 on(window, 'blur', () => { WALK.keys.clear(); WALK.zoomOn = false; });
 $('#walkJump').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); WALK.jumpBuf = 0.15; if (DRIVE.on) WALK.keys.add('Space'); walkAudioWake(); });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#walkJump').addEventListener(ev, () => WALK.keys.delete('Space'));
-$('#carExit').addEventListener('click', () => { exitCoaster(); exitCar(); exitBike(); });
+$('#carExit').addEventListener('click', () => { exitCar(); exitBike(); });
+$('#coastView').addEventListener('click', nextCoasterView);
+$('#coastExit').addEventListener('click', leaveCoaster);
+$('#coastLeave').addEventListener('click', leaveCoaster);
+$('#coastAgain').addEventListener('click', coasterAgain);
+$('#coastPauseLeave').addEventListener('click', () => { leaveCoaster(); walkLock(); });
 $('#vehView').addEventListener('click', () => {
-  if (COAST.on) { nextCoasterView(); return; }
   const S = DRIVE.on ? DRIVE : RIDE.on ? RIDE : null; if (!S) return;
   S.cam = S.cam === 'chase' ? (S === DRIVE ? 'seat' : 'fp') : 'chase'; S.camYaw = 0; S.camW = S.a + Math.PI; S.camPitch = S.cam === 'chase' ? (S === DRIVE ? 0.2 : 0.24) : (S === DRIVE ? 0 : -0.14); S.lookT = 9;
 });
@@ -6296,11 +6527,19 @@ function tourStops() {
     S('校内河道', '河道两岸是学院科研楼群，楼梯间塔楼顶着白色玻璃“灯笼”，白色步行桥跨河而过。', [10, 22, 170], [120, 8, -110]),
     S('明湖', '带状湖泊自西北向东南蜿蜒，湖心有岛，北岸蓝色健身步道。', [80, 80, -170], [-120, 0, -360]),
     S('兴药楼（新大楼）', '两个“A”形翼楼在西侧交汇，中庭分别覆盖玻璃天窗与光伏板；东侧三条白色弧形楼面向明湖与卵石纹广场。', [110, 150, -520], [-145, 0, -585]),
+    ...(coasterOpen() ? [coasterStop(S)] : []),
     S('药用植物园', '校园北部的植物园分东西两区，东区有展示温室。', [180, 90, -540], [340, 4, -720]),
     S('学生公寓', '文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑组团，一、二食堂位于组团之间。', [560, 120, 40], [300, 10, -150]),
     S('体育场', '蓝色塑胶跑道的田径场，西侧看台上方是连续拱形的白色膜结构顶棚。', [292, 12, 566], [150, 12, 540]),
     S('校园全景', '江宁校区总体规划占地两千余亩，2012 年 5 月建成启用，成为中国药科大学的中心校区。', [-1000, 820, 980], [-60, 0, -180]),
   ];
+}
+// Look across the lake at the loop, wherever the layout puts it.
+function coasterStop(S) {
+  const C = COASTER.C; let hi = -1;
+  for (let i = 0; i < C.n; i++) if (C.section[i].loop && (hi < 0 || C.pos[i * 3 + 1] > C.pos[hi * 3 + 1])) hi = i;
+  const [x, y, z] = hi < 0 ? COASTER.labelAt : C.pos.subarray(hi * 3, hi * 3 + 3);
+  return S(COASTER_INFO.name, '只存在于这个三维校园里的虚构过山车：从兴药楼东侧出发，翻过明湖上的立环，再绕遍整个校园。走到站台就能坐。', [x + 78, y + 16, z + 62], [x, y * 0.6, z]);
 }
 function startTour() {
   TOUR = { stops: tourStops(), i: -1, t: 0, phase: 'move' };
@@ -6352,7 +6591,7 @@ function setMode(m, at) {
 }
 
 const mini = $('#minimap'), mctx = mini.getContext('2d');
-let MINIBASE = null;
+let MINIBASE = null, MINITRACK = null;
 function buildMinimap() {
   const c = mkCanvas(mini.width, mini.height), g = c.getContext('2d');
   g.drawImage(GROUND.canvas, 0, 0, c.width, c.height);
@@ -6375,6 +6614,12 @@ function drawMinimap() {
   mctx.save(); mctx.translate((tx - REG.x0) * sx, (tz - REG.z0) * sz); mctx.rotate(a);
   mctx.fillStyle = 'rgba(255,255,255,.22)'; mctx.beginPath(); mctx.moveTo(0, 0); mctx.arc(0, 0, range * sx, -0.5, 0.5); mctx.closePath(); mctx.fill();
   mctx.restore();
+  if (coasterOpen()) {
+    if (!MINITRACK) { MINITRACK = new Path2D(); for (const [x, z] of COASTER.outline) MINITRACK.lineTo((x - REG.x0) * sx, (z - REG.z0) * sz); MINITRACK.closePath(); }
+    const e = COASTER.cars[0].matrix.elements;
+    mctx.lineJoin = 'round'; mctx.lineWidth = 4; mctx.strokeStyle = 'rgba(255,255,255,.75)'; mctx.stroke(MINITRACK); mctx.lineWidth = 2; mctx.strokeStyle = '#e0342c'; mctx.stroke(MINITRACK);
+    mctx.fillStyle = '#e0342c'; mctx.strokeStyle = '#fff'; mctx.beginPath(); mctx.arc((e[12] - REG.x0) * sx, (e[14] - REG.z0) * sz, 5, 0, 7); mctx.fill(); mctx.stroke();
+  }
   mctx.fillStyle = '#e2553a'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 2;
   mctx.save(); mctx.translate(clamp(px, 4, mini.width - 4), clamp(pz, 4, mini.height - 4)); mctx.rotate(a);
   mctx.beginPath(); mctx.moveTo(9, 0); mctx.lineTo(-6, -6); mctx.lineTo(-3, 0); mctx.lineTo(-6, 6); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.restore();
@@ -6552,6 +6797,7 @@ $('#t-labels').addEventListener('click', (e) => { labelsOn = !labelsOn; e.curren
 $('#t-shadow').addEventListener('click', (e) => { const on = !sunLight.castShadow; sunLight.castShadow = on; renderer.shadowMap.enabled = on; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); e.currentTarget.setAttribute('aria-pressed', String(on)); });
 $('#t-water').addEventListener('click', () => setWaterReflect(!waterObj.visible));
 $('#t-life').addEventListener('click', (e) => { const on = LIFE_ON = !LIFE_ON; LIFE.forEach((m) => { m.visible = on; }); TRAINS.forEach((T) => T.cars.forEach((c) => { c.userData.hide = !on; })); e.currentTarget.setAttribute('aria-pressed', String(on)); });
+$('#t-coaster').addEventListener('click', () => setCoaster(!coasterOpen()));
 if (!renderer.shadowMap.enabled) $('#t-shadow').setAttribute('aria-pressed', 'false');
 const onResize = () => {
   if (DISPOSED || !stage.clientWidth || !stage.clientHeight) return;
@@ -6577,12 +6823,13 @@ function labelHidden(L) {
 }
 const LABEL_UI = ['#sidebar', '#info:not([hidden])', '#dock', '.mapctl', '#mini', '#scale', '#tourcap:not([hidden])', '.legal'];
 function updateLabels() {
-  if (!labelsOn) return;
+  if (!labelsOn || COAST.on) return;
   const sr = stage.getBoundingClientRect(), W = sr.width, H = sr.height, cp = camera.position, items = [], placed = [];
   for (const q of LABEL_UI) for (const e of root.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) placed.push([r.left - sr.left - 6, r.right - sr.left + 6, r.top - sr.top - 6, r.bottom - sr.top + 6]); }
   const scale = W < 760 ? 0.6 : 1;
   for (const L of LABELS) {
     const sel = L.el.classList.contains('sel'), d = cp.distanceTo(L.obj.position);
+    if (L.place?.coaster && !coasterOpen()) { L.vis = false; continue; }
     L.vis = sel || d <= (mode === 'walk' ? Math.min(L.max, 420) : L.max) * scale;
     if (!L.vis) continue;
     _lp.copy(L.obj.position).project(camera);
@@ -6642,7 +6889,7 @@ function loop(now) {
     hour += dt * (hour >= 19.5 || hour < 6.2 ? 1 / 4 : 1 / 12); if (hour > 22.5) hour = 5;
     if (now - timeApplyAt > 120) { timeApplyAt = now; $('#time').value = hour; applyTime(); }
   }
-  if (COASTER && !(COAST.on && walkMotionPaused())) COASTER.update(dt);
+  updateCoaster(dt);
   if (spin && !tween && mode === 'orbit') { spin.t += dt; const off = camera.position.clone().sub(controls.target).applyAxisAngle(_Y, dt * 0.085 * Math.min(1, spin.t / 1.6)); camera.position.copy(controls.target).add(off); }
   if (tween) {
     tween.t += dt / tween.dur; const k = ease(Math.min(1, tween.t));

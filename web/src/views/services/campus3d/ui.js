@@ -1,5 +1,6 @@
 // Generated from cpu-jiangning-3d/src/ui.html by tools/export_cpuweb.py. Do not edit by hand.
 const NS = "http://www.w3.org/2000/svg";
+const COASTER_ICON = "M3 19h9.5a6.5 6.5 0 1 0-6.5-6.5C6 17 11 19 21 19";
 export function buildCampusUI(root, opts) {
   const e1 = document.createElement("div");
   e1.setAttribute("id", "app");
@@ -153,11 +154,15 @@ export function buildCampusUI(root, opts) {
   e38.appendChild(e39);
   e37.appendChild(document.createTextNode("\u5b9e\u5730\u770b\u770b"));
   const infoRide = document.createElement("button");
-  infoRide.setAttribute("class", "pill");
+  infoRide.setAttribute("class", "pill primary");
   infoRide.setAttribute("id", "infoRide");
   infoRide.setAttribute("hidden", "");
   e33.appendChild(infoRide);
-  infoRide.appendChild(document.createTextNode("乘坐"));
+  const rideIcon = document.createElementNS(NS, "svg"), ridePath = document.createElementNS(NS, "path");
+  rideIcon.setAttribute("viewBox", "0 0 24 24");
+  ridePath.setAttribute("d", COASTER_ICON);
+  rideIcon.appendChild(ridePath);
+  infoRide.append(rideIcon, "乘坐");
   const e40 = document.createElement("div");
   e40.setAttribute("class", "facts");
   e40.setAttribute("id", "infoFacts");
@@ -347,6 +352,13 @@ export function buildCampusUI(root, opts) {
   const e82 = document.createElementNS(NS, "path");
   e82.setAttribute("d", "M12 4.5a1.5 1.5 0 1 0 0 .01M9 21l1.5-6L8 12.5 9.5 8h5l1.5 4.5L13.5 15 15 21");
   e81.appendChild(e82);
+  const coasterToggle = document.createElement("button"), toggleIcon = document.createElementNS(NS, "svg"), togglePath = document.createElementNS(NS, "path");
+  for (const [k, v] of [["class", "iconbtn"], ["id", "t-coaster"], ["aria-pressed", "true"], ["aria-label", "过山车"], ["title", "过山车"]]) coasterToggle.setAttribute(k, v);
+  toggleIcon.setAttribute("viewBox", "0 0 24 24");
+  togglePath.setAttribute("d", COASTER_ICON);
+  toggleIcon.appendChild(togglePath);
+  coasterToggle.appendChild(toggleIcon);
+  e69.appendChild(coasterToggle);
   const e83 = document.createElement("div");
   e83.setAttribute("class", "mapctl");
   e1.appendChild(e83);
@@ -732,6 +744,39 @@ export function buildCampusUI(root, opts) {
   settingsActions.append(settingsExit, settingsDone);
   settingsPanel.append(settingsTitle, settingsHint, settingsToggles, settingsActions);
   e1.appendChild(settingsPanel);
+  // ---- on the roller coaster: a clear screen with its own instruments ----
+  const node = (tag, cls, id, text, parent) => { const n = document.createElement(tag); if (cls) n.className = cls; if (id) n.id = id; if (text) n.textContent = text; parent.appendChild(n); return n; };
+  const coast = node("div", "coasthud", "coastHud", "", e1);
+  coast.hidden = true;
+  node("p", "c-name", "coastName", "", coast);
+  node("p", "c-count", "coastCount", "", coast).setAttribute("aria-live", "assertive");
+  const gauges = node("div", "c-gauges", "", "", coast);
+  for (const [cls, label, id, unit] of [["", "高度", "coastHigh", "m"], ["main", "速度", "coastSpeed", "km/h"], ["", "过载", "coastG", "G"]]) {
+    const cell = node("div", cls, "", "", gauges);
+    node("span", "", "", label, cell);
+    const value = node("p", "", "", "", cell);
+    node("b", "", id, "0", value);
+    node("small", "", "", unit, value);
+  }
+  node("i", "", "coastBar", "", node("div", "c-lap", "", "", gauges));
+  const keys = node("p", "c-keys", "", "", coast);
+  for (const [key, what] of [["V", "换视角"], ["E", "下车"], ["Esc", "暂停"]]) { const k = node("span", "", "", "", keys); node("kbd", "", "", key, k); k.append(what); }
+  const tools = node("div", "c-tools", "", "", coast);
+  for (const [id, label, d] of [["coastView", "视角", "M3 8h3l2-3h8l2 3h3v11H3zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"], ["coastExit", "下车", "M10 5H5v14h5M14 8l4 4-4 4M18 12H9"]]) {
+    const b = node("button", "glass", id, "", tools), svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+    b.type = "button"; svg.setAttribute("viewBox", "0 0 24 24"); path.setAttribute("d", d); svg.appendChild(path); b.append(svg, label);
+  }
+  const end = node("div", "c-end glass", "coastEnd", "", coast);
+  end.hidden = true;
+  node("h3", "", "", "到站了", end);
+  node("p", "", "coastStats", "", end);
+  const endActions = node("div", "actions", "", "", end);
+  for (const [id, cls, label, key] of [["coastLeave", "pill", "下车", "E"], ["coastAgain", "pill primary", "再坐一次", "空格"]]) { const b = node("button", cls, id, label, endActions); b.type = "button"; node("kbd", "", "", key, b); }
+  node("div", "", "coastFade", "", e1);
+  const leaveRide = node("button", "pill", "coastPauseLeave", "下车", e161);
+  leaveRide.type = "button";
+  leaveRide.hidden = true;
+  e161.insertBefore(leaveRide, e164);
   const e166 = document.createElement("div");
   e166.setAttribute("class", "rotate-tip glass");
   e166.setAttribute("id", "rotateTip");

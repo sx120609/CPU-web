@@ -44,6 +44,11 @@ test("三维校园联机：游客加入、互相看见、隐身与离开", async
     assert.equal(visibleAgain.p[0][0], b.pid, "visibility returns with the same player identity");
     assert.equal(visibleAgain.p[0][8], 0, "paused peer is represented as stationary");
 
+    // 4 = on the coaster, high above the ground; a mode nobody defined is refused
+    await post(`${base}/sync`, { sid: b.sid, key: b.key, s: [30.5, 49.8, -210.25, 1.2, 4, 3, 31.4] });
+    assert.deepEqual((await post(`${base}/sync`, { sid: a.sid, key: a.key, s: [0, 0, 0, 0, 0, 1, 0] })).body.data.p[0].slice(2), [30.5, 49.8, -210.25, 1.2, 4, 3, 31.4]);
+    assert.notEqual((await post(`${base}/sync`, { sid: b.sid, key: b.key, s: [0, 0, 0, 0, 5, 0, 0] })).status, 200);
+
     // a wrong key is refused, bad numbers are rejected
     assert.equal((await post(`${base}/sync`, { sid: b.sid, key: "0".repeat(32), s: [0, 0, 0, 0, 0, 0, 0] })).status, 404);
     assert.notEqual((await post(`${base}/sync`, { sid: a.sid, key: a.key, s: [1e9, 0, 0, 0, 0, 0, 0] })).status, 200);
