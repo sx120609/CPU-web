@@ -71,6 +71,7 @@ export const STRIPED = [
 ];
 export const WENDE = { osm: 553917100, p: [[393, -387], [436, -387], [446, -377], [446, -361], [439, -359], [439, -350], [398, -350], [378, -367], [384, -374]], court: [[398, -374], [434, -374], [437, -370], [437, -361], [405, -361], [394, -370]] };
 
+const area = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 const box4 = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 // Long axis u, balcony side v.
 const frame = ([x0, z0, x1, z1]) => (x1 - x0 >= z1 - z0
@@ -88,27 +89,27 @@ export function dormData(T) {
       const bar = d.bars.find((q) => q[0] < (x0 + x1) / 2 && q[2] > (x0 + x1) / 2 && q[1] > z0 && q[1] < z0 + 6); return [x0, z0, x1, bar[1] + 3.2];
     });
     parts.push(...(d.round || []), ...towers.map((t) => box4([t[0], t[1], t[2], t[3] - 3])), ...(d.low || []));
-    T.building(osm, { name, p: hull(parts.flat()), parts, src: 'sat', special: 'slabDorm', hip: 0, plan: { kind, slabs, round: d.round || [], low: d.low || [], towers, box: d.box || [] } });
+    T.building(osm, { name, p: hull(parts.flat()), parts, src: 'sat', raise: slabDorm, hip: 0, plan: { kind, slabs, round: d.round || [], low: d.low || [], towers, box: d.box || [] } });
   }
   for (const [, osm, d] of STRIPED) {
     const slabs = d.bars.map(frame), [x0, z0, x1] = d.bars[0], tower = [x1 - 3.4, z0, x1 + 2.6, z0 + 6.2], parts = d.bars.map(box4).concat(d.annex ? [d.annex] : [], [box4(tower)]);
-    T.building(osm, { p: hull(parts.flat()), parts, src: 'sat', special: 'stripedDorm', plan: { slabs, annex: d.annex, tower, x0 } });
+    T.building(osm, { p: hull(parts.flat()), parts, src: 'sat', raise: stripedDorm, plan: { slabs, annex: d.annex, tower, x0 } });
   }
-  T.building(WENDE.osm, { p: WENDE.p, src: 'sat', special: 'courtDorm', plan: { court: WENDE.court } });
+  T.building(WENDE.osm, { p: WENDE.p, src: 'sat', raise: courtDorm, plan: { court: WENDE.court } });
 }
 
 function tileMats(K) {
-  if (K.dormTiles) return; K.dormTiles = true;
+  if (K.MAT['dorm:rail']) return;
   // 12 cm facing tiles, and the same with the little square openings of the stair towers.
-  const tiles = (name, holes) => {
-    const c = K.mkCanvas(256, 256), g = c.getContext('2d'), rn = K.rnd(name); g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 256, 256);
+  const tiles = (seed, holes) => {
+    const c = K.mkCanvas(256, 256), g = c.getContext('2d'), rn = K.mulberry(seed); g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 8) for (let x = 0; x < 256; x += 16) { const v = 226 + rn() * 26 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 15, 7); }
     if (holes) for (const cx of [64, 192]) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { g.fillStyle = '#26292c'; g.fillRect(cx - 33 + i * 24, 60 + j * 24, 15, 15); g.fillStyle = '#8f8f8f'; g.fillRect(cx - 33 + i * 24, 72 + j * 24, 15, 3); }
     return K.canvasTex(c);
   };
-  K.mat('dorm:tile', '#efe0c6', { map: tiles('tiles'), roughness: 0.8 });
-  K.mat('dorm:perf', '#e8d8bd', { map: tiles('perf', true), roughness: 0.8 });
-  K.mat('dorm:clay', '#e0a07c', { map: tiles('clay'), roughness: 0.82 });
+  K.mat('dorm:tile', '#efe0c6', { map: tiles(11), roughness: 0.8 });
+  K.mat('dorm:perf', '#e8d8bd', { map: tiles(12, true), roughness: 0.8 });
+  K.mat('dorm:clay', '#e0a07c', { map: tiles(13), roughness: 0.82 });
   const r = K.mkCanvas(256, 256), g = r.getContext('2d'); g.fillStyle = '#33373a'; for (const y of [198, 248]) g.fillRect(0, y, 256, 5); for (let x = 0; x < 256; x += 8) g.fillRect(x, 198, 3, 58);
   K.mat('dorm:rail', '#ffffff', { map: K.canvasTex(r), alphaTest: 0.35, roughness: 0.6 });
 }
@@ -150,53 +151,53 @@ function door(K, x, z, nz = -1) {
   K.addBox('f:ribbonGlass', x, 0.12, z + nz * 0.08, 2.6, 0.12, 2.6); K.addBox('trim:white', x, 2.95, z + nz * 0.95, 4, 1.9, 0.24); K.addBox('stoneWarm', x, 0, z + nz * 0.9, 3.6, 1.8, 0.14);
 }
 
-export const dormBuilders = {
-  slabDorm(K, b) {
-    tileMats(K);
-    const { slabs, round, low, towers, box } = b.plan, h = b.cls.fl * b.cls.fh;
-    slabs.forEach((s, i) => slab(K, b, s, b.parts.filter((q, j) => j !== i), h));
-    for (const p of round) { K.addWalls('f:' + b.cls.st, p, 0, h); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.65); K.addCap('roof:tileGrey', p, h + 0.25); K.addParapet('trim:white', p, h, 0.55, 0.3); }
-    for (const p of low) { K.addWalls('f:plain', p, 0, 3.6); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.5); K.addCap('roof:dark', p, 3.6); K.addParapet('trim:white', p, 3.6, 0.5, 0.25); }
-    for (const [x0, z0, x1, z1] of towers) {
-      const p = box4([x0, z0, x1, z1]); K.addWalls('dorm:perf', p, 0, h + 2.5); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.65);
-      K.addCap('roof:dark', p, h + 2.5); K.addParapet('trim:white', p, h + 2.5, 0.35, 0.28); door(K, (x0 + x1) / 2, z0);
+function slabDorm(K, b) {
+  tileMats(K);
+  const { slabs, round, low, towers, box } = b.plan, h = b.cls.fl * b.cls.fh;
+  slabs.forEach((s, i) => slab(K, b, s, b.parts.filter((q, j) => j !== i), h));
+  for (const p of round) { K.addWalls('f:' + b.cls.st, p, 0, h); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.65); K.addCap('roof:tileGrey', p, h + 0.25); K.addParapet('trim:white', p, h, 0.55, 0.3); }
+  for (const p of low) { K.addWalls('f:plain', p, 0, 3.6); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.5); K.addCap('roof:dark', p, 3.6); K.addParapet('trim:white', p, 3.6, 0.5, 0.25); }
+  for (const [x0, z0, x1, z1] of towers) {
+    const p = box4([x0, z0, x1, z1]); K.addWalls('dorm:perf', p, 0, h + 2.5); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.65);
+    K.addCap('roof:dark', p, h + 2.5); K.addParapet('trim:white', p, h + 2.5, 0.35, 0.28); door(K, (x0 + x1) / 2, z0);
+  }
+  for (const [x, z] of box) {
+    const p = box4([x - 3.7, z - 0.25, x + 3.7, z + 3.4]); K.addWalls('dorm:clay', p, h - 0.4, h + 2.2); K.addCap('roof:light', p, h + 2.2); K.addParapet('trim:white', p, h + 2.2, 0.3, 0.25); door(K, x, z);
+  }
+  if (!slabs.length) b.h = 4.1; else b.h = h + 2.85;
+  b.area = b.parts.reduce((a, p) => a + Math.abs(area(p)), 0);
+}
+
+function stripedDorm(K, b) {
+  const { slabs, annex, tower } = b.plan, { fl, fh } = b.cls, h = fl * fh;
+  const banded = (p, top, floors) => {
+    K.addWalls('f:dormStripe', p, 0, top); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.65);
+    for (let f = 1; f <= floors; f++) K.addWalls('trim:white', K.insetPoly(p, -0.22), f * fh - 0.8, f * fh + 0.05);
+  };
+  for (const s of slabs) {
+    const p = K.rectPoly(s.cx, s.cz, s.L, s.W, s.ang); banded(p, h, fl);
+    K.addCap('roof:light', p, h); K.addParapet('trim:white', p, h, 0.9, 0.25);
+    // Pairs of white roof houses joined by a lower duct run, pale collectors along the south edge.
+    const n = Math.round((s.L - 7) / 10.4), d = (s.L - 7) / n;
+    for (let i = 0; i < n; i++) {
+      const u = -s.L / 2 + (i + 0.5) * d, put = (key, du, v, L, W, H, y = h) => { const [x, z] = at(s, u + du, v); K.addBox(key, x, y, z, L, W, H, s.ang); };
+      put('white', -2.4, -s.W * 0.14, 3.4, s.W * 0.5, 2.3); put('white', 2.6, -s.W * 0.14, 3.4, s.W * 0.5, 2.3); put('white', 0.1, -s.W * 0.27, 2, 1.8, 1.3);
+      if (!K.low) for (const du of [-3.4, -1, 1.4, 3.8]) put('equip', du, s.W * 0.31, 1.7, 1.5, 0.5, h + 0.15);
     }
-    for (const [x, z] of box) {
-      const p = box4([x - 3.7, z - 0.25, x + 3.7, z + 3.4]); K.addWalls('dorm:clay', p, h - 0.4, h + 2.2); K.addCap('roof:light', p, h + 2.2); K.addParapet('trim:white', p, h + 2.2, 0.3, 0.25); door(K, x, z);
-    }
-    if (!slabs.length) b.h = 4.1; else b.h = h + 2.85;
-    b.area = b.parts.reduce((a, p) => a + Math.abs(K.pArea(p)), 0);
-  },
-  stripedDorm(K, b) {
-    const { slabs, annex, tower } = b.plan, { fl, fh } = b.cls, h = fl * fh;
-    const banded = (p, top, floors) => {
-      K.addWalls('f:dormStripe', p, 0, top); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.65);
-      for (let f = 1; f <= floors; f++) K.addWalls('trim:white', K.insetPoly(p, -0.22), f * fh - 0.8, f * fh + 0.05);
-    };
-    for (const s of slabs) {
-      const p = K.rectPoly(s.cx, s.cz, s.L, s.W, s.ang); banded(p, h, fl);
-      K.addCap('roof:light', p, h); K.addParapet('trim:white', p, h, 0.9, 0.25);
-      // Pairs of white roof houses joined by a lower duct run, pale collectors along the south edge.
-      const n = Math.round((s.L - 7) / 10.4), d = (s.L - 7) / n;
-      for (let i = 0; i < n; i++) {
-        const u = -s.L / 2 + (i + 0.5) * d, put = (key, du, v, L, W, H, y = h) => { const [x, z] = at(s, u + du, v); K.addBox(key, x, y, z, L, W, H, s.ang); };
-        put('white', -2.4, -s.W * 0.14, 3.4, s.W * 0.5, 2.3); put('white', 2.6, -s.W * 0.14, 3.4, s.W * 0.5, 2.3); put('white', 0.1, -s.W * 0.27, 2, 1.8, 1.3);
-        if (!K.low) for (const du of [-3.4, -1, 1.4, 3.8]) put('equip', du, s.W * 0.31, 1.7, 1.5, 0.5, h + 0.15);
-      }
-    }
-    { const p = box4(tower); banded(p, h + 2.7, fl); K.addCap('roof:light', p, h + 2.7); K.addParapet('trim:white', p, h + 1.9, 1.1, 0.3); door(K, tower[2] - 1.9, tower[1]); }
-    if (annex) { const p = annex, y = 2 * fh; banded(p, y, 2); K.addCap('roof:dark', p, y); K.addParapet('trim:white', p, y, 0.5, 0.3); }
-    b.h = h + 3; b.area = b.parts.slice(0, -1).reduce((a, p) => a + Math.abs(K.pArea(p)), 0);
-  },
-  // 文德苑: a ring of rooms round a closed court.
-  courtDorm(K, b) {
-    const { fl, fh } = b.cls, { court } = b.plan, h = fl * fh, inner = K.insetPoly(court, 0.22);
-    K.addWalls('f:dormStripe', b.p, 0, h); K.addWalls('f:dormStripe', court, 0, h, undefined, true); K.addWalls('plinth', K.insetPoly(b.p, -0.05), 0, 0.65);
-    for (let f = 1; f <= fl; f++) { K.addWalls('trim:white', K.insetPoly(b.p, -0.22), f * fh - 0.75, f * fh); K.addWalls('trim:white', inner, f * fh - 0.75, f * fh, undefined, true); }
-    K.addCap('roof:dark', b.p, h, false, [court]); K.addParapet('trim:white', b.p, h, 0.9, 0.3); K.addWalls('trim:white', court, h, h + 0.9); K.addCap('garden', K.insetPoly(court, 1.4), 0.03);
-    for (const [x, z] of [[415, -383.4], [441.6, -369], [420, -355.6], [391.4, -365.6]]) K.addBox('equip', x, h, z, 4.6, 3, 1.9, x < 400 ? 0.7 : 0);
-    const e = K.edgeFacing(b.p, 418, -330, 9), a = Math.atan2(e.dz, e.dx);
-    K.addBox('f:ribbonGlass', e.mx + e.nx * 0.1, 0.12, e.mz + e.nz * 0.1, 5, 0.14, 2.8, a); K.addBox('trim:white', e.mx + e.nx * 1.5, 3.2, e.mz + e.nz * 1.5, 7, 3, 0.3, a);
-    b.h = h + 1.9; b.area = Math.abs(K.pArea(b.p)) - Math.abs(K.pArea(court));
-  },
-};
+  }
+  { const p = box4(tower); banded(p, h + 2.7, fl); K.addCap('roof:light', p, h + 2.7); K.addParapet('trim:white', p, h + 1.9, 1.1, 0.3); door(K, tower[2] - 1.9, tower[1]); }
+  if (annex) { const p = annex, y = 2 * fh; banded(p, y, 2); K.addCap('roof:dark', p, y); K.addParapet('trim:white', p, y, 0.5, 0.3); }
+  b.h = h + 3; b.area = b.parts.slice(0, -1).reduce((a, p) => a + Math.abs(area(p)), 0);
+}
+
+// 文德苑: a ring of rooms round a closed court.
+function courtDorm(K, b) {
+  const { fl, fh } = b.cls, { court } = b.plan, h = fl * fh, inner = K.insetPoly(court, 0.22);
+  K.addWalls('f:dormStripe', b.p, 0, h); K.addWalls('f:dormStripe', court, 0, h, undefined, true); K.addWalls('plinth', K.insetPoly(b.p, -0.05), 0, 0.65);
+  for (let f = 1; f <= fl; f++) { K.addWalls('trim:white', K.insetPoly(b.p, -0.22), f * fh - 0.75, f * fh); K.addWalls('trim:white', inner, f * fh - 0.75, f * fh, undefined, true); }
+  K.addCap('roof:dark', b.p, h, false, [court]); K.addParapet('trim:white', b.p, h, 0.9, 0.3); K.addWalls('trim:white', court, h, h + 0.9); K.addCap('garden', K.insetPoly(court, 1.4), 0.03);
+  for (const [x, z] of [[415, -383.4], [441.6, -369], [420, -355.6], [391.4, -365.6]]) K.addBox('equip', x, h, z, 4.6, 3, 1.9, x < 400 ? 0.7 : 0);
+  const e = K.edgeFacing(b.p, 418, -330, 9), a = Math.atan2(e.dz, e.dx);
+  K.addBox('f:ribbonGlass', e.mx + e.nx * 0.1, 0.12, e.mz + e.nz * 0.1, 5, 0.14, 2.8, a); K.addBox('trim:white', e.mx + e.nx * 1.5, 3.2, e.mz + e.nz * 1.5, 7, 3, 0.3, a);
+  b.h = h + 1.9; b.area = Math.abs(area(b.p)) - Math.abs(area(court));
+}

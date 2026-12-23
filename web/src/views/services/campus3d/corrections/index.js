@@ -37,8 +37,6 @@
 //               reuse keys: concrete, stone, stoneWarm, granite, trim:white, trim:grey, white, metal, dark, wood (red-
 //               brown), deck (pale slabs), garden, roof:light, roof:mid, roof:metal, roof:metalBlue, roof:tileGrey, f:plain, f:shed, f:labw, glassClear.
 //               Walls, posts and tops collide by themselves. Whole buildings belong in data(): they get picking and labels.
-//   raise       { special: (K, b) => ... } raises the buildings whose class has that `special`; b.plan carries what the zone
-//               put there in data(). They are picked and labelled like any other building.
 //   clear       Rings (or { p, only: ['camphor'] }) whose old trees go. Trees standing in changed water, roads, paths,
 //               buildings and hard ground go without being listed, as do hedges, benches, bikes and cars.
 //   clearCity   Rings whose invented off-campus blocks go.
@@ -169,9 +167,6 @@ export function applyCorrections(D, tools, zones = ZONES) {
     return tools.nearestOnPoly(x, z, q.p)[0] < q.pad;
   }); };
 
-  const kits = new Map();
-  const kitOf = (z, kit) => { if (!kits.has(z)) kits.set(z, { ...geo, ...kit, rnd: (name) => tools.mulberry(seedOf(z.id + '/' + name)) }); return kits.get(z); };
-
   return {
     hard, taken, survey: changed, kept: (key) => !dropped.has(key),
     layout() { for (const z of zones) z.layout?.(L); },
@@ -192,8 +187,7 @@ export function applyCorrections(D, tools, zones = ZONES) {
         g.restore();
       }
     },
-    build(kit) { for (const z of zones) z.build?.(kitOf(z, kit)); },
-    raise(b, kit) { const z = zones.find((q) => q.raise?.[b.cls.special]); if (z) z.raise[b.cls.special](kitOf(z, kit), b); return !!z; },
+    build(kit) { for (const z of zones) z.build?.({ ...geo, ...kit, rnd: (name) => tools.mulberry(seedOf(z.id + '/' + name)) }); },
     // `free` is the live test for open ground, `solid` the one for water and buildings only.
     plant(kit) {
       for (const z of zones) z.plant?.({ area(name, fn) { fn(planter(tools, kit, tools.mulberry(seedOf(z.id + '/' + name)))); } });

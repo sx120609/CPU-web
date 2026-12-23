@@ -42,13 +42,15 @@ test('duplicate parts and ordering do not change dorm identity', () => {
   assert.deepEqual(dormSummary([]), { count: 0, numbers: [], codes: [] });
 });
 
-test('G11 uses its own mapped outline rather than a graduate phase-four photo model',()=>{
+test('G11 is a ring round its own court rather than a graduate phase-four photo model',()=>{
   const mapped=data.b.find(b=>b.id===553917100);
   const buildings=Array.from(model.BLD).filter(b=>b.name==='文德苑');
   assert.equal(buildings.length,1);
   assert.equal(buildings[0].osm,mapped.id);
-  assert.deepEqual(JSON.parse(JSON.stringify(buildings[0].p)),mapped.p);
-  assert.equal(buildings[0].src,'osm');
+  const { p, src, plan } = buildings[0], inside = ([x, z], q) => q.reduce((r, a, i) => { const b = q[(i + 1) % q.length]; return (a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0] ? !r : r; }, false);
+  assert.equal(src,'sat');
+  assert.ok(plan.court.every(q=>inside(q,p)),'court lies within the block');
+  assert.ok(inside([418,-368],plan.court)&&inside([418,-368],mapped.p),'still on the mapped plot');
 });
 
 test('natatorium roof and parapet use the announced 14.8 m height, not the former 16.6 m', () => {
@@ -114,8 +116,10 @@ test('satellite-only buildings do not claim OpenStreetMap footprint provenance',
   const h = Array.from(model.BLD).filter(b => b.name.startsWith('文正苑'));
   assert.equal(geometrySource(h), '轮廓：卫星影像近似重建');
   const d = Array.from(model.BLD).filter(b => b.name.startsWith('文澜苑'));
-  assert.equal(geometrySource(d), '轮廓：OpenStreetMap');
-  assert.equal(geometrySource([d[0], h[0]]), '轮廓：OpenStreetMap、卫星影像近似重建');
+  assert.equal(geometrySource(d), '轮廓：卫星影像近似重建');
+  const mapped = { src: 'osm' };
+  assert.equal(geometrySource([mapped]), '轮廓：OpenStreetMap');
+  assert.equal(geometrySource([mapped, h[0]]), '轮廓：OpenStreetMap、卫星影像近似重建');
   assert.equal(geometrySource([{ src: 'map-inferred' }]), '轮廓：校园地图换算');
   assert.equal(geometrySource([]), '校园地图位置示意');
 });

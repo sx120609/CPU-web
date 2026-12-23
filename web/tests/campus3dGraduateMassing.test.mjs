@@ -24,11 +24,13 @@ vm.runInContext([
 ].join('\n'),ctx);
 const model=vm.runInContext('({building,BUFS,pArea,pip,camBlocked,camFloor,INFO})',ctx);
 const c=graduate.GRADUATE_RESIDENCE;
-const points={north:[558,-375],link:[542,-336],south:[596,-315]};
+const points={north:[540,-366],link:[526,-342],south:[596,-305]};
 
-test('splitting the estimated envelope preserves its ground area and two dorm identities',()=>{
+test('two slabs, a low hall between them, a stair and a low wing keep two dorm identities',()=>{
   const b=model.building,area=p=>Math.abs(model.pArea(p));
-  assert.ok(Math.abs(b.volumes.reduce((s,v)=>s+area(v.p),0)-area(b.p))<1e-7);
+  assert.deepEqual(Array.from(b.volumes,v=>v.role),['north','link','south','stair','wing']);
+  assert.deepEqual(Array.from(b.parts),Array.from(b.volumes,v=>v.p),'walls, paint and picking use the volumes');
+  for(const role of ['north','south'])assert.ok(area(b.volumes.find(v=>v.role===role).p)>1300,`${role} slab`);
   for(const [role,point] of Object.entries(points)) {
     assert.equal(b.volumes.filter(v=>model.pip(...point,v.p)).length,1);
     assert.ok(model.pip(...point,b.volumes.find(v=>v.role===role).p));

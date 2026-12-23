@@ -25,7 +25,7 @@ export function sceneContext({variables:extraVariables=[],omitFunctions:extraOmi
   const variables=new Set(['BUFS','buf','OWNER','WSEG','WGRID','NOWALL','PROPS','REG','REGW','RW','PW','roadW',
     'pathW','GATE','gateP','gateRect','gateFore','GATE_FORE','gatePlaza','PLAZAS','SPORTS_PITCHES','MASK','OUT_BLD','DRY','hasEntrance','solidFootprints','STADIUM','COURTS','TRACK_FIELD','inWater','inCampus',
     'XY','XY_PODS','XY_LINKS','NO_TREE','FLAGS','LIB_TREES','BUSH_GRID','STEP_SURF','BRIDGES','BRIDGE_SPEC','FENCE_RECTS',
-    'BGRID','PGRID','segDist','COLLISION_INFO','TGRID','trunkR','onBridge','inRegion','walkable',
+    'BGRID','PGRID','correctionKit','raiseKit','segDist','COLLISION_INFO','TGRID','trunkR','onBridge','inRegion','walkable',
     'WATER_Y','frozen','isWet','canStand','pedBlocked','_m4','LIFE','PEOPLE','PED_GRID','COASTER','COAST',...extraVariables]);
   const omitted=new Set(['addSign','textCanvas','roofClutter','academicRoof',...extraOmitted]);
   const ctx=vm.createContext({THREE,...metadata,...construction,...research,...graduate,...access,...pedestrians,...sports,...stadium,...corrections,createCoaster,STATION_FOOTPRINT,buildCoaster,COASTER_INFO,

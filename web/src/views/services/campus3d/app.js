@@ -370,7 +370,7 @@ for (const b of BLD) {
 function sizeBuilding(b) {
   const c = b.cls; c.fh = c.fh || (FAC[c.st] ? FAC[c.st].fh : 3.6);
   b.h = c.h || c.fl * c.fh;
-  if (c.special === 'graduate') { b.volumes=graduateVolumes(b.p);b.h=Math.max(...b.volumes.map(v=>v.maxY)); }
+  if (c.special === 'graduate') { b.volumes=graduateVolumes();b.h=Math.max(...b.volumes.map(v=>v.maxY)); }
   if (/教学楼[ABDE]/.test(b.name) && !b.parts) b.parts = courtyardParts(b.p);
   if (b.osm===SAFETY_CENTER_PASSAGE.buildingWay) {
     const ground=splitCoveredGround(b.p,SAFETY_CENTER_PASSAGE.centerline,SAFETY_CENTER_PASSAGE.modelWidth);
@@ -1912,31 +1912,19 @@ function dormDetails(b, h) {
 function buildGraduate(b) {
   // Two high end blocks and a low link. The envelope and heights remain estimates.
   for (const v of b.volumes) {
-    const low=v.role==='link';
+    const low=v.role==='link'||v.role==='wing';
     addWalls(low?'f:glassGrey':'f:beigeBand',v.p,0,v.roof);
     addWalls('plinth',v.p,0,.65);
-    if(low)addWalls('stoneWarm',insetPoly(v.p,-.18),v.roof-.7,v.roof);
-    else for(let f=1;f<=b.cls.fl;f++)addWalls('stoneWarm',insetPoly(v.p,-.18),f*3.2-.25,f*3.2);
+    if(low)addWalls('hdorm:cream',insetPoly(v.p,-.55),v.roof-1.1,v.roof+.2);
+    else for(let f=1;f<=b.cls.fl;f++)addWalls('hdorm:cream',insetPoly(v.p,-.18),f*3.2-.25,f*3.2);
     addCap('roof:light',v.p,v.roof);
-    addParapet('stoneWarm',v.p,v.roof,v.parapet,.3);
+    addParapet('hdorm:cream',v.p,v.roof,v.parapet,.3);
   }
+  // Collectors on the south half of both slabs, condensers on the hall, its entrance towards the forecourt.
+  for(const [x0,x1,z] of [[513,562,-355.5],[572,620,-296.5]])for(let x=x0+3.6;x<x1;x+=7.4)for(const dz of [-1.7,1.7])addBox('equip',x,26.1,z+dz,6.4,2.4,.14,0,'solar');
+  for(const [x,z] of [[526,-338],[530,-334],[534,-330.5],[552,-317]])addBox('equip',x,4.5,z,2.2,2,1.7,.7);
+  addBox('museumGlass',534.9,.1,-323.1,7.5,.3,3.3,.72);addBox('hdorm:cream',533.7,3.3,-321.9,10,3.6,.35,.72);
   b.h=Math.max(...b.volumes.map(v=>v.maxY));
-}
-function buildHighDorm(b) {
-  const fl = b.cls.fl || 8, h = fl * 3.15, ob = obb(b.p), sg = ob.ux >= 0 ? 1 : -1;
-  addWalls('f:beigeBand', b.p, 0, h); addWalls('plinth', insetPoly(b.p, -0.05), 0, 0.8);
-  for (let f = 1; f <= fl; f++) addWalls('stoneWarm', insetPoly(b.p, -0.15), f * 3.15 - 0.22, f * 3.15);
-  addCap('roof:light', b.p, h); addParapet('stoneWarm', b.p, h, 1.0, 0.3);
-  for (let v = -ob.W / 2 + 3; v < ob.W / 2 - 2.5; v += 3.2) addBox('solar', ob.cx - ob.uz * v - ob.ux * sg * 5, h + 0.35, ob.cz + ob.ux * v - ob.uz * sg * 5, ob.L - 18, 2.1, 0.2, ob.ang, 'solar');
-  const r = ob.W * 0.45, ex = ob.cx + ob.ux * sg * ob.L / 2, ez = ob.cz + ob.uz * sg * ob.L / 2, semi = [];
-  for (let i = 0; i <= 12; i++) { const a = -Math.PI / 2 + Math.PI * i / 12, du = Math.cos(a) * r * sg, dv = Math.sin(a) * r; semi.push([ex + ob.ux * du - ob.uz * dv, ez + ob.uz * du + ob.ux * dv]); }
-  if (pArea(semi) < 0) semi.reverse();
-  addWalls('f:glassGrey', semi, 0, h + 1.2); addCap('roof:light', semi, h + 1.2);
-  for (let f = 1; f <= fl; f++) addPrism('trim:white', insetPoly(semi, -0.5), f * 3.15 - 0.3, f * 3.15);
-  const e = edgeFacing(b.p, ob.cx, ob.cz + 80, 20), a = Math.atan2(e.dz, e.dx);
-  addBox('f:glassGrey', e.mx + e.nx * 0.2, 0, e.mz + e.nz * 0.2, 10, 0.4, 4.4, a);
-  addBox('stoneWarm', e.mx + e.nx * 2.2, 4.3, e.mz + e.nz * 2.2, 13, 4.4, 0.35, a);
-  b.h = h + 1.2;
 }
 function buildConstruction(b) {
   const p=b.p,ring=p.concat([p[0]]),cum=cumLen(ring),L=cum[cum.length-1];
@@ -2247,7 +2235,10 @@ function buildNatatorium(b) {
   addWalls('f:glassGrey', P, 0, 5.5); addWalls('trim:white', P, 5.5, 7); addWalls('f:ribbonGlass', P, 7, h - 1.5);
   addWalls('plinth', insetPoly(P, -0.05), 0, 0.7); addCap('roof:light', P, h); addParapet('trim:white', insetPoly(P, -0.6), h - 1.5, 2.1, 0.65);
   const ob = obb(P);
-  for (let j = -2; j <= 2; j++) addBox('solar', ob.cx - ob.uz * j * (ob.W - 10) / 5, h + 0.12, ob.cz + ob.ux * j * (ob.W - 10) / 5, ob.L - 9, (ob.W - 10) / 5 - 0.55, 0.12, ob.ang);
+  // Collectors over the hall, towards 福英路; open white frames over the strip along 博爱路 and the south end (site photo).
+  const S = ob.uz * -1 > 0 ? 1 : -1, at = (u, v) => [ob.cx + ob.ux * u - ob.uz * v * S, ob.cz + ob.uz * u + ob.ux * v * S], n = (ob.W - 17) / 5;
+  for (let j = 0; j < 5; j++) { const [x, z] = at(ob.uz > 0 ? -4 : 4, ob.W / 2 - 3.5 - (j + 0.5) * n); addBox('solar', x, h + 0.12, z, ob.L - 16, n - 0.45, 0.12, ob.ang); }
+  for (let u = -ob.L / 2 + 5; u < ob.L / 2 - 3; u += 8) { const [x, z] = at(u, -ob.W / 2 + 6.6); addBox('dark', x, h + 0.02, z, 6.6, 8.2, 0.06, ob.ang); for (const d of [-2, 0, 2]) { const [bx, bz] = at(u + d, -ob.W / 2 + 6.6); addBox('trim:white', bx, h + 0.15, bz, 0.3, 9.4, 0.3, ob.ang); } }
   for (let i = 0; i < P.length; i++) {
     const e = edgeOutward(P, i), a = Math.atan2(e.dz, e.dx); if (e.len < 20) continue;
     for (let y = 7.5; y < h - 1.5; y += 0.48) addBox('trim:grey', e.mx + e.nx * 0.25, y, e.mz + e.nz * 0.25, e.len, 0.35, 0.12, a);
@@ -2404,14 +2395,16 @@ function buildGate() {
 }
 
 const STEP_SURF = [];
-// Geometry of the corrections. K.walk registers a raised surface people can stand on.
-let ZONE_KIT = null;
-function zoneKit() {
-  return ZONE_KIT ||= { addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
-    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } };
-}
+// Tools for the geometry of the corrections, also handed to `raise(K, b)` of a building that brings its own builder.
+// K.walk registers a raised surface people can stand on, K.buf the raw buffer of a material key.
+const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, insetPoly, clamp,
+    framedUpper, roofClutter, addDisc, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
+    addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
+    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
 function buildCorrections() {
-  OWNER = -1; CORR.build(zoneKit()); OWNER = -1;
+  OWNER = -1;
+  CORR.build(correctionKit());
+  OWNER = -1;
 }
 function groundAt(x, z) {
   for (const b of BRIDGES) if (pip(x, z, b.p)) return typeof b.y === 'function' ? b.y(x, z) : b.y;
@@ -4640,7 +4633,8 @@ const PICKABLE = [];
 function raiseBuilding(b, idx) {
   OWNER = idx;
   const sp = b.cls.special;
-  if (sp === 'library') buildLibrary(b);
+  if (b.raise) b.raise(correctionKit(), b);
+  else if (sp === 'library') buildLibrary(b);
   else if (sp === 'museum') buildMuseum(b);
   else if (sp === 'conference') buildConference(b);
   else if (sp === 'gym') buildGym(b);
@@ -4650,13 +4644,12 @@ function raiseBuilding(b, idx) {
   else if (sp === 'natatorium') buildNatatorium(b);
   else if (sp === 'admin') buildAdmin(b);
   else if (sp === 'graduate') buildGraduate(b);
-  else if (sp === 'hdorm') buildHighDorm(b);
   else if (sp === 'construction') buildConstruction(b);
   else if (sp === 'activityConstruction') buildActivityCenter(b);
   else if (sp === 'researchCenter') buildResearchCenter(b);
   else if (sp === 'coveredLab') buildCoveredLab(b);
   else if (sp === 'gardenService') buildGardenService(b);
-  else if (!CORR.raise(b, zoneKit())) buildGeneric(b, idx);
+  else buildGeneric(b, idx);
 }
 // The legacy pass spends the random draws of the roof plant and lists the lawns, courts and doorways the first tree
 // planting kept clear; buildings that have been replaced are raised once in a dry run for it.
@@ -4825,9 +4818,9 @@ function mapNames() {
   const pt = (name, cat, x, z, h, sub, extra) => PLACES.push(Object.assign({ name, cat, x, z, h, sub, src: '名称与位置：校园地图标注；三维位置按地图换算，约略示意' }, extra));
   pt('北门', 'gate', 169, -905, 4, '晚 7 点关闭', { major: true });
   pt('西门', 'gate', -440, -323, 4, '西侧围墙门');
-  pt('东门', 'gate', 520, 15, 4, '东侧围墙门，临医务室');
+  pt('东门', 'gate', 515, -3, 4, '东侧围墙门，临医务室');
   pt('东南门', 'gate', 46, 595, 4, '体育场东侧');
-  pt('菜鸟驿站', 'life', 316, -283, 6, '快递收发 · 文思苑西侧');
+  pt('菜鸟驿站', 'life', 353, -257, 6, '快递收发 · 文思苑西侧');
   pt('警务室', 'life', 330, -82, 6, '校园警务室 · 文枢苑与文昌苑之间');
   pt('樱花大道', 'scenic', 318, -505, 4, '河畔樱花步道');
   pt('旧馆', 'sport', 150, 590, 10, '体育场西看台');
