@@ -3,6 +3,8 @@
 // See index.js for what a zone may export (data, layout, ground, build, clear, clearCity, plant).
 // Outlines were read off the 2026-12 satellite tiles (about +-1.5 m, +-3 m around 学院实验楼); heights are estimates.
 import { xueyuanShape, raiseXueyuan, xueyuanBoxes, plazaRing, plazaIslands, buildPlaza } from './xueyuan.js';
+import { smoothLine, siteData, siteGround, siteClear, buildSites, plantSites } from './northSites.js';
+import { gardenData, gardenGround, gardenClear, buildGarden, plantGarden } from './northGarden.js';
 import * as THREE from 'three';
 
 // ---- 明湖 ----
@@ -50,7 +52,6 @@ function greyBoards(K) {
 }
 const S = { THREE };
 let geo = null;                                                                     // plan helpers, handed over by data()
-const smoothLine = (pts, step = 3) => { const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'); return c.getSpacedPoints(Math.max(2, Math.ceil(c.getLength() / step))).map((p) => [p.x, p.z]); };
 const paintLine = (g, P, line, w, fill) => { P.traceLine(g, line); g.strokeStyle = fill; g.lineWidth = w; g.stroke(); };
 
 export default {
@@ -75,6 +76,7 @@ export default {
     // Ways across the plaza for the walkers; the paving itself is built below.
     for (const p of [[[-52, -641], [-54, -620], [-60, -600], [-58, -570], [-70, -545], [-60, -528], [-66, -508], [-52, -484], [-30, -474], [-14, -455], [-8, -441]], [[-101, -520], [-104, -500], [-102, -480], [-90, -464], [-60, -470], [-52, -484]], [[-95, -631], [-75, -610], [-62, -590]]]) T.addPath({ p: smoothLine(p), w: 3, bare: 1 });
     for (const i of [4, 5, 6]) T.green(i, { k: 'meadow' });
+    siteData(T); gardenData(T);
     T.building('学院实验楼', { p: xueyuanShape(S).outline, viewFrom: [-46, -604], viewTarget: [-110, -590] });
   },
   layout(T) {
@@ -82,6 +84,7 @@ export default {
     T.xueyuan({ labs: [], pods: [xueyuanShape(S).outline], glass: xueyuanBoxes, raise: raiseXueyuan });
   },
   ground: [
+    ...siteGround, ...gardenGround,
     { at: 'lawn', p: EAST_BANK, fill: '#a39d84', tex: 'pebble' },
     { p: EAST_DECK, fill: '#8d8478', hard: true },
     { line: EAST_APPROACH, w: 2, fill: '#d9d7cf', hard: true },
@@ -104,7 +107,7 @@ export default {
   build(K) {
     K.addPrism(greyBoards(K), EAST_DECK, -0.6, 0.42); K.walk(EAST_DECK, 0.44);
     K.addPrism('stoneWarm', LANDING, -0.8, 0.45); K.addPrism('stoneWarm', K.rectPoly(-33, -284, 8, 4, 1.25), 0, 0.4);
-    buildPlaza(K);
+    buildPlaza(K); buildSites(K); buildGarden(K);
     const path = smoothLine(LAKE_PATH); for (const [a, b, key, fill] of PATH_STRIPS) K.addCap(K.mat(key, fill, { roughness: 0.92 }), K.offsetLine(path, a).concat(K.offsetLine(path, b).reverse()), 0.035);
     // west pond: a white kiosk on piles, its boardwalk and the bridge to the wooded point
     const [kx, kz] = KIOSK, deck = K.rectPoly(kx, kz, 5, 5, -0.5);
@@ -122,9 +125,10 @@ export default {
     const slats = K.low ? 7 : 14;
     for (let k = 0; k <= slats; k++) for (let i = 0; i < n; i++) { const t = k / slats, mix = (u) => { const a = lerp2(SHED_A, u), b = lerp2(SHED_B, u); return [a[0] + (b[0] - a[0]) * t, 3.62, a[1] + (b[1] - a[1]) * t]; }; K.addBeam(k % slats ? 'trim:grey' : 'white', mix(i / n), mix((i + 1) / n), k % slats ? 0.34 : 0.22); }
   },
-  clear: [LAKE, ISLAND, [[16.5, -712.1], [99.5, -703.4], [146.4, -692.1], [194.4, -673.4], [234.6, -653.7], [214.5, -629.7], [155.1, -591.5], [108.2, -572.7], [64, -564.3], [33.4, -538], [15.9, -475.8], [7.6, -462.6], [4.5, -453.8], [-36, -423.9], [-70.2, -407.4], [-93.3, -399.1], [-127.1, -392.2], [-140, -470], [-60, -475]],
+  clear: [...siteClear, ...gardenClear, LAKE, ISLAND, [[16.5, -712.1], [99.5, -703.4], [146.4, -692.1], [194.4, -673.4], [234.6, -653.7], [214.5, -629.7], [155.1, -591.5], [108.2, -572.7], [64, -564.3], [33.4, -538], [15.9, -475.8], [7.6, -462.6], [4.5, -453.8], [-36, -423.9], [-70.2, -407.4], [-93.3, -399.1], [-127.1, -392.2], [-140, -470], [-60, -475]],
     WEST_POND, [[-228, -690], [-172, -688], [-118, -692], [-40, -712], [-30, -640], [-190, -640], [-228, -640]]],
   plant(G) {
+    plantSites(G); plantGarden(G);
     const WOOD = [['camphor', 6], ['maple', 1.2], ['cedar', 1], ['cherry', 1], ['willow', 1.2], ['shrub', 1.2]];
     G.area('east pond', (A) => A.row([[-8.5, -658], [-11, -664], [-11.4, -676], [-9, -685], [-3, -690.5]], 4.5, 'shrub', { s: 0.6 }));
     G.area('lake island', (A) => { A.fill(ISLAND, 6.6, WOOD, { s: 0.95 }); A.row(A.insetPoly(ISLAND, 2.2).concat([A.insetPoly(ISLAND, 2.2)[0]]), 7, ['willow', 'shrub', 'willow', 'maple'], { s: 0.85 }); });

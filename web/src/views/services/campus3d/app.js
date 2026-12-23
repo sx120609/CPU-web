@@ -510,7 +510,7 @@ const INFO = {
   '体育馆': { d: '校园南部的综合体育馆，银灰色金属拱形屋面，正立面为带菱形桁架的玻璃幕墙。', s: '位置：OpenStreetMap；外观：实景照片' },
   '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：2025-04-06 影像；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
   '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓仍为旧泳池位置上的近似重建。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
-  '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；简介：去哪儿网游记' },
+  '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；平面与屋顶分段：2026 年 12 月核对的卫星影像，高度为估算；简介：去哪儿网游记' },
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。2025影像尚不能消除屋顶侧向偏移，不据此调整地面边界。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
   '综合研发楼': { d: '位于实训楼南侧，沿精业路布置的科研楼。', s: '位置：OpenStreetMap' },
 };
@@ -1623,7 +1623,7 @@ function bandedPod(poly, floors, fh) {
   addParapet('trim:white', poly, floors * fh, 0.7, 0.22);
 }
 function buildXueyuan(b) {
-  if (XY.raise) { XY.raise(b, { ...correctionKit(), buf: (k) => { const B = buf(k); B.cur = OWNER; return B; }, recWall, FAC }); return; }
+  if (XY.raise) { XY.raise(b, raiseKit()); return; }
   const fh = 4.3, H = 5 * fh;
   for (const L of XY.labs) {
     const h = L.fl * fh;
@@ -2409,8 +2409,10 @@ function buildGate() {
 
 const STEP_SURF = [];
 // Geometry of the corrections. K.walk registers a raised surface people can stand on.
-const correctionKit = () => ({ offsetLine, insetPoly, cumLen, sampleAt, pArea, rectPoly, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
+const correctionKit = () => ({ offsetLine, insetPoly, cumLen, sampleAt, pArea, rectPoly, pip, pBox, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
   walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
+// The same for a building with a builder of its own (`raise` in a zone).
+const raiseKit = () => ({ ...correctionKit(), buf: (k) => { const B = buf(k); B.cur = OWNER; return B; }, recWall, FAC });
 function buildCorrections() { OWNER = -1; CORR.build(correctionKit()); OWNER = -1; }
 function groundAt(x, z) {
   for (const b of BRIDGES) if (pip(x, z, b.p)) return typeof b.y === 'function' ? b.y(x, z) : b.y;
@@ -4640,7 +4642,8 @@ const PICKABLE = [];
 function raiseBuilding(b, idx) {
   OWNER = idx;
   const sp = b.cls.special;
-  if (sp === 'library') buildLibrary(b);
+  if (b.raise) b.raise(b, raiseKit());
+  else if (sp === 'library') buildLibrary(b);
   else if (sp === 'museum') buildMuseum(b);
   else if (sp === 'conference') buildConference(b);
   else if (sp === 'gym') buildGym(b);
