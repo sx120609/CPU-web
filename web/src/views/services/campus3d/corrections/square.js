@@ -76,13 +76,13 @@ export function buildSquare(K) {
   }
   { // Landscape rock: a broad block with a flat top, long side parallel to the library.
     // Reddish, about 4.8 m by 2.6 m and 2.5 m high (s15), its foot below the ground; the top is paler, broken off level.
-    const n = K.low ? 26 : 48, rows = K.low ? 7 : 14, rough = (t, h) => 0.07 * Math.sin(3 * t + h * 1.1) + 0.07 * Math.abs(Math.sin(4 * t - h * 1.3 + 1)) + 0.03 * Math.sin(9 * t + h * 2.6) + 0.028 * Math.sin(h * 4.2 + t);
+    const n = K.low ? 26 : 48, rows = K.low ? 7 : 14, rough = (t, h) => 0.07 * Math.sin(3 * t + h * 1.1) + 0.07 * Math.abs(Math.sin(4 * t - h * 1.3 + 1)) + 0.03 * Math.sin(9 * t + h * 2.6) + 0.028 * Math.sin(h * 4.2 + t) + 0.03 * Math.sin(Math.round(t * 7) * 12.9 + Math.round(h * 5) * 4.7);
     const point = (j, h, k) => { const t = j / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), r = (Math.abs(c) ** 3 + Math.abs(s) ** 3) ** (-1 / 3) * k * (0.94 + rough(t, h)), a = c * r * 2.35, o = s * r * 1.2; return [ROCK[0] + turn[0] * a - turn[1] * o, h, ROCK[1] + turn[1] * a + turn[0] * o]; };
     const lid = (j) => 2.3 + 0.13 * Math.cos(j / n * Math.PI * 2) + 0.1 * Math.sin(j / n * 25.1 + 1);
     const side = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: n }, (_, j) => { const f = i / rows; return point(j, -0.25 + (lid(j) + 0.25) * f, 1.1 - 0.12 * f - 0.07 * Math.max(0, f - 0.82) / 0.18); }));
-    const turnway = skin(K, K.mat('redRock', '#b28d83', { roughness: 0.95 }), side);
+    const turnway = skin(K, K.mat('redRock', '#bb9a90', { roughness: 0.95 }), side, 2, 0, true);
     const top = [0.9, 0.55, 0].map((k, i) => side.at(-1).map((q, j) => { const c = [ROCK[0], 2.36, ROCK[1]], f = i ? k / 0.9 : 1; return [c[0] + (q[0] - c[0]) * f, i ? c[1] + (q[1] - c[1]) * f + (i === 1 ? 0.07 * Math.sin(j / n * 31.4) : 0) : q[1], c[2] + (q[2] - c[2]) * f]; }));
-    skin(K, K.mat('rockTop', '#b5a184', { roughness: 0.95 }), top, 2, turnway);
+    skin(K, K.mat('rockTop', '#b5a184', { roughness: 0.95 }), top, 2, turnway, true);
     const foot = Array.from({ length: 10 }, (_, j) => point(j * n / 10, 0, 1)); foot.forEach((q, j) => { const w = foot[(j + 1) % 10]; K.recWall?.(q[0], q[2], w[0], w[2], 0, 2.4); });
     for (const [a, o, r] of [[-2.9, 1.5, 0.55], [-1.1, 1.9, 0.65], [1.1, 1.85, 0.6], [2.8, 1.4, 0.5]]) turned(K, hedge(K, a > 0 ? 'red' : 'green'), [ROCK[0] + turn[0] * a - turn[1] * o, 0, ROCK[1] + turn[1] * a + turn[0] * o], turn, [[-0.05, r * 0.86, r * 0.86], [r * 0.5, r, r], [r * 0.95, r * 0.8, r * 0.8], [r * 1.25, r * 0.4, r * 0.4], [r * 1.32, 0, 0]], K.low ? 8 : 14, (t, i) => 1 + 0.06 * Math.sin(t * 5 + i * 2));
   }
@@ -102,7 +102,7 @@ export function buildSquare(K) {
   { const [a, b] = PLANTER, m = lerp(a, b, 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]); addBox(wall, m[0], 0, m[1], L, 1.8, 0.7, yaw); addBox(hedge(K, 'lime'), m[0], 0.7, m[1], L - 0.4, 1.35, 0.5, yaw); }
   const pot = (x, z) => { addCyl('redcol', x, 0, z, 0.42, 0.7, 8, 0.52); addCyl(hedge(K, 'lime'), x, 0.7, z, 0.5, 0.4, 7, 0.3); };
   for (const q of [[-90, -50], [-87, -49], [-84.4, -47.3], [-81.7, -45.3]]) pot(...q);
-  K.lamp(-237, 8, 0.6); K.lamp(-244, -23, 0.6); K.lamp(-176, 69, 1, { h: 7, double: true });
+  K.lamp(-237, 8, 0.6); K.lamp(-244, -23, 0.6); K.lamp(-178.9, 67.1, 1, { h: 7, double: true });
   for (const q of [[-171.4, 57.7], [-170.2, 57.3], [-169.2, 55.8], [-163.5, 45.2], [-162.4, 44.4], [-161.2, 43], [-154.8, 31.3], [-153.4, 30.2]]) pot(...q);
   for (const q of [[-176.3, 55.5], [-158, 31.6], [-156, 30.2]]) palm(K, ...q, 0, 2.6);
   // Hedges at the feet of the colonnades, around the lawns and by the notice panel.

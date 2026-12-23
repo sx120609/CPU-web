@@ -33,6 +33,11 @@ const ROOMS = [
   [[-209.2, -565.4], [-203.8, -567.6], [-200.5, -567.6], [-200.5, -551.5], [-214.2, -551.5]], [[-222, -520.8], [-217.3, -540], [-208.6, -536.4], [-212.8, -517.5]],
   [[-106.5, -647.4], [-104, -657.8], [-90, -654.6], [-92.5, -647.6]], [[-124, -597], [-119.6, -610], [-108, -605.8], [-113.4, -594.4]], [[-159.6, -498.6], [-155, -513], [-146, -509.2], [-149.4, -490.8]],
 ];
+// Roof bays between a wall and a curved screen, and the direction of the plant in each.
+const BAYS = [
+  [[[-92.9, -665.9], [-52.3, -678.3], [-53, -667.8], [-60.1, -660], [-92.9, -648.2]], -0.3], [[[-112.5, -593.8], [-104.7, -602.3], [-91.6, -595.8], [-88.9, -587.9], [-92.9, -582.7], [-98.8, -582]], 0.62],
+  [[[-109.9, -568.7], [-97.4, -568.7], [-92.8, -564.2], [-98, -560], [-109.9, -555]], 0.03], [[[-147.9, -494.7], [-145.2, -507.8], [-132.1, -500], [-121.7, -484.2], [-121, -471.1], [-125.6, -471.1]], 0.7],
+];
 const ANNEXE = [[-96.5, -667.4], [-90, -685], [-81.5, -682], [-83.8, -671.2]], TOWER = [[-163, -497], [-150, -492], [-155, -477], [-167, -481]], LINK = [[-125, -596], [-113, -593], [-119.5, -568], [-133, -568]];
 
 // Paving: past the lawn crescents of the pods up to the granite before the glazed fronts, with a strip north-east to the road
@@ -200,7 +205,7 @@ export function raiseXueyuan(K, b) {
   const apart = (A, B) => [A, B].some((Q) => Q.some((a, i) => { const e = Q[(i + 1) % Q.length], f = (p) => p.map((v) => (v[0] - a[0]) * (e[1] - a[1]) - (v[1] - a[1]) * (e[0] - a[0])), u = f(A), v = f(B); return Math.max(...u) < Math.min(...v) || Math.max(...v) < Math.min(...u); }));
   const add = (kind, x, z, g, s, tint) => [0, 0.7, -0.7].some((d) => {
     const px = x + Math.cos(g) * d, pz = z + Math.sin(g) * d, q = plot(kind, px, pz, g, s), near = R.LIST.filter((e) => e[0] !== 'run' && Math.abs(e[2] - H) < 1 && Math.hypot(e[1] - px, e[3] - pz) < 5);
-    return WALLS.every(([a, b]) => Math.hypot((a[0] + b[0]) / 2 - px, (a[1] + b[1]) / 2 - pz) > Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 3 || apart(q, [a, b])) && near.every((e) => apart(q, plot(e[0], e[1], e[3], e[4], [e[5], e[6], e[7]]))) && R.place(kind, px, H, pz, g, s, tint);
+    return q.every((c) => K.pip(...c, outline)) && WALLS.every(([a, b]) => Math.hypot((a[0] + b[0]) / 2 - px, (a[1] + b[1]) / 2 - pz) > Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 3 || apart(q, [a, b])) && near.every((e) => apart(q, plot(e[0], e[1], e[3], e[4], [e[5], e[6], e[7]]))) && R.place(kind, px, H, pz, g, s, tint);
   });
   const wing = (a, c, half) => {
     const u = unit(a, c), L = u[2], y = H + 3.2, P = (t, v, h = y) => { const q = on(a, u, t, v); return [q[0], h, q[1]]; }, w = typeof half === 'function' ? half : () => half, jog = (k) => (k % 2 ? 0.3 : -0.3);
@@ -252,6 +257,18 @@ export function raiseXueyuan(K, b) {
     const c = Math.cos(a), d = Math.sin(a), P = (t, v, h) => [x + c * t - d * v, H + h, z + d * t + c * v]; let k = 0;
     for (let r = 0; r < rows; r++) for (let i = 0; i < n; i += low ? 2 : 1) { const q = P(i * 2.1, r * 2.3, 0); if (add(['tank', 'vrf', 'ahu', 'vrf'][(i + r) % 4], q[0], q[2], a, 0.72 + more() * 0.2, 0.86 + more() * 0.1) && !r) k = i; }
     if (!low && k > 1) R.run([P(0, 0, 1.6), P(0, 0, 2.7), P(k * 2.1, 0, 2.7), P(k * 2.1, 0, 1.6)], 0.46, 0, { bend: 0.5 });
+  }
+  // the bays between the walls and the curved screens are packed to the tip (r07, s21): a grid over each bay, ducts above
+  for (const [ring, a] of BAYS) {
+    const c = Math.cos(a), d = Math.sin(a), T = ring.map(([x, z]) => x * c + z * d), V = ring.map(([x, z]) => z * c - x * d), t0 = Math.min(...T), t1 = Math.max(...T), v1 = Math.max(...V); let r = 0;
+    for (let v = Math.min(...V) + 0.8; v < v1; v += low ? 3.4 : 2.05, r++) {
+      const line = []; let i = 0;
+      for (let t = t0 + 0.8 + (r % 2) * 0.5; t < t1; t += low ? 3.6 : 1.95, i++) {
+        const x = t * c - v * d, z = t * d + v * c, size = 0.7 + more() * 0.2; if (!K.pip(x, z, ring)) continue; line.push([x, z]);
+        add(['tank', 'vrf', 'vent', 'vrf', 'ahu', 'tank'][(i + r * 2) % 6], x, z, a + (more() < 0.3 ? 1.57 : 0), size, 0.88 + more() * 0.12);
+      }
+      if (!low && r % 2 && line.length > 3) { const [p, q] = [line[0], line.at(-1)]; R.run([[p[0], H + 0.3, p[1]], [p[0], H + 2.5, p[1]], [q[0], H + 2.5, q[1]], [q[0], H + 0.3, q[1]]], 0.5, 0, { bend: 0.5, tint: 1.02 }); }
+    }
   }
   // pipe bundles round the two atria, on short sleepers
   const bundle = (a, c, n, side) => {
