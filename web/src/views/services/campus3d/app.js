@@ -3310,7 +3310,8 @@ function leafMaterial(tex) {
 const CROWN_ATLAS = {};
 function crownAtlas(kind) {
   if (CROWN_ATLAS[kind]) return CROWN_ATLAS[kind];
-  const cv=mkCanvas(256,256),g=cv.getContext('2d'),rn=mulberry(kind.length*613+27);
+  const cv=mkCanvas(512,256),g=cv.getContext('2d'),rn=mulberry(kind.length*613+27);
+  // Left half: the crown from the side. Right half: the same crown from above, a ragged round top with tufts of leaves.
   for(let i=0;i<1800;i++){
     let x,y; do{x=rn()*2-1;y=rn()*2-1;}while(x*x+y*y>0.92);
     if(kind==='needle') x*=0.22+0.78*(y+1)/2;
@@ -3318,8 +3319,16 @@ function crownAtlas(kind) {
     const v=Math.round(150+(1-y)*32+rn()*24);g.fillStyle=`rgb(${v},${v},${v})`;
     g.beginPath();g.ellipse(px,py,kind==='willow'?r*.55:r,kind==='willow'?r*1.8:r*.75,rn()*Math.PI,0,Math.PI*2);g.fill();
   }
-  const alpha=mkCanvas(256,256),ag=alpha.getContext('2d');ag.drawImage(cv,0,0);
-  const pixels=ag.getImageData(0,0,256,256);for(let i=0;i<pixels.data.length;i+=4){const a=pixels.data[i+3];pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=a;pixels.data[i+3]=255;}ag.putImageData(pixels,0,0);
+  for(let i=0;i<46;i++){
+    const a=rn()*Math.PI*2,d=Math.sqrt(rn())*(i<16?.86:.66),tx=384+Math.cos(a)*d*92,ty=128+Math.sin(a)*d*92,tr=20+rn()*17;
+    for(let k=0;k<70;k++){
+      const b=rn()*Math.PI*2,q=Math.sqrt(rn()),lx=Math.cos(b)*q,ly=Math.sin(b)*q,r=3+rn()*5;
+      const v=Math.round(206-54*d*d-46*q*q+(rn()-.5)*36);g.fillStyle=`rgb(${v},${v},${v})`;
+      g.beginPath();g.ellipse(tx+lx*tr,ty+ly*tr,r,r*.7,rn()*Math.PI,0,Math.PI*2);g.fill();
+    }
+  }
+  const alpha=mkCanvas(512,256),ag=alpha.getContext('2d');ag.drawImage(cv,0,0);
+  const pixels=ag.getImageData(0,0,512,256);for(let i=0;i<pixels.data.length;i+=4){const a=pixels.data[i+3];pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=a;pixels.data[i+3]=255;}ag.putImageData(pixels,0,0);
   return CROWN_ATLAS[kind]={map:canvasTex(cv,true,false),alpha:canvasTex(alpha,false,false)};
 }
 function crownGeometry(sp) {
@@ -3328,9 +3337,29 @@ function crownGeometry(sp) {
   for(const a of [0,Math.PI/2]){
     const x=Math.cos(a)*width/2,z=Math.sin(a)*width/2;
     const verts=[[-x,bottom,-z],[x,bottom,z],[x,top,z],[-x,bottom,-z],[x,top,z],[-x,top,-z]];
-    verts.forEach(v=>{positions.push(...v);normals.push(0,0.8,0.6);colors.push(1,1,1);});uv.push(0,0,1,0,1,1,0,0,1,1,0,1);
+    verts.forEach(v=>{positions.push(...v);normals.push(0,0.8,0.6);colors.push(1,1,1);});uv.push(0,0,.5,0,.5,1,0,0,.5,1,0,1);
   }
+  // Seen from above, two upright cards are a thin cross. A shallow canopy closes the crown; crownMaterial() folds it away
+  // for cameras near the horizon. Its normals point straight up, which is how the shader tells it from the cards.
+  const eave=bottom+S.ry*(S.cone?.5:.85),peak=bottom+S.ry*(S.cone?1.75:1.6),half=width*.46,rim=[[-1,-1],[1,-1],[1,1],[-1,1]];
+  rim.forEach((a,i)=>{const b=rim[(i+1)%4];
+    for(const [x,y,z] of [[0,peak,0],[b[0]*half,eave,b[1]*half],[a[0]*half,eave,a[1]*half]]){positions.push(x,y,z);normals.push(0,1,0);uv.push(.75+x/half*.245,.5+z/half*.49);const v=y===peak?1:.8;colors.push(v,v,v);}
+  });
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeBoundingSphere();return geo;
+}
+function crownMaterial(tex) {
+  const m=leafMaterial(tex),leaf=m.onBeforeCompile;
+  m.onBeforeCompile=(sh)=>{
+    leaf(sh);
+    sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        if (normal.y > 0.99) {
+          vec3 toEye = cameraPosition - instanceMatrix[3].xyz;
+          float open = smoothstep(0.42, 0.82, toEye.y / max(length(toEye), 1.0));
+          transformed = open < 0.01 ? vec3(0.0) : vec3(position.x * open, position.y, position.z * open);
+        }`);
+  };
+  m.customProgramCacheKey=()=>'crown';
+  return m;
 }
 let TREE_GROUPS = [], TREE_MESHES = [], LEAF_TEX = {}, WOOD_MAT = null;
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _c2 = new THREE.Color(), _e = new THREE.Euler();
@@ -3414,7 +3443,7 @@ function buildTrees() {
     const [sp, vs] = key.split(':'), v = +vs, S = SPECIES[sp];
     const near = treeGeometry(sp, v + 1, false), far = treeGeometry(sp, v + 1, true);
     const lm = leafMaterial(LEAF_TEX[S.leaf]);
-    const fm = leafMaterial(crownAtlas(S.leaf));
+    const fm = crownMaterial(crownAtlas(S.leaf));
     const mkI = (geo, mat, shadow) => { if (!geo) return null; if (geo.getAttribute('aHide')) geo = geo.clone(); geo.setAttribute('aHide', new THREE.InstancedBufferAttribute(new Float32Array(items.length), 1)); const im = new THREE.InstancedMesh(geo, mat, items.length); im.count = 0; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.setColorAt(0, _c.set('#fff')); im.instanceColor.array.fill(1); scene.add(im); TREE_MESHES.push(im); return im; };
     const g = { sp, items, lm, fm, nearLeaf: mkI(near.leaf, lm, QUALITY !== 'low'), farLeaf: mkI(crownGeometry(sp), fm, false), nearWood: mkI(near.wood, WOOD_MAT, QUALITY !== 'low'), farWood: mkI(far.wood, WOOD_MAT, false), mats: new Float32Array(items.length * 16), cols: new Float32Array(items.length * 3), fade: new Float32Array(items.length), slot: new Int32Array(items.length) };
     items.forEach((ti, j) => { const t = TREES[ti]; _e.set(0, t.rot, 0); _q.setFromEuler(_e); _m4.compose(_v.set(t.x, 0, t.z), _q, _s.set(t.s, t.s * (stretch.get(t) ?? 0.92 + 0.16 * t.r), t.s)); _m4.toArray(g.mats, j * 16); });
@@ -4289,10 +4318,10 @@ function sunTimes() {
 }
 let groundMat = null, waterObj = null, waterSimple = null;
 const SEASONS = {
-  spring: { grass: '#7fa846', grassAmt: 0.55, snow: 0, turb: 2.4, ray: 2.7, cover: 0.38, part: 'petal', water: '#2f5046', sunK: 1.0, haze: '#d5dfe7', expo: 0.86 },
-  summer: { grass: '#4f7d33', grassAmt: 0.6, snow: 0, turb: 1.9, ray: 3.1, cover: 0.46, part: null, water: '#294739', sunK: 1.06, haze: '#cad7e2', expo: 0.82 },
-  autumn: { grass: '#9c9150', grassAmt: 0.62, snow: 0, turb: 1.8, ray: 2.9, cover: 0.28, part: 'leaf', water: '#34493f', sunK: 1.0, haze: '#dad7cc', expo: 0.86 },
-  winter: { grass: '#8a876f', grassAmt: 0.75, snow: 0.9, turb: 7.0, ray: 1.1, cover: 0.62, part: 'snow', water: '#5f6e74', sunK: 0.5, haze: '#ccd2d8', expo: 1.0 },
+  spring: { grass: '#7fa846', grassAmt: 0.55, snow: 0, turb: 2.4, ray: 2.7, cover: 0.38, part: 'petal', water: '#2a3c30', sunK: 1.0, haze: '#d5dfe7', expo: 0.86 },
+  summer: { grass: '#4f7d33', grassAmt: 0.6, snow: 0, turb: 1.9, ray: 3.1, cover: 0.46, part: null, water: '#26352a', sunK: 1.06, haze: '#cad7e2', expo: 0.82 },
+  autumn: { grass: '#9c9150', grassAmt: 0.62, snow: 0, turb: 1.8, ray: 2.9, cover: 0.28, part: 'leaf', water: '#2b382c', sunK: 1.0, haze: '#dad7cc', expo: 0.86 },
+  winter: { grass: '#8a876f', grassAmt: 0.75, snow: 0.9, turb: 7.0, ray: 1.1, cover: 0.62, part: 'snow', water: '#434f50', sunK: 0.5, haze: '#ccd2d8', expo: 1.0 },
 };
 const LEAF_AMB = { value: 0.12 };
 const SEASON_U = { uSnow: { value: 0 }, uGrass: { value: new THREE.Color('#4c7c30') }, uGrassAmt: { value: 0.6 } };
@@ -4584,16 +4613,17 @@ function buildWater() {
   }
   ng.putImageData(im, 0, 0);
   const normals = new THREE.CanvasTexture(nc); normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
-  waterObj = new Water(geo, { textureWidth: QP.water, textureHeight: QP.water, waterNormals: normals, sunDirection: SUN.clone(), sunColor: 0xffffff, waterColor: 0x294739, distortionScale: 0.35, fog: true, alpha: 1 });
+  waterObj = new Water(geo, { textureWidth: QP.water, textureHeight: QP.water, waterNormals: normals, sunDirection: SUN.clone(), sunColor: 0xffffff, waterColor: 0x26352a, distortionScale: 0.35, fog: true, alpha: 1 });
   waterObj.rotation.x = -Math.PI / 2; waterObj.position.y = 0.32; waterObj.material.uniforms.size.value = 1.2;
   const reflect = waterObj.onBeforeRender.bind(waterObj); let reflectionKey = '', reflectionStamp = 0;
   waterObj.onBeforeRender = (...args) => {
     const cam = args[2], now = performance.now(), key = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.aspect, hour].map(v => Math.round(v * 1000)).join(',') + season;
     if (FILMING || key !== reflectionKey || now - reflectionStamp > 180) { reflectionKey = key; reflectionStamp = now; reflect(...args); }
   };
-  waterObj.material.fragmentShader = waterObj.material.fragmentShader.replace('vec3( 0.1 ) + reflectionSample', 'vec3( 0.025 ) + reflectionSample');
+  // Looked at from above, still water shows its own dark green, not the sky (Water.js reflects 30 % at any angle).
+  waterObj.material.fragmentShader = waterObj.material.fragmentShader.replace('vec3( 0.1 ) + reflectionSample', 'vec3( 0.025 ) + reflectionSample').replace('float rf0 = 0.3;', 'float rf0 = 0.05;').replace('diffuseLight * 0.3', 'diffuseLight * 0.06');
   scene.add(waterObj);
-  waterSimple = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#27443f', roughness: 0.06, metalness: 0.15 }));
+  waterSimple = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#26352a', roughness: 0.06, metalness: 0 }));
   waterSimple.rotation.x = -Math.PI / 2; waterSimple.position.y = 0.32; waterSimple.visible = false; scene.add(waterSimple);
   if (QUALITY === 'low') setWaterReflect(false);
   const ic = noiseCanvas(512, 6, 5, 404, 0, 255), icg = ic.getContext('2d'), id = icg.getImageData(0, 0, 512, 512);
