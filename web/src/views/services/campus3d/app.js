@@ -2280,12 +2280,13 @@ function buildNatatorium(b) {
   b.h = NATATORIUM.height;
 }
 function buildStation(b) {
-  const ob = obb(b.p), cx = ob.cx, cz = ob.cz, ux = ob.ux, uz = ob.uz, ang = ob.ang, L = ob.L, W = Math.max(20, ob.W);
+  MAT.stationRoof ||= plainMat('#b5babd', { roughness: 0.6, metalness: 0.2 });
+  const ob = obb(b.p), cx = ob.cx, cz = ob.cz, ux = ob.ux, uz = ob.uz, ang = ob.ang, L = ob.L, W = 20;
   const at = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v];
   const box = (key, u, v, lu, lv, y0, h, cap) => { const [x, z] = at(u, v); addBox(key, x, y0, z, lu, lv, h, ang, cap); };
   const slab = (key, u, v, lu, lv, y0, h, cap) => { box(key, u, v, lu, lv, y0, h, cap); const [x, z] = at(u, v); addCap(key, rectPoly(x, z, lu, lv, ang), y0, true); };
   const ne = Math.sign((GATE.x - cx) * -uz + (GATE.z - cz) * ux) || 1;
-  const yC = 5.8, yD = 11.5, yP = 12.75, yE = 17.8, rise = 3.6, Lr = L + 14, R = W / 2 + 1.5;
+  const yC = 5.8, yD = 11.5, yP = 12.75, yE = 17.8, rise = 2.6, Lr = 153, R = 9.6;
   for (let u = -L / 2 + 6; u <= L / 2 - 5; u += 12) for (const v of [-4.2, 4.2]) { const [x, z] = at(u, v); addCyl('concrete', x, 0, z, 0.75, yC - 0.4, 12); }
   slab('concrete', 0, 0, L - 4, W - 2, yC - 0.45, 0.45);
   { const [x, z] = at(0, 0), hall = rectPoly(x, z, L * 0.62, W - 3, ang); addWalls('f:glassGrey', hall, yC, yD - 1.2); }
@@ -2297,11 +2298,11 @@ function buildStation(b) {
     box('glassClear', 0, sgn * 5.45, L * 0.8, 0.12, yP, 1.6);
     for (let u = -L * 0.4; u <= L * 0.4; u += 12) { const [x, z] = at(u, sgn * 9.6); addCyl('white', x, yP, z, 0.28, yE + rise * 0.45 - yP, 10); }
   }
-  const cap = [], wAt = (u) => { const a = Math.abs(u) - (Lr / 2 - R); return a <= 0 ? R : Math.sqrt(Math.max(0, R * R - a * a)); };
+  const cap = [], wAt = () => R;
   for (let i = 0; i <= 40; i++) { const u = -Lr / 2 + Lr * i / 40; cap.push(at(u, wAt(u) - 1.4)); }
   for (let i = 40; i >= 0; i--) { const u = -Lr / 2 + Lr * i / 40; cap.push(at(u, -(wAt(u) - 1.4))); }
   addWalls('f:glassGrey', cap.filter((q, i) => i === 0 || Math.hypot(q[0] - cap[i - 1][0], q[1] - cap[i - 1][1]) > 0.3), yP, yE - 0.2);
-  const NU = 56, NV = 12, top = buf('roof:metal'), sky = buf('glass:roof'), under = buf('trim:white'), edge = buf('trim:white');
+  const NU = 56, NV = 12, top = buf('stationRoof'), sky = buf('glass:roof'), under = buf('trim:white'), edge = buf('trim:white');
   top.cur = sky.cur = under.cur = edge.cur = OWNER;
   const RP = (u, t) => { const w = wAt(u), [x, z] = at(u, w * t); return [x, yE + rise * (1 - t * t) * (w / R), z, u / 6, t * 2]; };
   for (let i = 0; i < NU; i++) {
@@ -2332,9 +2333,13 @@ function buildStation(b) {
     for (const s2 of [-1, 1]) box('metal', u + s2 * 4.2, side * (v1 + 12.8), 0.18, 0.18, 0, 3.2);
     sign(label, u, side * (v1 + 9.05), yC + 1.6, 1.2, side);
   };
-  exit(-312.7, 377, ne, 34, '1 号口 · 中国药科大学');
-  exit(-345, 426, -ne, 26, '2 号口');
-  { const u = (-330 - cx) * ux + (438 - cz) * uz, v = (-ne) * 30; box('trim:white', u, v, 24, 7, 3.3, 0.35, 'trim:white'); for (const du of [-10, 0, 10]) for (const dv of [-2.8, 2.8]) box('metal', u + du, v + dv, 0.2, 0.2, 0, 3.3); }
+  exit(-300, 371, ne, 23.5, '1 号口 · 中国药科大学');
+  exit(-347, 437, -ne, 22.5, '2 号口');
+  // Covered stairs down from the bridge ends, along the line.
+  const stair = (u0, v, dir) => {
+    for (let k = 0; k < 16; k++) { const y = yC * (1 - (k + 0.5) / 16), u = u0 + dir * (k + 0.5) * 1.5; box('concrete', u, v, 1.5, 4.4, Math.max(0, y - 0.6), Math.min(y, 0.6), 'deck'); box('trim:white', u, v, 1.52, 5.6, y + 3.1, 0.28, 'trim:white'); for (const m of [-2.3, 2.3]) box('glassClear', u, v + m, 1.5, 0.08, y, 1.15); if (k % 3 === 1) for (const m of [-2.5, 2.5]) box('metal', u, v + m, 0.16, 0.16, 0, y + 3.1); }
+  };
+  { const u = (x, z) => (x - cx) * ux + (z - cz) * uz; stair(u(-300, 371) - 4.5, ne * 36.5, -1); stair(u(-347, 437) + 4.5, -ne * 31.5, 1); }
   b.h = yE + rise + 0.5;
 }
 

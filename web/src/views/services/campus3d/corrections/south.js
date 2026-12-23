@@ -145,10 +145,63 @@ function paintGym(g, P) {
   for (const l of [[[57, 419.5], [54, 452]], [[34, 457.5], [83.5, 463]], [[17, 511], [40, 522], [62, 533], [67, 533.5]]]) { P.traceLine(g, l); g.stroke(); }
 }
 
+// ---- west edge: the river in its cut, the levee road, sheds and the housing across the water ----
+const RIVER = [[-292, -935], [-297, -905], [-313.5, -850], [-326, -805], [-340, -760], [-358, -700], [-374, -645], [-388, -600], [-397.5, -570], [-406, -540], [-414, -510], [-432.5, -450], [-441, -420], [-450, -390], [-459, -360], [-476, -300], [-482, -280], [-490, -245], [-536.5, -100]];
+// Two and a half metres west of the reading, which has the road under the fence line.
+const LEVEE = [[-256, -932], [-273, -896], [-280.5, -870], [-288, -845], [-303, -797], [-319, -744], [-333, -692], [-347, -641], [-357, -600], [-366, -570], [-375, -540], [-384, -510], [-409, -420], [-419, -390], [-443, -300], [-447.7, -280], [-468, -220], [-491, -136], [-505.5, -91], [-522, -19], [-545, 40]].map(([x, z]) => [x - 2.6, z - 0.7]);
+const BANKS = [[-318, -935], [-359, -790], [-405, -640], [-450, -495], [-470, -418], [-518, -256], [-570, -85], [-598, 5], [-616, 64], ...[...LEVEE].reverse()];
+const SHEDS = [[[-335, -617], [-325, -615], [-328, -600], [-327, -585], [-341, -583]], [[-354, -549], [-344, -546], [-352, -517], [-361, -519]], [[-361, -516], [-353, -514], [-357, -495], [-362, -486], [-370, -486], [-366, -503]], [[-371, -484], [-364, -482], [-375, -451], [-382, -453]], [[-382, -450], [-375, -448], [-382, -427], [-390, -428]], [[-390, -425], [-382, -423], [-387, -400], [-397, -400]]];
+const HOUSING = [[-620, -955], [-355, -940], [-413, -715], [-450, -600], [-508, -400], [-568, -215], [-620, -60]];
+const WEST_BELTS = [[[-438, -285], [-462, -200], [-482, -125], [-494, -95], [-515, -40], [-522, 0], [-504, -4], [-472, -92], [-461, -125], [-441, -190], [-418, -285]], [[-329, -640], [-320, -638], [-346, -545], [-371, -455], [-392, -378], [-402, -380], [-381, -455], [-356, -545]]];
+
+// ---- off campus, east of 福英路 ----
+const PONDS = [[[519, 137], [549, 141], [540, 237], [524, 322], [551, 331], [542, 381], [465, 370], [486, 260], [492, 214]], [[530, 118], [599, 139], [576, 214], [561, 268], [551, 264], [550, 143], [528, 132]]];
+const FIELDS = [[[656, -133], [748, -64], [735, -20], [690, 35], [650, 112], [542, 80], [556, 30], [590, -40], [622, -90]], [[668, -150], [756, -80], [770, -290], [735, -232], [694, -182]], [[513, 100], [606, 130], [560, 300], [558, 400], [446, 384], [462, 300], [486, 200]]];
+const EAST_CITY = [[640, -340], [790, -340], [790, 760], [300, 760], [400, 560], [440, 400], [480, 200], [520, 75], [580, -30]];
+const YARD_STRIP = [[437, 512], [500, 530], [490, 566], [474, 600], [462, 631], [388, 602], [402, 577], [415, 545]], MALL = [[612, 155], [750, 190], [746, 292], [688, 285], [655, 240], [602, 226]];
+const TOWERS = [[549, 494], [606, 522], [530, 553], [654, 553], [576, 590], [698, 588], [505, 615], [544, 657], [479, 669], [463, 724]], TOWERS_N = [[571, 441], [641, 465], [588, 373], [653, 389], [704, 419], [730, 379], [607, 321], [612, 265], [675, 284], [733, 306]], LONG_SLABS = [[636, 625], [679, 676], [563, 712], [722, 722], [737, 629]];
+
+// ---- metro depot and station ----
+const PODIUM_SLABS = [[-520, 361], [-540, 387], [-478, 426], [-448, 403], [-555, 428], [-498, 465], [-575, 456], [-514, 496], [-424, 465], [-336, 477], [-366, 503], [-355, 559], [-397, 573], [-467, 529]];
+const TRAIN_SHEDS = [[[-287, 502], [-250, 533], [-280, 583], [-319, 549]], [[-312, 579], [-267, 604], [-300, 661], [-349, 638]]];
+const DEPOT = [[-262.3, 508.7], [-235.1, 510.7], [-207.7, 544.5], [-155.5, 599.9], [-124.6, 617.5], [-100.2, 628.6], [-58.7, 635.1], [-26.2, 641.2], [-48, 676.9], [-140.3, 667.9], [-207.2, 676.4], [-252.8, 681.5], [-296, 668], [-300, 660], [-267, 604], [-300, 585], [-280, 583], [-250, 533]];
+
+function paintDepot(g, P) {
+  P.fillPoly(g, DEPOT, '#6b625c'); g.save(); g.beginPath(); P.tracePoly(g, DEPOT); g.clip();
+  for (const [a, b, n] of [[[-252, 536], [-278, 580], 9], [[-269, 607], [-298, 658], 10]]) for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, end = [-60, 650 + i * 0.8], line = [];
+    for (let k = 0; k <= 16; k++) { const s = k / 16, w = 1 - s, c1 = [x + 70, z + 42], c2 = [-150, 632 + i * 1.6]; line.push([0, 1].map((j) => w ** 3 * [x, z][j] + 3 * w * w * s * c1[j] + 3 * w * s * s * c2[j] + s ** 3 * end[j])); }
+    P.traceLine(g, line); g.strokeStyle = '#8b827a'; g.lineWidth = 2.4; g.stroke(); g.strokeStyle = '#4d4844'; g.lineWidth = 1.5; g.stroke(); g.strokeStyle = '#7d746d'; g.lineWidth = 1; g.stroke();
+  }
+  g.restore();
+}
+// A plain residential block: walls, parapet or hipped roof, stair heads.
+function block(K, x, z, L, W, ang, y, floors, wall, roof) {
+  const p = K.rectPoly(x, z, L, W, ang), h = y + floors * 3;
+  K.addWalls('f:' + wall, p, y, h);
+  if (roof) { K.addHipRoof(roof, p, h, 2.4, 4.2); return; }
+  K.addCap('roof:light', p, h); K.addParapet('trim:white', p, h, 1.1, 0.3);
+  for (const s of [-0.27, 0.27]) K.addPrism('f:' + wall, K.rectPoly(x + Math.cos(ang) * L * s, z + Math.sin(ang) * L * s, 7, W * 0.55, ang), h, h + 3.6, 'roof:light');
+}
+
 export default {
   id: 'south',
   data(T) {
     MAP = T.D;
+    // West edge. South of the measured reach the old east bank stays and only the far bank comes in, back to full width by 龙眠大道.
+    const old = T.D.w[12].o[0], east = T.offsetLine(RIVER, -7.25), west = T.offsetLine(RIVER, 7.25), at = (p) => old.findIndex((q) => q[0] === p[0] && q[1] === p[1]);
+    const a = at([-575.9, 64.4]), b = at([-270.7, -928.4]), c = at([-430.4, -536.7]), d = at([-687.8, 308.6]);
+    if (east[0][0] < west[0][0] || a < 0 || !(a < b && b < c && c < d)) throw new Error('south: the river outline has changed');
+    T.water(12, { o: [[...old.slice(0, a + 1), ...[...east].reverse(), ...old.slice(b + 1, c), ...west, [-591.5, 64.4], [-664, 293], ...old.slice(d + 1)]] });
+    SHEDS.forEach((p, i) => T.addBuilding({ name: `西侧平房 ${i + 1}`, p, fl: 1, h: 3, st: 'shed', roof: 'roof:light', nolabel: 1 }));
+    // East of 福英路.
+    T.addRoad({ t: 'secondary', w: 18, p: [[512, 88], [640, 135], [750, 170]] }); T.addRoad({ t: 'tertiary', w: 10, p: [[649, -141], [657, -135], [749, -65]] });
+    // Depot: a low deck that carries the housing, not two solid blocks.
+    for (const id of [860286968, 860286969]) T.building(id, { fl: 1, h: 7, st: 'shed', roof: 'roof:mid', hip: 0, towers: 0 });
+    TRAIN_SHEDS.forEach((p, i) => T.addBuilding({ name: `地铁停车库 ${i + 1}`, p, fl: 1, h: 9, st: 'shed', roof: 'roof:light', cat: 'transit', nolabel: 1 }));
+    T.building(857774704, { p: [[-387.3, 350.2], [-322.4, 394.3], [-267.5, 430.7], [-279.4, 448.2], [-333.5, 411.2], [-399.2, 367.7]].map(([x, z]) => [x + 8, z + 4]) });
+    T.path(60, { p: [[-328, 358], [-302, 373.6]] }); T.path(61, { p: [[-342, 429], [-314, 447.5]] });
+    T.path(63, { p: [[-300, 371], [-302, 373.6], [-315, 394.3]] }); T.path(64, { p: [[-300, 371], [-326, 357]] }); T.path(65, { p: [[-333, 412], [-345, 431], [-354.3, 442.9]] });
     // The avenue and the gym forecourt are paved from the outlines above; the lines stay for walking and driving.
     T.road(18, { bare: true, w: 21, p: [[109.6, 398.6], [101, 430], [95, 460], [87.5, 494.3], [83.8, 510.5], [77, 545], [62, 572], [46.4, 595.1], [30.1, 622]] });
     T.road(149, { bare: true }); T.road(150, { p: [[-60.5, 411.3], [-63.7, 409.9], [-64.5, 406.2], [-48.4, 345.4]] });
@@ -177,8 +230,14 @@ export default {
   layout(L) {
     L.gate({ x: GATE_AT[0], z: GATE_AT[1], a0: -33, a1: 32 });
     L.bridge([102.5, -2.5], { W: 16, sw: 2.3 });
+    // Only the middle of the footbridge is over water now; the ends still reach across both banks.
+    L.bridge([-472.5, -334.5], { x: -466, z: -332, spans: 1, ramp: 12 });
   },
   ground: [
+    { at: 'lawn', p: BANKS, fill: '#4f8a35', tex: 'grass' }, { at: 'paving', line: LEVEE, w: 4, fill: '#a3a199', edge: ['#8a8f72', 0.8] },
+    ...FIELDS.map((p) => ({ at: 'lawn', p, fill: '#7f8a58', tex: 'grass' })), ...PONDS.map((p) => ({ at: 'paving', p, fill: '#3f5a2c', edge: ['#6d7550', 2.4] })),
+    ...[[[446.5, 282], [474.5, 165], [512, 62], [560, -28], [617, -112], [728, -247]], [[395.5, 480], [416, 412], [446.5, 282]]].map((line) => ({ at: 'lawn', line, w: 14, fill: '#64803f', tex: 'grass' })),
+    { at: 'lawn', p: YARD_STRIP, fill: '#bdbab2', tex: 'pave' }, { at: 'paving', draw: paintDepot },
     ...GYM_WOODS.map((p) => ({ at: 'lawn', p, fill: '#4f6a3e', tex: 'grass' })), ...[LAWN_N, LAWN_S].map((p) => ({ at: 'lawn', p, fill: '#7f9455', tex: 'grass' })),
     ...[[NORTH_YARD, '#b9ad9b'], [GYM_YARD, '#c3c1bd'], [GYM_CROSS, '#c3c1bd'], [AVENUE, '#cfcac0'], [STAND_PLAZA, '#cfcac0'], [GATE_APRON, '#c6c1b7']].map(([p, fill]) => ({ at: 'road', p, fill, tex: 'pave', hard: true })),
     { at: 'road', draw: paintGym },
@@ -202,6 +261,22 @@ export default {
     { at: 'road', draw: paintBrick },
   ],
   build(K) {
+    const rn = K.rnd('blocks'), pick = (a) => a[Math.floor(rn() * a.length)], roads = MAP.r.filter((r) => r.p.some(([x, z]) => x < -350 && z < 0 && x > -900));
+    // Housing across the river: five and six storeys, tiled roofs.
+    const c = Math.cos(0.08), s = Math.sin(0.08), clearOf = (p, x, z, L) => p.every((q) => K.pip(...q, HOUSING)) && ![...p, [x, z], [x - L / 4, z], [x + L / 4, z]].some(([qx, qz]) => roads.some((r) => r.p.some((e, i) => i && near({ x: qx, z: qz }, r.p[i - 1], e, 7))));
+    for (let v = -470; v < 470; v += 37) for (let u = -190; u < 190;) {
+      const L = [54, 46, 38].find((l) => { const m = u + l / 2, x = -480 + m * c - v * s, z = -510 + m * s + v * c; return clearOf(K.rectPoly(x, z, l, 15, 0.08), x, z, l); });
+      if (!L) { u += 4; continue; }
+      const m = u + L / 2; block(K, -480 + m * c - v * s, -510 + m * s + v * c, L, 12, 0.08, 0, 5 + Math.round(rn()), pick(['city', 'cityB', 'cityW']), pick(['roof:tileRed', 'roof:tileGrey', 'roof:tileRed'])); u += L + 13;
+    }
+    TOWERS.forEach(([x, z], i) => block(K, x, z, 47, 14, -0.297, 0, 22 + (i * 5) % 8, ['city', 'cityB', 'cityW'][i % 3])); TOWERS_N.forEach(([x, z], i) => block(K, x, z, 47, 14, 0.349, 0, 21 + (i * 3) % 7, ['cityW', 'city'][i % 2]));
+    for (const [x, z] of LONG_SLABS) block(K, x, z, 72, 15, -0.436, 0, 18, 'cityB');
+    K.addWalls('f:cityG', MALL, 0, 18); K.addCap('roof:light', MALL, 18); K.addParapet('trim:grey', MALL, 18, 1.2, 0.4);
+    for (const [x, z, l, w] of [[650, 195, 24, 12], [700, 215, 30, 14], [725, 262, 18, 12]]) K.addBox('roof:mid', x, 18, z, l, w, 3, 0.25);
+    for (const [x, z, l, w] of [[462, 541, 46, 24], [450, 574, 48, 22], [428, 601, 50, 16]]) { const p = K.rectPoly(x, z, l, w, 0.35); K.addWalls('f:shed', p, 0, 7); K.addCap('roof:light', p, 7); K.addParapet('trim:grey', p, 7, 0.6, 0.3); }
+    PODIUM_SLABS.forEach(([x, z], i) => block(K, x, z, 68, 15, 0.576, 7, 10 + i % 3, ['cityW', 'city'][i % 2]));
+    // The middle bays of the train sheds are roofed in grey translucent sheet.
+    for (const [a, b, c, d] of TRAIN_SHEDS) { const on = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; K.addPrism('roof:mid', [on(a, d, 0.36), on(b, c, 0.36), on(b, c, 0.67), on(a, d, 0.67)], 9, 9.25, 'roof:mid'); }
     for (const p of [LAWN_N, LAWN_S]) kerb(K, ringOf(p));
     kerb(K, AVENUE.slice(0, 13)); kerb(K, [...AVENUE.slice(17)]);
     for (const p of STRIPS) { K.addPrism('curb', p, 0, 0.2); K.addPrism('garden', K.insetPoly(p, 0.5), 0.2, 0.9); }
@@ -230,8 +305,14 @@ export default {
     const arc = (a0, a1) => Array.from({ length: 25 }, (_, i) => { const a = a0 + (a1 - a0) * i / 24; return [RONDO[0] + Math.cos(a) * RONDO_R, RONDO[1] + Math.sin(a) * RONDO_R]; });
     kerb(K, arc(-2.2, -0.12)); kerb(K, arc(0.85, 2.95));
   },
-  clear: [LAWN_N, LAWN_S, MEADOW, WEST_MARSH, EAST_MARSH, [gateAt(-15, -14), gateAt(14, -14), gateAt(14, -80), gateAt(-15, -80)], disc(-451, 113, 1), disc(-432, 151, 1), disc(...RONDO, RONDO_R + 1)],
+  clearCity: [HOUSING, EAST_CITY],
+  clear: [BANKS, LAWN_N, LAWN_S, MEADOW, WEST_MARSH, EAST_MARSH, [gateAt(-15, -14), gateAt(14, -14), gateAt(14, -80), gateAt(-15, -80)], disc(-451, 113, 1), disc(-432, 151, 1), disc(...RONDO, RONDO_R + 1)],
   plant(G) {
+    G.area('west belts', (A) => WEST_BELTS.forEach((p, i) => A.fill(p, i ? 6 : 7, [['camphor', 5], ['metasequoia', 1], ['shrub', 2]], { s: 0.85 })));
+    G.area('west housing', (A) => A.fill(HOUSING, 19, [['camphor', 4], ['shrub', 1]], { s: 0.8 }));
+    G.area('福英路', (A) => { A.row([[395.5, 480], [416, 412], [446.5, 282], [474.5, 165], [512, 62], [560, -28], [617, -112], [728, -247]], 8, 'camphor', { s: 0.6 }); A.row([[409, 535], [441, 420], [470, 290], [499, 172], [508, 130]], 8, 'camphor', { s: 0.85 }); A.row([[543, 60], [583, -15], [640, -100]], 8, 'camphor', { s: 0.85 }); A.row([[675, -145], [752, -240]], 8, 'camphor', { s: 0.85 }); });
+    G.area('ponds', (A) => { for (const p of PONDS) A.row(A.insetPoly(p, -5), 9, ['willow', 'camphor', 'shrub'], { s: 0.8 }); for (const p of FIELDS.slice(0, 2)) A.fill(p, 22, 'shrub', { s: 0.7 }); });
+    G.area('east blocks', (A) => { for (const p of [[[440, 420], [760, 560], [760, 740], [440, 740]], [[570, 240], [660, 250], [760, 310], [760, 470], [560, 430]]]) A.fill(p, 17, [['camphor', 3], ['shrub', 1]], { s: 0.8 }); });
     G.area('gym lawns', (A) => { for (const [x, z] of [[32, 469.5], [38.5, 472], [45, 473], [51, 475], [57, 477], [63, 478.5], [69, 480], [75, 481.5], [23, 499.5], [29.5, 501], [36, 503.5], [42, 505], [48, 507], [54, 508.5], [60, 511], [66, 513]]) A.put('camphor', x, z, 0.42); A.fill([[30, 536], [58, 545], [47, 568], [24, 547]], 6, [['cherry', 2], ['camphor', 1]], { s: 0.6 }); });
     GYM_WOODS.forEach((p, i) => G.area('gym wood ' + i, (A) => A.fill(p, 6.5, [['camphor', 5], ['metasequoia', 1], ['shrub', 2]], { s: 0.92 })));
     G.area('avenue', (A) => { A.row([[122, 408], [114, 450], [104, 490], [97, 530]], 7, 'camphor', { off: -2, s: 0.8 }); });
