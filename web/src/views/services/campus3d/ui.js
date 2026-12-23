@@ -152,6 +152,12 @@ export function buildCampusUI(root, opts) {
   e39.setAttribute("d", "M13 4.5a1.5 1.5 0 1 0 0 .01M10 21l2-6-2.5-2.5L11 8l3 3 3 1M9.5 12.5 7 15");
   e38.appendChild(e39);
   e37.appendChild(document.createTextNode("\u5b9e\u5730\u770b\u770b"));
+  const infoRide = document.createElement("button");
+  infoRide.setAttribute("class", "pill");
+  infoRide.setAttribute("id", "infoRide");
+  infoRide.setAttribute("hidden", "");
+  e33.appendChild(infoRide);
+  infoRide.appendChild(document.createTextNode("乘坐"));
   const e40 = document.createElement("div");
   e40.setAttribute("class", "facts");
   e40.setAttribute("id", "infoFacts");
