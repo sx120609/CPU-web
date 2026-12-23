@@ -4,10 +4,10 @@
   "status": "in_progress",
   "scope": "All model buildings and source roads, plus footpaths, waters and sports areas. No category is marked complete by unit-test success.",
   "counts": {
-    "modelBuildings": 109,
-    "roads": 174,
-    "footpaths": 67,
-    "waters": 14,
+    "modelBuildings": 138,
+    "roads": 196,
+    "footpaths": 95,
+    "waters": 16,
     "sports": 35
   },
   "limitations": [
@@ -25,14 +25,14 @@
       "osmWay": 548293595,
       "sourceLink": "https://www.openstreetmap.org/way/548293595",
       "modelCenter": [
-        -163.24,
-        -50.68
+        -164.82,
+        -44.86
       ],
       "modelBounds": [
         -228.2,
-        -101.1,
-        -102.2,
-        7.4
+        -102.19,
+        -105.24,
+        7.98
       ],
       "modelFloorCount": 7,
       "osmFloorCount": 7,
@@ -53,14 +53,14 @@
       "osmWay": 548473491,
       "sourceLink": "https://www.openstreetmap.org/way/548473491",
       "modelCenter": [
-        -238.99,
-        -78.23
+        -240.47,
+        -73.15
       ],
       "modelBounds": [
-        -269.2,
-        -105.2,
-        -211.6,
-        -60.1
+        -269,
+        -94,
+        -213,
+        -59
       ],
       "modelFloorCount": 3,
       "osmFloorCount": 3,
@@ -81,14 +81,14 @@
       "osmWay": 548931191,
       "sourceLink": "https://www.openstreetmap.org/way/548931191",
       "modelCenter": [
-        -496.75,
-        86.1
+        -499.5,
+        95
       ],
       "modelBounds": [
-        -534.4,
-        73,
-        -459.1,
-        99.2
+        -540,
+        87,
+        -459,
+        103
       ],
       "modelFloorCount": 7,
       "osmFloorCount": null,
@@ -109,14 +109,14 @@
       "osmWay": 548931192,
       "sourceLink": "https://www.openstreetmap.org/way/548931192",
       "modelCenter": [
-        -501.32,
-        153.88
+        -500.54,
+        154.62
       ],
       "modelBounds": [
-        -537.6,
-        112.7,
-        -441.7,
-        193.2
+        -536.52,
+        113.3,
+        -451.5,
+        194.13
       ],
       "modelFloorCount": 2,
       "osmFloorCount": null,
@@ -161,18 +161,18 @@
       "key": "osm-way-553455385",
       "name": "综合门诊楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553455385,
       "sourceLink": "https://www.openstreetmap.org/way/553455385",
       "modelCenter": [
-        435.25,
-        46.1
+        434.75,
+        49.5
       ],
       "modelBounds": [
-        408.8,
-        39,
-        461.7,
-        53.2
+        408.5,
+        45,
+        461,
+        54
       ],
       "modelFloorCount": 3,
       "osmFloorCount": null,
@@ -189,18 +189,18 @@
       "key": "osm-way-553455386",
       "name": "后勤保卫楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553455386,
       "sourceLink": "https://www.openstreetmap.org/way/553455386",
       "modelCenter": [
-        445.57,
-        14.7
+        445.25,
+        17.5
       ],
       "modelBounds": [
-        416.4,
-        7.6,
-        474.7,
-        21.8
+        416.5,
+        13,
+        474,
+        22
       ],
       "modelFloorCount": 3,
       "osmFloorCount": null,
@@ -217,18 +217,18 @@
       "key": "osm-way-553455387",
       "name": "学生第二食堂",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553455387,
       "sourceLink": "https://www.openstreetmap.org/way/553455387",
       "modelCenter": [
-        236.28,
-        -14.83
+        235.38,
+        -9.88
       ],
       "modelBounds": [
-        189.4,
-        -54.1,
-        282.7,
-        24.6
+        189.5,
+        -43.5,
+        278,
+        24.5
       ],
       "modelFloorCount": 4,
       "osmFloorCount": null,
@@ -245,17 +245,17 @@
       "key": "osm-way-553455388",
       "name": "学生第一食堂",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553455388,
       "sourceLink": "https://www.openstreetmap.org/way/553455388",
       "modelCenter": [
-        181.64,
-        79.82
+        179.23,
+        85.07
       ],
       "modelBounds": [
         128.3,
-        44,
-        233.3,
+        53,
+        228.5,
         118.2
       ],
       "modelFloorCount": 4,
@@ -333,14 +333,14 @@
       "osmWay": 553656876,
       "sourceLink": "https://www.openstreetmap.org/way/553656876",
       "modelCenter": [
-        144.9,
-        -328.19
+        145,
+        -322.76
       ],
       "modelBounds": [
-        80.4,
-        -343.4,
-        213.5,
-        -312
+        78.6,
+        -333,
+        217,
+        -311.5
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -365,14 +365,14 @@
       "osmWay": 553656877,
       "sourceLink": "https://www.openstreetmap.org/way/553656877",
       "modelCenter": [
-        120.79,
-        -245.3
+        124.4,
+        -239.42
       ],
       "modelBounds": [
-        39.6,
-        -266.6,
-        187.4,
-        -211.7
+        36,
+        -256.5,
+        187,
+        -211
       ],
       "modelFloorCount": 8,
       "osmFloorCount": null,
@@ -393,14 +393,14 @@
       "osmWay": 553656878,
       "sourceLink": "https://www.openstreetmap.org/way/553656878",
       "modelCenter": [
-        88.3,
-        -191.49
+        85.72,
+        -187.12
       ],
       "modelBounds": [
-        43.8,
-        -213.9,
-        132.4,
-        -169.1
+        41.5,
+        -205.5,
+        131.5,
+        -169.5
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -421,14 +421,14 @@
       "osmWay": 553656879,
       "sourceLink": "https://www.openstreetmap.org/way/553656879",
       "modelCenter": [
-        67.49,
-        -146.17
+        66.37,
+        -141.2
       ],
       "modelBounds": [
-        27.4,
-        -174.5,
-        105.4,
-        -117.7
+        27.9,
+        -164,
+        104,
+        -118
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -449,14 +449,14 @@
       "osmWay": 553656880,
       "sourceLink": "https://www.openstreetmap.org/way/553656880",
       "modelCenter": [
-        41.14,
-        -104.89
+        38.71,
+        -99.99
       ],
       "modelBounds": [
-        6,
-        -134.4,
-        74.3,
-        -75
+        5.5,
+        -125,
+        71.3,
+        -74.5
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -477,14 +477,14 @@
       "osmWay": 553656881,
       "sourceLink": "https://www.openstreetmap.org/way/553656881",
       "modelCenter": [
-        -335.96,
-        -337.83
+        -335,
+        -334.75
       ],
       "modelBounds": [
-        -353.1,
-        -348,
-        -318.8,
-        -327.7
+        -351,
+        -341.5,
+        -319,
+        -328
       ],
       "modelFloorCount": 2,
       "osmFloorCount": null,
@@ -568,13 +568,13 @@
       "osmWay": 553656884,
       "sourceLink": "https://www.openstreetmap.org/way/553656884",
       "modelCenter": [
-        -345.38,
-        -214.91
+        -345.81,
+        -210.39
       ],
       "modelBounds": [
-        -388.9,
-        -231.4,
-        -297.9,
+        -388.5,
+        -222,
+        -300,
         -198.5
       ],
       "modelFloorCount": 6,
@@ -596,14 +596,14 @@
       "osmWay": 553656885,
       "sourceLink": "https://www.openstreetmap.org/way/553656885",
       "modelCenter": [
-        -363.25,
-        -162.47
+        -367.21,
+        -158.63
       ],
       "modelBounds": [
-        -413.6,
-        -186,
-        -316.9,
-        -137.7
+        -417.5,
+        -181,
+        -317.7,
+        -136
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -624,14 +624,14 @@
       "osmWay": 553656886,
       "sourceLink": "https://www.openstreetmap.org/way/553656886",
       "modelCenter": [
-        -374.68,
-        -120.51
+        -376.01,
+        -113.44
       ],
       "modelBounds": [
-        -430.8,
-        -132.2,
+        -433,
+        -124,
         -321,
-        -108.7
+        -103
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -652,14 +652,14 @@
       "osmWay": 553656887,
       "sourceLink": "https://www.openstreetmap.org/way/553656887",
       "modelCenter": [
-        -393.58,
-        -73.89
+        -396.69,
+        -66.39
       ],
       "modelBounds": [
-        -445.5,
-        -87.8,
-        -332.1,
-        -53.6
+        -442,
+        -79,
+        -351,
+        -48
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -680,14 +680,14 @@
       "osmWay": 553656892,
       "sourceLink": "https://www.openstreetmap.org/way/553656892",
       "modelCenter": [
-        -79.31,
-        100.21
+        -85.29,
+        105.71
       ],
       "modelBounds": [
-        -105.98,
-        74.45,
-        -52.64,
-        125.97
+        -107.5,
+        85,
+        -62.7,
+        124.5
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -708,14 +708,14 @@
       "osmWay": 553656893,
       "sourceLink": "https://www.openstreetmap.org/way/553656893",
       "modelCenter": [
-        -57.47,
-        51.6
+        -62.56,
+        60.76
       ],
       "modelBounds": [
-        -120,
-        0.6,
-        1.2,
-        99.9
+        -122.76,
+        13.6,
+        -5.36,
+        107.77
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -736,14 +736,14 @@
       "osmWay": 553656894,
       "sourceLink": "https://www.openstreetmap.org/way/553656894",
       "modelCenter": [
-        -19.39,
-        -13.24
+        -24.11,
+        -6.96
       ],
       "modelBounds": [
-        -71.8,
-        -60.1,
-        33,
-        33.6
+        -72.37,
+        -52.7,
+        25.12,
+        36.41
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -764,14 +764,14 @@
       "osmWay": 553656895,
       "sourceLink": "https://www.openstreetmap.org/way/553656895",
       "modelCenter": [
-        -115.34,
-        142.23
+        -123.27,
+        145.91
       ],
       "modelBounds": [
         -173.2,
-        81.8,
-        -59.1,
-        191.7
+        93.11,
+        -71.82,
+        191.53
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -792,14 +792,14 @@
       "osmWay": 553656896,
       "sourceLink": "https://www.openstreetmap.org/way/553656896",
       "modelCenter": [
-        -161.35,
-        205.55
+        -163.36,
+        210.63
       ],
       "modelBounds": [
-        -215.3,
-        156.9,
-        -107.4,
-        254.2
+        -213.78,
+        167,
+        -112.95,
+        254.27
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -849,17 +849,17 @@
       "key": "osm-way-553917104",
       "name": "文思苑9号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917104,
       "sourceLink": "https://www.openstreetmap.org/way/553917104",
       "modelCenter": [
-        377.14,
-        -324.54
+        376.04,
+        -316.91
       ],
       "modelBounds": [
-        348.3,
-        -337.8,
-        410,
+        348.5,
+        -327.5,
+        409.1,
         -303.3
       ],
       "modelFloorCount": 7,
@@ -877,16 +877,16 @@
       "key": "osm-way-553917109",
       "name": "文思苑10号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917109,
       "sourceLink": "https://www.openstreetmap.org/way/553917109",
       "modelCenter": [
-        467.42,
-        -324.29
+        467.21,
+        -316.34
       ],
       "modelBounds": [
-        431.4,
-        -337.3,
+        425.5,
+        -327,
         505.5,
         -302.3
       ],
@@ -905,17 +905,17 @@
       "key": "osm-way-553917112",
       "name": "文思苑5号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917112,
       "sourceLink": "https://www.openstreetmap.org/way/553917112",
       "modelCenter": [
-        350.2,
-        -283.31
+        348.56,
+        -276.12
       ],
       "modelBounds": [
         320.6,
-        -295.1,
-        383.7,
+        -286,
+        382.6,
         -263
       ],
       "modelFloorCount": 7,
@@ -933,18 +933,18 @@
       "key": "osm-way-553917117",
       "name": "文思苑6号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917117,
       "sourceLink": "https://www.openstreetmap.org/way/553917117",
       "modelCenter": [
-        409.19,
-        -286.78
+        409.72,
+        -279.58
       ],
       "modelBounds": [
-        391.8,
-        -295,
-        428.2,
-        -278.4
+        391.5,
+        -286,
+        428.6,
+        -273
       ],
       "modelFloorCount": 7,
       "osmFloorCount": null,
@@ -961,18 +961,18 @@
       "key": "osm-way-553917122",
       "name": "文思苑7号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917122,
       "sourceLink": "https://www.openstreetmap.org/way/553917122",
       "modelCenter": [
-        458.88,
-        -280.48
+        457.21,
+        -272.83
       ],
       "modelBounds": [
-        441.1,
-        -288.7,
-        478.5,
-        -272
+        437,
+        -279.5,
+        478.1,
+        -266
       ],
       "modelFloorCount": 7,
       "osmFloorCount": null,
@@ -989,18 +989,18 @@
       "key": "osm-way-553917125",
       "name": "文思苑8号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917125,
       "sourceLink": "https://www.openstreetmap.org/way/553917125",
       "modelCenter": [
-        516.37,
-        -275.48
+        513.36,
+        -268.62
       ],
       "modelBounds": [
-        486.6,
-        -288.5,
-        540.2,
-        -253.9
+        481.5,
+        -279.5,
+        540.6,
+        -254
       ],
       "modelFloorCount": 7,
       "osmFloorCount": null,
@@ -1017,17 +1017,17 @@
       "key": "osm-way-553917130",
       "name": "文思苑4号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917130,
       "sourceLink": "https://www.openstreetmap.org/way/553917130",
       "modelCenter": [
-        507.05,
-        -225.65
+        504.04,
+        -224.37
       ],
       "modelBounds": [
-        489.2,
-        -240.3,
-        524.8,
+        484.5,
+        -239,
+        523.6,
         -201
       ],
       "modelFloorCount": 7,
@@ -1045,18 +1045,18 @@
       "key": "osm-way-553917133",
       "name": "文思苑3号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917133,
       "sourceLink": "https://www.openstreetmap.org/way/553917133",
       "modelCenter": [
-        458.86,
-        -228.79
+        457.67,
+        -229.35
       ],
       "modelBounds": [
-        442.4,
-        -236.8,
+        439,
+        -237,
         477.1,
-        -220.5
+        -221.5
       ],
       "modelFloorCount": 7,
       "osmFloorCount": null,
@@ -1073,18 +1073,18 @@
       "key": "osm-way-553917137",
       "name": "文思苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917137,
       "sourceLink": "https://www.openstreetmap.org/way/553917137",
       "modelCenter": [
-        399.51,
-        -244.15
+        398.22,
+        -237.55
       ],
       "modelBounds": [
-        373.9,
-        -253.3,
-        427.3,
-        -234.8
+        370,
+        -244,
+        427.1,
+        -231
       ],
       "modelFloorCount": 7,
       "osmFloorCount": null,
@@ -1101,18 +1101,18 @@
       "key": "osm-way-553917142",
       "name": "文思苑1号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917142,
       "sourceLink": "https://www.openstreetmap.org/way/553917142",
       "modelCenter": [
-        466.08,
-        -193.84
+        466.72,
+        -189.55
       ],
       "modelBounds": [
-        440.4,
-        -203.5,
-        494.4,
-        -184
+        440.5,
+        -196,
+        493.6,
+        -183
       ],
       "modelFloorCount": 7,
       "osmFloorCount": null,
@@ -1129,18 +1129,18 @@
       "key": "osm-way-553917146",
       "name": "文枢苑5号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917146,
       "sourceLink": "https://www.openstreetmap.org/way/553917146",
       "modelCenter": [
-        323.2,
-        -179.35
+        318,
+        -172.8
       ],
       "modelBounds": [
-        280.5,
-        -189.4,
-        359.3,
-        -167.4
+        276,
+        -180.5,
+        360,
+        -165
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1157,18 +1157,18 @@
       "key": "osm-way-553917151",
       "name": "文枢苑4号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917151,
       "sourceLink": "https://www.openstreetmap.org/way/553917151",
       "modelCenter": [
-        279.66,
-        -147.64
+        279.75,
+        -147.08
       ],
       "modelBounds": [
-        265.6,
-        -167.8,
-        297.7,
-        -136.3
+        265,
+        -163.4,
+        298,
+        -135.4
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1185,18 +1185,18 @@
       "key": "osm-way-553917155",
       "name": "文枢苑6号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917155,
       "sourceLink": "https://www.openstreetmap.org/way/553917155",
       "modelCenter": [
-        335.46,
-        -136.53
+        335.66,
+        -132.93
       ],
       "modelBounds": [
-        314,
-        -150.3,
-        358.3,
-        -121.9
+        313.5,
+        -139.4,
+        358,
+        -126.4
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1213,18 +1213,18 @@
       "key": "osm-way-553917159",
       "name": "文枢苑3号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917159,
       "sourceLink": "https://www.openstreetmap.org/way/553917159",
       "modelCenter": [
-        261.24,
-        -109.04
+        260.88,
+        -108.66
       ],
       "modelBounds": [
-        247.1,
-        -129.7,
-        278.7,
-        -96.8
+        247,
+        -125.5,
+        278,
+        -96.4
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1241,18 +1241,18 @@
       "key": "osm-way-553917163",
       "name": "文枢苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917163,
       "sourceLink": "https://www.openstreetmap.org/way/553917163",
       "modelCenter": [
-        262.85,
-        -66.93
+        260.61,
+        -66.13
       ],
       "modelBounds": [
-        228.2,
-        -92.4,
-        304.2,
-        -51.7
+        228.5,
+        -86.5,
+        304,
+        -51.2
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1269,18 +1269,18 @@
       "key": "osm-way-553917168",
       "name": "文枢苑1号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917168,
       "sourceLink": "https://www.openstreetmap.org/way/553917168",
       "modelCenter": [
-        311.1,
-        -98.86
+        311.34,
+        -95.07
       ],
       "modelBounds": [
         297,
-        -108.1,
-        325.7,
-        -89.5
+        -100.4,
+        326,
+        -89.6
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1297,18 +1297,18 @@
       "key": "osm-way-553917172",
       "name": "文昌苑5号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917172,
       "sourceLink": "https://www.openstreetmap.org/way/553917172",
       "modelCenter": [
-        366.66,
-        -29.49
+        370.62,
+        -28.39
       ],
       "modelBounds": [
         326.6,
-        -46.3,
-        403.9,
-        -16.1
+        -42,
+        403.8,
+        -16.4
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1325,18 +1325,18 @@
       "key": "osm-way-553917177",
       "name": "文昌苑6号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917177,
       "sourceLink": "https://www.openstreetmap.org/way/553917177",
       "modelCenter": [
-        354.27,
-        -70.73
+        354.3,
+        -67.4
       ],
       "modelBounds": [
-        329.3,
-        -79.6,
-        379,
-        -61.7
+        330,
+        -72.4,
+        378.6,
+        -62.4
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1353,18 +1353,18 @@
       "key": "osm-way-553917181",
       "name": "文昌苑4号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917181,
       "sourceLink": "https://www.openstreetmap.org/way/553917181",
       "modelCenter": [
-        409.08,
-        -69.58
+        410.45,
+        -68.54
       ],
       "modelBounds": [
-        393.3,
-        -86.4,
-        424.1,
-        -57.6
+        393.4,
+        -82.4,
+        424,
+        -57.8
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1381,18 +1381,18 @@
       "key": "osm-way-553917184",
       "name": "文昌苑1号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917184,
       "sourceLink": "https://www.openstreetmap.org/way/553917184",
       "modelCenter": [
-        383.55,
-        -114.33
+        383.4,
+        -110.51
       ],
       "modelBounds": [
-        366.6,
-        -124.1,
-        399.9,
-        -104.3
+        367,
+        -116.4,
+        399.8,
+        -104.6
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1409,18 +1409,18 @@
       "key": "osm-way-553917189",
       "name": "文昌苑3号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917189,
       "sourceLink": "https://www.openstreetmap.org/way/553917189",
       "modelCenter": [
-        430.66,
-        -109.63
+        431.71,
+        -108.58
       ],
       "modelBounds": [
-        415.1,
-        -126,
-        445.2,
-        -98
+        415,
+        -121.6,
+        445.4,
+        -98.2
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1437,18 +1437,18 @@
       "key": "osm-way-553917192",
       "name": "文昌苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 553917192,
       "sourceLink": "https://www.openstreetmap.org/way/553917192",
       "modelCenter": [
-        420.31,
-        -148.15
+        421.36,
+        -144.55
       ],
       "modelBounds": [
-        379.2,
-        -160.5,
-        461.1,
-        -135.2
+        379.4,
+        -152.4,
+        461,
+        -136
       ],
       "modelFloorCount": 6,
       "osmFloorCount": null,
@@ -1493,20 +1493,20 @@
       "key": "osm-way-554190433",
       "name": "(未命名)",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190433,
       "sourceLink": "https://www.openstreetmap.org/way/554190433",
       "modelCenter": [
-        300.66,
-        108.89
+        301.03,
+        113.43
       ],
       "modelBounds": [
-        256.4,
-        89.5,
-        333.9,
-        134.9
+        257.6,
+        94,
+        333.6,
+        138
       ],
-      "modelFloorCount": 5,
+      "modelFloorCount": 3,
       "osmFloorCount": null,
       "geometryBuilder": "generic",
       "coveredConnection": null,
@@ -1521,18 +1521,18 @@
       "key": "osm-way-554190434",
       "name": "文萃苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190434,
       "sourceLink": "https://www.openstreetmap.org/way/554190434",
       "modelCenter": [
-        307.01,
-        156.45
+        306.87,
+        158.6
       ],
       "modelBounds": [
-        283.9,
-        142.5,
-        332.3,
-        168.8
+        286,
+        148,
+        330,
+        168
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1549,18 +1549,18 @@
       "key": "osm-way-554190435",
       "name": "文萃苑1号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190435,
       "sourceLink": "https://www.openstreetmap.org/way/554190435",
       "modelCenter": [
-        254.87,
-        165.04
+        253.16,
+        168.16
       ],
       "modelBounds": [
-        231.7,
-        151.5,
-        278.8,
-        176.9
+        233.7,
+        158,
+        275,
+        177
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1577,18 +1577,18 @@
       "key": "osm-way-554190436",
       "name": "文萃苑6号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190436,
       "sourceLink": "https://www.openstreetmap.org/way/554190436",
       "modelCenter": [
-        241.28,
-        200.99
+        237.4,
+        204.44
       ],
       "modelBounds": [
-        216.8,
-        187.3,
-        266.6,
-        213
+        218,
+        194,
+        261,
+        212.7
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1605,18 +1605,18 @@
       "key": "osm-way-554190437",
       "name": "文萃苑3号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190437,
       "sourceLink": "https://www.openstreetmap.org/way/554190437",
       "modelCenter": [
-        307.81,
-        192.67
+        309.71,
+        192.54
       ],
       "modelBounds": [
-        290.9,
-        176.1,
-        323.4,
-        204.5
+        291.5,
+        177.3,
+        323.7,
+        204
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1633,18 +1633,18 @@
       "key": "osm-way-554190438",
       "name": "文萃苑4号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190438,
       "sourceLink": "https://www.openstreetmap.org/way/554190438",
       "modelCenter": [
-        286.96,
-        235.79
+        291.24,
+        236.61
       ],
       "modelBounds": [
-        256.2,
-        215.7,
-        317.4,
-        250.5
+        257,
+        218.3,
+        317.5,
+        250
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1661,18 +1661,18 @@
       "key": "osm-way-554190440",
       "name": "文萃苑5号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190440,
       "sourceLink": "https://www.openstreetmap.org/way/554190440",
       "modelCenter": [
-        225.87,
-        237.7
+        223.85,
+        240.47
       ],
       "modelBounds": [
-        202.5,
-        222.5,
-        249.6,
-        249.4
+        204,
+        230,
+        246,
+        249.3
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1689,18 +1689,18 @@
       "key": "osm-way-554190443",
       "name": "文轩苑8号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190443,
       "sourceLink": "https://www.openstreetmap.org/way/554190443",
       "modelCenter": [
-        191.91,
-        151.97
+        190.6,
+        156.42
       ],
       "modelBounds": [
-        174.1,
-        138,
-        208.5,
-        167.5
+        174,
+        146.6,
+        205,
+        167
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1717,17 +1717,17 @@
       "key": "osm-way-554190446",
       "name": "文轩苑7号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190446,
       "sourceLink": "https://www.openstreetmap.org/way/554190446",
       "modelCenter": [
-        158.63,
-        130.58
+        158.14,
+        134.52
       ],
       "modelBounds": [
-        144.7,
-        119.2,
-        172.8,
+        145,
+        128,
+        172,
         140
       ],
       "modelFloorCount": 5,
@@ -1745,18 +1745,18 @@
       "key": "osm-way-554190449",
       "name": "文轩苑6号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190449,
       "sourceLink": "https://www.openstreetmap.org/way/554190449",
       "modelCenter": [
-        118.98,
-        113.04
+        115.7,
+        117.33
       ],
       "modelBounds": [
-        90.4,
-        99.1,
-        146.8,
-        130.6
+        90.39,
+        105.53,
+        142,
+        129.47
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1773,18 +1773,18 @@
       "key": "osm-way-554190452",
       "name": "文轩苑5号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190452,
       "sourceLink": "https://www.openstreetmap.org/way/554190452",
       "modelCenter": [
-        101.52,
-        149.03
+        97.45,
+        154.35
       ],
       "modelBounds": [
-        61.7,
-        135.1,
-        136.3,
-        165.9
+        62.19,
+        141.73,
+        134.6,
+        165.67
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1801,18 +1801,18 @@
       "key": "osm-way-554190456",
       "name": "文轩苑4号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190456,
       "sourceLink": "https://www.openstreetmap.org/way/554190456",
       "modelCenter": [
-        87.06,
-        188.78
+        86.46,
+        188.9
       ],
       "modelBounds": [
         72,
-        177.3,
-        104,
-        198.9
+        181.5,
+        101,
+        195
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1829,18 +1829,18 @@
       "key": "osm-way-554190458",
       "name": "文轩苑3号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190458,
       "sourceLink": "https://www.openstreetmap.org/way/554190458",
       "modelCenter": [
-        116.03,
-        202.33
+        115.71,
+        206.49
       ],
       "modelBounds": [
-        101.5,
-        190.6,
-        131.8,
-        212.3
+        102,
+        200,
+        130,
+        212
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1857,18 +1857,18 @@
       "key": "osm-way-554190461",
       "name": "文轩苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190461,
       "sourceLink": "https://www.openstreetmap.org/way/554190461",
       "modelCenter": [
-        154.09,
-        218.82
+        156.51,
+        219.66
       ],
       "modelBounds": [
-        129.8,
-        200.1,
-        176.1,
-        230.5
+        130,
+        203.5,
+        176,
+        231
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1885,18 +1885,18 @@
       "key": "osm-way-554190462",
       "name": "文轩苑1号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190462,
       "sourceLink": "https://www.openstreetmap.org/way/554190462",
       "modelCenter": [
-        170.15,
-        187.87
+        169.54,
+        192.99
       ],
       "modelBounds": [
-        143.6,
-        173.9,
-        193.4,
-        204.2
+        144,
+        182.5,
+        193,
+        204
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1913,17 +1913,17 @@
       "key": "osm-way-554190463",
       "name": "文菁苑6号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190463,
       "sourceLink": "https://www.openstreetmap.org/way/554190463",
       "modelCenter": [
-        44.06,
-        224.39
+        41.75,
+        228.77
       ],
       "modelBounds": [
-        27.6,
-        212.5,
-        61,
+        28,
+        222,
+        56,
         234.5
       ],
       "modelFloorCount": 5,
@@ -1941,18 +1941,18 @@
       "key": "osm-way-554190464",
       "name": "文菁苑7号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190464,
       "sourceLink": "https://www.openstreetmap.org/way/554190464",
       "modelCenter": [
-        72.95,
-        242.69
+        71.67,
+        246.94
       ],
       "modelBounds": [
-        56.7,
-        231.1,
-        89.9,
-        252.2
+        57,
+        240.3,
+        87,
+        252.5
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -1969,17 +1969,17 @@
       "key": "osm-way-554190465",
       "name": "文菁苑8号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190465,
       "sourceLink": "https://www.openstreetmap.org/way/554190465",
       "modelCenter": [
-        102.85,
-        262.17
+        100.12,
+        265.94
       ],
       "modelBounds": [
-        85.5,
-        250.5,
-        119,
+        86,
+        259.2,
+        115,
         271.5
       ],
       "modelFloorCount": 5,
@@ -1997,17 +1997,17 @@
       "key": "osm-way-554190466",
       "name": "文菁苑9号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190466,
       "sourceLink": "https://www.openstreetmap.org/way/554190466",
       "modelCenter": [
-        94.26,
-        308.61
+        91.81,
+        313.2
       ],
       "modelBounds": [
-        67.4,
-        292.3,
-        118.4,
+        67.5,
+        301.2,
+        113,
         327.8
       ],
       "modelFloorCount": 5,
@@ -2025,18 +2025,18 @@
       "key": "osm-way-554190467",
       "name": "(未命名)",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190467,
       "sourceLink": "https://www.openstreetmap.org/way/554190467",
       "modelCenter": [
-        117.28,
-        282.87
+        115.82,
+        288.01
       ],
       "modelBounds": [
-        108.8,
-        253.1,
-        122.2,
-        306.3
+        109.5,
+        271.3,
+        121.5,
+        306
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2053,18 +2053,18 @@
       "key": "osm-way-554190468",
       "name": "文菁苑1号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190468,
       "sourceLink": "https://www.openstreetmap.org/way/554190468",
       "modelCenter": [
-        80.06,
-        348.02
+        78.08,
+        353.43
       ],
       "modelBounds": [
-        52.3,
-        333.7,
-        104.1,
-        365.2
+        53,
+        343,
+        100,
+        365
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2081,18 +2081,18 @@
       "key": "osm-way-554190469",
       "name": "文菁苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190469,
       "sourceLink": "https://www.openstreetmap.org/way/554190469",
       "modelCenter": [
-        29.21,
-        343.53
+        26.81,
+        347.62
       ],
       "modelBounds": [
-        12.7,
-        331.2,
-        44.2,
-        353.1
+        13,
+        340.9,
+        41,
+        353.3
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2109,17 +2109,17 @@
       "key": "osm-way-554190470",
       "name": "文菁苑3号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190470,
       "sourceLink": "https://www.openstreetmap.org/way/554190470",
       "modelCenter": [
-        -4.84,
-        325.68
+        -7.74,
+        326.18
       ],
       "modelBounds": [
-        -25.3,
-        300.3,
-        15.9,
+        -25.01,
+        304.16,
+        12,
         341
       ],
       "modelFloorCount": 5,
@@ -2137,17 +2137,17 @@
       "key": "osm-way-554190471",
       "name": "文菁苑4号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190471,
       "sourceLink": "https://www.openstreetmap.org/way/554190471",
       "modelCenter": [
-        19.47,
-        292.83
+        16.11,
+        293.45
       ],
       "modelBounds": [
-        -10,
-        265.1,
-        49.3,
+        -9.61,
+        268.46,
+        48.4,
         311.6
       ],
       "modelFloorCount": 5,
@@ -2165,18 +2165,18 @@
       "key": "osm-way-554190473",
       "name": "文菁苑5号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190473,
       "sourceLink": "https://www.openstreetmap.org/way/554190473",
       "modelCenter": [
-        24.5,
-        254.47
+        21.12,
+        255.49
       ],
       "modelBounds": [
-        3.6,
-        229.4,
-        46.8,
-        269.3
+        4,
+        233.46,
+        42,
+        269.5
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2193,18 +2193,18 @@
       "key": "osm-way-554190474",
       "name": "文澜苑5号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190474,
       "sourceLink": "https://www.openstreetmap.org/way/554190474",
       "modelCenter": [
-        233.6,
-        358.45
+        230.68,
+        363.08
       ],
       "modelBounds": [
-        200.5,
-        344.9,
-        268.9,
-        373.8
+        202,
+        351.4,
+        261,
+        374.3
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2221,18 +2221,18 @@
       "key": "osm-way-554190475",
       "name": "文澜苑6号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190475,
       "sourceLink": "https://www.openstreetmap.org/way/554190475",
       "modelCenter": [
-        159.94,
-        365.43
+        157.33,
+        369.29
       ],
       "modelBounds": [
-        127.4,
-        351.3,
-        195.8,
-        377.6
+        128.5,
+        359,
+        194,
+        378
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2249,18 +2249,18 @@
       "key": "osm-way-554190476",
       "name": "文澜苑1号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190476,
       "sourceLink": "https://www.openstreetmap.org/way/554190476",
       "modelCenter": [
-        173.09,
-        328.48
+        167.86,
+        331.88
       ],
       "modelBounds": [
-        141.8,
-        312.8,
-        205.8,
-        340.2
+        143,
+        321,
+        199,
+        340
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2277,18 +2277,18 @@
       "key": "osm-way-554190477",
       "name": "文澜苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190477,
       "sourceLink": "https://www.openstreetmap.org/way/554190477",
       "modelCenter": [
-        180.1,
-        294.6
+        179.71,
+        299.02
       ],
       "modelBounds": [
-        155.2,
-        283.1,
-        203.6,
-        304.6
+        157,
+        292,
+        201,
+        304.8
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2305,18 +2305,18 @@
       "key": "osm-way-554190478",
       "name": "文澜苑2号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190478,
       "sourceLink": "https://www.openstreetmap.org/way/554190478",
       "modelCenter": [
-        223.22,
-        280.74
+        222.94,
+        285.41
       ],
       "modelBounds": [
-        201.5,
-        268.1,
-        243.5,
-        291.3
+        204,
+        278.7,
+        240,
+        291
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2333,18 +2333,18 @@
       "key": "osm-way-554190479",
       "name": "文澜苑3号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190479,
       "sourceLink": "https://www.openstreetmap.org/way/554190479",
       "modelCenter": [
-        275.19,
-        286.2
+        274.49,
+        290.9
       ],
       "modelBounds": [
-        247.7,
-        269.7,
-        302.4,
-        301.6
+        247.6,
+        278.7,
+        302,
+        302
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2361,18 +2361,18 @@
       "key": "osm-way-554190480",
       "name": "文澜苑4号楼",
       "category": "life",
-      "footprintSource": "osm",
+      "footprintSource": "sat",
       "osmWay": 554190480,
       "sourceLink": "https://www.openstreetmap.org/way/554190480",
       "modelCenter": [
-        268.19,
-        323.02
+        267.75,
+        328.1
       ],
       "modelBounds": [
-        241.2,
-        306.1,
-        294.8,
-        338.6
+        242,
+        315.5,
+        295,
+        339
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2402,7 +2402,7 @@
         -5.8,
         402.3
       ],
-      "modelFloorCount": 5,
+      "modelFloorCount": 2,
       "osmFloorCount": null,
       "geometryBuilder": "generic",
       "coveredConnection": null,
@@ -2421,14 +2421,14 @@
       "osmWay": 857774704,
       "sourceLink": "https://www.openstreetmap.org/way/857774704",
       "modelCenter": [
-        -333.37,
-        399.15
+        -325.37,
+        403.15
       ],
       "modelBounds": [
-        -399.2,
-        350.2,
-        -267.5,
-        448.2
+        -391.2,
+        354.2,
+        -259.5,
+        452.2
       ],
       "modelFloorCount": 2,
       "osmFloorCount": null,
@@ -2458,7 +2458,7 @@
         -285.4,
         549
       ],
-      "modelFloorCount": 2,
+      "modelFloorCount": 1,
       "osmFloorCount": null,
       "geometryBuilder": "generic",
       "coveredConnection": null,
@@ -2486,7 +2486,7 @@
         -299.3,
         635.5
       ],
-      "modelFloorCount": 2,
+      "modelFloorCount": 1,
       "osmFloorCount": null,
       "geometryBuilder": "generic",
       "coveredConnection": null,
@@ -2561,14 +2561,14 @@
       "osmWay": null,
       "sourceLink": null,
       "modelCenter": [
-        -170,
-        -595
+        -140.79,
+        -586.86
       ],
       "modelBounds": [
-        -265,
-        -702.5,
-        -75,
-        -487.5
+        -222.5,
+        -677,
+        -43.5,
+        -472.6
       ],
       "modelFloorCount": 5,
       "osmFloorCount": null,
@@ -2676,50 +2676,20 @@
     },
     {
       "key": "supplement-94",
-      "name": "科研区临时设施（2025影像）",
-      "category": "transit",
+      "name": "文正苑6、7号楼",
+      "category": "life",
       "footprintSource": "sat",
       "osmWay": null,
       "sourceLink": null,
       "modelCenter": [
-        -136.8,
-        -422.96
+        565.86,
+        -329.41
       ],
       "modelBounds": [
-        -157.99,
-        -451.07,
-        -118.45,
-        -398.2
-      ],
-      "modelFloorCount": 1,
-      "osmFloorCount": null,
-      "geometryBuilder": "generic",
-      "coveredConnection": null,
-      "spatialEvidence": "requires dated reference check",
-      "currentFootprintVerified": false,
-      "currentHeightVerified": false,
-      "currentFacadeVerified": false,
-      "entranceVerified": false,
-      "evidenceLinks": [
-        "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/identify?geometry=118.91%2C31.907&geometryType=esriGeometryPoint&sr=4326&layers=all&tolerance=1&mapExtent=118.9078%2C31.9064%2C118.9113%2C31.9085&imageDisplay=1600%2C1200%2C96&returnGeometry=false&f=pjson"
-      ]
-    },
-    {
-      "key": "supplement-95",
-      "name": "文正苑6、7号楼",
-      "category": "life",
-      "footprintSource": "sat-inferred",
-      "osmWay": null,
-      "sourceLink": null,
-      "modelCenter": [
-        561.64,
-        -343.41
-      ],
-      "modelBounds": [
-        514.57,
-        -386.03,
-        627.07,
-        -304.77
+        507,
+        -373,
+        637,
+        -293
       ],
       "modelFloorCount": 8,
       "osmFloorCount": null,
@@ -2742,6 +2712,18 @@
           "roof": 25.6,
           "top": 26.5,
           "dimensionsVerified": false
+        },
+        {
+          "role": "stair",
+          "roof": 25.6,
+          "top": 26.5,
+          "dimensionsVerified": false
+        },
+        {
+          "role": "wing",
+          "roof": 4.5,
+          "top": 5.05,
+          "dimensionsVerified": false
         }
       ],
       "coveredConnection": null,
@@ -2757,7 +2739,7 @@
       ]
     },
     {
-      "key": "supplement-96",
+      "key": "supplement-95",
       "name": "文华苑1号楼",
       "category": "life",
       "footprintSource": "sat",
@@ -2785,7 +2767,7 @@
       "evidenceLinks": []
     },
     {
-      "key": "supplement-97",
+      "key": "supplement-96",
       "name": "文华苑2号楼",
       "category": "life",
       "footprintSource": "sat",
@@ -2813,7 +2795,7 @@
       "evidenceLinks": []
     },
     {
-      "key": "supplement-98",
+      "key": "supplement-97",
       "name": "文华苑3号楼",
       "category": "life",
       "footprintSource": "sat",
@@ -2841,7 +2823,7 @@
       "evidenceLinks": []
     },
     {
-      "key": "supplement-99",
+      "key": "supplement-98",
       "name": "文正苑4号楼",
       "category": "life",
       "footprintSource": "sat",
@@ -2869,7 +2851,7 @@
       "evidenceLinks": []
     },
     {
-      "key": "supplement-100",
+      "key": "supplement-99",
       "name": "文正苑5号楼",
       "category": "life",
       "footprintSource": "sat",
@@ -2897,7 +2879,7 @@
       "evidenceLinks": []
     },
     {
-      "key": "supplement-101",
+      "key": "supplement-100",
       "name": "大学生活动中心",
       "category": "life",
       "footprintSource": "notice+map",
@@ -2930,119 +2912,7 @@
       ]
     },
     {
-      "key": "supplement-102",
-      "name": "(未命名)",
-      "category": "transit",
-      "footprintSource": "sat",
-      "osmWay": null,
-      "sourceLink": null,
-      "modelCenter": [
-        566,
-        -499
-      ],
-      "modelBounds": [
-        549.5,
-        -502.5,
-        582.5,
-        -495.5
-      ],
-      "modelFloorCount": 1,
-      "osmFloorCount": null,
-      "geometryBuilder": "generic",
-      "coveredConnection": null,
-      "spatialEvidence": "requires dated reference check",
-      "currentFootprintVerified": false,
-      "currentHeightVerified": false,
-      "currentFacadeVerified": false,
-      "entranceVerified": false,
-      "evidenceLinks": []
-    },
-    {
-      "key": "supplement-103",
-      "name": "(未命名)",
-      "category": "transit",
-      "footprintSource": "sat",
-      "osmWay": null,
-      "sourceLink": null,
-      "modelCenter": [
-        566,
-        -480
-      ],
-      "modelBounds": [
-        549.5,
-        -483.5,
-        582.5,
-        -476.5
-      ],
-      "modelFloorCount": 1,
-      "osmFloorCount": null,
-      "geometryBuilder": "generic",
-      "coveredConnection": null,
-      "spatialEvidence": "requires dated reference check",
-      "currentFootprintVerified": false,
-      "currentHeightVerified": false,
-      "currentFacadeVerified": false,
-      "entranceVerified": false,
-      "evidenceLinks": []
-    },
-    {
-      "key": "supplement-104",
-      "name": "(未命名)",
-      "category": "transit",
-      "footprintSource": "sat",
-      "osmWay": null,
-      "sourceLink": null,
-      "modelCenter": [
-        566,
-        -460
-      ],
-      "modelBounds": [
-        549.5,
-        -463.5,
-        582.5,
-        -456.5
-      ],
-      "modelFloorCount": 1,
-      "osmFloorCount": null,
-      "geometryBuilder": "generic",
-      "coveredConnection": null,
-      "spatialEvidence": "requires dated reference check",
-      "currentFootprintVerified": false,
-      "currentHeightVerified": false,
-      "currentFacadeVerified": false,
-      "entranceVerified": false,
-      "evidenceLinks": []
-    },
-    {
-      "key": "supplement-105",
-      "name": "(未命名)",
-      "category": "transit",
-      "footprintSource": "sat",
-      "osmWay": null,
-      "sourceLink": null,
-      "modelCenter": [
-        566,
-        -442
-      ],
-      "modelBounds": [
-        549.5,
-        -445.5,
-        582.5,
-        -438.5
-      ],
-      "modelFloorCount": 1,
-      "osmFloorCount": null,
-      "geometryBuilder": "generic",
-      "coveredConnection": null,
-      "spatialEvidence": "requires dated reference check",
-      "currentFootprintVerified": false,
-      "currentHeightVerified": false,
-      "currentFacadeVerified": false,
-      "entranceVerified": false,
-      "evidenceLinks": []
-    },
-    {
-      "key": "supplement-106",
+      "key": "supplement-101",
       "name": "(未命名)",
       "category": "scenic",
       "footprintSource": "sat",
@@ -3070,7 +2940,7 @@
       "evidenceLinks": []
     },
     {
-      "key": "supplement-107",
+      "key": "supplement-102",
       "name": "(未命名)",
       "category": "scenic",
       "footprintSource": "sat",
@@ -3098,21 +2968,21 @@
       "evidenceLinks": []
     },
     {
-      "key": "supplement-108",
+      "key": "supplement-103",
       "name": "游泳馆",
       "category": "sport",
-      "footprintSource": "osm+",
+      "footprintSource": "sat",
       "osmWay": null,
       "sourceLink": null,
       "modelCenter": [
-        396.6,
-        173.7
+        388.73,
+        175.87
       ],
       "modelBounds": [
-        372.2,
-        138.74,
-        421,
-        208.66
+        355.5,
+        136,
+        422.5,
+        216.5
       ],
       "modelFloorCount": 2,
       "osmFloorCount": null,
@@ -3128,6 +2998,958 @@
         "https://www.cpu.edu.cn/b1/34/c11509a241972/page.htm",
         "https://jjh.cpu.edu.cn/article/17511"
       ]
+    },
+    {
+      "key": "supplement-104",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        556.25,
+        -477
+      ],
+      "modelBounds": [
+        551.5,
+        -513,
+        561,
+        -441
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-105",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        576,
+        -509.5
+      ],
+      "modelBounds": [
+        561,
+        -514,
+        591,
+        -505
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-106",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        574.5,
+        -491
+      ],
+      "modelBounds": [
+        565,
+        -496,
+        584,
+        -486
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-107",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        577,
+        -479.5
+      ],
+      "modelBounds": [
+        565,
+        -484,
+        589,
+        -475
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-108",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        577,
+        -445
+      ],
+      "modelBounds": [
+        565,
+        -449,
+        589,
+        -441
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-109",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        639,
+        -399.5
+      ],
+      "modelBounds": [
+        613,
+        -409,
+        665,
+        -390
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-110",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        609.25,
+        -399.5
+      ],
+      "modelBounds": [
+        605.5,
+        -409,
+        613,
+        -390
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-111",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        680.5,
+        -284.5
+      ],
+      "modelBounds": [
+        672,
+        -291,
+        689,
+        -278
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-112",
+      "name": "(未命名)",
+      "category": "life",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        484.32,
+        -107.66
+      ],
+      "modelBounds": [
+        463,
+        -124.6,
+        505,
+        -91
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-113",
+      "name": "(未命名)",
+      "category": "life",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        453.19,
+        -53.69
+      ],
+      "modelBounds": [
+        434,
+        -71.2,
+        471,
+        -36.8
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-114",
+      "name": "(未命名)",
+      "category": "life",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        561.36,
+        -219.74
+      ],
+      "modelBounds": [
+        541,
+        -250.5,
+        576.2,
+        -196.7
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-115",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        425,
+        68.5
+      ],
+      "modelBounds": [
+        409.5,
+        64,
+        440.5,
+        73
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-116",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        403.5,
+        70
+      ],
+      "modelBounds": [
+        399,
+        65.5,
+        408,
+        74.5
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-117",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        417.5,
+        58.55
+      ],
+      "modelBounds": [
+        410,
+        55.6,
+        425,
+        61.5
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-118",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        353.5,
+        -257
+      ],
+      "modelBounds": [
+        339,
+        -264,
+        368,
+        -250
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-119",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        330,
+        -255
+      ],
+      "modelBounds": [
+        323,
+        -260,
+        337,
+        -250
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-120",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        415.5,
+        -225.25
+      ],
+      "modelBounds": [
+        406,
+        -231.5,
+        425,
+        -219
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-121",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        416.25,
+        -202.5
+      ],
+      "modelBounds": [
+        407.5,
+        -218,
+        425,
+        -187
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-122",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        415.87,
+        103.82
+      ],
+      "modelBounds": [
+        394,
+        95,
+        439,
+        113
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-123",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        392,
+        101
+      ],
+      "modelBounds": [
+        390,
+        95,
+        394,
+        107
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-124",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        353.25,
+        98.5
+      ],
+      "modelBounds": [
+        347.5,
+        92.5,
+        359,
+        104.5
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-125",
+      "name": "西侧平房 1",
+      "category": "teach",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -332.69,
+        -599.16
+      ],
+      "modelBounds": [
+        -341,
+        -617,
+        -325,
+        -583
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-126",
+      "name": "西侧平房 2",
+      "category": "teach",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -352.69,
+        -533.06
+      ],
+      "modelBounds": [
+        -361,
+        -549,
+        -344,
+        -517
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-127",
+      "name": "西侧平房 3",
+      "category": "teach",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -361.3,
+        -500.5
+      ],
+      "modelBounds": [
+        -370,
+        -516,
+        -353,
+        -486
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-128",
+      "name": "西侧平房 4",
+      "category": "teach",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -373,
+        -467.5
+      ],
+      "modelBounds": [
+        -382,
+        -484,
+        -364,
+        -451
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-129",
+      "name": "西侧平房 5",
+      "category": "teach",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -382.33,
+        -438.11
+      ],
+      "modelBounds": [
+        -390,
+        -450,
+        -375,
+        -427
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-130",
+      "name": "西侧平房 6",
+      "category": "teach",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -389.15,
+        -411.68
+      ],
+      "modelBounds": [
+        -397,
+        -425,
+        -382,
+        -400
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-131",
+      "name": "地铁停车库 1",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -284.12,
+        542.07
+      ],
+      "modelBounds": [
+        -319,
+        502,
+        -250,
+        583
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-132",
+      "name": "地铁停车库 2",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -307.34,
+        620.61
+      ],
+      "modelBounds": [
+        -349,
+        579,
+        -267,
+        661
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-133",
+      "name": "体育馆西侧平房",
+      "category": "teach",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -110.23,
+        461.61
+      ],
+      "modelBounds": [
+        -119.5,
+        447.5,
+        -101.5,
+        475.5
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-134",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        61,
+        -335
+      ],
+      "modelBounds": [
+        55,
+        -339,
+        67,
+        -331
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-135",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        70.6,
+        -329.5
+      ],
+      "modelBounds": [
+        67,
+        -338,
+        74.2,
+        -321
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-136",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -304,
+        -414.5
+      ],
+      "modelBounds": [
+        -312,
+        -418,
+        -296,
+        -411
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
+    },
+    {
+      "key": "supplement-137",
+      "name": "(未命名)",
+      "category": "transit",
+      "footprintSource": "sat",
+      "osmWay": null,
+      "sourceLink": null,
+      "modelCenter": [
+        -276,
+        -412.5
+      ],
+      "modelBounds": [
+        -286,
+        -418,
+        -266,
+        -407
+      ],
+      "modelFloorCount": 1,
+      "osmFloorCount": null,
+      "geometryBuilder": "generic",
+      "coveredConnection": null,
+      "spatialEvidence": "requires dated reference check",
+      "currentFootprintVerified": false,
+      "currentHeightVerified": false,
+      "currentFacadeVerified": false,
+      "entranceVerified": false,
+      "evidenceLinks": []
     }
   ],
   "roads": [
@@ -3223,7 +4045,7 @@
       "key": "road-11",
       "name": "博文路",
       "type": "unclassified",
-      "vertices": 17,
+      "vertices": 16,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3239,7 +4061,7 @@
       "key": "road-13",
       "name": "博爱路",
       "type": "unclassified",
-      "vertices": 14,
+      "vertices": 13,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3279,7 +4101,7 @@
       "key": "road-18",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 6,
+      "vertices": 9,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3527,7 +4349,7 @@
       "key": "road-49",
       "name": "以仁路",
       "type": "unclassified",
-      "vertices": 5,
+      "vertices": 8,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3623,7 +4445,7 @@
       "key": "road-61",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 14,
+      "vertices": 11,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3631,7 +4453,7 @@
       "key": "road-62",
       "name": "(未命名)",
       "type": "unclassified",
-      "vertices": 5,
+      "vertices": 9,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3639,7 +4461,7 @@
       "key": "road-63",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 7,
+      "vertices": 9,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3647,7 +4469,7 @@
       "key": "road-64",
       "name": "博思路",
       "type": "service",
-      "vertices": 36,
+      "vertices": 14,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3655,7 +4477,7 @@
       "key": "road-65",
       "name": "博雅路",
       "type": "service",
-      "vertices": 32,
+      "vertices": 33,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3719,7 +4541,7 @@
       "key": "road-73",
       "name": "精业路",
       "type": "unclassified",
-      "vertices": 6,
+      "vertices": 8,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -3855,7 +4677,7 @@
       "key": "road-90",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 7,
+      "vertices": 6,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4327,7 +5149,7 @@
       "key": "road-149",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 12,
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4359,7 +5181,7 @@
       "key": "road-153",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 4,
+      "vertices": 7,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4367,20 +5189,12 @@
       "key": "road-154",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 8,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-155",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 9,
+      "vertices": 4,
       "spatialSource": "research-imagery-2025-06-16",
       "currentAccessVerified": false
     },
     {
-      "key": "road-156",
+      "key": "road-155",
       "name": "(未命名)",
       "type": "service",
       "vertices": 5,
@@ -4388,7 +5202,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-157",
+      "key": "road-156",
       "name": "玉树路",
       "type": "tertiary",
       "vertices": 2,
@@ -4396,10 +5210,18 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-158",
+      "key": "road-157",
       "name": "玉树路",
       "type": "tertiary",
       "vertices": 4,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-158",
+      "name": "(未命名)",
+      "type": "residential",
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4414,16 +5236,16 @@
     {
       "key": "road-160",
       "name": "(未命名)",
-      "type": "residential",
-      "vertices": 2,
+      "type": "service",
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-161",
       "name": "(未命名)",
-      "type": "service",
-      "vertices": 4,
+      "type": "residential",
+      "vertices": 3,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4431,7 +5253,7 @@
       "key": "road-162",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 3,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4446,7 +5268,7 @@
     {
       "key": "road-164",
       "name": "(未命名)",
-      "type": "residential",
+      "type": "service",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
@@ -4455,7 +5277,7 @@
       "key": "road-165",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 2,
+      "vertices": 14,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4463,28 +5285,20 @@
       "key": "road-166",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 14,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-167",
-      "name": "(未命名)",
-      "type": "service",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
-      "key": "road-168",
+      "key": "road-167",
       "name": "格致路",
       "type": "secondary",
-      "vertices": 21,
+      "vertices": 15,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
-      "key": "road-169",
+      "key": "road-168",
       "name": "龙眠大道",
       "type": "primary",
       "vertices": 24,
@@ -4492,7 +5306,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-170",
+      "key": "road-169",
       "name": "龙眠大道",
       "type": "primary",
       "vertices": 23,
@@ -4500,7 +5314,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-171",
+      "key": "road-170",
       "name": "(未命名)",
       "type": "unclassified",
       "vertices": 2,
@@ -4508,7 +5322,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-172",
+      "key": "road-171",
       "name": "修文路",
       "type": "tertiary",
       "vertices": 10,
@@ -4516,10 +5330,194 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-173",
+      "key": "road-172",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 4,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-173",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 5,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-174",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 4,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-175",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 6,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-176",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 6,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-177",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 13,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-178",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 10,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-179",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 18,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-180",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 3,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-181",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-182",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-183",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-184",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-185",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 15,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-186",
+      "name": "(未命名)",
+      "type": "secondary",
+      "vertices": 3,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-187",
+      "name": "(未命名)",
+      "type": "tertiary",
+      "vertices": 3,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-188",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 9,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-189",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 4,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-190",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 8,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-191",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 6,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-192",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-193",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 3,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-194",
+      "name": "格致路",
+      "type": "secondary",
+      "vertices": 17,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-195",
+      "name": "格致路",
+      "type": "secondary",
+      "vertices": 17,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     }
@@ -4756,7 +5754,7 @@
     {
       "key": "footpath-38",
       "name": null,
-      "vertices": 49,
+      "vertices": 16,
       "currentAccessVerified": false
     },
     {
@@ -4768,7 +5766,7 @@
     {
       "key": "footpath-40",
       "name": null,
-      "vertices": 2,
+      "vertices": 4,
       "currentAccessVerified": false
     },
     {
@@ -4786,13 +5784,13 @@
     {
       "key": "footpath-43",
       "name": null,
-      "vertices": 15,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-44",
       "name": null,
-      "vertices": 12,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
@@ -4816,7 +5814,7 @@
     {
       "key": "footpath-48",
       "name": null,
-      "vertices": 2,
+      "vertices": 3,
       "currentAccessVerified": false
     },
     {
@@ -4828,7 +5826,7 @@
     {
       "key": "footpath-50",
       "name": null,
-      "vertices": 3,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
@@ -4852,55 +5850,55 @@
     {
       "key": "footpath-54",
       "name": null,
-      "vertices": 2,
+      "vertices": 5,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-55",
       "name": null,
-      "vertices": 2,
+      "vertices": 4,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-56",
       "name": null,
-      "vertices": 5,
+      "vertices": 6,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-57",
       "name": null,
-      "vertices": 4,
+      "vertices": 11,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-58",
       "name": null,
-      "vertices": 6,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-59",
       "name": null,
-      "vertices": 11,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-60",
       "name": null,
-      "vertices": 2,
+      "vertices": 9,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-61",
       "name": null,
-      "vertices": 2,
+      "vertices": 3,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-62",
       "name": null,
-      "vertices": 9,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
@@ -4911,20 +5909,188 @@
     },
     {
       "key": "footpath-64",
-      "name": null,
+      "name": "二食堂东侧防护通道",
       "vertices": 2,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-65",
       "name": null,
-      "vertices": 3,
+      "vertices": 163,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-66",
-      "name": "二食堂东侧防护通道",
+      "name": null,
+      "vertices": 5,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-67",
+      "name": null,
+      "vertices": 22,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-68",
+      "name": null,
+      "vertices": 52,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-69",
+      "name": null,
+      "vertices": 34,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-70",
+      "name": null,
+      "vertices": 25,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-71",
+      "name": null,
+      "vertices": 31,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-72",
+      "name": null,
+      "vertices": 80,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-73",
+      "name": null,
+      "vertices": 38,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-74",
+      "name": null,
+      "vertices": 19,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-75",
+      "name": null,
+      "vertices": 16,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-76",
+      "name": null,
       "vertices": 2,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-77",
+      "name": null,
+      "vertices": 7,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-78",
+      "name": null,
+      "vertices": 7,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-79",
+      "name": null,
+      "vertices": 6,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-80",
+      "name": null,
+      "vertices": 61,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-81",
+      "name": null,
+      "vertices": 39,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-82",
+      "name": null,
+      "vertices": 24,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-83",
+      "name": null,
+      "vertices": 6,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-84",
+      "name": null,
+      "vertices": 9,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-85",
+      "name": null,
+      "vertices": 3,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-86",
+      "name": null,
+      "vertices": 2,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-87",
+      "name": null,
+      "vertices": 2,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-88",
+      "name": null,
+      "vertices": 7,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-89",
+      "name": null,
+      "vertices": 8,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-90",
+      "name": null,
+      "vertices": 2,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-91",
+      "name": null,
+      "vertices": 10,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-92",
+      "name": null,
+      "vertices": 2,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-93",
+      "name": null,
+      "vertices": 3,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-94",
+      "name": null,
+      "vertices": 5,
       "currentAccessVerified": false
     }
   ],
@@ -4953,7 +6119,7 @@
     {
       "key": "water-3",
       "name": null,
-      "outerRings": 1,
+      "outerRings": 4,
       "innerRings": 0,
       "currentShorelineVerified": false
     },
@@ -4961,7 +6127,7 @@
       "key": "water-4",
       "name": null,
       "outerRings": 1,
-      "innerRings": 0,
+      "innerRings": 1,
       "currentShorelineVerified": false
     },
     {
@@ -5008,7 +6174,7 @@
     },
     {
       "key": "water-11",
-      "name": null,
+      "name": "东北林地水塘",
       "outerRings": 1,
       "innerRings": 0,
       "currentShorelineVerified": false
@@ -5022,7 +6188,21 @@
     },
     {
       "key": "water-13",
-      "name": "东北林地水塘",
+      "name": null,
+      "outerRings": 1,
+      "innerRings": 1,
+      "currentShorelineVerified": false
+    },
+    {
+      "key": "water-14",
+      "name": null,
+      "outerRings": 1,
+      "innerRings": 0,
+      "currentShorelineVerified": false
+    },
+    {
+      "key": "water-15",
+      "name": null,
       "outerRings": 1,
       "innerRings": 0,
       "currentShorelineVerified": false
@@ -5236,55 +6416,55 @@
       "key": "volleyball-1",
       "name": null,
       "type": "volleyball",
-      "spatialEvidence": "2024-01-12 ground imagery; approximate paving bays",
+      "spatialEvidence": "OSM snapshot; partial 2024/2025 imagery comparison recorded in spatial sources",
       "currentLayoutVerified": false
     },
     {
       "key": "volleyball-2",
       "name": null,
       "type": "volleyball",
-      "spatialEvidence": "2024-01-12 ground imagery; approximate paving bays",
+      "spatialEvidence": "OSM snapshot; partial 2024/2025 imagery comparison recorded in spatial sources",
       "currentLayoutVerified": false
     },
     {
       "key": "volleyball-3",
       "name": null,
       "type": "volleyball",
-      "spatialEvidence": "2024-01-12 ground imagery; approximate paving bays",
+      "spatialEvidence": "OSM snapshot; partial 2024/2025 imagery comparison recorded in spatial sources",
       "currentLayoutVerified": false
     },
     {
       "key": "volleyball-4",
       "name": null,
       "type": "volleyball",
-      "spatialEvidence": "2024-01-12 ground imagery; approximate paving bays",
+      "spatialEvidence": "OSM snapshot; partial 2024/2025 imagery comparison recorded in spatial sources",
       "currentLayoutVerified": false
     },
     {
       "key": "volleyball-5",
       "name": null,
       "type": "volleyball",
-      "spatialEvidence": "2024-01-12 ground imagery; approximate paving bays",
+      "spatialEvidence": "OSM snapshot; partial 2024/2025 imagery comparison recorded in spatial sources",
       "currentLayoutVerified": false
     },
     {
       "key": "volleyball-6",
       "name": null,
       "type": "volleyball",
-      "spatialEvidence": "2024-01-12 ground imagery; approximate paving bays",
+      "spatialEvidence": "OSM snapshot; partial 2024/2025 imagery comparison recorded in spatial sources",
       "currentLayoutVerified": false
     }
   ],
   "stadiumStand": {
     "bays": 15,
-    "roofHalfLength": 60,
-    "bodyHalfLength": 74,
-    "frontOffset": 58.3,
-    "bodyDepth": 33.5,
-    "roofRearOffset": 90,
-    "roofFrontOffset": 70.5,
-    "rearCurve": 16,
-    "frontCurve": 6,
+    "roofHalfLength": 60.5,
+    "bodyHalfLength": 76,
+    "frontOffset": 58,
+    "bodyDepth": 30,
+    "roofRearOffset": 84.7,
+    "roofFrontOffset": 61.3,
+    "rearCurve": 12.7,
+    "frontCurve": 1.5,
     "modelBaseHeight": 3.2,
     "modelRows": 24,
     "modelRowDepth": 1.05,
@@ -5354,25 +6534,12 @@
       "roadName": "以诚路",
       "building": "osm-way-548293595",
       "buildingName": "图书馆",
-      "sampledContacts": 62,
+      "sampledContacts": 56,
       "centerlineContacts": 0,
-      "edgeContacts": 62,
+      "edgeContacts": 56,
       "groundCenterlineContacts": 0,
       "candidateKind": "estimated_width_edge_overlap",
       "groundMeshEvidence": "web/tests/campus3dLibraryRoad.test.mjs (centerline at 1.3 m; run separately)",
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-13",
-      "roadName": "博爱路",
-      "building": "supplement-95",
-      "buildingName": "文正苑6、7号楼",
-      "sampledContacts": 11,
-      "centerlineContacts": 0,
-      "edgeContacts": 11,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
       "status": "needs rendered/source inspection"
     },
     {
@@ -5402,19 +6569,6 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-56",
-      "roadName": "(未命名)",
-      "building": "osm-way-553656881",
-      "buildingName": "同位素楼",
-      "sampledContacts": 20,
-      "centerlineContacts": 0,
-      "edgeContacts": 20,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
       "road": "road-57",
       "roadName": "(未命名)",
       "building": "osm-way-553656883",
@@ -5428,19 +6582,6 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-58",
-      "roadName": "(未命名)",
-      "building": "osm-way-548293595",
-      "buildingName": "图书馆",
-      "sampledContacts": 1,
-      "centerlineContacts": 0,
-      "edgeContacts": 1,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
       "road": "road-69",
       "roadName": "(未命名)",
       "building": "osm-way-553917306",
@@ -5448,84 +6589,6 @@
       "sampledContacts": 11,
       "centerlineContacts": 0,
       "edgeContacts": 11,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-70",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190434",
-      "buildingName": "文萃苑2号楼",
-      "sampledContacts": 14,
-      "centerlineContacts": 0,
-      "edgeContacts": 14,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-76",
-      "roadName": "(未命名)",
-      "building": "osm-way-553917155",
-      "buildingName": "文枢苑6号楼",
-      "sampledContacts": 1,
-      "centerlineContacts": 0,
-      "edgeContacts": 1,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-77",
-      "roadName": "(未命名)",
-      "building": "osm-way-553917155",
-      "buildingName": "文枢苑6号楼",
-      "sampledContacts": 3,
-      "centerlineContacts": 0,
-      "edgeContacts": 3,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-77",
-      "roadName": "(未命名)",
-      "building": "osm-way-553917168",
-      "buildingName": "文枢苑1号楼",
-      "sampledContacts": 2,
-      "centerlineContacts": 0,
-      "edgeContacts": 2,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-79",
-      "roadName": "(未命名)",
-      "building": "osm-way-553917189",
-      "buildingName": "文昌苑3号楼",
-      "sampledContacts": 2,
-      "centerlineContacts": 0,
-      "edgeContacts": 2,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-80",
-      "roadName": "(未命名)",
-      "building": "osm-way-553917192",
-      "buildingName": "文昌苑2号楼",
-      "sampledContacts": 1,
-      "centerlineContacts": 0,
-      "edgeContacts": 1,
       "groundCenterlineContacts": 0,
       "candidateKind": "estimated_width_edge_overlap",
       "groundMeshEvidence": null,
@@ -5549,48 +6612,35 @@
       "roadName": "(未命名)",
       "building": "osm-way-553917163",
       "buildingName": "文枢苑2号楼",
-      "sampledContacts": 15,
+      "sampledContacts": 10,
       "centerlineContacts": 0,
-      "edgeContacts": 15,
+      "edgeContacts": 10,
       "groundCenterlineContacts": 0,
       "candidateKind": "estimated_width_edge_overlap",
       "groundMeshEvidence": null,
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-88",
+      "road": "road-90",
       "roadName": "(未命名)",
-      "building": "osm-way-553917117",
-      "buildingName": "文思苑6号楼",
-      "sampledContacts": 3,
-      "centerlineContacts": 0,
-      "edgeContacts": 3,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
+      "building": "osm-way-553917109",
+      "buildingName": "文思苑10号楼",
+      "sampledContacts": 9,
+      "centerlineContacts": 1,
+      "edgeContacts": 8,
+      "groundCenterlineContacts": 1,
+      "candidateKind": "centerline_overlap",
       "groundMeshEvidence": null,
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-88",
+      "road": "road-93",
       "roadName": "(未命名)",
-      "building": "osm-way-553917112",
-      "buildingName": "文思苑5号楼",
-      "sampledContacts": 53,
+      "building": "osm-way-553917133",
+      "buildingName": "文思苑3号楼",
+      "sampledContacts": 1,
       "centerlineContacts": 0,
-      "edgeContacts": 53,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-92",
-      "roadName": "(未命名)",
-      "building": "osm-way-553917137",
-      "buildingName": "文思苑2号楼",
-      "sampledContacts": 53,
-      "centerlineContacts": 0,
-      "edgeContacts": 53,
+      "edgeContacts": 1,
       "groundCenterlineContacts": 0,
       "candidateKind": "estimated_width_edge_overlap",
       "groundMeshEvidence": null,
@@ -5601,9 +6651,9 @@
       "roadName": "(未命名)",
       "building": "osm-way-553917130",
       "buildingName": "文思苑4号楼",
-      "sampledContacts": 27,
+      "sampledContacts": 32,
       "centerlineContacts": 0,
-      "edgeContacts": 27,
+      "edgeContacts": 32,
       "groundCenterlineContacts": 0,
       "candidateKind": "estimated_width_edge_overlap",
       "groundMeshEvidence": null,
@@ -5614,167 +6664,24 @@
       "roadName": "(未命名)",
       "building": "osm-way-553917133",
       "buildingName": "文思苑3号楼",
-      "sampledContacts": 2,
+      "sampledContacts": 3,
       "centerlineContacts": 0,
-      "edgeContacts": 2,
+      "edgeContacts": 3,
       "groundCenterlineContacts": 0,
       "candidateKind": "estimated_width_edge_overlap",
       "groundMeshEvidence": null,
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-103",
+      "road": "road-98",
       "roadName": "(未命名)",
-      "building": "osm-way-554190436",
-      "buildingName": "文萃苑6号楼",
-      "sampledContacts": 16,
-      "centerlineContacts": 0,
-      "edgeContacts": 16,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-104",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190440",
-      "buildingName": "文萃苑5号楼",
-      "sampledContacts": 23,
-      "centerlineContacts": 0,
-      "edgeContacts": 23,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-105",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190475",
-      "buildingName": "文澜苑6号楼",
-      "sampledContacts": 18,
-      "centerlineContacts": 0,
-      "edgeContacts": 18,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-105",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190474",
-      "buildingName": "文澜苑5号楼",
-      "sampledContacts": 7,
-      "centerlineContacts": 0,
-      "edgeContacts": 7,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-106",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190475",
-      "buildingName": "文澜苑6号楼",
-      "sampledContacts": 15,
-      "centerlineContacts": 0,
-      "edgeContacts": 15,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-107",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190476",
-      "buildingName": "文澜苑1号楼",
-      "sampledContacts": 24,
-      "centerlineContacts": 0,
-      "edgeContacts": 24,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-109",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190468",
-      "buildingName": "文菁苑1号楼",
-      "sampledContacts": 8,
-      "centerlineContacts": 0,
-      "edgeContacts": 8,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-110",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190473",
-      "buildingName": "文菁苑5号楼",
-      "sampledContacts": 6,
-      "centerlineContacts": 0,
-      "edgeContacts": 6,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-112",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190468",
-      "buildingName": "文菁苑1号楼",
-      "sampledContacts": 8,
-      "centerlineContacts": 0,
-      "edgeContacts": 8,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-113",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190470",
-      "buildingName": "文菁苑3号楼",
-      "sampledContacts": 11,
-      "centerlineContacts": 0,
-      "edgeContacts": 11,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-119",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190456",
-      "buildingName": "文轩苑4号楼",
-      "sampledContacts": 7,
-      "centerlineContacts": 0,
-      "edgeContacts": 7,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-121",
-      "roadName": "(未命名)",
-      "building": "osm-way-554190452",
-      "buildingName": "文轩苑5号楼",
-      "sampledContacts": 15,
-      "centerlineContacts": 0,
-      "edgeContacts": 15,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
+      "building": "osm-way-553656877",
+      "buildingName": "综合研发楼",
+      "sampledContacts": 38,
+      "centerlineContacts": 19,
+      "edgeContacts": 19,
+      "groundCenterlineContacts": 19,
+      "candidateKind": "centerline_overlap",
       "groundMeshEvidence": null,
       "status": "needs rendered/source inspection"
     },
@@ -5805,20 +6712,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-165",
-      "roadName": "(未命名)",
-      "building": "osm-way-553455387",
-      "buildingName": "学生第二食堂",
-      "sampledContacts": 23,
-      "centerlineContacts": 0,
-      "edgeContacts": 23,
-      "groundCenterlineContacts": 0,
-      "candidateKind": "estimated_width_edge_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-169",
+      "road": "road-168",
       "roadName": "龙眠大道",
       "building": "osm-way-857774704",
       "buildingName": "中国药科大学",
@@ -5831,7 +6725,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-170",
+      "road": "road-169",
       "roadName": "龙眠大道",
       "building": "osm-way-857774704",
       "buildingName": "中国药科大学",
