@@ -1,5 +1,5 @@
 // 体育馆 after the photograph s19 (from the north-east). The west and south sides were not photographed and stay plain.
-import { tint, curve, leafKey, hedgeRow, hedgeKey, solidRing } from './southKit.js';
+import { tint, curve, leafKey, hedgeRow, hedgeKey } from './southKit.js';
 import { southGlass } from './southCivic.js';
 
 const O = [-47, 468], E = [0.960, 0.279], A = [-0.279, 0.960]; // u runs south along the hall, v east across it
@@ -132,6 +132,6 @@ export function raiseGym(K, b) {
     }
   };
   for (const [u, v, s] of [[-22.6, 41.2, 2.1], [-23.6, 41.8, 1.6], [-30.4, 40.7, 1.6], [-34.2, 40.8, 1.6]]) palm(u, v, s);
-  for (const line of [[[45.2, 423], [35.6, 458.6]], [[20.6, 504.6], [12.4, 531.5]]]) { const l = K.offsetLine(line, -1.3); hedgeRow(K, hedgeKey(K, 'deep'), l, 1.1, 0.95); solidRing(K, [...K.offsetLine(l, 0.5), ...K.offsetLine(l, -0.5).reverse()], 0, 0.95); }
+  for (const line of [[[45.2, 423], [35.6, 458.6]], [[20.6, 504.6], [12.4, 531.5]]]) { const l = K.offsetLine(line, -1.3); hedgeRow(K, hedgeKey(K, 'deep'), l, 1.1, 0.95); }
   b.h = wTop + 0.5;
 }

@@ -52,38 +52,9 @@ export function panels(K, key, { colour, joint, w, h, shade = 6, stain = 0, line
   return key;
 }
 
-// A clipped hedge along a line: no two metres quite the same, the upper edges rounded off. Mapped like the walls and caps of
-// the other hedges (4 m and 8 m to the tile).
-export function hedgeRow(K, key, line, w, h, { y = 0, ends = true, seed = 1 } = {}) {
-  const B = K.buf(key), rn = K.mulberry(Math.round(Math.abs(line[0][0] * 71 + line[0][1] * 37)) + seed), cum = K.cumLen(line), L = cum[cum.length - 1], n = Math.max(1, Math.round(L / (K.low ? 2.2 : 0.75))), closed = Math.hypot(line[0][0] - line[line.length - 1][0], line[0][1] - line[line.length - 1][1]) < 0.01;
-  const j = (a) => (rn() - 0.5) * 2 * a, r = Math.min(0.13, w * 0.16), cut = [];
-  for (let i = 0; i <= n; i++) {
-    if (closed && i === n) { cut.push({ ...cut[0], s: L }); break; }
-    const s = L * i / n, q = K.sampleAt(line, cum, Math.min(s, L - 1e-3)), l = Math.hypot(q.dx, q.dz) || 1, nx = -q.dz / l, nz = q.dx / l, at = (d, yy) => [q.x + nx * d, yy, q.z + nz * d];
-    cut.push({ s, nx, nz, p: [at(-w / 2 + j(0.03), y), at(-w / 2 + j(0.07), y + h - r * 1.1 + j(0.05)), at(-w / 2 + r + j(0.06), y + h + j(0.05)), at(w / 2 - r + j(0.06), y + h + j(0.05)), at(w / 2 + j(0.07), y + h - r * 1.1 + j(0.05)), at(w / 2 + j(0.03), y)] });
-  }
-  const side = (p, s) => [...p, s / 4, p[1] / 4], top = (p) => [...p, p[0] / 8, p[2] / 8];
-  for (let i = 0; i < n; i++) {
-    const a = cut[i], b = cut[i + 1], ox = a.nx + b.nx, oz = a.nz + b.nz;
-    for (const [k, out, up] of [[0, -1, 0], [1, -1, 1], [2, 0, 1], [3, 1, 1], [4, 1, 0]]) { const m = k === 2 ? top : (p, s) => side(p, s); B.quadO(m(a.p[k], a.s), m(b.p[k], b.s), m(b.p[k + 1], b.s), m(a.p[k + 1], a.s), ox * out, up * 2, oz * out); }
-  }
-  if (ends && !closed) for (const [c, m] of [[cut[0], -1], [cut[n], 1]]) { const e = c.p.map((p, k) => [...p, k < 3 ? 0 : w / 4, p[1] / 4]), ox = c.nz * m, oz = -c.nx * m; B.quadO(e[0], e[1], e[4], e[5], ox, 0, oz); B.quadO(e[1], e[2], e[3], e[4], ox, 0, oz); }
-}
-// Nobody walks through one: its outline stops the visitor.
-export const solidRing = (K, p, y0, y1) => p.forEach((q, i) => { const r = p[(i + 1) % p.length]; K.recWall(q[0], q[1], r[0], r[1], y0, y1); });
-// The same for a whole bed: a rounded uneven rim round a flat top.
-export function hedgeBed(K, key, p, y0, y1, seed = 1) {
-  const B = K.buf(key), ring = [...p, p[0]], cum = K.cumLen(ring), L = cum[cum.length - 1], rn = K.mulberry(Math.round(Math.abs(p[0][0] * 71 + p[0][1] * 37)) + seed), ins = K.insetPoly(p, 0.13), j = (a) => (rn() - 0.5) * 2 * a, step = K.low ? 2.6 : 0.8;
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i], b = p[(i + 1) % p.length], c = ins[i], d = ins[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / step)); if (l < 0.05) continue;
-    const on = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t], mid = [(a[0] + b[0]) / 2 - (c[0] + d[0]) / 2, (a[1] + b[1]) / 2 - (c[1] + d[1]) / 2]; let last = null;
-    for (let k = 0; k <= n; k++) {
-      const t = k / n, o = on(a, b, t), q = on(c, d, t), e = k === 0 || k === n ? 0 : 1, s = (cum[i] + l * t) / 4, now = [[o[0], y0, o[1], s, y0 / 4], [o[0] + j(0.05) * e, y1 - 0.14 + j(0.04) * e, o[1] + j(0.05) * e, s, y1 / 4 - 0.035], [q[0], y1 + 0.035, q[1], s, y1 / 4]]; // a little over the cap, which may be lifted off a surface at the same height
-      if (last) { B.quadO(last[0], now[0], now[1], last[1], mid[0], 0, mid[1]); B.quadO(last[1], now[1], now[2], last[2], mid[0], 0.13, mid[1]); }
-      last = now;
-    }
-  }
-  K.addCap(key, ins, y1);
+// A clipped hedge along a line of the given width; leaves, shoulders and collision come from addHedge in app.js.
+export function hedgeRow(K, key, line, w, h) {
+  const [a, b] = line; if (line.length > 2) K.addRibbon(key, line, w, 0, h); else K.addBox(key, (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1]), w, h, Math.atan2(b[1] - a[1], b[0] - a[0]));
 }
 // Clipped low hedge of the south in one of three colours; the leaf picture is the one of the square (square.js).
 export function hedgeKey(K, tone) {

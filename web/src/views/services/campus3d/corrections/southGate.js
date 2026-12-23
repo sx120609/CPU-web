@@ -1,7 +1,7 @@
 // The main gate: name wall, seven light columns, guard houses, folding gates, the pool with its three ring walls and the
 // garden along it. Sizes and places: satellite tiles and the photographs s30, r08, s48, t05 (gate) and r25, r27 (pool).
 // Frame: a runs along the wall towards the metro end of the campus, b outward to 龙眠大道; gateAt(0, 0) is the gate.
-import { tint, panels, granite as graniteKey, slab, leafKey, hedgeRow, hedgeBed, hedgeKey, solidRing } from './southKit.js';
+import { tint, panels, granite as graniteKey, slab, leafKey, hedgeRow, hedgeKey } from './southKit.js';
 import { southGlass } from './southCivic.js';
 
 export const GATE_AT = [-382, 296.5], gateAt = (a, b) => [GATE_AT[0] + 0.837 * a - 0.548 * b, GATE_AT[1] + 0.548 * a + 0.837 * b];
@@ -159,9 +159,9 @@ export function buildGate(K) {
   for (const [a, m] of [[-5.4, 1], [4.4, -1]]) t.quad('#2a3033', P(a + m * 0.01, -70, 0.1), P(a + m * 0.01, -14.6, 0.1), P(a + m * 0.01, -14.6, 0.21), P(a + m * 0.01, -70, 0.21), m > 0 ? RIGHT : LEFT);
   RINGS.forEach((b) => ringWall(K, granite, b));
   for (const [b0, b1, y0, y1] of [[-29.35, -27.2, 0.1, 0.36], [-29.35, -28.2, 0.36, 0.6]]) { const [x, z] = gateAt(-0.5, (b0 + b1) / 2); t.box('#565b5e', x, y0, z, 9.7, b1 - b0, y1 - y0, ANG); }
-  for (const [a0, a1] of [[-4.5, -1.8], [2, 5]]) { const p = rect(a0 + 0.2, a1 - 0.2, -80.3, -74.2); hedgeBed(K, hedgeKey(K, 'deep'), p, 0, 0.6); solidRing(K, p, 0, 0.6); }
+  for (const [a0, a1] of [[-4.5, -1.8], [2, 5]]) { const p = rect(a0 + 0.2, a1 - 0.2, -80.3, -74.2); K.addPrism(hedgeKey(K, 'deep'), p, 0, 0.6); }
   // clipped hedges outside the paths, brown-red all year (s30, r25)
-  for (const [side, out] of [[0, -1.75], [1, 1.75]]) { const p = PATHS[side].slice(1).map(([a, b]) => gateAt(a + out, b)), cum = K.cumLen(p), len = cum[cum.length - 1]; for (let d = 0.6; d < len - 2; d += 5.4) { if (Math.abs(d - 15.8) < 2.4) continue; const q = K.sampleAt(p, cum, d), r = K.sampleAt(p, cum, d + 4.4), line = [[q.x, q.z], [r.x, r.z]]; hedgeRow(K, hedgeKey(K, 'brown'), line, 1.7, 0.8); solidRing(K, [...K.offsetLine(line, 0.8), ...K.offsetLine(line, -0.8).reverse()], 0, 0.8); } }
+  for (const [side, out] of [[0, -1.75], [1, 1.75]]) { const p = PATHS[side].slice(1).map(([a, b]) => gateAt(a + out, b)), cum = K.cumLen(p), len = cum[cum.length - 1]; for (let d = 0.6; d < len - 2; d += 5.4) { if (Math.abs(d - 15.8) < 2.4) continue; const q = K.sampleAt(p, cum, d), r = K.sampleAt(p, cum, d + 4.4), line = [[q.x, q.z], [r.x, r.z]]; hedgeRow(K, hedgeKey(K, 'brown'), line, 1.7, 0.8); } }
   // whitewashed trunks
   for (const a of GINKGO) for (const b of ROW) if (RING_GAP(b)) { const [x, z] = gateAt(a, b); if (!K.inCoasterWay(x, z, 11.4, 4.25)) whitewash(K, x, z, 0.21); } // no tree grows under the coaster
 }

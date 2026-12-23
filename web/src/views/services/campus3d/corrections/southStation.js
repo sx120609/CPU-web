@@ -1,5 +1,5 @@
 // 地铁中国药科大学站 and the line through it, after s27 (from the road below) and t05 (from the south-west).
-import { tint, panels, hedgeRow, hedgeKey, solidRing } from './southKit.js';
+import { tint, panels, hedgeRow, hedgeKey } from './southKit.js';
 import { southGlass } from './southCivic.js';
 
 // Heights from the camera fit of t05 and the panel grid in s27, good to about half a metre; the line runs level with the station.
@@ -35,7 +35,7 @@ export function raiseStation(K, b) {
     for (const [q, q1, m] of [[a, a1, -1], [c, c1, 1]]) sh.quad(CONC, P(u - W / 2, q, y0), P(u + W / 2, q, y0), P(u + W / 2, q1, y1), P(u - W / 2, q1, y1), [side(m)[0], -0.6, side(m)[2]]);
   }
   // clipped hedges at the foot of both rows of columns, with gaps to walk through (s27)
-  for (const s of [-1, 1]) for (let u = U0 - 2.5; u < LB / 2; u += PIER * 2) { const e = Math.min(u + PIER * 2 - 2.4, LB / 2 + 2), l = [at(u, s * 5), at(e, s * 5)]; hedgeRow(K, hedgeKey(K, 'deep'), l, 2.2, 0.75); solidRing(K, ring((u + e) / 2, s * 5, e - u, 2), 0, 0.75); }
+  for (const s of [-1, 1]) for (let u = U0 - 2.5; u < LB / 2; u += PIER * 2) { const e = Math.min(u + PIER * 2 - 2.4, LB / 2 + 2), l = [at(u, s * 5), at(e, s * 5)]; hedgeRow(K, hedgeKey(K, 'deep'), l, 2.2, 0.75); }
   // ---- tracks and platforms ----
   slab('concrete', 0, 0, Lr - 6, 10.5, DECK - 1.2, 1.2);
   for (const o of [-2.1, 2.1]) { bed(K, [at(-Lr / 2 + 3, o), at(Lr / 2 - 3, o)], DECK + 0.03); for (const r of [-0.72, 0.72]) box('dark', 0, o + r, Lr - 8, 0.14, DECK, 0.2); }
