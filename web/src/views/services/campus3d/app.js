@@ -2405,11 +2405,13 @@ function buildGate() {
 
 const STEP_SURF = [];
 // Geometry of the corrections. K.walk registers a raised surface people can stand on.
+let ZONE_KIT = null;
+function zoneKit() {
+  return ZONE_KIT ||= { addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
+    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } };
+}
 function buildCorrections() {
-  OWNER = -1;
-  CORR.build({ addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
-    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
-  OWNER = -1;
+  OWNER = -1; CORR.build(zoneKit()); OWNER = -1;
 }
 function groundAt(x, z) {
   for (const b of BRIDGES) if (pip(x, z, b.p)) return typeof b.y === 'function' ? b.y(x, z) : b.y;
@@ -3758,7 +3760,7 @@ function buildBikes() {
   rod([-0.12, 0.34, 0.03], [-0.3, 0.0, 0.2], 0.012, 0.3);
   const geo = mergeColored(parts);
   const clear = ([x, z]) => !inWater(x, z) && !bushAt(x, z) && !NO_TREE.some((q) => pip(x, z, q));
-  const spots = strew(() => BLD.filter((b) => /食堂|求|楼|苑|图书馆/.test(b.name) && b.cls.special !== 'station' && b.cls.special !== 'activityConstruction' && !b.parts), (b) => {
+  const spots = strew(() => BLD.filter((b) => /食堂|求|楼|苑|图书馆/.test(b.name) && b.cls.special !== 'station' && b.cls.special !== 'activityConstruction' && (!b.parts || b.plan)), (b) => {
     const out = [], e = edgeFacing(b.p, b.c[0] + 20, b.c[1] + 40, 20); if (!e) return out;
     const n = Math.min(28, Math.floor(e.len * 0.9 / 1.1)) * (/食堂|图书馆/.test(b.name) ? 1 : 0.4);
     for (let k = 0; k < n; k++) {
@@ -4148,7 +4150,7 @@ function buildCars() {
     const out = [], w = roadW(r), side = rand() < 0.5 ? 1 : -1, line = offsetLine(r.p, side * (w / 2 + 1.3)), cum = cumLen(line), dens = /济群|以诚|博文/.test(r.n || '') ? 0.32 : 0.1;
     for (let s = 5; s < cum[cum.length - 1] - 5; s += 5.6) {
       if (rand() > dens) continue; const q = sampleAt(line, cum, s);
-      const academicEntry = BLD.some(b => b.parts && Math.hypot(q.x-b.c[0],q.z-b.c[1])<125);
+      const academicEntry = BLD.some(b => b.parts && !b.plan && Math.hypot(q.x-b.c[0],q.z-b.c[1])<125);
       if (!academicEntry && Math.hypot(q.x - GATE.x, q.z - GATE.z) > 48 && Math.hypot(q.x - PLAZAS.rondo[0], q.z - PLAZAS.rondo[1]) > PLAZAS.rondo[2] + 9 && !D.sq.some((g) => pip(q.x, q.z, g.p)) && !D.g.some((g) => pip(q.x, q.z, g.p)) && !inWater(q.x, q.z) && !BLD.some((b) => pip(q.x, q.z, b.p))) out.push([q.x, q.z, Math.atan2(q.dz, q.dx)]);
     }
     return out;
@@ -4654,7 +4656,7 @@ function raiseBuilding(b, idx) {
   else if (sp === 'researchCenter') buildResearchCenter(b);
   else if (sp === 'coveredLab') buildCoveredLab(b);
   else if (sp === 'gardenService') buildGardenService(b);
-  else buildGeneric(b, idx);
+  else if (!CORR.raise(b, zoneKit())) buildGeneric(b, idx);
 }
 // The legacy pass spends the random draws of the roof plant and lists the lawns, courts and doorways the first tree
 // planting kept clear; buildings that have been replaced are raised once in a dry run for it.
