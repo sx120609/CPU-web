@@ -26,7 +26,7 @@ export function greatSteps(K, at, box) {
     if (f < 2) step(LAND[f * 2 + 2][0], q + 0.02, g);
   }
   function step(d, back, y) {
-    addPrism('libRiser', ringOf(d, back), Math.max(0, y - 0.45), y, 'libStep');
+    addPrism('libStep', ringOf(d, back), Math.max(0, y - 0.45), y, 'libStep');
     if (hi) { const [p, q] = [SIDES[0](d), SIDES[1](d)]; box('bedWall', p, q, d - 0.015, d + 0.05, y - 0.045, 0.05, 'bedWall'); } // darker nosings
   }
   { const p = [at(54, -0.2), at(65.2, -0.2), at(65.2, FREE), at(54, FREE)], C = K.buf('dark'), y = [T - 1, T - 1, 0.6, 0.6]; C.quadO(...p.map(([x, z], i) => [x, y[i], z, 0, 0]), 0, -1, 0); }

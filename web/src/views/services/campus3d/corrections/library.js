@@ -41,7 +41,7 @@ export function raiseLibrary(K, b) {
   frameStone(K); const brick = greyBrick(K), pane = libPane(K), strip = libStrip(K);
   MAT.libTerrace ||= plainMat('#ffffff', { map: slabs(K), roughness: 0.92 });
   MAT.libSkylight ||= plainMat('#27364d', { roughness: 0.18, metalness: 0.35 });
-  K.mat('libStep', '#8f8a84', { map: MAT.stone.map }); K.mat('libRiser', '#c4bfb8', { map: MAT.stone.map }); // the fronts lie in shade for most of the day
+  K.mat('libStep', '#8f8a84', { map: MAT.stone.map });
   const podH = 9.6, frame0 = 13.5, top = 33.6, lintel = 1.4, A0 = 26, A1 = 86.5, D0 = 4, D1 = 52;
 
   // ---- podium: brick set back behind free pale piers, a stone lintel under a pale slab roof ----

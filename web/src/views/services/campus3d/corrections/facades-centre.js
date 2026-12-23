@@ -46,13 +46,19 @@ export const teachBody = (K) => K.facade('teachBody', { bw: 4.1, fh: 4, lit: 0.3
   P.wall(BRICK, 0, 2600); fleck(P); P.cell((x, y) => { P.win(x + 5, y + 14, 8, 38, { ...PANES, mn: 1, tr: 0.5 }); P.win(x + 24, y + 13, 31, 39, { ...PANES, frame: '#c9cac5', fw: 1, mn: 3, tr: 0.33 }); });
 });
 export const teachBand = (K) => K.facade('teachBand', { bw: 4.1, fh: 4, lit: 0.3, room: 1, warm: 0.2, grain: 0.9, mottle: 0.1, at: [3, 62] }, (P) => {
-  P.wall(BRICK, 0, 1200); fleck(P); P.cell((x, y) => { P.recess(x, y, 64, 52, '#8d8e8b', 0.8); P.win(x + 12, y + 3, 26, 47, { ...PANES, mn: 2, tr: 0.36 }); P.win(x + 44, y + 3, 15, 47, { ...PANES, mn: 1, tr: 0.36 }); P.g.fillStyle = '#e4e4df'; P.g.fillRect(x, y, 7, 52); P.hh.fillStyle = '#c8c8c8'; P.hh.fillRect(x, y, 7, 52); });
+  P.wall(BRICK, 0, 1200); fleck(P); P.cell((x, y) => { P.recess(x, y + 5, 64, 55, '#8d8e8b', 0.8); P.win(x + 12, y + 10, 26, 47, { ...PANES, mn: 2, tr: 0.36 }); P.win(x + 44, y + 10, 15, 47, { ...PANES, mn: 1, tr: 0.36 }); P.g.fillStyle = '#e4e4df'; P.g.fillRect(x, y + 5, 7, 55); P.hh.fillStyle = '#c8c8c8'; P.hh.fillRect(x, y + 5, 7, 55); });
 });
 export const teachSlots = (K) => K.facade('teachSlots', { bw: 4.1, fh: 4, lit: 0.3, room: 1, warm: 0.2, grain: 0.9, mottle: 0.1, at: [3, 3] }, (P) => {
   P.wall(BRICK, 0, 2600); fleck(P); P.cell((x, y) => { for (const u of [8, 27, 46]) P.win(x + u, y + 12, 10, 36, { ...PANES, frame: '#d5d5cf', fw: 1, mn: 1, tr: 0.5 }); });
 });
-export const teachGrid = (K) => K.facade('teachGrid', { bw: 3.6, fh: 3.6, lit: 0.35, room: 1, warm: 0.2, fit: 1, at: [3, 3] }, (P) => {
-  P.wall('#e9e9e4', 0, 500); P.cell((x, y) => { P.recess(x + 9, y, 55, 47, '#9ea3a3', 0.7); P.win(x + 11, y + 3, 51, 42, { ...PANES, mn: 3, tr: 0.62 }); P.g.fillStyle = 'rgba(0,0,0,.12)'; P.g.fillRect(x + 9, y + 47, 55, 2); });
+export const teachGrid = (K) => K.facade('teachGrid', { bw: 2.9, fh: 3.95, lit: 0.35, room: 1, warm: 0.2, fit: 1, at: [3, 3] }, (P) => {
+  // the top storey is one lattice between the columns; below it a thinner post halves the bay, two dark lights stand over a grey
+  // panel, and a pale sill and an open slit close each storey (s43)
+  P.wall('#8f9293', 0, 500); P.cell((x, y, b, f) => {
+    if (!f) { P.win(x, y + 2, 64, 53, { ...PANES, c1: '#3a4a52', c2: '#55666c', mn: 4, tr: 0.2 }); P.g.fillStyle = '#d3d6d3'; P.g.fillRect(x, y + 39, 64, 2); P.g.fillRect(x, y, 64, 3); }
+    else { P.recess(x + 6, y, 58, 44, '#6d7275', 0.8); for (const u of [8, 37]) P.win(x + u, y + 2, 25, 40, { ...PANES, c1: '#33424a', c2: '#4b5b61', mn: 2, tr: 0.18 }); P.g.fillStyle = '#d9dbd7'; P.g.fillRect(x, y, 6, 57); P.hh.fillStyle = '#c8c8c8'; P.hh.fillRect(x, y, 6, 57); }
+    P.g.fillStyle = '#d9dbd7'; P.g.fillRect(x, y + 55, 64, 3); P.recess(x, y + 58, 64, 6, '#33383b', 1);
+  });
 });
 
 // 化学楼, 分析楼, 理学楼 and 经管文楼: rows of dark windows between short white piers under a thin shelf (s15).
