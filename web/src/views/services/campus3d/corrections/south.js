@@ -97,7 +97,7 @@ function reeds(K, p, step, skip = () => false) {
   const key = K.mat('reed', '#93905a', { roughness: 1, side: K.THREE.DoubleSide }), rn = K.rnd('reeds ' + p[0]), bb = K.pBox(p), v = [], uv = [];
   for (let x = bb[0]; x < bb[2]; x += step) for (let z = bb[1]; z < bb[3]; z += step) {
     const cx = x + rn() * step, cz = z + rn() * step, h0 = 0.8 + rn() * 0.9;
-    if (!K.pip(cx, cz, p) || skip(cx, cz) || K.inWater(cx, cz)) continue;
+    if (!K.pip(cx, cz, p) || skip(cx, cz) || K.inWater(cx, cz) || K.inCoasterWay(cx, cz, 2, 3.8)) continue;
     for (let i = 0; i < 5; i++) { const a = rn() * 6.28, r = 0.12 + rn() * 0.3, h = h0 * (0.7 + rn() * 0.4), px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r, w = 0.07, t = 0.25 + rn() * 0.3; v.push(px - Math.sin(a) * w, 0, pz + Math.cos(a) * w, px + Math.sin(a) * w, 0, pz - Math.cos(a) * w, px + Math.cos(a) * t, h, pz + Math.sin(a) * t); uv.push(0, 0, 1, 0, 0.5, 1); }
   }
   const g = new K.THREE.BufferGeometry(); g.setAttribute('position', new K.THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new K.THREE.Float32BufferAttribute(uv, 2)); K.addGeo(key, g); g.dispose();
@@ -239,7 +239,7 @@ export default {
     ...[[[446.5, 282], [474.5, 165], [512, 62], [560, -28], [617, -112], [728, -247]], [[395.5, 480], [416, 412], [446.5, 282]]].map((line) => ({ at: 'lawn', line, w: 14, fill: '#64803f', tex: 'grass' })),
     { at: 'lawn', p: YARD_STRIP, fill: '#bdbab2', tex: 'pave' }, { at: 'paving', draw: paintDepot },
     ...GYM_WOODS.map((p) => ({ at: 'lawn', p, fill: '#4f6a3e', tex: 'grass' })), ...[LAWN_N, LAWN_S].map((p) => ({ at: 'lawn', p, fill: '#7f9455', tex: 'grass' })),
-    ...[[NORTH_YARD, '#b9ad9b'], [GYM_YARD, '#c3c1bd'], [GYM_CROSS, '#c3c1bd'], [AVENUE, '#cfcac0'], [STAND_PLAZA, '#cfcac0'], [GATE_APRON, '#c6c1b7']].map(([p, fill]) => ({ at: 'road', p, fill, tex: 'pave', hard: true })),
+    ...[[NORTH_YARD, '#b9ad9b', true], [GYM_YARD, '#c3c1bd', [[[-8, 450], [12, 450], [12, 468], [-8, 466]]]], [GYM_CROSS, '#c3c1bd'], [AVENUE, '#cfcac0'], [STAND_PLAZA, '#cfcac0'], [GATE_APRON, '#c6c1b7']].map(([p, fill, feet]) => ({ at: 'road', p, fill, tex: 'pave', hard: true, feet })), // columns: the service yard, and close by the gym's south-east corner
     { at: 'road', draw: paintGym },
     { at: 'lawn', p: YARD, fill: '#c9c5bb', tex: 'pave', hard: true }, { at: 'lawn', line: OVAL_PATH, w: 6, fill: '#c9c5bb', tex: 'pave', hard: true },
     { at: 'lawn', p: TURF, fill: '#2f5a42', turf: 1, hard: true }, { at: 'lawn', p: YARD_BED, fill: '#6b8a4c', tex: 'grass' },
@@ -257,7 +257,7 @@ export default {
     { p: MID_BRIDGE, fill: '#c0bdb4', tex: 'pave', hard: true },
     { at: 'road', line: [[-222, 267], [-245, 259.5], [-277.6, 244.8], [-307, 235]], w: 7.4, fill: '#54575a' }, { at: 'road', p: JUNCTION, fill: '#66686a', hard: true },
     { p: EAST, fill: BRICK },
-    ...[WEST, EAST, disc(...RONDO, RONDO_R)].map((p) => ({ at: 'road', p, fill: BRICK, brick: 1, hard: true })),
+    ...[WEST, EAST, disc(...RONDO, RONDO_R)].map((p, i) => ({ at: 'road', p, fill: BRICK, brick: 1, hard: true, feet: i > 1 && [disc(...RONDO, ISLAND_R - 1.5)] })), // a column may stand on the green island
     { at: 'road', draw: paintBrick },
   ],
   build(K) {

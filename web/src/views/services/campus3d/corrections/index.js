@@ -29,7 +29,9 @@
 //   ground      Paint, a list of { at, p: ring | line: points, w, fill, tex, edge: [colour, width], hard, draw(g, P) }.
 //               at: 'lawn' (over the greens), 'paving' (under kerbs, paths and roads; the default), 'road' (over roads and
 //               marks), 'top' (over water edges and building pads). tex: 'pave' | 'pebble' | 'grass'. hard: true for
-//               anything people walk on: no trees, hedges, benches, bikes or grass blades there. Paint only, no collision.
+//               anything people walk on: no trees, hedges, benches, bikes, grass blades or coaster columns there. feet: true lets
+//               columns stand on it all the same (a yard, a verge), feet: [rings] only inside those; edges: [rings] and
+//               solids: [rings] name kerbs and things in it that no column may stand on. Paint only, no collision.
 //   build(K)    Geometry: K.addPrism/addWalls/addCap/addBox/addCyl/addBeam/addRibbon/addParapet/addHipRoof/addSign/
 //               addFenceRect/boardwalk/pavilion, K.walk(ring, y) for a raised surface people stand on (rise <= 0.5 m, or
 //               steps), K.mat(key, colour, options) for a new material

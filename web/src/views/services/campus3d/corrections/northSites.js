@@ -38,7 +38,7 @@ export function siteData(T) {
   T.addRoad({ p: NW_ROAD, w: 7, col: '#d6d6cf', plain: 1 });
 }
 export const siteGround = [
-  { p: HOARDING, fill: '#c4c1b7', hard: true }, { draw(g, P) {                       // mud carried round by the lorries
+  { p: HOARDING, fill: '#c4c1b7', hard: true, feet: true, edges: [DECK, DARK_SLAB, WHITE_SLAB, LIGHT_SLAB], solids: [SITE_CARS, ...RED_HUTS, ...PALE_HUTS, rect(8.5, 16.5, -836, -828)] }, { draw(g, P) {                       // mud carried round by the lorries
     g.save(); P.fillPoly(g, HOARDING, '#c4c1b7'); g.clip(); g.lineCap = g.lineJoin = 'round';
     for (const [w, a] of [[13, 0.16], [7, 0.2], [2.4, 0.22]]) { P.traceLine(g, [[-20, -812], [44, -812], [90, -811], [147, -808]]); g.lineWidth = w; g.strokeStyle = `rgba(126,110,86,${a})`; g.stroke(); P.traceLine(g, [[46, -812], [47, -790], [47, -742]]); g.lineWidth = w * 0.7; g.stroke(); P.traceLine(g, [[-19, -880], [40, -882], [150, -876], [149, -812]]); g.lineWidth = w * 0.8; g.stroke(); }
     for (let i = 0; i < 46; i++) { const x = -14 + (i * 61.8) % 160, z = -890 + (i * 37.3) % 108, r = 3 + (i * 7) % 8; g.fillStyle = i % 3 ? 'rgba(120,104,82,.13)' : 'rgba(235,233,226,.25)'; g.beginPath(); g.ellipse(x, z, r * 1.7, r, i, 0, 7); g.fill(); }

@@ -32,6 +32,8 @@ const LINKS = [
   { p: [[455, -71.2], [471, -71.2], [458, -46], [452, -36.8], [434, -36.8], [440.6, -46.3], [447, -58]] },
   { p: [[575.5, -250.5], [576.2, -235], [561, -209.5], [553, -196.7], [541, -196.7], [550.5, -209.5], [566, -236]] },
 ];
+// The strip of that forecourt along 博爱路, 3 m wide.
+const FORECOURT_KERB = [[[492, -344], [505, -331], [530, -309], [549, -293], [551, -295.4], [532, -311.4], [507, -333.4], [494.2, -346.2]]];
 const VERGE = [[522, -10], [530, -36], [546, -68], [577, -112], [595, -132], [624, -162], [645, -185], [660, -208], [676, -214], [640, -167], [612, -131], [572, -71], [547, -27], [536, -8]];
 const MEDICAL = [[263.4, 94], [333.6, 106.5], [330, 138], [309.3, 138], [311, 123.5], [257.6, 110.5]];
 
@@ -173,7 +175,7 @@ export default {
 
     T.building('游泳馆', { p: POOL, src: 'sat' });
     T.addRoad({ p: LOOP, w: 6 }); T.road(49, { p: YIREN_EAST, w: 12, col: '#c4c1b8', plain: true });
-    sheds(T, [[WHITE_HOUSE, { h: 5, st: 'plain' }], [r4(390, 95, 394, 107), { h: 3.4, st: 'plain' }], [r4(347.5, 92.5, 359, 104.5), { h: 4, roof: 'roof:metalBlue' }]]);
+    sheds(T, [[WHITE_HOUSE, { h: 7, st: 'plain' }], [r4(390, 95, 394, 107), { h: 3.4, st: 'plain' }], [r4(347.5, 92.5, 359, 104.5), { h: 4, roof: 'roof:metalBlue' }]]);
     T.addLanduse({ k: 'parking', p: POOL_BAYS });
     const c = T.D.campus, a = c.findIndex((q) => q[0] === 384.7), z = c.findIndex((q) => q[0] === 500.6);
     T.campus([...c.slice(0, a), ...EAST_FENCE, ...c.slice(z + 1)]);
@@ -191,18 +193,18 @@ export default {
     { at: 'lawn', p: [[-3, 388], [50, 400], [92, 408], [92, 418], [40, 421], [5, 410]], fill: '#4f6a3e', tex: 'grass' },
     { at: 'lawn', p: [[125, 382], [260, 380], [300, 350], [312, 330], [300, 342], [250, 372]], fill: '#4f6a3e', tex: 'grass' },
     { line: [[392, -506], [403, -491], [415.5, -472], [428, -452], [437, -440], [453, -416], [473, -392], [489, -367]], w: 2.6, fill: '#9d9179' },
-    { p: FORECOURT, fill: '#d3d4cb', tex: 'pave', hard: true, edge: ['#b3aea3', 0.4] },
+    { p: FORECOURT, fill: '#d3d4cb', tex: 'pave', hard: true, edge: ['#b3aea3', 0.4], feet: FORECOURT_KERB },
     { p: [[494, -360.6], [505, -352.6], [500, -350.4]], fill: '#7da352', tex: 'grass', edge: ['#efece4', 0.4] },
     { p: COMPOUND_YARD, fill: '#c8c0ac', hard: true }, { line: [[613, -495], [634, -511]], w: 7, fill: '#c8c0ac', hard: true }, { p: r4(598, -441, 604.6, -384), fill: '#c9c6ba', hard: true },
     { p: BASKET, hard: true, draw: basketball }, { p: VIOLET, hard: true, draw: violet },
     { p: SERVICE_YARD, fill: '#bdb9ad', hard: true },
     { at: 'road', draw(g, P) { g.fillStyle = '#9b9e98'; g.beginPath(); P.tracePoly(g, CAR_PARK); g.fill(); bays(g, [574, -290], [641, -290], 5); bays(g, [641, -279.5], [576, -279.5], 5); bays(g, [577, -279.5], [641, -279.5], 5); bays(g, [641, -269.2], [579, -269.2], 5); } },
 
-    { line: [[561, -252], [557.7, -237.5], [498.8, -155.9], [480.6, -126.2], [444.8, -69], [424, -20]], w: 13, fill: '#a5a49c', tex: 'pave', hard: true },
+    { line: [[561, -252], [557.7, -237.5], [498.8, -155.9], [480.6, -126.2], [444.8, -69], [424, -20]], w: 13, fill: '#a5a49c', tex: 'pave', hard: true, feet: true }, // verge under the street trees
     { p: r4(587, -230, 652, -221), fill: '#c9c8c0', tex: 'pave', hard: true },
     { p: [[416, 24], [484, 24], [484, -2], [477, -2], [477, 24], [477, 28], [405, 28], [405, 40], [484, 40], [484, 28]], fill: '#bab6aa', hard: true },
     { draw(g) { g.strokeStyle = '#d2cbb9'; g.lineWidth = 2; g.beginPath(); g.arc(474.7, 49, 5.6, 0, 7); g.stroke(); g.beginPath(); g.moveTo(475, 40); g.lineTo(475, 43.4); g.moveTo(480, 51.5); g.lineTo(480.5, 61); g.stroke(); } },
-    { p: r4(405, 74, 446, 85), fill: '#b3aa98', hard: true },
+    { p: r4(405, 74, 446, 85), fill: '#b3aa98', hard: true, feet: true },
 
     { p: SPINE, fill: PALE, tex: 'pave', hard: true }, { p: SQUARE, fill: PALE, tex: 'pave', hard: true }, { at: 'road', p: GARDEN, fill: '#5e7a42', tex: 'grass', edge: ['#efece4', 0.5] },
     { p: G_PLAZA, fill: PALE, tex: 'pave', hard: true }, { at: 'road', draw(g, P) { g.fillStyle = '#5e7a42'; g.strokeStyle = '#efece4'; g.lineWidth = 0.5; g.beginPath(); g.arc(421, -306, 7.6, 0, 7); g.fill(); g.fillStyle = P.grass; g.fill(); g.stroke(); } },

@@ -2402,7 +2402,7 @@ const STEP_SURF = [];
 const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox, pArea, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, insetPoly, clamp,
     block: (b, q) => buildGeneric(outlineBuilding({ ...b, raise: undefined, parts: undefined, ...q, cls: { ...b.cls, ...q.cls } })), // one volume of a composed building
     framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
-    addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
+    inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
 function buildCorrections() {
   OWNER = -1;
@@ -3376,15 +3376,24 @@ function clearTreesFromCoaster() {
   TREES.length = 0; TREES.push(...keep);
 }
 function buildRollerCoaster() {
-  const siteFree = (x, z) => {
-    if (!inRegion(x, z)) return false;
-    for (const r of D.r) { const w = roadW(r) / 2 + 1; for (let i = 0; i < r.p.length - 1; i++) if (segDist(x, z, [...r.p[i], ...r.p[i + 1]]) < w) return false; }
-    for (const r of D.pa) if (r.noFoot) { const w = pathW(r) / 2 + 1; for (let i = 0; i < r.p.length - 1; i++) if (segDist(x, z, [...r.p[i], ...r.p[i + 1]]) < w) return false; }
-    for (const b of BLD) if (x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && z > b.bb[1] - 1.5 && z < b.bb[3] + 1.5 && (b.parts || [b.p]).some((p) => pip(x, z, p) || nearestOnPoly(x, z, p)[0] < 1.5)) return false;
-    return !BRIDGES.some((b) => pip(x, z, b.p));
-  };
+  // Where a column may not stand: ways, buildings, paving, courts and slabs, each with the margin its foot needs.
+  const G = new Grid(16), items = [], put = (q, bb, pad) => { G.add(items.length, [bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad]); items.push(q); };
+  const area = (p, pad) => put({ p, pad }, pBox(p), pad), way = (p, half) => { for (let i = 0; i < p.length - 1; i++) put({ seg: [...p[i], ...p[i + 1]], pad: half }, pBox([p[i], p[i + 1]]), half); };
+  for (const r of D.r) way(r.p, roadW(r) / 2 + 1);
+  for (const r of D.pa) way(r.p, pathW(r) / 2 + 0.8);
+  for (const b of BLD) for (const p of b.parts || [b.p]) area(p, 1.5);
+  for (const b of BRIDGES) area(b.p, 0.8);
+  for (const q of [...D.sq, ...SPORTS_PITCHES.filter((s) => Math.abs(pArea(s.p)) < 15000), ...D.lu.filter((l) => l.k === 'parking')]) area(q.p, 0.8); // the largest pitch is the outline of the whole sports ground
+  for (const p of [PLAZAS.gate, PLAZAS.xueyuan, ...GATE_FORE]) if (p) area(p, 0.8);
+  for (const q of HARD_GROUND) {
+    for (const p of q.edges || []) way([...p, p[0]], 0.9);
+    for (const p of q.solids || []) area(p, 0.8);
+    if (q.feet !== true) { if (q.p) put({ p: q.p, pad: 0.8, feet: q.feet }, pBox(q.p), 0.8); else way(q.line, q.w / 2 + 0.8); }
+  }
+  const siteFree = (x, z) => inRegion(x, z) && !G.at(x, z).some((k) => { const q = items[k]; return q.seg ? segDist(x, z, q.seg) < q.pad : (pip(x, z, q.p) || nearestOnPoly(x, z, q.p)[0] < q.pad) && !(q.feet && q.feet.some((p) => pip(x, z, p))); });
+  const TALL = new Grid(16); for (const b of BLD) for (const p of b.parts || [b.p]) TALL.add([p, b.h], pBox(p));
   COASTER = createCoaster({ low: QUALITY === 'low', nightMats: NIGHT_MATS, siteFree, groundAt, isWet, inWater,
-    solid: (x, y, z) => BLD.some((b) => y < b.h + 0.5 && x > b.bb[0] && x < b.bb[2] && z > b.bb[1] && z < b.bb[3] && (b.parts || [b.p]).some((p) => pip(x, z, p))) });
+    solid: (x, y, z) => TALL.at(x, z).some(([p, h]) => y < h + 0.5 && pip(x, z, p)) });
   WSEG.push(...COASTER.colliders.walls); WCYL.push(...COASTER.colliders.posts); WCAPS.push(...COASTER.colliders.caps); scene.add(COASTER.group);
 }
 // Keep every crown out of the buildings: a tree standing inside a footprint goes, one whose crown would cut
