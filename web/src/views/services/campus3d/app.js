@@ -3232,7 +3232,8 @@ function buildRollerCoaster() {
     for (const b of BLD) if (x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && z > b.bb[1] - 1.5 && z < b.bb[3] + 1.5 && (b.parts || [b.p]).some((p) => pip(x, z, p) || nearestOnPoly(x, z, p)[0] < 1.5)) return false;
     return !BRIDGES.some((b) => pip(x, z, b.p));
   };
-  COASTER = createCoaster({ low: QUALITY === 'low', nightMats: NIGHT_MATS, siteFree, groundAt });
+  COASTER = createCoaster({ low: QUALITY === 'low', nightMats: NIGHT_MATS, siteFree, groundAt, isWet, inWater,
+    solid: (x, y, z) => BLD.some((b) => y < b.h + 0.5 && x > b.bb[0] && x < b.bb[2] && z > b.bb[1] && z < b.bb[3] && (b.parts || [b.p]).some((p) => pip(x, z, p))) });
   WSEG.push(...COASTER.colliders.walls); WCYL.push(...COASTER.colliders.posts); WCAPS.push(...COASTER.colliders.caps); scene.add(COASTER.group);
 }
 // Keep every crown out of the buildings: a tree standing inside a footprint goes, one whose crown would cut
