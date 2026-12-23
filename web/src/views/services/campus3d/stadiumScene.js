@@ -5,13 +5,13 @@ import * as THREE from 'three';
 import { Builder } from './coasterScene.js';
 import { STADIUM_STAND as Q, standRow, standTop, standRoof, standAisles } from './stadiumStand.js';
 
-const C = { wall: '#d9d3c6', slab: '#c4c0b6', tread: '#aeaaa0', aisle: '#5b97c6', steel: '#f1f2f1', rail: '#b9bfc3', dark: '#23272b', louvre: '#4a5056', block: '#9fa9ab', maroon: '#6d3a34', glass: '#2c3a42', post: '#cfcac0', black: '#17191b' };
+const C = { wall: '#d9d3c6', slab: '#c4c0b6', tread: '#aeaaa0', aisle: '#5b97c6', steel: '#f1f2f1', rail: '#b9bfc3', pipe: '#b5b1a6', lip: '#dcd8ce', room: '#8f8c84', frame: '#a9b0b3', dark: '#23272b', louvre: '#4a5056', block: '#9fa9ab', maroon: '#6d3a34', glass: '#2c3a42', post: '#cfcac0', black: '#17191b' };
 const SEAT = ['#b01f30', '#2a69bd', '#cfae66', '#1f7f5c'];
 const DECK = Q.deck, FRONT = Q.frontOffset;
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // 105 x 68 m pitch and eight lanes of 1.22 m around it. Drawn by the shader, so every line stays sharp at any distance.
-const ST = 84.39 / 2, R0 = 36.5, LANE = 1.22, R1 = R0 + 8 * LANE;
+const ST = 84.39 / 2, R0 = 36.5, LANE = 1.22, R1 = R0 + 8 * LANE, TURF = 55.9;   // TURF: end of the carpet behind the goals
 
 function surfaceMaterial(canvasTex, mkCanvas) {
   // r: blades of turf, g: rubber granules
@@ -37,7 +37,7 @@ function surfaceMaterial(canvasTex, mkCanvas) {
       {
         vec2 p = vF, ap = abs(p); float px = max(length(fwidth(p)) * 0.8, 1e-4), near = 1.0 - smoothstep(0.012, 0.12, px);
         vec3 fib = texture2D(uFib, p * 0.62).rgb, fib2 = texture2D(uFib, p.yx * 2.1).rgb;
-        float big = fN(p * 0.09) * 0.6 + fN(p * 0.31 + 7.0) * 0.4, turfD = fBox(p, vec2(53.15, 34.65)); float line = 0.0; vec3 col;
+        float big = fN(p * 0.09) * 0.6 + fN(p * 0.31 + 7.0) * 0.4, rd = length(vec2(max(ap.x - ${ST.toFixed(3)}, 0.0), p.y)), turfD = max(ap.x - ${TURF.toFixed(2)}, rd - ${(R0 - 0.6).toFixed(2)}); float line = 0.0; vec3 col;   // the carpet runs on to the kerb, behind the goals to a straight edge
         if (turfD < 0.0) {
           float band = step(0.5, fract(p.x / 17.72 + 0.25));
           col = mix(vec3(0.058, 0.122, 0.034), vec3(0.066, 0.137, 0.038), band) * (0.86 + 0.28 * big);
@@ -52,10 +52,14 @@ function surfaceMaterial(canvasTex, mkCanvas) {
           line = max(line, step(ap.x, 36.0) * fL(pen - 9.15, 0.06, px)); line = max(line, step(max(ap.x - 52.5, ap.y - 34.0), 0.0) * fL(length(ap - vec2(52.5, 34.0)) - 1.0, 0.06, px));
           col = mix(col, vec3(0.80, 0.82, 0.78), line * 0.9);
         } else {
-          float rd = length(vec2(max(ap.x - ${ST.toFixed(3)}, 0.0), p.y)), x = (rd - ${R0.toFixed(2)}) / ${LANE.toFixed(2)}, k = clamp(floor(x + 0.5), 0.0, 8.0);
+          float x = (rd - ${R0.toFixed(2)}) / ${LANE.toFixed(2)}, k = clamp(floor(x + 0.5), 0.0, 8.0);
           bool home = p.y > ${R0.toFixed(2)} && ap.x < 62.0, lanes = x > 0.0 && x < 8.0;
-          col = lanes || home ? vec3(0.043, 0.128, 0.42) : vec3(0.062, 0.140, 0.40);
+          // the whole width of the home straight is laid in fresh deep blue, bend corners included; the older bends, the
+          // back straight and the areas behind the goals have faded, least on the two inner lanes
+          bool fresh = p.y > ${(R0 - 0.6).toFixed(2)};
+          col = fresh ? vec3(0.043, 0.128, 0.42) : mix(vec3(0.072, 0.158, 0.40), vec3(0.118, 0.198, 0.385), x < 0.0 ? 0.8 : smoothstep(1.0, 4.5, x));
           col *= 0.88 + 0.24 * big; col = mix(col, vec3(0.13, 0.20, 0.42), 0.22 * fN(p * vec2(0.05, 0.6)) * (lanes ? 1.0 : 0.5));
+          if (!fresh) col = mix(col, vec3(0.27, 0.33, 0.44), 0.26 * smoothstep(0.45, 0.9, fN(p * 0.17 + 3.0)) * (x < 0.0 ? 1.0 : 0.45));
           col *= 1.0 + near * ((fib2.g - 0.5) * 0.9 + (fib.g - 0.5) * 0.5);
           line = fL((x - k) * ${LANE.toFixed(2)}, 0.026, px);
           if (home) { float hx = (p.y - ${R0.toFixed(2)}) / ${LANE.toFixed(2)}, hk = clamp(floor(hx + 0.5), 0.0, 8.0); line = max(line, fL((hx - hk) * ${LANE.toFixed(2)}, 0.026, px)); }
@@ -139,16 +143,21 @@ export function createStadium(ob, ctx) {
   const inDoor = (u, k) => k >= DOOR.from && k < DOOR.to && [1, 2].some((i) => Math.abs(Math.abs(u) - doorU(1, i, zOf(4))) < DOOR.w);
   const inBooth = (u, k) => k < 5 && Math.abs(u) < 5.6, gangway = (u, k) => (k === 4 || k === 5) && Math.abs(u) < doorU(1, 1, zOf(4)) - DOOR.w;
   const kind = (u, z) => { const a = standAisles(z), q = Math.abs(u); for (const [i, c2] of a.entries()) if (Math.abs(q - c2) < Q.aisle / 2) return -1; return q < a[1] ? 0 : q < a[2] ? 1 : q < a[3] ? 2 : 3; };
+  // Past the last seats, behind a raking wall, bare tiers two rows high run on to the ends (seen at the north end; the
+  // south end is taken to match, no photograph shows it).
+  const END = Q.seatEnd;
   for (let k = 0; k < rows; k++) {
-    const z = zOf(k), y = y0(k), h = half(k), z1 = z + Q.modelRowDepth, cuts = [-h, h];
+    const z = zOf(k), h = half(k), z1 = z + Q.modelRowDepth, cuts = [-h, h]; if (h > END) cuts.push(-END, END);
     for (const a of standAisles(z)) for (const s of [-1, 1]) for (const d of [-1, 1]) { const u = s * a + d * Q.aisle / 2; if (Math.abs(u) < h) cuts.push(u); }
     if (k < 6) cuts.push(-5.6, 5.6); if (k >= DOOR.from && k < DOOR.to) for (const s of [-1, 1]) for (const i of [1, 2]) for (const d of [-1, 1]) cuts.push(doorU(s, i, zOf(4)) + d * DOOR.w);
     cuts.sort((a, b) => a - b);
     for (let i = 0; i < cuts.length - 1; i++) {
       const a = cuts[i], b = cuts[i + 1], m = (a + b) / 2; if (b - a < 0.02 || inDoor(m, k) || inBooth(m, k)) continue;
-      const aisle = kind(m, z + 0.4) < 0, gang = gangway(m, k), yy = gang ? y0(4) : y;
+      if (Math.abs(m) > END) continue;
+      const y = y0(k), aisle = kind(m, z + 0.4) < 0, gang = gangway(m, k), yy = gang ? y0(4) : y;
       B.paint(aisle ? C.aisle : C.tread, 0, 0.85);
-      if (!(gang && k === 5)) B.quad([b, yy - Q.modelRowRise - 0.05, z], [a, yy - Q.modelRowRise - 0.05, z], [a, yy, z], [b, yy, z]);
+      const foot = k === 6 && gangway(m, 5) ? y0(4) - 0.05 : yy - Q.modelRowRise - 0.05;   // down to the cross walk
+      if (!(gang && k === 5)) B.quad([b, foot, z], [a, foot, z], [a, yy, z], [b, yy, z]);
       B.quad([a, yy, z1], [b, yy, z1], [b, yy, z], [a, yy, z]);
       if (aisle) { B.block(a, yy, z + Q.modelRowDepth / 2, b, yy + Q.modelRowRise / 2, z1); continue; }
       if (gang) continue;
@@ -160,42 +169,81 @@ export function createStadium(ob, ctx) {
   const N = 48, U = Math.sqrt((Q.topRow - FRONT - Q.walk) / Q.topCurve), curve = [];
   for (let i = 0; i <= N; i++) { const u = lerp(-U, U, i / N), z = standTop(u), y = standRow(z) + 0.05; curve.push([u, y, z]); }
   const strip = (dz0, dy0, dz1, dy1, flip) => { for (let i = 0; i < N; i++) { const p = (c, dz, dy) => [c[0], dy === null ? 0 : c[1] + dy, c[2] + dz], a = p(curve[i], dz0, dy0), b = p(curve[i + 1], dz0, dy0), c = p(curve[i + 1], dz1, dy1), d = p(curve[i], dz1, dy1); flip ? B.quad(b, a, d, c) : B.quad(a, b, c, d); } };
-  B.paint(C.tread, 0, 0.9); strip(1.95, 0, -0.95, 0, false);
+  // The slab begins where the last row at that place ends, so its front edge is stepped like the rows, with a riser below.
+  {
+    const cuts = curve.map((c) => c[0]), on = (u) => { const t = clamp((u + U) / (2 * U) * N, 0, N), i = Math.min(N - 1, Math.floor(t)); return [0, 1, 2].map((j) => lerp(curve[i][j], curve[i + 1][j], t - i)); };
+    for (let k = 0; k < rows; k++) cuts.push(-half(k), half(k)); cuts.push(-END, END);
+    const back = (u) => on(u)[2] + 1.95; for (let k = 0; k < rows; k += 2) { let a = END, b = U; if (back(a) < zOf(k) || back(b) > zOf(k)) continue; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (back(m) > zOf(k)) a = m; else b = m; } cuts.push(-a, a); }
+    cuts.sort((a, b) => a - b);
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const a = on(cuts[i]), b = on(cuts[i + 1]); if (b[0] - a[0] < 1e-3) continue;
+      const m = (a[0] + b[0]) / 2; let k = 0;
+      if (Math.abs(m) > END) { B.paint(C.slab, 0, 0.85); for (; zOf(k) < back(m); k += 2) { const z = zOf(k), y = y0(k), d = k ? y0(k - 2) : DECK, z1 = zOf(k + 2); B.quad([b[0], d, z], [a[0], d, z], [a[0], y, z], [b[0], y, z]); B.quad([a[0], y, Math.min(z1, back(a[0]))], [b[0], y, Math.min(z1, back(b[0]))], [b[0], y, z], [a[0], y, z]); } continue; }
+      while (k < rows && half(k) > Math.abs(m)) k++;
+      const z = zOf(k), y = k ? y0(k - 1) : DECK; B.paint(C.tread, 0, 0.9); B.quad([a[0], a[1], a[2] + 1.95], [b[0], b[1], b[2] + 1.95], [b[0], b[1], z], [a[0], a[1], z]);
+      B.paint(C.slab, 0, 0.85); B.quad([b[0], y, z], [a[0], y, z], [a[0], a[1], z], [b[0], b[1], z]);
+    }
+    for (let k = 0; k < rows; k++) if (half(k) < END) for (const s of [-1, 1]) { const u = s * half(k), y = y0(k), t = on(u)[1], z = zOf(k), z1 = z + Q.modelRowDepth; s > 0 ? B.quad([u, y, z], [u, y, z1], [u, t, z1], [u, t, z]) : B.quad([u, y, z1], [u, y, z], [u, t, z], [u, t, z1]); }
+  }
   B.paint(C.wall, 0, 0.8); strip(1.95, 0, 1.95, 1.3, true); strip(2.2, 1.3, 1.95, 1.3, false); strip(2.2, null, 2.2, 1.3, false);
   for (const s of [-1, 1]) { const c = s < 0 ? curve[0] : curve[N]; B.block(Math.min(c[0], c[0] + s * 0.3), 0, FRONT, Math.max(c[0], c[0] + s * 0.3), c[1] + 1.1, c[2] + 2.2); }
 
   // slanting walls beside the gangways, with their doorways
   const slab = (u, th, zy) => { for (let i = 0; i < zy.length - 1; i++) { const [za, ya, ba] = zy[i], [zb, yb, bb] = zy[i + 1], l = u - th / 2, r = u + th / 2; B.quad([l, ba, za], [l, bb, zb], [l, yb, zb], [l, ya, za]); B.quad([r, bb, zb], [r, ba, za], [r, ya, za], [r, yb, zb]); B.quad([l, ya, za], [l, yb, zb], [r, yb, zb], [r, ya, za]); if (!i) B.quad([r, ba, za], [l, ba, za], [l, ya, za], [r, ya, za]); if (i === zy.length - 2) B.quad([l, bb, zb], [r, bb, zb], [r, yb, zb], [l, yb, zb]); } };
+  for (const s of [-1, 1]) { const u = s * (END + 0.12), z = standTop(END) + 1.95; B.paint(C.wall, 0, 0.8); slab(u, 0.24, [[FRONT + Q.walk + 0.95, y0(1) + 0.3, DECK], [z, standRow(z) + 0.75, DECK]]); }   // raking wall past the last seats
   const zd0 = zOf(DOOR.from), zd1 = zOf(DOOR.to), floor = y0(DOOR.from);
   for (const s of [-1, 1]) for (const i of [1, 2]) {
     const u = doorU(s, i, zOf(4)), top = y0(DOOR.to) + 0.75;
     B.paint(C.wall, 0, 0.8); for (const d of [-1, 1]) slab(u + d * DOOR.w, 0.2, [[zd0 - 0.1, floor + 0.95, DECK], [zd0 + 3.4, top, DECK], [zd1 + 0.2, top, DECK]]);
-    B.paint(C.slab); B.quad([u - DOOR.w, floor, zd1], [u + DOOR.w, floor, zd1], [u + DOOR.w, floor, zd0], [u - DOOR.w, floor, zd0]);
+    B.paint(C.slab); B.quad([u - DOOR.w, floor, zd1], [u + DOOR.w, floor, zd1], [u + DOOR.w, floor, zd0], [u - DOOR.w, floor, zd0]); B.quad([u + DOOR.w, DECK, zd0], [u - DOOR.w, DECK, zd0], [u - DOOR.w, floor, zd0], [u + DOOR.w, floor, zd0]);
     B.paint(C.wall); B.block(u - DOOR.w, floor + 2.25, zd1 - 0.9, u + DOOR.w, top, zd1 + 0.1); B.paint(C.dark); B.quad([u + DOOR.w, floor, zd1 - 0.02], [u - DOOR.w, floor, zd1 - 0.02], [u - DOOR.w, floor + 2.3, zd1 - 0.02], [u + DOOR.w, floor + 2.3, zd1 - 0.02]);
   }
   // commentary booth under the red sloping sign, between two raking walls
   const zb0 = zOf(1) + 0.3, zb1 = zOf(5), wb = 3.85, yb = 6.75, yt = 8.65;
-  B.paint(C.wall, 0, 0.8); B.block(-wb, DECK, zb0, wb, yb, zb1); B.quad([-wb, yb, zb1], [wb, yb, zb1], [wb, yt, zb1], [-wb, yt, zb1]); for (const s of [-1, 1]) { slab(s * 5.5, 0.22, [[zb0 - 1.1, DECK + 1.1, DECK], [zb0 - 0.4, DECK + 1.3, DECK], [zb1, standRow(zb1) + 1.0, DECK]]); B.quad(...(s > 0 ? [[wb, yb, zb0], [wb, yb, zb1], [wb, yt, zb1], [wb, (yb + yt) / 2, (zb0 + zb1) / 2]] : [[-wb, yb, zb1], [-wb, yb, zb0], [-wb, yb + 0.05, zb0], [-wb, yt, zb1]])); }
+  const sheet = (z) => yb + 0.1 + (z - zb0 + 0.5) / (zb1 - zb0 + 0.5) * (yt - yb);                  // underside of the red sheet
+  B.paint(C.slab, 0, 0.85); B.quad([-5.6, DECK, zb0 + 0.02], [5.6, DECK, zb0 + 0.02], [5.6, DECK, FRONT + Q.walk], [-5.6, DECK, FRONT + Q.walk]);
+  B.paint(C.wall, 0, 0.8); B.quad([wb, DECK, zb0], [-wb, DECK, zb0], [-wb, sheet(zb0), zb0], [wb, sheet(zb0), zb0]); B.quad([-wb, DECK, zb1], [wb, DECK, zb1], [wb, sheet(zb1), zb1], [-wb, sheet(zb1), zb1]); for (const s of [-1, 1]) { slab(s * 5.5, 0.22, [[zb0 - 1.1, DECK + 1.1, DECK], [zb0 - 0.4, DECK + 1.3, DECK], [zb1, standRow(zb1) + 1.0, DECK]]); B.quad(...(s > 0 ? [[wb, DECK, zb1], [wb, DECK, zb0], [wb, sheet(zb0), zb0], [wb, sheet(zb1), zb1]] : [[-wb, DECK, zb0], [-wb, DECK, zb1], [-wb, sheet(zb1), zb1], [-wb, sheet(zb0), zb0]])); }
   for (let i = 0; i < 8; i++) for (const s of [-1, 1]) { B.paint(C.slab); const z = zb0 + i * (zb1 - zb0) / 8, y = DECK + (i + 1) * (standRow(zb1) - DECK) / 8; B.block(Math.min(s * wb, s * 5.4), DECK, z, Math.max(s * wb, s * 5.4), y, z + (zb1 - zb0) / 8 + 0.01); }
-  B.paint(C.glass, 0, 0.2); B.block(-1.7, DECK + 0.95, zb0 - 0.03, 1.7, DECK + 2.2, zb0 + 0.02); B.paint(C.louvre); for (let i = 0; i < 6; i++) B.block(-1.75, DECK + 1.05 + i * 0.2, zb0 - 0.07, -0.75, DECK + 1.12 + i * 0.2, zb0 - 0.02);
-  B.paint('#a8202a'); B.block(-wb - 0.3, yb - 0.02, zb0 - 0.5, wb + 0.3, yb + 0.1, zb0 - 0.38);
+  // the one window, high under the roof: a curtain on the left, bars across the right part (graduation photograph of 2023)
+  { const [a, b, c, d] = [-1.6, 1.3, 5.45, 6.25], z = zb0 - 0.02; B.paint(C.glass, 0, 0.2); B.block(a, c, z, b, d, zb0); B.paint('#8794b0', 0, 0.9); B.block(b - 0.42, c, z - 0.01, b, d, zb0); B.paint(C.frame, 0, 0.4);
+    for (const [u0, u1, v0, v1] of [[a - 0.05, b + 0.05, d, d + 0.05], [a - 0.05, b + 0.05, c - 0.05, c], [a - 0.05, a, c, d], [b, b + 0.05, c, d], [-0.62, -0.57, c, d], [0.42, 0.47, c, d]]) B.block(u0, v0, zb0 - 0.05, u1, v1, zb0);
+    for (let i = 1; i < 5; i++) B.block(a, c + i * 0.16 - 0.015, zb0 - 0.045, -0.6, c + i * 0.16 + 0.015, zb0 - 0.02); }
+  B.paint(C.lip, 0, 0.75); B.block(-wb - 0.14, yb - 0.1, zb0 - 0.52, wb + 0.14, yb + 0.1, zb0 + 0.02);   // concrete lip that carries the lower edge of the sheet
+  B.paint('#7d2026', 0, 0.8); B.quad([-wb - 0.02, sheet(zb1), zb1], [-wb - 0.02, sheet(zb0), zb0], [wb + 0.02, sheet(zb0), zb0], [wb + 0.02, sheet(zb1), zb1]); for (const s of [-1, 1]) { const u = s * wb, w = u + s * 0.02, q = [[u, sheet(zb0 - 0.5), zb0 - 0.5], [u, sheet(zb1), zb1], [w, sheet(zb1) + 0.04, zb1], [w, sheet(zb0 - 0.5) + 0.04, zb0 - 0.5]]; B.quad(...(s > 0 ? q.reverse() : q)); }
 
-  // ground floor: a colonnade in front of a recessed wall, closed walls with louvred windows towards the ends
-  const bay = Q.roofHalfLength * 2 / Q.bays, wallZ = FRONT + 2.3, open = 38.5, H = U + 0.3;
+  // Ground floor: a colonnade between deep cross walls in front of a recessed wall, glazed entrances in its third bays;
+  // towards the ends the wall comes forward. Windows and door there are read off the north end in a photograph of 2023;
+  // the south end is taken to match.
+  const bay = Q.roofHalfLength * 2 / Q.bays, wallZ = FRONT + 2.3, open = Q.colonnade, H = U + 0.3, head = DECK - 0.7, plinth = 0.05, lobby = 6.1;
+  const box = (u0, u1, v0, v1, z0, z1) => B.block(Math.min(u0, u1), v0, z0, Math.max(u0, u1), v1, z1);
   B.paint(C.slab, 0, 0.85); B.quad([-H, DECK, FRONT + Q.walk + 0.02], [H, DECK, FRONT + Q.walk + 0.02], [H, DECK, FRONT], [-H, DECK, FRONT]);
-  B.paint(C.wall, 0, 0.8); B.block(-H, DECK - 0.85, FRONT, H, DECK + 0.18, FRONT + 0.25); B.quad([-open, DECK - 0.7, FRONT + 0.2], [open, DECK - 0.7, FRONT + 0.2], [open, DECK - 0.7, wallZ], [-open, DECK - 0.7, wallZ]);
+  B.paint(C.wall, 0, 0.8); B.block(-open, DECK - 0.85, FRONT, open, DECK + 0.18, FRONT + 0.25); B.quad([-open, head, FRONT + 0.2], [open, head, FRONT + 0.2], [open, head, wallZ], [-open, head, wallZ]);
   for (const s of [-1, 1]) {
-    B.block(Math.min(s * open, s * H), 0, FRONT + 0.02, Math.max(s * open, s * H), DECK - 0.8, FRONT + 0.3);
-    for (let u = open + 4; u < H - 4; u += 6.2) { const c = s * u; B.paint(C.dark); B.block(c - 1.5, 1.15, FRONT - 0.01, c + 1.5, 2.6, FRONT + 0.04); B.paint(C.louvre); for (let i = 0; i < 7; i++) B.block(c - 1.5, 1.2 + i * 0.2, FRONT - 0.05, c + 1.5, 1.27 + i * 0.2, FRONT); B.paint(C.wall, 0, 0.8); B.block(c - 1.65, 1.02, FRONT - 0.09, c + 1.65, 1.14, FRONT + 0.03); }
+    let from = open; B.paint(C.wall, 0, 0.8);
+    for (const [c, hw, v0, v1] of Q.openings) {
+      const a = c - hw, b = c + hw, z = FRONT + 0.6; B.paint(C.wall, 0, 0.8); box(s * from, s * a, 0, DECK + 0.18, FRONT, z); box(s * a, s * b, v1, DECK + 0.18, FRONT, z); if (v0 > 0.1) box(s * a, s * b, 0, v0, FRONT, z); from = b;
+      if (v0 < 0.1) { B.paint(C.slab); box(s * a, s * b, 0, plinth, FRONT, z); B.paint(C.dark, 0, 0.6); box(s * a, s * b, v0, v1, z - 0.04, z); continue; }
+      const mid = lerp(v0, v1, 0.55); B.paint(C.block, 0, 0.35); box(s * a, s * b, v0, mid, z - 0.06, z); B.paint(C.dark); box(s * a, s * b, mid, v1, z - 0.04, z); B.paint(C.louvre);
+      for (let i = 1; i < 9; i++) box(s * lerp(a, b, i / 9) - 0.012, s * lerp(a, b, i / 9) + 0.012, v0, mid, z - 0.075, z - 0.05); for (let i = 1; i < 5; i++) box(s * a, s * b, lerp(v0, mid, i / 5) - 0.012, lerp(v0, mid, i / 5) + 0.012, z - 0.075, z - 0.05);
+      B.paint(C.block); for (let i = 0; i < 5; i++) box(s * a, s * b, lerp(mid, v1, (i + 0.25) / 5), lerp(mid, v1, (i + 0.6) / 5), z - 0.14, z - 0.03);
+    }
+    B.paint(C.wall, 0, 0.8); box(s * from, s * H, 0, DECK + 0.18, FRONT, FRONT + 0.6); box(s * Q.railEnd, s * H, DECK + 0.18, DECK + 1.35, FRONT, FRONT + 0.25);   // past the handrail the wall goes on as a parapet
+    box(s * open, s * (open + 0.3), 0, head, FRONT + 0.3, wallZ + 0.1);
   }
-  for (let i = -4; i <= 5; i++) { const u = (i - 0.5) * bay; if (Math.abs(u) > open) continue; B.paint(C.wall, 0, 0.8); B.block(u - 0.42, 0, FRONT + 0.03, u + 0.42, DECK - 0.8, FRONT + 0.75); }
-  B.paint(C.slab, 0, 0.7); B.quad([-open, 0.05, wallZ], [open, 0.05, wallZ], [open, 0.05, FRONT], [-open, 0.05, FRONT]);
-  for (const s of [-1, 1]) { B.paint(C.wall, 0, 0.8); B.block(Math.min(s * open, s * (open + 0.3)), 0, FRONT + 0.3, Math.max(s * open, s * (open + 0.3)), DECK - 0.7, wallZ + 0.1); }
+  B.paint(C.wall, 0, 0.8); for (let i = -4; i <= 5; i++) box((i - 0.5) * bay - 0.375, (i - 0.5) * bay + 0.375, 0, head, FRONT + 0.03, wallZ + 0.05);
+  B.paint(C.slab, 0, 0.7); B.quad([-open, plinth, wallZ], [open, plinth, wallZ], [open, plinth, FRONT], [-open, plinth, FRONT]); B.quad([open, 0, FRONT], [-open, 0, FRONT], [-open, plinth, FRONT], [open, plinth, FRONT]);
+  const panes = new Builder(200); panes.paint('#ffffff');
   for (let i = -4; i <= 4; i++) {
-    const a = i === -4 ? -open : i * bay - bay / 2, b = i === 4 ? open : i * bay + bay / 2; B.paint(C.maroon, 0, 0.8); B.block(a, 0, wallZ, b, 1.0, wallZ + 0.1);
-    if (Math.abs(i) < 3) { B.paint(C.block, 0, 0.35); B.block(a, 1.0, wallZ, b, 2.05, wallZ + 0.1); B.paint(C.louvre); for (let j = 0; j < 14; j++) B.block(a + j * bay / 14, 1.0, wallZ - 0.03, a + j * bay / 14 + 0.04, 2.05, wallZ); for (const y of [1.0, 1.35, 1.7, 2.02]) B.block(a, y, wallZ - 0.03, b, y + 0.04, wallZ); B.paint(C.dark); B.block(a, 2.05, wallZ + 0.02, b, DECK - 0.7, wallZ + 0.1); B.paint(C.louvre); for (let j = 0; j < 5; j++) B.block(a, 2.15 + j * 0.17, wallZ - 0.05, b, 2.2 + j * 0.17, wallZ + 0.02); }
-    else { B.paint(C.glass, 0, 0.2); B.block(a, 0.05, wallZ - 0.02, b, DECK - 0.7, wallZ + 0.1); B.paint(C.rail); for (let j = 0; j <= 5; j++) B.block(a + j * bay / 5 - 0.04, 0, wallZ - 0.08, a + j * bay / 5 + 0.04, DECK - 0.7, wallZ); B.block(a, 2.2, wallZ - 0.08, b, 2.3, wallZ); }
+    const a = i === -4 ? -open : i * bay - bay / 2 + 0.375, b = i === 4 ? open : i * bay + bay / 2 - 0.375;
+    if (Math.abs(i) !== 3) { B.paint(C.maroon, 0, 0.8); B.block(a, 0, wallZ, b, 1.0, wallZ + 0.1); B.paint(C.block, 0, 0.35); B.block(a, 1.0, wallZ, b, 2.05, wallZ + 0.1); B.paint(C.louvre); for (let j = 0; j < 14; j++) B.block(lerp(a, b, j / 14), 1.0, wallZ - 0.03, lerp(a, b, j / 14) + 0.04, 2.05, wallZ); for (const y of [1.0, 1.35, 1.7, 2.02]) B.block(a, y, wallZ - 0.03, b, y + 0.04, wallZ); B.paint(C.dark); B.block(a, 2.05, wallZ + 0.02, b, head, wallZ + 0.1); B.paint(C.louvre); for (let j = 0; j < 5; j++) B.block(a, 2.15 + j * 0.17, wallZ - 0.05, b, 2.2 + j * 0.17, wallZ + 0.02); continue; }
+    // entrance: panes in slim frames, a beam over the doors, and a plain room behind (what is in it is not known)
+    const z1 = FRONT + lobby; B.paint(C.room, 0, 0.9); B.quad([a, plinth, z1], [b, plinth, z1], [b, plinth, wallZ], [a, plinth, wallZ]); B.quad([b, plinth, z1], [a, plinth, z1], [a, head, z1], [b, head, z1]); B.quad([a, head, wallZ], [b, head, wallZ], [b, head, z1], [a, head, z1]);
+    B.quad([a, plinth, z1], [a, plinth, wallZ], [a, head, wallZ], [a, head, z1]); B.quad([b, plinth, wallZ], [b, plinth, z1], [b, head, z1], [b, head, wallZ]);
+    B.paint(C.frame, 0, 0.4); for (let j = 0; j <= 5; j++) box(lerp(a, b, j / 5) - 0.04, lerp(a, b, j / 5) + 0.04, plinth, head, wallZ - 0.06, wallZ + 0.04); box(a, b, 2.2, 2.32, wallZ - 0.07, wallZ + 0.05); box(a, b, plinth, plinth + 0.1, wallZ - 0.05, wallZ + 0.03); box(a, b, head - 0.08, head, wallZ - 0.05, wallZ + 0.03);
+    panes.quad([b, plinth, wallZ], [a, plinth, wallZ], [a, head, wallZ], [b, head, wallZ]);
   }
+  const glass = new THREE.MeshStandardMaterial({ color: '#b9cdd0', roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.32, depthWrite: false }); glass.userData.seasonPatched = true;
+  add('glass', panes.geometry(), glass, { shadow: false, layer: 1 }).visible = false;                     // drawn close by only, see update()
   // low annex behind the raked part, up to the measured outline
   const rear = (u) => FRONT + Q.bodyDepth * Math.max(0, 1 - (u / Q.bodyHalfLength) ** 2); B.paint(C.wall, 0, 0.8);
   for (let i = 0; i < N; i++) { const a = curve[i], b = curve[i + 1], ra = Math.max(a[2] + 2.2, rear(a[0])), rb = Math.max(b[2] + 2.2, rear(b[0])); B.quad([a[0], 0, ra], [b[0], 0, rb], [b[0], 3.4, rb], [a[0], 3.4, ra]); B.quad([a[0], 3.4, ra], [b[0], 3.4, rb], [b[0], 3.4, b[2] + 2.2], [a[0], 3.4, a[2] + 2.2]); }
@@ -214,7 +262,8 @@ export function createStadium(ob, ctx) {
 
   // ---- railings ----
   B.paint(C.rail, 0, 0.4); const ry = DECK + 0.18, seg = low ? 4 : 6;
-  for (const y of [0.45, 0.9]) B.bar([-H, ry + y, FRONT + 0.12], [H, ry + y, FRONT + 0.12], y > 0.8 ? 0.04 : 0.025, seg); for (let u = -Math.floor(H / 2) * 2; u <= H; u += 2) B.bar([u, ry, FRONT + 0.12], [u, ry + 0.9, FRONT + 0.12], 0.028, 4);
+  // along the front edge a stout pipe on posts, with a thinner one half way down
+  B.paint(C.pipe, 0, 0.5); for (const [y, r] of [[0.45, 0.026], [0.92, 0.06]]) B.bar([-Q.railEnd, ry + y, FRONT + 0.12], [Q.railEnd, ry + y, FRONT + 0.12], r, r > 0.05 ? seg + 2 : seg, r, true); for (let u = -Math.floor(Q.railEnd / 2) * 2; u <= Q.railEnd; u += 2) B.bar([u, ry, FRONT + 0.12], [u, ry + 0.9, FRONT + 0.12], 0.032, seg); B.paint(C.rail, 0, 0.4);
   for (const s of [-1, 1]) { const z = zOf(6) - 0.03, y = y0(6) + 0.55, a = s * 5.7, b = s * (doorU(1, 1, zOf(4)) - DOOR.w); B.bar([a, y + 0.42, z], [b, y + 0.42, z], 0.03, seg); for (let j = 0; j <= 4; j++) B.bar([lerp(a, b, j / 4), y, z], [lerp(a, b, j / 4), y + 0.42, z], 0.022, 4); }
   add('rails', B.geometry(), solid, { layer: 1, shadow: !low });
 
@@ -249,7 +298,7 @@ export function createStadium(ob, ctx) {
   // ---- lettering ----
   const text = (w, h, px, draw, bg) => { const c = mkCanvas(Math.round(w * px), Math.round(h * px)), g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); draw(g, c.width, c.height); const map = canvasTex(c, true, false), m = new THREE.MeshStandardMaterial({ map, roughness: 0.75, emissive: 0xfff1d8, emissiveMap: map, emissiveIntensity: 0 }); ctx.nightMats?.push({ m, k: 0.4 }); return m; };
   const spread = (g, s, W, y, pad) => { const ch = [...s], step = (W - pad * 2) / ch.length; ch.forEach((q, i) => g.fillText(q, pad + (i + 0.5) * step, y)); };
-  const sign = text(7.7, 2.75, 96, (g, W, h) => { g.fillStyle = '#f4efe6'; g.font = `500 ${h * 0.5}px "STXingkai", "Xingkai SC", "STKaiti", "KaiTi", "Noto Serif SC", serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; spread(g, '精业济群', W, h * 0.52, W * 0.07); }, '#c0232b');
+  const sign = text(7.7, 2.75, 96, (g, W, h) => { g.fillStyle = '#f4efe6'; g.font = `700 ${h * 0.47}px "KaiTi", "Kaiti TC", "STKaiti", "Kaiti SC", "Noto Serif SC", serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = '#f4efe6'; g.lineWidth = h * 0.016; g.lineJoin = 'round'; const f = g.fillText.bind(g); spread({ fillText: (q, x, y) => { f(q, x, y); g.strokeText(q, x, y); } }, '精業濟群', W, h * 0.54, W * 0.08); }, '#c0232b');   // brush lettering on the photographs; Kaiti is the nearest hand most devices have in the old forms
   { const l = Math.hypot(zb1 - zb0 + 0.5, yt - yb), geo = new THREE.PlaneGeometry(7.7, l); geo.rotateX(-Math.PI / 2 + Math.atan2(yt - yb, zb1 - zb0 + 0.5)); geo.rotateY(Math.PI); geo.translate(0, (yb + yt) / 2 + 0.12, (zb0 - 0.5 + zb1) / 2); add('sign', geo, sign, { layer: 1, shadow: false }); }
   const slogan = text(42, 0.78, low ? 48 : 96, (g, W, h) => { g.fillStyle = '#f6d94a'; g.font = `700 ${h * 0.68}px "Noto Sans SC", "Microsoft YaHei", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; spread(g, '广泛开展全民健身活动　加快推进体育强国建设　落实全民健身国家战略　不断提高人民健康水平', W, h * 0.53, h); }, '#c9222a');
   { const geo = new THREE.PlaneGeometry(42, 0.78); geo.rotateY(Math.PI); geo.translate(0, DECK - 0.42, FRONT - 0.03); add('slogan', geo, slogan, { layer: 1, shadow: false }); }
@@ -295,7 +344,7 @@ export function createStadium(ob, ctx) {
   // Seats close by are drawn whole; from afar only pan and back. The fine lattice goes when it would only shimmer.
   function update(camera) {
     for (const [a, b] of seats) { at.copy(a.boundingSphere.center).applyMatrix4(group.matrixWorld); const n = at.distanceTo(camera.position) < a.boundingSphere.radius + reach; a.visible = n; b.visible = !n; }
-    at.setFromMatrixPosition(group.matrixWorld); const d = at.distanceTo(camera.position); meshes.web.visible = d < (low ? 160 : 330); meshes.rails.visible = meshes.nets.visible = d < (low ? 220 : 480);
+    at.setFromMatrixPosition(group.matrixWorld); const d = at.distanceTo(camera.position); meshes.web.visible = d < (low ? 160 : 330); meshes.rails.visible = meshes.nets.visible = d < (low ? 220 : 480); meshes.glass.visible = d < (low ? 110 : 160);
   }
   const posts = [...cols.map(({ u, z }) => [...world(u, z), 0.45, 0, 16]), ...Q.masts.map((x) => [...world(x, -60), 0.36, 0, 25]), ...[-1, 1].flatMap((s) => [-3.66, 3.66].map((v) => [...world(s * 52.5, v), 0.08, 0, 2.5]))];
   return { group, meshes, update, seats: count, colliders: { posts } };

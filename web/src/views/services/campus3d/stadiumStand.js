@@ -8,6 +8,9 @@ export const STADIUM_STAND = Object.freeze({
   frontOffset:58,bodyDepth:30,
   roofRearOffset:84.7,roofFrontOffset:61.3,rearCurve:12.7,frontCurve:1.5,rear,front,
   deck:3.7,walk:1.9,modelRows:20,modelRowDepth:.85,modelRowRise:.43,topRow:77.5,topCurve:.0034,aisle:1.4,
+  // Measured in the graduation photograph of 2023 (r44) at the north end, good to about .3 m: where the seats, the colonnade
+  // and the front handrail end, and the openings [middle, half width, sill, head] in the ground floor beyond the colonnade.
+  seatEnd:61,colonnade:39.9,railEnd:65.7,openings:Object.freeze([[42.35,1.35,.9,2.95],[46.4,1.35,.9,2.95],[50.4,1.35,.9,2.95],[55.2,1.2,.05,3.05]]),
   modelRoofRear:16,modelRoofFront:20,rearDrop:.0016,frontDrop:.002,
   // arched trusses under each bay, as shares of the way from the tail to the front edge
   purlins:Object.freeze([.07,.17,.28,.42,.6,.8,1]),

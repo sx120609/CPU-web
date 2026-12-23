@@ -5,6 +5,7 @@
 // The buildings themselves: southCivic.js (行政楼, 会议中心), southGym.js, southStation.js (station, viaduct), southGate.js.
 import { curve, tint, hedgeRow, hedgeKey } from './southKit.js';
 import { raiseAdmin, raiseConference, hallRing, southGlass } from './southCivic.js';
+import { eastTowers } from './eastTowers.js';
 import { raiseGym } from './southGym.js';
 import { raiseStation, dressMetro } from './southStation.js';
 import { GATE_AT, gateAt, paintGate, buildGate, plantGate, gateGarden, foldingGate, PATHS } from './southGate.js';
@@ -174,7 +175,6 @@ const PONDS = [[[519, 137], [549, 141], [540, 237], [524, 322], [551, 331], [542
 const FIELDS = [[[656, -133], [748, -64], [735, -20], [690, 35], [650, 112], [542, 80], [556, 30], [590, -40], [622, -90]], [[668, -150], [756, -80], [770, -290], [735, -232], [694, -182]], [[513, 100], [606, 130], [560, 300], [558, 400], [446, 384], [462, 300], [486, 200]]];
 const EAST_CITY = [[640, -340], [790, -340], [790, 760], [300, 760], [400, 560], [440, 400], [480, 200], [520, 75], [580, -30]];
 const YARD_STRIP = [[437, 512], [500, 530], [490, 566], [474, 600], [462, 631], [388, 602], [402, 577], [415, 545]], MALL = [[612, 155], [750, 190], [746, 292], [688, 285], [655, 240], [602, 226]];
-const TOWERS = [[549, 494], [606, 522], [530, 553], [654, 553], [576, 590], [698, 588], [505, 615], [544, 657], [479, 669], [463, 724]], TOWERS_N = [[571, 441], [641, 465], [588, 373], [653, 389], [704, 419], [730, 379], [607, 321], [612, 265], [675, 284], [733, 306]], LONG_SLABS = [[636, 625], [679, 676], [563, 712], [722, 722], [737, 629]];
 
 // ---- metro depot and station ----
 const PODIUM_SLABS = [[-520, 361], [-540, 387], [-478, 426], [-448, 403], [-555, 428], [-498, 465], [-575, 456], [-514, 496], [-424, 465], [-336, 477], [-366, 503], [-355, 559], [-397, 573], [-467, 529]];
@@ -306,8 +306,7 @@ export default {
       if (!L) { u += 4; continue; }
       const m = u + L / 2; block(K, -480 + m * c - v * s, -510 + m * s + v * c, L, 12, 0.08, 0, 5 + Math.round(rn()), pick(['city', 'cityB', 'cityW']), pick(['roof:tileRed', 'roof:tileGrey', 'roof:tileRed'])); u += L + 13;
     }
-    TOWERS.forEach(([x, z], i) => block(K, x, z, 47, 14, -0.297, 0, 22 + (i * 5) % 8, ['city', 'cityB', 'cityW'][i % 3])); TOWERS_N.forEach(([x, z], i) => block(K, x, z, 47, 14, 0.349, 0, 21 + (i * 3) % 7, ['cityW', 'city'][i % 2]));
-    for (const [x, z] of LONG_SLABS) block(K, x, z, 72, 15, -0.436, 0, 18, 'cityB');
+    eastTowers(K);
     K.addWalls('f:cityG', MALL, 0, 18); K.addCap('roof:light', MALL, 18); K.addParapet('trim:grey', MALL, 18, 1.2, 0.4);
     for (const [x, z, l, w] of [[650, 195, 24, 12], [700, 215, 30, 14], [725, 262, 18, 12]]) K.addBox('roof:mid', x, 18, z, l, w, 3, 0.25);
     for (const [x, z, l, w] of [[462, 541, 46, 24], [450, 574, 48, 22], [428, 601, 50, 16]]) { const p = K.rectPoly(x, z, l, w, 0.35); K.addWalls('f:shed', p, 0, 7); K.addCap('roof:light', p, 7); K.addParapet('trim:grey', p, 7, 0.6, 0.3); }
