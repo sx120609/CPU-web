@@ -20,6 +20,7 @@ import { SAFETY_CENTER_PASSAGE, annotateCoveredAccess, splitCoveredGround, groun
 import { createCoaster, STATION_FOOTPRINT } from './coasterScene.js';
 import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
 import { applyCorrections, seedOf } from './corrections/index.js';
+import { DECK } from './corrections/southStation.js';
 import { createRoofKit } from './roofKit.js';
 import { createRibbonWall } from './ribbonWall.js';
 import { mergePlain, mergeSigns } from './mergePlain.js';
@@ -2618,14 +2619,14 @@ function clipPts(p, R = 3600) { return p.filter((q) => Math.hypot(q[0], q[1]) < 
 function buildRail() {
   const metro = D.rl.filter((r) => r.t === 'subway' && r.ly === 2);
   const turn = D.rl.filter((r) => /折返线/.test(r.n));
+  const st = byName(/^中国药科大学$/), inStation = (q) => st && pip(q.x, q.z, st.p);
   if (metro.length) {
     let a = clipPts(metro[0].p);
-    const st = byName(/^中国药科大学$/);
     if (st && Math.hypot(a[0][0] - st.c[0], a[0][1] - st.c[1]) < Math.hypot(a[a.length - 1][0] - st.c[0], a[a.length - 1][1] - st.c[1])) a = a.slice().reverse();
-    buildViaduct(a, 11.5, 10.5, { dressed: true, skip: (q) => st && pip(q.x, q.z, st.p) });
-    TRACKS.push({ kind: 'metro', p: a, y: 11.7 });
+    buildViaduct(a, DECK, 10.5, { dressed: true, skip: inStation });
+    TRACKS.push({ kind: 'metro', p: a, y: DECK + 0.2 });
   }
-  if (turn.length) buildViaduct(turn[0].p, 9.5, 10, { span: 28 });
+  if (turn.length) buildViaduct(turn[0].p, DECK, 10, { span: 28, skip: inStation }); // goes on from the end of the station at the same height
   const hsr = D.rl.filter((r) => r.t === 'rail');
   const nh = hsr.filter((r) => /宁杭/.test(r.n)), hy = hsr.filter((r) => /沿江/.test(r.n) && r.br === 'viaduct');
   if (nh.length) { const p = clipPts(nh[0].p); buildViaduct(p, 14, 13, { tracks: [-2.5, 2.5], span: 32 }); TRACKS.push({ kind: 'hsr', p, y: 14.2 }); }

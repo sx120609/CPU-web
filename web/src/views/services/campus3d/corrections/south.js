@@ -148,6 +148,10 @@ const GYM_WOODS = [[[-135, 474], [-122, 478], [-107, 480], [-100, 497], [-72, 51
   [[120, 403], [200, 401], [262, 391], [272, 388], [272, 398], [262, 404], [132, 408], [121, 408]]];
 const HUT = [[-110.5, 447.5], [-101.5, 450], [-109, 475.5], [-119.5, 472]], QUADRANT = 554190481;
 
+// Below the station the columns stand in the planted strip between the two carriageways of 龙眠大道; the western one runs beside them.
+const underStation = (u, v) => [-325.35 + 0.83 * u - 0.5577 * v, 403.2 + 0.5577 * u + 0.83 * v];
+const MEDIAN_S = [underStation(-86, -7.2), underStation(80, -7.2), underStation(80, 6.3), underStation(-86, 6.3)];
+
 function paintGym(g, P) {
   const bays = (a, b, dx, dz, step) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); g.strokeStyle = 'rgba(245,245,240,.85)'; g.lineWidth = 0.2; for (let t = 0; t <= l; t += step) { const x = a[0] + (b[0] - a[0]) * t / l, z = a[1] + (b[1] - a[1]) * t / l; P.traceLine(g, [[x, z], [x + dx, z + dz]]); g.stroke(); } };
   bays([45, 421.5], [35, 457], -5, -1.4, 2.6); bays([20, 503.5], [11, 532], -5, -1.5, 2.6); bays([-22, 406.5], [36, 419.5], -1.4, 5, 2.7); bays([69.5, 515], [65.5, 540], 5, 1.4, 2.7);
@@ -214,6 +218,7 @@ export default {
     T.building(857774704, { raise: raiseStation, p: [[-387.3, 350.2], [-322.4, 394.3], [-267.5, 430.7], [-279.4, 448.2], [-333.5, 411.2], [-399.2, 367.7]].map(([x, z]) => [x + 8, z + 4]) });
     T.path(60, { p: [[-328, 358], [-302, 373.6]] }); T.path(61, { p: [[-342, 429], [-314, 447.5]] });
     T.path(63, { p: [[-300, 371], [-302, 373.6], [-315, 394.3]] }); T.path(64, { p: [[-300, 371], [-326, 357]] }); T.path(65, { p: [[-333, 412], [-345, 431], [-354.3, 442.9]] });
+    { const r = T.D.r.find((q) => q.ix === 171); T.road(171, { p: r.p.map(([x, z]) => (x > -440 && x < -150 ? [x - 0.5577 * 2.4, z + 0.83 * 2.4] : [x, z])) }); }
     // The avenue and the gym forecourt are paved from the outlines above; the lines stay for walking and driving.
     T.road(18, { bare: true, w: 21, p: [[109.6, 398.6], [101, 430], [95, 460], [87.5, 494.3], [83.8, 510.5], [77, 545], [62, 572], [46.4, 595.1], [30.1, 622]] });
     T.road(149, { bare: true }); T.road(150, { p: [[-60.5, 411.3], [-63.7, 409.9], [-64.5, 406.2], [-48.4, 345.4]] });
@@ -280,6 +285,7 @@ export default {
     { at: 'lawn', p: SOUTH_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: VERGE, fill: '#4f6a3e', tex: 'grass' },
     { at: 'lawn', p: WEST_MARSH, fill: '#7f9a63', tex: 'grass' }, { at: 'lawn', p: EAST_MARSH, fill: '#6b5a45' },
     { p: rect(-541, -460, 64, 73), fill: '#aaa69d', tex: 'pave', hard: true },
+    { at: 'road', p: MEDIAN_S, fill: '#5f7a45', tex: 'grass', edge: ['#b9b6ac', 0.3] },
     { p: FORUM, fill: '#c9bcb0', hard: true }, { draw: paintForum },
     ...FORUM_BEDS.map((p) => ({ p, fill: '#6d6048' })),
     { at: 'road', p: MID_BRIDGE, fill: '#c0bdb4', tex: 'pave', hard: true },
@@ -354,6 +360,7 @@ export default {
     G.area('stand row', (A) => { for (const off of [0, 5]) A.row(curve([[143 - off, 477], [131 - off, 494], [123 - off, 512], [119 - off, 526]]), 4, 'camphor', { s: 0.7 }); });
     G.area('yard bed', (A) => { for (const [x, z] of [[263, 461.5], [269, 463], [273.5, 468], [272, 461]]) A.put('camphor', x, z, 0.55); });
     G.area('gate garden', plantGate);
+    G.area('station verge', (A) => A.row([[-150, 19.2], [150, 19.2]].map(([u, v]) => underStation(u, v)), 10, 'camphor', { s: 0.8 }));
     G.area('roundabout', (A) => { for (const [x, z] of [[-115, 305], [-116.4, 303.4], [-113.6, 303.2], [-115.4, 307.2], [-113.4, 306.4]]) A.put('shrub', x, z, 0.8); });
     G.area('junction beds', (A) => { for (const [x, z, r] of ROUND_BEDS) A.fill(disc(x, z, r - 1.6), 2.2, 'shrub', { s: 0.6 }); });
     G.area('forum', (A) => { for (const p of FORUM_BEDS) for (const dx of [2.8, 7, 11.2, 15.4]) for (const dz of [3.2, 9]) A.put('camphor', p[0][0] + dx, p[0][1] + dz, 0.62); A.fill([[-450, 192], [-433, 180], [-433, 162], [-452, 170], [-440, 180]], 4, [['camphor', 1], ['shrub', 2]], { s: 0.7 }); });

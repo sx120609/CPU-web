@@ -1,5 +1,5 @@
 // 体育馆 after the photograph s19 (from the north-east). The west and south sides were not photographed and stay plain.
-import { tint, curve, leafKey } from './southKit.js';
+import { tint, curve, leafKey, hedgeRow, hedgeKey, solidRing } from './southKit.js';
 import { southGlass } from './southCivic.js';
 
 const O = [-47, 468], E = [0.960, 0.279], A = [-0.279, 0.960]; // u runs south along the hall, v east across it
@@ -12,19 +12,21 @@ function materials(K) {
   // standing ribs every half metre, from eave to eave
   const ribs = () => K.canvasTex(canvas(64, 8, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 8); for (let x = 0; x < 64; x += 8) { g.fillStyle = 'rgba(20,24,28,.34)'; g.fillRect(x, 0, 1.6, 8); g.fillStyle = 'rgba(20,24,28,.12)'; g.fillRect(x + 1.6, 0, 2, 8); } }));
   make('gymWest', () => K.plainMat('#b3b8b9', { map: ribs(), roughness: 0.65, metalness: 0.08 }));
-  make('gymEast', () => K.plainMat('#cbcdce', { map: M.gymWest.map, roughness: 0.65, metalness: 0.08 }));
-  make('gymLouvre', () => K.plainMat('#ffffff', { roughness: 0.7, map: K.canvasTex(canvas(8, 64, (g) => { for (let i = 0; i < 2; i++) { const y = i * 32; g.fillStyle = '#a6aaaf'; g.fillRect(0, y, 8, 21); g.fillStyle = '#c4c8cb'; g.fillRect(0, y, 8, 3); g.fillStyle = '#6b7077'; g.fillRect(0, y + 21, 8, 11); } })) }));
-  // The glass end, 8 m by 24 m on the canvas: pale above, dark green below 6 m.
+  make('gymEast', () => K.plainMat('#bfc0c3', { map: M.gymWest.map, roughness: 0.65, metalness: 0.08 }));
+  M.gymWest.userData.fill = M.gymEast.userData.fill = 1; // the wall below the crest is in the shade from noon on
+  // the slats of the foot are of the same metal as the shell, with narrow gaps between them
+  make('gymLouvre', () => K.plainMat('#bfc0c3', { roughness: 0.7, map: K.canvasTex(canvas(8, 64, (g) => { for (let i = 0; i < 2; i++) { const y = i * 32; g.fillStyle = '#dcdee0'; g.fillRect(0, y, 8, 32); g.fillStyle = '#f4f5f6'; g.fillRect(0, y, 8, 4); g.fillStyle = '#7f848a'; g.fillRect(0, y + 24, 8, 8); } })) }));
+  M.gymLouvre.userData.fill = 1;
+  // The glass end, 8 m by 24 m on the canvas: pale above, blue-green below 6 m; it faces north, away from the sun.
   make('gymGlass', () => {
     const S = K.low ? 0.5 : 1, W = 256, H = 768, rn = K.mulberry(619), y = (m) => H - m * 32, lights = K.mkCanvas(W * S, H * S), l = lights.getContext('2d'); l.scale(S, S); l.fillStyle = '#000'; l.fillRect(0, 0, W, H);
     const c = canvas(W * S, H * S, (g) => {
       g.scale(S, S);
       for (let j = 0; j < 11; j++) for (let i = 0; i < 5; i++) {
-        const m = j * 2.2, dark = m < 5.5, v = (rn() - 0.5) * 18, [r, a, b] = dark ? [31, 62, 74] : [112, 138, 158]; g.fillStyle = `rgb(${r + v | 0},${a + v | 0},${b + v | 0})`; g.fillRect(i * 51.2, y(m + 2.2), 51.2, 70.4);
-        if (!dark && rn() < 0.4) { g.fillStyle = 'rgba(225,236,243,.22)'; g.beginPath(); g.moveTo(i * 51.2, y(m)); g.lineTo(i * 51.2 + 40, y(m + 2.2)); g.lineTo(i * 51.2 + 10, y(m + 2.2)); g.lineTo(i * 51.2, y(m + 1)); g.fill(); }
+        const m = j * 2.2, dark = m < 5.5, v = (rn() - 0.5) * 18, [r, a, b] = dark ? [118, 186, 190] : [214, 232, 240]; g.fillStyle = `rgb(${r + v | 0},${a + v | 0},${b + v | 0})`; g.fillRect(i * 51.2, y(m + 2.2), 51.2, 70.4);
         if (rn() < 0.5) { l.fillStyle = `rgba(255,226,170,${0.35 + rn() * 0.4})`; l.fillRect(i * 51.2 + 3, y(m + 2.2) + 3, 45, 64); }
       }
-      g.fillStyle = '#2b3942'; for (let i = 0; i < 5; i++) g.fillRect(i * 51.2 - 1, 0, 2.4, H); for (let j = 0; j < 12; j++) g.fillRect(0, y(j * 2.2) - 1, W, 2.4);
+      g.fillStyle = '#5d6d76'; for (let i = 0; i < 5; i++) g.fillRect(i * 51.2 - 1, 0, 2.4, H); for (let j = 0; j < 12; j++) g.fillRect(0, y(j * 2.2) - 1, W, 2.4);
     });
     const mat = K.plainMat('#ffffff', { map: K.canvasTex(c), roughness: 0.2, metalness: 0.15, emissive: 0xffffff, emissiveIntensity: 0 });
     mat.userData.nightMap = K.canvasTex(lights); mat.userData.rooms = true; K.nightMats?.push({ m: mat, k: 0.8 }); return mat;
@@ -33,40 +35,47 @@ function materials(K) {
 
 export function raiseGym(K, b) {
   materials(K);
-  const { t, gl } = tint(K), low = K.low, ang = Math.atan2(A[1], A[0]), P = (u, v, y) => { const [x, z] = at(u, v); return [x, y, z]; };
+  const { t, gl, sh } = tint(K), low = K.low, ang = Math.atan2(A[1], A[0]), P = (u, v, y) => { const [x, z] = at(u, v); return [x, y, z]; };
   const v0 = -40, vj = 10, v1 = 38, eave = 2.6, wc = -9, wTop = 21.5, wR = ((wc - v0) ** 2 + (wTop - eave) ** 2) / (2 * (wTop - eave)), wcy = wTop - wR;
-  const hW = (v) => wcy + Math.sqrt(Math.max(0, wR * wR - (v - wc) ** 2));
+  // The high roof runs out nearly flat over its eastern edge: from the lawn one sees the dark band and the fascia, no roof (s19).
+  const hW = (v) => (v > wc ? wTop - ((v - wc) / (vj - wc)) ** 2 : wcy + Math.sqrt(Math.max(0, wR * wR - (v - wc) ** 2)));
+  // towards its south end that edge bends down
+  const sag = (u, v) => (v > wc && v <= vj + 0.02 ? 1.7 * K.clamp((u - 14) / 33, 0, 1) ** 2 * ((v - wc) / (vj - wc)) ** 2 : 0);
   const end = (v, m) => (v > vj + 1e-6 ? (m < 0 ? -36.6 : 39.4) : m < 0 ? -50 + 17 * K.smooth(6, v0, v) : 46 - 10 * K.smooth(6, v0, v));
+  const yLow = 15.5, LV = 4.4; // crest of the eastern shell and top of its louvred foot, from the fit of s19 (within about a metre)
   // profiles across the hall as [v, y]; the eastern shell bulges out over its louvred foot
   const west = Array.from({ length: (low ? 20 : 30) + 1 }, (_, i, l = low ? 20 : 30) => { const v = v0 + (vj - v0) * i / l; return [v, hW(v)]; });
-  const east = curve([[10, 13.6], [22.6, 13.4], [29.5, 12.1], [32.6, 11], [36, 9], [38, 6], [38, 4]], low ? 3 : 5);
+  const east = curve([[vj, yLow], [22.6, yLow - 0.2], [29.5, 13.8], [32.6, 12.5], [36, 10], [38, 6.8], [38, LV]], low ? 3 : 5);
   const quad = (key, a, b, c, d, n) => K.buf(key).quadO(a, b, c, d, ...n);
   for (const [key, line, x] of [['gymWest', west, -1], ['gymEast', east, vj + 0.01]]) {
     let arc = 0;
     for (let i = 0; i < line.length - 1; i++) {
       const [va, ya] = line[i], [vb, yb] = line[i + 1], seg = Math.hypot(vb - va, yb - ya), U = (v, m) => end(x > 0 ? 20 : v, m) + m, n = [-(yb - ya) * E[0], vb - va, -(yb - ya) * E[1]];
-      const q = (u, v, y, s) => [...P(u, v, y), u / 4, s / 4], a0 = U(va, -1), a1 = U(va, 1), b0 = U(vb, -1), b1 = U(vb, 1);
-      quad(key, q(a0, va, ya, arc), q(a1, va, ya, arc), q(b1, vb, yb, arc + seg), q(b0, vb, yb, arc + seg), n);
-      const w = [P(a0, va, ya - 0.3), P(a1, va, ya - 0.3), P(b1, vb, yb - 0.3), P(b0, vb, yb - 0.3)]; t.quad('#d9dad6', ...w, n.map((c) => -c));
+      const y = (u, v, h) => h - (x < 0 ? sag(u, v) : 0), q = (u, v, h, s) => [...P(u, v, y(u, v, h)), u / 4, s / 4], a0 = U(va, -1), a1 = U(va, 1), b0 = U(vb, -1), b1 = U(vb, 1), parts = x < 0 && vb > wc + 0.01 ? [0, 0.6, 0.7, 0.8, 0.9, 1] : [0, 1];
+      for (let k = 0; k < parts.length - 1; k++) {
+        const [f, e] = [parts[k], parts[k + 1]], c = [K.lerp(a0, a1, f), K.lerp(a0, a1, e), K.lerp(b0, b1, e), K.lerp(b0, b1, f)];
+        quad(key, q(c[0], va, ya, arc), q(c[1], va, ya, arc), q(c[2], vb, yb, arc + seg), q(c[3], vb, yb, arc + seg), n);
+        t.quad('#d9dad6', ...[[c[0], va, ya], [c[1], va, ya], [c[2], vb, yb], [c[3], vb, yb]].map(([u, v, h]) => P(u, v, y(u, v, h) - 0.3)), n.map((g) => -g));
+      }
       // the pale rim of the shell at both ends
-      for (const [m, ua, ub] of [[-1, a0, b0], [1, a1, b1]]) t.quad('#d3d5d4', P(ua, va, ya + 0.02), P(ub, vb, yb + 0.02), P(ub, vb, yb - 0.32), P(ua, va, ya - 0.32), [A[0] * m, 0, A[1] * m]);
+      for (const [m, ua, ub] of [[-1, a0, b0], [1, a1, b1]]) sh.quad('#d3d5d4', P(ua, va, y(ua, va, ya) + 0.02), P(ub, vb, y(ub, vb, yb) + 0.02), P(ub, vb, y(ub, vb, yb) - 0.32), P(ua, va, y(ua, va, ya) - 0.32), [A[0] * m, 0, A[1] * m]);
       // south end wall
-      const s0 = end(x > 0 ? 20 : va, 1), s1 = end(x > 0 ? 20 : vb, 1), r = (u, v, y) => [...P(u, v, y), v / 4, y / 4];
-      if (Math.abs(vb - va) > 0.02) quad('roof:metal', r(s0, va, 0), r(s1, vb, 0), r(s1, vb, yb), r(s0, va, ya), [A[0], 0, A[1]]);
+      const s0 = end(x > 0 ? 20 : va, 1), s1 = end(x > 0 ? 20 : vb, 1), r = (u, v, h) => [...P(u, v, h), v / 4, h / 4];
+      if (Math.abs(vb - va) > 0.02) quad('roof:metal', r(s0, va, 0), r(s1, vb, 0), r(s1, vb, y(s1, vb, yb)), r(s0, va, y(s0, va, ya)), [A[0], 0, A[1]]);
       { const p = at(s0, va), e = at(s1, vb); K.recWall(...p, ...e, 0, Math.min(ya, yb)); }
       arc += seg;
     }
   }
-  const yLow = 13.6, yHigh = hW(vj), w0 = end(vj, -1), w1 = end(vj, 1), e0 = -36.6, e1 = 39.4;
+  const yHigh = hW(vj), w0 = end(vj, -1), w1 = end(vj, 1), e0 = -36.6, e1 = 39.4;
   // ---- north end: a glass wall over a dark recessed foot with columns ----
   const FOOT = 2.2, BACK = 1.4, gl2 = (u, v, y, s) => [...P(u, v, y), s / 8, y / 24];
-  const profile = (line, u) => { let s = 0; for (let i = 0; i < line.length - 1; i++) { const [va, ya] = line[i], [vb, yb] = line[i + 1], ua = u(va), ub = u(vb), d = Math.hypot(vb - va, ub - ua); quad('gymGlass', gl2(ua, va, Math.min(FOOT, ya), s), gl2(ub, vb, Math.min(FOOT, yb), s + d), gl2(ub, vb, yb, s + d), gl2(ua, va, ya, s), [-A[0], 0, -A[1]]); s += d; } };
-  profile(west, (v) => end(v, -1)); profile(east.filter(([v], i, l) => !i || v > l[i - 1][0]), () => e0);
-  for (const [a, c, u] of [[v0, vj, (v) => end(v, -1)], [vj, v1, () => e0]]) {
+  const profile = (line, u) => { let s = 0; for (let i = 0; i < line.length - 1; i++) { const [va, ya] = line[i], [vb, yb] = line[i + 1], ua = u(va), ub = u(vb), d = Math.hypot(vb - va, ub - ua), low2 = (v) => (v > 35.2 ? LV : FOOT); quad('gymGlass', gl2(ua, va, Math.min(low2(va), ya), s), gl2(ub, vb, Math.min(low2(vb), yb), s + d), gl2(ub, vb, yb, s + d), gl2(ua, va, ya, s), [-A[0], 0, -A[1]]); s += d; } };
+  profile(west, (v) => end(v, -1)); profile(east.filter(([v], i, l) => !i || v > l[i - 1][0]).map(([v, y]) => [v > 30 ? v - 0.07 : v, y - 0.03]), () => e0); // just inside the shell; beside the cheek of the louvres it stops at their top
+  for (const [a, c, u] of [[v0, vj, (v) => end(v, -1)], [vj, 36.4, () => e0]]) {
     const n = a < 0 ? 9 : 5;
     for (let i = 0; i < n; i++) {
       const va = a + (c - a) * i / n, vb = a + (c - a) * (i + 1) / n, ua = u(va), ub = u(vb), side = [-A[0], 0, -A[1]];
-      gl.quad('#20262a', P(ua + BACK, va, 0), P(ub + BACK, vb, 0), P(ub + BACK, vb, FOOT), P(ua + BACK, va, FOOT), side); { const p = at(ua + BACK, va), e = at(ub + BACK, vb); K.recWall(...p, ...e, 0, 4); }
+      gl.quad('#3a444a', P(ua + BACK, va, 0), P(ub + BACK, vb, 0), P(ub + BACK, vb, FOOT), P(ua + BACK, va, FOOT), side); { const p = at(ua + BACK, va), e = at(ub + BACK, vb); K.recWall(...p, ...e, 0, 4); }
       t.quad('#9fa3a4', P(ua - 0.15, va, FOOT), P(ub - 0.15, vb, FOOT), P(ub + BACK, vb, FOOT), P(ua + BACK, va, FOOT), [0, -1, 0]);
       t.quad('#c9ccca', P(ua - 0.15, va, FOOT), P(ub - 0.15, vb, FOOT), P(ub - 0.15, vb, FOOT + 0.4), P(ua - 0.15, va, FOOT + 0.4), side); t.quad('#c9ccca', P(ua - 0.15, va, FOOT + 0.4), P(ub - 0.15, vb, FOOT + 0.4), P(ub, vb, FOOT + 0.4), P(ua, va, FOOT + 0.4), [0, 1, 0]);
       const [x, z] = at(ua + 0.3, va + 0.3); t.box('#c5c8c7', x, 0, z, 0.5, 0.5, FOOT, ang);
@@ -77,19 +86,19 @@ export function raiseGym(K, b) {
   gl.quad('#20262a', P(e0, vj, 0), P(e0 + BACK, vj, 0), P(e0 + BACK, vj, FOOT), P(e0, vj, FOOT), [E[0], 0, E[1]]); // up to the recessed foot of the lower hall
   for (const [ua, ub] of [[w0, e0 + BACK], [e1, w1]]) K.recWall(...at(ua, vj), ...at(ub, vj), 0, yLow);
   // dark clerestory between the two roofs under a pale fascia whose overhang runs out towards the south
-  gl.quad('#374555', P(w0, vj, yLow - 0.1), P(w1, vj, yLow - 0.1), P(w1, vj, yHigh), P(w0, vj, yHigh), [E[0], 0, E[1]]);
-  { const over = (u) => 0.12 + 1.5 * (w1 + 1 - u) / (w1 - w0 + 2), h = (u) => 0.35 + 0.95 * (w1 + 1 - u) / (w1 - w0 + 2), a = w0 - 1, c = w1 + 1, y1 = yHigh + 0.05, F = '#c3c7ca', S = low ? 1 : Math.round((c - a) / 3);
-    for (let i = 0; i < S; i++) { const ua = a + (c - a) * i / S, ub = a + (c - a) * (i + 1) / S - (low ? 0 : 0.07); t.quad(i % 2 ? F : '#bcc0c3', P(ua, vj + over(ua), y1 - h(ua)), P(ub, vj + over(ub), y1 - h(ub)), P(ub, vj + over(ub), y1), P(ua, vj + over(ua), y1), [E[0], 0, E[1]]); }
-    t.quad('#b3b7ba', P(a, vj, y1), P(c, vj, y1), P(c, vj + over(c), y1), P(a, vj + over(a), y1), [0, 1, 0]); t.quad('#8e9396', P(a, vj, y1 - h(a)), P(c, vj, y1 - h(c)), P(c, vj + over(c), y1 - h(c)), P(a, vj + over(a), y1 - h(a)), [0, -1, 0]);
-    t.quad(F, P(a, vj, y1 - h(a)), P(a, vj + over(a), y1 - h(a)), P(a, vj + over(a), y1), P(a, vj, y1), [-A[0], 0, -A[1]]); }
-  // ---- east side: louvres that lean out to 4 m, open at the two doors ----
-  const foot = [[36.8, 0], [37.8, 2], [38, 4]], lv = (u, [v, y]) => [...P(u, v, y), u / 4, y / 0.6], cuts = [e0 - 1, ...DOORS.flatMap((d) => [d.u - d.w / 2, d.u + d.w / 2]), e1 + 1];
+  gl.quad('#374555', P(13, vj, yLow - 0.1), P(w1, vj, yLow - 0.1), P(w1, vj, yHigh - sag(w1, vj)), P(13, vj, yHigh), [E[0], 0, E[1]]); gl.quad('#374555', P(w0, vj, yLow - 0.1), P(13, vj, yLow - 0.1), P(13, vj, yHigh), P(w0, vj, yHigh), [E[0], 0, E[1]]);
+  { const over = (u) => 0.12 + 1.5 * (w1 + 1 - u) / (w1 - w0 + 2), tip = (u) => Math.min(1, (w1 + 1 - u) / 14), h = (u) => 0.12 + 0.88 * tip(u), a = w0 - 1, c = w1 + 1, y1 = (u) => yHigh + 0.05 - sag(u, vj), F = '#d2d5d6', S = low ? 6 : Math.round((c - a) / 3);
+    for (let i = 0; i < S; i++) { const ua = a + (c - a) * i / S, ub = a + (c - a) * (i + 1) / S - (low ? 0 : 0.07); sh.quad(i % 2 ? F : '#c9ccce', P(ua, vj + over(ua), y1(ua) - h(ua)), P(ub, vj + over(ub), y1(ub) - h(ub)), P(ub, vj + over(ub), y1(ub)), P(ua, vj + over(ua), y1(ua)), [E[0], 0, E[1]]); } for (const [ua, ub] of [[a, 14], [14, 24], [24, w1 - 13], [w1 - 13, c]]) for (const [col, d, up] of [['#8e9396', h, -1], ['#b3b7ba', () => 0, 1]]) sh.quad(col, P(ua, vj, y1(ua) - d(ua)), P(ub, vj, y1(ub) - d(ub)), P(ub, vj + over(ub), y1(ub) - d(ub)), P(ua, vj + over(ua), y1(ua) - d(ua)), [0, up, 0]);
+    sh.quad(F, P(a, vj, y1(a) - h(a)), P(a, vj + over(a), y1(a) - h(a)), P(a, vj + over(a), y1(a)), P(a, vj, y1(a)), [-A[0], 0, -A[1]]); }
+  // ---- east side: louvres that lean out to the edge of the shell, open at the two doors ----
+  const foot = [[36.8, 0], [37.8, 2], [38, LV]], lv = (u, [v, y]) => [...P(u, v, y), u / 4, y / 0.6], cuts = [e0 - 1, ...DOORS.flatMap((d) => [d.u - d.w / 2, d.u + d.w / 2]), e1 + 1];
   for (let i = 0; i < cuts.length; i += 2) {
     const a = cuts[i], c = cuts[i + 1]; K.recWall(...at(a, 37.6), ...at(c, 37.6), 0, 6);
     for (let k = 0; k < 2; k++) quad('gymLouvre', lv(a, foot[k]), lv(c, foot[k]), lv(c, foot[k + 1]), lv(a, foot[k + 1]), [E[0], 0, E[1]]);
   }
-  t.quad('#d6d9da', P(e0 - 1, 38.05, 3.95), P(e1 + 1, 38.05, 3.95), P(e1 + 1, 38.05, 4.13), P(e0 - 1, 38.05, 4.13), [E[0], 0, E[1]]);
-  const cheek = (u, m) => { const s = [A[0] * m, 0, A[1] * m]; t.quad('#b4b7b8', P(u, 35, 0), P(u, foot[0][0], 0), P(u, foot[1][0], 2), P(u, 35, 2), s); t.quad('#b4b7b8', P(u, 35, 2), P(u, foot[1][0], 2), P(u, foot[2][0], 4), P(u, 35, 4), s); };
+  // a shadow joint and a narrow strip of sheet where the shell starts
+  for (const [col, y0, y1, d] of [['#5c6167', LV - 0.12, LV + 0.02, 0.03], ['#c6c8ca', LV + 0.02, LV + 0.2, 0.05]]) sh.quad(col, P(e0, 38 + d, y0), P(e1, 38 + d, y0), P(e1, 38 + d, y1), P(e0, 38 + d, y1), [E[0], 0, E[1]]);
+  const cheek = (u, m) => { const s = [A[0] * m, 0, A[1] * m]; sh.quad('#b4b7b8', P(u, 35, 0), P(u, foot[0][0], 0), P(u, foot[1][0], 2), P(u, 35, 2), s); sh.quad('#b4b7b8', P(u, 35, 2), P(u, foot[1][0], 2), P(u, foot[2][0], LV), P(u, 35, LV), s); };
   cheek(e0 - 1, -1); cheek(e1 + 1, 1);
   for (const { u, w, roof, main } of DOORS) {
     const a = u - w / 2, c = u + w / 2, back = 36.1, B = '#b7b9ba';
@@ -123,6 +132,6 @@ export function raiseGym(K, b) {
     }
   };
   for (const [u, v, s] of [[-22.6, 41.2, 2.1], [-23.6, 41.8, 1.6], [-30.4, 40.7, 1.6], [-34.2, 40.8, 1.6]]) palm(u, v, s);
-  for (const line of [[[45.2, 423], [35.6, 458.6]], [[20.6, 504.6], [12.4, 531.5]]]) K.addRibbon('garden', K.offsetLine(line, -1.3), 1.1, 0, 0.9);
+  for (const line of [[[45.2, 423], [35.6, 458.6]], [[20.6, 504.6], [12.4, 531.5]]]) { const l = K.offsetLine(line, -1.3); hedgeRow(K, hedgeKey(K, 'deep'), l, 1.1, 0.95); solidRing(K, [...K.offsetLine(l, 0.5), ...K.offsetLine(l, -0.5).reverse()], 0, 0.95); }
   b.h = wTop + 0.5;
 }

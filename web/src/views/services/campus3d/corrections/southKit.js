@@ -78,7 +78,7 @@ export function hedgeBed(K, key, p, y0, y1, seed = 1) {
     const a = p[i], b = p[(i + 1) % p.length], c = ins[i], d = ins[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / step)); if (l < 0.05) continue;
     const on = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t], mid = [(a[0] + b[0]) / 2 - (c[0] + d[0]) / 2, (a[1] + b[1]) / 2 - (c[1] + d[1]) / 2]; let last = null;
     for (let k = 0; k <= n; k++) {
-      const t = k / n, o = on(a, b, t), q = on(c, d, t), e = k === 0 || k === n ? 0 : 1, s = (cum[i] + l * t) / 4, now = [[o[0], y0, o[1], s, y0 / 4], [o[0] + j(0.05) * e, y1 - 0.14 + j(0.04) * e, o[1] + j(0.05) * e, s, y1 / 4 - 0.035], [q[0], y1, q[1], s, y1 / 4]];
+      const t = k / n, o = on(a, b, t), q = on(c, d, t), e = k === 0 || k === n ? 0 : 1, s = (cum[i] + l * t) / 4, now = [[o[0], y0, o[1], s, y0 / 4], [o[0] + j(0.05) * e, y1 - 0.14 + j(0.04) * e, o[1] + j(0.05) * e, s, y1 / 4 - 0.035], [q[0], y1 + 0.035, q[1], s, y1 / 4]]; // a little over the cap, which may be lifted off a surface at the same height
       if (last) { B.quadO(last[0], now[0], now[1], last[1], mid[0], 0, mid[1]); B.quadO(last[1], now[1], now[2], last[2], mid[0], 0.13, mid[1]); }
       last = now;
     }
@@ -88,7 +88,7 @@ export function hedgeBed(K, key, p, y0, y1, seed = 1) {
 // Clipped low hedge of the south in one of three colours; the leaf picture is the one of the square (square.js).
 export function hedgeKey(K, tone) {
   hedge(K, 'green'); if (tone === 'green') return 'hedge:green';
-  K.mat('hedge:' + tone, { brown: '#6f4e40', deep: '#566c3a' }[tone], { map: K.MAT.hedgeTex, roughness: 1 }); K.MAT['hedge:' + tone].userData.fill = 0.67; return 'hedge:' + tone;
+  K.mat('hedge:' + tone, { brown: '#745344', deep: '#5b7340' }[tone], { map: K.MAT.hedgeTex, roughness: 1 }); K.MAT['hedge:' + tone].userData.fill = 1; return 'hedge:' + tone;
 }
 
 // Grey granite of the main gate; the same slabs in another tone cost no draw call of their own.
