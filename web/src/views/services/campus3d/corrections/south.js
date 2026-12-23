@@ -276,7 +276,7 @@ export default {
     { draw: (g, P) => paintGate(g, P, { a0: -33, a1: 32 }) },
     { draw(g, P) { P.traceLine(g, STRIPED); g.strokeStyle = '#b9b7ad'; g.lineWidth = 5.3; g.stroke(); for (const [a, b, fill] of STRIPES) { P.traceLine(g, P.offsetLine(STRIPED, (a + b) / 2)); g.strokeStyle = fill; g.lineWidth = b - a; g.stroke(); } } },
     ...ROUND_BEDS.map(([x, z, r]) => ({ p: disc(x, z, r), fill: '#5d6a3f', tex: 'grass', edge: ['#b9b6ac', 0.7] })), { p: disc(...ISLAND, 8.8), fill: '#7d9a58', tex: 'grass', hard: true },
-    { at: 'road', p: avenueEnd(), fill: '#c5c0b6', tex: 'pave' },
+    { at: 'road', p: avenueEnd(), fill: '#8f8a84' },
     { at: 'lawn', p: SOUTH_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: VERGE, fill: '#4f6a3e', tex: 'grass' },
     { at: 'lawn', p: WEST_MARSH, fill: '#7f9a63', tex: 'grass' }, { at: 'lawn', p: EAST_MARSH, fill: '#6b5a45' },
     { p: rect(-541, -460, 64, 73), fill: '#aaa69d', tex: 'pave', hard: true },
