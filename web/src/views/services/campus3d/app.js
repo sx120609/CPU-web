@@ -611,7 +611,7 @@ scene.add(hemi);
 
 const uTime = { value: 0 };
 const NIGHT_MATS = [];
-const NO_AO = [];
+const NO_AO = [], AO_NEAR = []; // left out of the ambient-occlusion pass: always, and when seen from high above
 let composer = null, gtaoPass = null, bloomPass = null, gradePass = null;
 const viewPR = Math.min(devicePixelRatio || 1, QP.pr);
 const GradeShader = {
@@ -672,7 +672,7 @@ function initComposer() {
     const out0 = gtaoPass.renderPass.bind(gtaoPass);
     gtaoPass.renderPass = (r, mat, ...a) => { if (mat !== gtaoPass.copyMaterial) out0(r, mat, ...a); };
     const r0 = gtaoPass.render.bind(gtaoPass);
-    gtaoPass.render = (r, write, read, ...a) => { const hid = []; for (const o of NO_AO) if (o.visible) { o.visible = false; hid.push(o); } r0(r, read, read, ...a); for (const o of hid) o.visible = true; };
+    gtaoPass.render = (r, write, read, ...a) => { const hid = []; for (const L of mode !== 'walk' && camera.position.y > 220 ? [NO_AO, AO_NEAR] : [NO_AO]) for (const o of L) if (o.visible) { o.visible = false; hid.push(o); } r0(r, read, read, ...a); for (const o of hid) o.visible = true; };
     composer.addPass(gtaoPass);
   }
   bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.14, 0.5, 0.96);
@@ -713,6 +713,10 @@ function renderFrame() {
   if (renderer.shadowMap.needsUpdate) { shadowStamp = now; shadowDirty = false; SHADOW_AT.x = sunLight.target.position.x; SHADOW_AT.z = sunLight.target.position.z; }
   // one matrix pass per frame; the lake, normal and label renders used to repeat it
   scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
+  if (waterObj && waterObj.visible) {
+    const due = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false; // the lake's camera does not see every caster
+    camera.updateMatrixWorld(); waterObj.userData.reflect(camera); renderer.shadowMap.needsUpdate = due;
+  }
   if (composer) {
     gradePass.uniforms.uT.value = (gradePass.uniforms.uT.value + 0.37) % 10;
     bloomPass.enabled = NIGHT > 0.15;
@@ -1494,7 +1498,31 @@ function buildMask() {
   MASK = a;
 }
 const blocked = (x, z) => { const ix = Math.floor(x - REG.x0), iz = Math.floor(z - REG.z0); if (ix < 0 || iz < 0 || ix >= REGW || iz >= REGH) return true; return MASK[iz * REGW + ix] === 1; };
-const inWater = (x, z) => { for (const w of WATERS) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; let ins = false; for (const o of w.outer) if (pip(x, z, o)) ins = true; for (const i of w.inner) if (pip(x, z, i)) ins = false; if (ins) return true; } return false; };
+const inWater = (() => {
+  const exact = (x, z) => { for (const w of WATERS) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; let ins = false; for (const o of w.outer) if (pip(x, z, o)) ins = true; for (const i of w.inner) if (pip(x, z, i)) ins = false; if (ins) return true; } return false; };
+  // Answers per 4 m cell. Cells a shoreline passes through are worked out exactly each time; the others have one answer.
+  const C = 4, UNKNOWN = 0, DRY = 1, WET = 2, SHORE = 3; let x0, z0, nx, nz, cell = null;
+  const build = () => {
+    const rings = WATERS.flatMap((w) => w.outer.concat(w.inner)), bb = pBox(rings.flat());
+    x0 = bb[0] - C; z0 = bb[1] - C; nx = Math.ceil((bb[2] - x0) / C) + 1; nz = Math.ceil((bb[3] - z0) / C) + 1; cell = new Uint8Array(nx * nz);
+    const lines = rings.concat(WATERS.map((w) => [[w.bb[0], w.bb[1]], [w.bb[2], w.bb[1]], [w.bb[2], w.bb[3]], [w.bb[0], w.bb[3]]]));
+    for (const p of lines) for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.5) || 1;
+      for (let k = 0; k <= n; k++) {
+        const x = a[0] + (b[0] - a[0]) * k / n - x0, z = a[1] + (b[1] - a[1]) * k / n - z0;
+        for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const u = Math.floor((x + dx) / C), v = Math.floor((z + dz) / C); if (u >= 0 && v >= 0 && u < nx && v < nz) cell[v * nx + u] = SHORE; }
+      }
+    }
+  };
+  return (x, z) => {
+    if (!cell) build();
+    const u = Math.floor((x - x0) / C), v = Math.floor((z - z0) / C);
+    if (!(u >= 0 && v >= 0 && u < nx && v < nz)) return false;
+    const k = v * nx + u;
+    if (cell[k] === UNKNOWN) cell[k] = exact(x, z) ? WET : DRY;
+    return cell[k] === SHORE ? exact(x, z) : cell[k] === WET;
+  };
+})();
 const inCampus = (x, z) => pip(x, z, CAMPUS);
 
 function chaikin(pts, it = 2) {
@@ -3297,6 +3325,7 @@ function buildTrees() {
     const g = { sp, items, lm, nearLeaf: mkI(near.leaf, lm, QUALITY !== 'low'), farLeaf: crowns[sp] ||= mkI(crownGeometry(sp), leafMaterial(crownAtlas(S.leaf)), false, total[sp]), nearWood: mkI(near.wood, WOOD_MAT, QUALITY !== 'low'), farWood: mkI(far.wood, WOOD_MAT, false), mats: new Float32Array(items.length * 16), cols: new Float32Array(items.length * 3), fade: new Float32Array(items.length), xz: new Float32Array(items.length * 2), slot: new Int32Array(items.length) };
     items.forEach((ti, j) => { const t = TREES[ti]; _e.set(0, t.rot, 0); _q.setFromEuler(_e); _m4.compose(_v.set(t.x, 0, t.z), _q, _s.set(t.s, t.s * rr(0.92, 1.08), t.s)); _m4.toArray(g.mats, j * 16); g.xz[j * 2] = t.x; g.xz[j * 2 + 1] = t.z; });
     for (const m of [g.nearLeaf, g.farLeaf]) if (m && !NO_AO.includes(m)) NO_AO.push(m);
+    if (g.nearWood) AO_NEAR.push(g.nearWood);
     TREE_GROUPS.push(g);
   }
   applySeasonToTrees();
@@ -3497,20 +3526,21 @@ function buildHedges() {
     PROPS.push({ p: rectPoly(x, z, 3.25, 1.0, a), top: 0.85 * sy, c: [x, z], inst: true });
   });
   const far = new THREE.InstancedMesh(bush(6, 3, 2), im.material, segs.length); far.setColorAt(0, _c);
-  HEDGES = { near: im, far, m: im.instanceMatrix.array.slice(), c: im.instanceColor.array.slice(), n: segs.length };
-  for (const h of [im, far]) { h.castShadow = h.receiveShadow = true; h.frustumCulled = false; h.count = 0; h.layers.set(1); scene.add(h); }
+  const speck = new THREE.InstancedMesh(bush(2, 2, 1), im.material, segs.length); speck.setColorAt(0, _c);
+  HEDGES = { near: im, far, speck, m: im.instanceMatrix.array.slice(), c: im.instanceColor.array.slice(), n: segs.length };
+  for (const h of [im, far, speck]) { h.castShadow = h.receiveShadow = true; h.frustumCulled = false; h.count = 0; h.layers.set(1); scene.add(h); }
 }
 // Packs the hedge pieces in view into the detailed and the coarse mesh; called with the tree LOD and its widened frustum.
 function updateHedgeLOD(cx, cy, cz) {
   if (!HEDGES) return;
-  const { near, far, m, c, n } = HEDGES, R2 = (QUALITY === 'low' ? 45 : 80) ** 2, D2 = (700 * (mode === 'walk' ? 1 : 1 + Math.max(0, cy - 60) / 120) + 120) ** 2;
-  let a = 0, b = 0;
+  const { near, far, speck, m, c, n } = HEDGES, R2 = (QUALITY === 'low' ? 45 : 80) ** 2, D2 = (700 * (mode === 'walk' ? 1 : 1 + Math.max(0, cy - 60) / 120) + 120) ** 2;
+  let a = 0, b = 0, e = 0;
   for (let i = 0; i < n; i++) {
     const o = i * 16, x = m[o + 12], z = m[o + 14], d = (x - cx) * (x - cx) + (z - cz) * (z - cz);
     if (d > D2 || !treeInView(x, 0.5, z, 12)) continue;
-    if (d + cy * cy < R2) putInstance(near, a++, m, c, i); else putInstance(far, b++, m, c, i);
+    if (d + cy * cy < R2) putInstance(near, a++, m, c, i); else if (d + cy * cy < 122500) putInstance(far, b++, m, c, i); else putInstance(speck, e++, m, c, i);
   }
-  sendInstances(near, a); sendInstances(far, b);
+  sendInstances(near, a); sendInstances(far, b); sendInstances(speck, e);
 }
 let LAMP_GLOW = null;
 const LAMP_POS = [];
@@ -3935,13 +3965,23 @@ function pedestrianParkedDodge(p,x,z,a,canDodge) {
   }
   return {nearby:true};
 }
-function updatePeople(dt, t) {
+function updatePeople(frameDt, t) {
   if (!PEOPLE || !PEOPLE.bm.visible) { PED_GRID = null; return; }
   lifeView();
   const { list, bm, hm, pants, aPh, aSt } = PEOPLE, cp = camera.position, R = mode === 'walk' ? 260 : 320 + Math.max(0, cp.y) * 1.5;
-  const V = vehicleThreat(), G = new Grid(8), step = 3.2 * dt;
+  const V = vehicleThreat(), walkers = mode === 'walk', tick = PEOPLE.tick = (PEOPLE.tick || 0) + 1, G = walkers ? new Grid(8) : null;
   let j = 0;
+  const put = (p, x, y, z, a, stride) => {
+    _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, y, z), _q, _s.setScalar(p.sc)); bm.setMatrixAt(j, _m4); hm.setMatrixAt(j, _m4);
+    bm.setColorAt(j, p.c[0]); pants.setColorAt(j, p.c[1]); hm.setColorAt(j, p.c[2]);
+    aPh.array[j] = p.ph; aSt.array[j] = stride; j++;
+  };
   list.forEach((p, i) => {
+    if (!walkers && p.cx !== undefined && (i + tick) & 3 && (p.cx - cp.x) ** 2 + (p.cz - cp.z) ** 2 + cp.y * cp.y > 14400) {
+      // from the air, far away: think every fourth frame, stay put in between (a tenth of a metre)
+      p.late = (p.late || 0) + frameDt; if (lifeSeen(p.cx, p.cy, p.cz, 1.6, 1.8)) put(p, p.cx, p.cy, p.cz, p.ca, p.cst); return;
+    }
+    const dt = frameDt + (p.late || 0), step = 3.2 * dt; p.late = 0;
     let x, z, a, y = 0;
     const previousS=p.s;
     p.wait = Math.max(0, (p.wait || 0) - dt); p.ox ||= 0; p.oz ||= 0; p.tx ||= 0; p.tz ||= 0;
@@ -3991,11 +4031,9 @@ function updatePeople(dt, t) {
     stepping=stepping&&Math.hypot(x-from[0],z-from[1])>1e-5;
     const walking = !p.stand && p.wait <= 0, stride = walking ? p.v : stepping ? 1.3 : 0;
     if (stride) y += Math.abs(Math.sin(t * 7 * stride + p.ph)) * 0.035;
-    p.cx = x; p.cz = z; p.cy = y; G.add(i, [x - 1.3, z - 1.3, x + 1.3, z + 1.3]);
+    p.cx = x; p.cz = z; p.cy = y; p.ca = a; p.cst = stride; if (G) G.add(i, [x - 1.3, z - 1.3, x + 1.3, z + 1.3]);
     if (!lifeSeen(x, y, z, 1.6, 1.8)) return;
-    _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, y, z), _q, _s.setScalar(p.sc)); bm.setMatrixAt(j, _m4); hm.setMatrixAt(j, _m4);
-    bm.setColorAt(j, p.c[0]); pants.setColorAt(j, p.c[1]); hm.setColorAt(j, p.c[2]);
-    aPh.array[j] = p.ph; aSt.array[j] = stride; j++;
+    put(p, x, y, z, a, stride);
   });
   PED_GRID = G;
   bm.count = pants.count = hm.count = j;
@@ -4515,11 +4553,14 @@ function buildWater() {
     for (const b of boxes) if (view.intersectsBox(b)) { const d = Math.max(20, Math.hypot(b.min.x + 20 - p.x, p.y, b.min.z + 20 - p.z)); a += 1600 * Math.max(1, p.y) / (d * d * d); }
     return a;
   };
-  waterObj.onBeforeRender = (...args) => {
-    const cam = args[2], now = performance.now(), key = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.aspect, hour].map(v => Math.round(v * 1000)).join(',') + season;
+  // Drawn before the frame, not from inside it: a nested render has its own light state in three.js, so every material
+  // was re-derived twice a frame, about half of all rendering time on the CPU.
+  waterObj.onBeforeRender = () => { };
+  waterObj.userData.reflect = (cam) => {
+    const now = performance.now(), key = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.aspect, hour].map(v => Math.round(v * 1000)).join(',') + season;
     if (FILMING || key !== reflectionKey || now - reflectionStamp > 180) {
       const a = FILMING ? 1 : share(cam); if (!a || (a < 0.01 && now - reflectionStamp < 50)) return;
-      reflectionKey = key; reflectionStamp = now; reflect(...args);
+      reflectionKey = key; reflectionStamp = now; reflect(renderer, scene, cam);
     }
   };
   waterObj.material.fragmentShader = waterObj.material.fragmentShader.replace('vec3( 0.1 ) + reflectionSample', 'vec3( 0.025 ) + reflectionSample');
@@ -4635,6 +4676,23 @@ function separateCoplanar() {
     });
   }
 }
+// The largest merged meshes reach across campus and city, so they were never culled. Draw them by district instead:
+// the parts share the vertex buffers and own a slice of the triangles. Picking and highlighting keep the whole mesh.
+function splitMesh(mesh) {
+  const g = mesh.geometry, P = g.attributes.position.array, X = g.index.array, bins = [];
+  for (let i = 0; i < X.length; i += 3) {
+    const x = (P[X[i] * 3] + P[X[i + 1] * 3] + P[X[i + 2] * 3]) / 3, z = (P[X[i] * 3 + 2] + P[X[i + 1] * 3 + 2] + P[X[i + 2] * 3 + 2]) / 3;
+    const u = Math.floor((x - REG.x0) / REGW * 2), v = Math.floor((z - REG.z0) / REGH * 3), k = u < 0 || u > 1 || v < 0 || v > 2 ? 6 : v * 2 + u;
+    (bins[k] ||= []).push(X[i], X[i + 1], X[i + 2]);
+  }
+  const box = new THREE.Box3(), p = new THREE.Vector3();
+  return bins.filter(Boolean).map((ix) => {
+    const part = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) part.setAttribute(k, a);
+    part.setIndex(new THREE.BufferAttribute(X.constructor.from(ix), 1));
+    box.makeEmpty(); for (const i of ix) box.expandByPoint(p.fromArray(P, i * 3)); part.boundingBox = box.clone(); part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(part, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = true; m.layers.mask = mesh.layers.mask; m.userData.owner = mesh.userData.owner; return m;
+  });
+}
 function flushBuffers() {
   separateCoplanar();
   for (const [k, B] of Object.entries(BUFS)) {
@@ -4651,7 +4709,7 @@ function flushBuffers() {
     mesh.userData.owner = Int32Array.from(B.o);
     // flat on the ground or facing the sky: never in the lake's reflection, which renders layer 0 only
     if (k === 'curb' || k === 'paint' || k === 'seatRed' || k === 'seatBlue') mesh.layers.set(1);
-    scene.add(mesh); PICKABLE.push(mesh);
+    PICKABLE.push(mesh); if (B.o.length > 30000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
   }
   for (const k of Object.keys(BUFS)) delete BUFS[k]; // the builders' number arrays, a few hundred MB
   scene.add(SIGNS); NO_AO.push(SIGNS);
@@ -6651,11 +6709,15 @@ function labelHidden(L) {
   }
   return false;
 }
+let labelRects = null, labelTick = 0;
 const LABEL_UI = ['#sidebar', '#info:not([hidden])', '#dock', '.mapctl', '#mini', '#scale', '#tourcap:not([hidden])', '.legal'];
 function updateLabels() {
   if (!labelsOn) return;
-  const sr = stage.getBoundingClientRect(), W = sr.width, H = sr.height, cp = camera.position, items = [], placed = [];
-  for (const q of LABEL_UI) for (const e of root.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) placed.push([r.left - sr.left - 6, r.right - sr.left + 6, r.top - sr.top - 6, r.bottom - sr.top + 6]); }
+  if (!labelRects || labelTick++ % 5 === 0) { // measuring forces a layout: four times a second is enough for panels
+    const sr = stage.getBoundingClientRect(); labelRects = { W: sr.width, H: sr.height, ui: [] };
+    for (const q of LABEL_UI) for (const e of root.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) labelRects.ui.push([r.left - sr.left - 6, r.right - sr.left + 6, r.top - sr.top - 6, r.bottom - sr.top + 6]); }
+  }
+  const { W, H } = labelRects, cp = camera.position, items = [], placed = labelRects.ui.slice();
   const scale = W < 760 ? 0.6 : 1;
   for (const L of LABELS) {
     const sel = L.el.classList.contains('sel'), d = cp.distanceTo(L.obj.position);
@@ -6771,13 +6833,18 @@ async function boot() {
       ['布置绿篱与路灯',()=>{buildHedges();buildLamps();}],['布置单车',buildBikes],
       ['布置车辆与列车',()=>{buildCars();buildTrains();}],['建造过山车',buildRollerCoaster],['准备行人与地标',()=>{initGrid();buildPeople();buildPlaces();buildPlaceList();buildMinimap();}],
       ['设置四季与光照',()=>{buildParticles();applySeason();tuneEnv();}],
-      ['准备画面效果',()=>{initComposer();updateTreeLOD(true);updateShadowCam();}],
+      ['准备画面效果',()=>{AO_NEAR.push(...LIFE,...BIKE_CHUNKS);initComposer();updateTreeLOD(true);updateShadowCam();}],
       ['上传场景贴图',uploadSceneTextures],
-      ['编译场景着色器',async()=>{if(renderer.compileAsync)await renderer.compileAsync(scene,camera);}],
+      ['编译场景着色器',async()=>{
+        // the campus is drawn into a linear, untoned target; compiling for the screen would build every program twice
+        if(!renderer.compileAsync)return;
+        const rt=new THREE.WebGLRenderTarget(1,1);renderer.setRenderTarget(rt);const ready=renderer.compileAsync(scene,camera);renderer.setRenderTarget(null);await ready;rt.dispose();
+      }],
       ['绘制首帧',()=>{updatePeople(0,0);updateCars(0);updateTrains(0);renderFrame();labelRenderer.render(scene,camera);updateLabels();drawMinimap();updateHud();}],
     ];
     LOAD_STATE.total=jobs.length;$('#loading .bar').setAttribute('aria-valuemax',String(jobs.length));
     for(const [label,work] of jobs)await loadStage(label,work);
+    for (const o of [...PICKABLE, ...CHUNKS, ...SIGNS.children, ...LABELS.map((L) => L.obj)]) { o.updateMatrix(); o.matrixAutoUpdate = false; }
     LOAD_STATE.readyAt=performance.now();$('#loadMsg').textContent=`准备就绪 · ${jobs.length}/${jobs.length}`;
     $('#loading').classList.add('done'); setTimeout(() => { $('#loading').hidden = true; }, 300);
     setSidebar(innerWidth > 760 && innerHeight > 500);
