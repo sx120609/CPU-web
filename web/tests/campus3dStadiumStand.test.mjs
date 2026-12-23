@@ -83,3 +83,14 @@ test('a jump target inside the solid stand base is moved outside instead of trap
   const point=m.walkSpot(145,551);assert.equal(m.pip(...point,layout.footprint),false);
   const resolved=m.walkResolve(...point,0,.38);assert.ok(Math.hypot(point[0]-resolved[0],point[1]-resolved[1])<1e-6);
 });
+
+test('the seats end where the photograph of the north end shows them, and each window beyond has a room behind it',()=>{
+  const M=new THREE.Matrix4(),seats=[];
+  built.group.traverse(o=>{if(o.isInstancedMesh&&o.name==='stadium-seats')for(let i=0;i<o.count;i++){o.getMatrixAt(i,M);seats.push(M.elements[12]);}});
+  assert.ok(seats.length>1000);for(const u of seats)assert.ok(Math.abs(u)<spec.seatEnd,`seat at ${u}`);
+  const eye=new THREE.Vector3(),dir=new THREE.Vector3(1,0,0);
+  for(const [u,,sill,head] of spec.openings)for(const s of [-1,1]){
+    const z=ob.cz+s*u,look=(y)=>new THREE.Raycaster(eye.set(ob.cx+20,y,z).clone(),dir.clone().negate()).intersectObject(built.meshes.body)[0]?.point.x;
+    const open=look((sill+head)/2),wall=look(head+.4);assert.ok(wall-open>.4,`opening at ${s*u}: ${wall} ${open}`);
+  }
+});
