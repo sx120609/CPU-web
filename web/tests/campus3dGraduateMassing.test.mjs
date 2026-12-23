@@ -1,28 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import * as THREE from 'three';
 import * as metadata from '../src/views/services/campus3d/placeMetadata.js';
-import * as construction from '../src/views/services/campus3d/constructionSites.js';
-import * as research from '../src/views/services/campus3d/researchCenters.js';
-import * as access from '../src/views/services/campus3d/coveredAccess.js';
-import * as corrections from '../src/views/services/campus3d/corrections/index.js';
 import * as graduate from '../src/views/services/campus3d/graduateResidences.js';
+import { sceneContext } from './helpers/campus3dScene.mjs';
 
-const base=new URL('../src/views/services/campus3d/',import.meta.url),app=readFileSync(new URL('app.js',base),'utf8');
-const slice=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b));
-const fn=name=>{const start=app.indexOf(`function ${name}(`);return app.slice(start,app.indexOf('\nfunction ',start+1));};
-const ctx=vm.createContext({THREE,...metadata,...construction,...research,...access,...corrections,...graduate,
-  opts:{data:JSON.parse(readFileSync(new URL('osm-data.json',base),'utf8')),outer:JSON.parse(readFileSync(new URL('osm-outer.json',base),'utf8'))},
-  root:{querySelector(){}},matchMedia:()=>({matches:false}),navigator:{hardwareConcurrency:8},groundAt:()=>0,
-});
-vm.runInContext([
-  slice('const D =','const stage ='),slice('class GB {','function textCanvas('),fn('buildGraduate'),
-  slice('const BGRID =','// Building picks'),fn('camBlocked'),slice('function camFloor(','// ---------- free exploration'),
-  'const building=BLD.find(b=>b.name===GRADUATE_RESIDENCE.name);buildGraduate(building);BLD.forEach((b,i)=>BGRID.add(i,b.bb));',
-].join('\n'),ctx);
-const model=vm.runInContext('({building,BUFS,pArea,pip,camBlocked,camFloor,INFO})',ctx);
+const {run}=sceneContext({globals:{groundAt:()=>0}});
+const model=run(`const building=BLD.find(b=>b.name===GRADUATE_RESIDENCE.name);OWNER=BLD.indexOf(building);building.raise(correctionKit(),building);OWNER=-1;BLD.forEach((b,i)=>BGRID.add(i,b.bb));
+  ({building,BUFS,pArea,pip,camBlocked,camFloor,INFO})`);
 const c=graduate.GRADUATE_RESIDENCE;
 const points={north:[540,-366],link:[526,-342],south:[596,-305]};
 

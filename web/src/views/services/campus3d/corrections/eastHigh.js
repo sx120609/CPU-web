@@ -71,8 +71,10 @@ export function waveFront([ax, az], [bx, bz], out, n = 14) {
   const l = Math.hypot(bx - ax, bz - az), nx = (bz - az) / l * out, nz = -(bx - ax) / l * out;
   return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, d = t < 0.52 ? 2.2 * Math.sin(Math.PI * t / 0.52) ** 1.2 : -1.3 * Math.sin(Math.PI * (t - 0.52) / 0.48); return [ax + (bx - ax) * t + nx * d, az + (bz - az) * t + nz * d]; });
 }
+// letters take the sky light of the walls they stand before
+const lit = (sign) => { if (sign) sign.material.userData.facade = true; };
 export function linkHall(K, b) {
-  mats(K); K.mat('hdorm:film', '#c9803f', { roughness: 0.45 }); K.mat('hdorm:lantern', '#b3201f', { roughness: 0.6 });
+  mats(K); wallMat(K, 'hdorm:board', '#e2542a', { roughness: 0.6 }); wallMat(K, 'hdorm:film', '#c9803f', { roughness: 0.45 }); K.mat('hdorm:lantern', '#b3201f', { roughness: 0.6 });
   const p = b.p, h = 3.9, out = K.insetPoly(p, -0.75), front = b.plan.front, low = K.low;
   K.addWalls('f:hallTeal', p, 0.3, h); K.addWalls('granite', K.insetPoly(p, -0.06), 0, 0.32);
   K.addWalls(CREAM, out, h, h + 1.6); K.addCap(CREAM, out, h, true, [K.insetPoly(p, 0.1)]); K.addCap('roof:light', out, h + 1.2);
@@ -92,8 +94,8 @@ export function linkHall(K, b) {
     for (const u of [-3.4, 3]) { const [x, z] = at(u, 2.7); K.addCyl('gold', x, h - 0.62, z, 0.02, 0.55, 4); K.addCyl('hdorm:lantern', x, h - 1.2, z, 0.26, 0.3, 10, 0.36); K.addCyl('hdorm:lantern', x, h - 0.9, z, 0.36, 0.28, 10, 0.24); K.addCyl('gold', x, h - 1.42, z, 0.09, 0.22, 6); }
     for (let i = 0; i < 4; i++) { const v = 3.4 - i * 0.38, [x, z] = at(0, v / 2 + 0.7); K.addBox('granite', x, 0, z, W - 2, v, 0.11 * (i + 1), ang); }
     for (const u of [-W / 2 + 0.7]) { const [ax, az] = at(u - 0.2, 1.2), [ex, ez] = at(u - 6.2, 1.7); for (const y of [0.55, 1]) K.addBeam('metal', [ax, y, az], [ex, y - 0.25, ez], 0.06); for (const t of [0, 0.33, 0.66, 1]) K.addCyl('metal', ax + (ex - ax) * t, 0, az + (ez - az) * t, 0.035, 1 - 0.25 * t, 5); }
-    { const [x, z] = at(-W / 2 - 4.6, 3.6); K.addBox('hdorm:board', x, 0.1, z, 2.5, 0.35, 1.35, ang); K.addSign('文华苑 匠行社区', x + nx * 0.18, 0.85, z + nz * 0.18, nx, nz, 0.34, { color: '#ffffff', metal: 0, rough: 0.7, family: '"Noto Sans SC", sans-serif' }); }
-    [...'文华苑'].forEach((ch, i) => { const t = 0.52 + i * 0.14, q = S(t), [ex, ez] = dir(t), mx = -ez * b.plan.out, mz = ex * b.plan.out, x = q.x + mx * 0.7, z = q.z + mz * 0.7; K.addSign(ch, x, h + 3.25, z, mx, mz, 1.7, { color: '#d0a648', metal: 0.5 }); for (const u of [-0.35, 0.35]) K.addBeam('metal', [x + ex * u, h + 2.4, z + ez * u], [x + ex * u, h + 3, z + ez * u], 0.05); });
+    { const [x, z] = at(-W / 2 - 4.6, 3.6); K.addBox('hdorm:board', x, 0.1, z, 2.5, 0.35, 1.35, ang); ['文华苑', '匠行社区'].forEach((t, i) => lit(K.addSign(t, x + nx * 0.18, 1.08 - i * 0.44, z + nz * 0.18, nx, nz, 0.42, { color: '#ffffff', metal: 0, rough: 0.7, family: '"Noto Sans SC", sans-serif' }))); }
+    [...'文华苑'].forEach((ch, i) => { const t = 0.52 + i * 0.14, q = S(t), [ex, ez] = dir(t), mx = -ez * b.plan.out, mz = ex * b.plan.out, x = q.x + mx * 0.7, z = q.z + mz * 0.7; lit(K.addSign(ch, x, h + 3.25, z, mx, mz, 1.7, { color: '#ecc873', metal: 0.1, rough: 0.5 })); for (const u of [-0.35, 0.35]) K.addBeam('metal', [x + ex * u, h + 2.4, z + ez * u], [x + ex * u, h + 3, z + ez * u], 0.05); });
   }
   b.h = h + 2.45;
 }

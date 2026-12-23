@@ -8,6 +8,7 @@ import { ACTIVITY_CENTER, GRADUATE_PHASE_FIVE } from '../src/views/services/camp
 import * as research from '../src/views/services/campus3d/researchCenters.js';
 import * as graduate from '../src/views/services/campus3d/graduateResidences.js';
 import * as access from '../src/views/services/campus3d/coveredAccess.js';
+import { sceneContext } from './helpers/campus3dScene.mjs';
 import * as corrections from '../src/views/services/campus3d/corrections/index.js';
 
 const base = new URL('../src/views/services/campus3d/', import.meta.url);
@@ -54,19 +55,13 @@ test('G11 uses its own mapped outline rather than a graduate phase-four photo mo
 test('natatorium roof and parapet use the announced 14.8 m height, not the former 16.6 m', () => {
   const b = Array.from(model.BLD).find(b => b.cls.special === 'natatorium');
   assert.equal(b.h, 14.8, 'model initialization and view framing');
-  const topSurfaces = [], signs = [];
-  const context = {
-    ...model, NATATORIUM, b, insetPoly: p => p,
-    addWalls: (_material, _p, _y0, y1) => topSurfaces.push(y1),
-    addCap: (_material, _p, y) => topSurfaces.push(y),
-    addParapet: (_material, _p, y, height) => topSurfaces.push(y + height),
-    addBox: (_material, _x, y, _z, _l, _w, height) => topSurfaces.push(y + height),
-    addBeam() {}, addSign: text => signs.push(text),
-  };
-  vm.runInNewContext(app.slice(app.indexOf('function buildNatatorium('), app.indexOf('function buildStation(')) + '\nbuildNatatorium(b);', context);
-  assert.ok(Math.abs(Math.max(...topSurfaces) - 14.8) < 1e-9);
+  const signs = [], { run } = sceneContext({ globals: { addSign: text => signs.push(text) } });
+  const bufs = run(`const pool = BLD.find(b => b.cls.special === 'natatorium'); OWNER = BLD.indexOf(pool); pool.raise(correctionKit(), pool); BUFS`);
+  let top = 0;
+  for (const buffer of Object.values(bufs)) { const p = buffer.geo().getAttribute('position'); for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i)); }
+  assert.ok(Math.abs(top - 14.8) < 0.06, `the walls end at the announced height, not at ${top}`);
   assert.equal(b.h, 14.8, 'completed model and place metadata');
-  assert.deepEqual(signs, ['游泳馆']);
+  assert.deepEqual(signs, [], 'the photograph shows no lettering on the walls');
   assert.equal(heightLabel([b]), '14.8 m');
 });
 

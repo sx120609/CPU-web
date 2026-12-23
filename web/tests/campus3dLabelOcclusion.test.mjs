@@ -7,7 +7,7 @@ const world=sceneContext();
 world.run(`
   const graduate=BLD.find(b=>b.cls.special==='graduate');
   const safety=BLD.find(b=>b.cls.special==='coveredLab');
-  OWNER=BLD.indexOf(graduate);buildGraduate(graduate);
+  OWNER=BLD.indexOf(graduate);graduate.raise(correctionKit(),graduate);
   OWNER=BLD.indexOf(safety);buildCoveredLab(safety);
   BLD.forEach((b,i)=>BGRID.add(i,b.bb));
 `);

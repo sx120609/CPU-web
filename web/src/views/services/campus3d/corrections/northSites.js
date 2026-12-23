@@ -81,7 +81,7 @@ function heap(K, ring, top, key) {
   }
   mesh(K, key, tris);
 }
-function crane(K, x, z, H, jib, ang) {
+export function crane(K, x, z, H, jib, ang) {
   const Y = K.mat('craneYellow', '#d8a11e', { roughness: 0.55, metalness: 0.25 }), c = Math.cos(ang), s = Math.sin(ang), at = (u, v, y) => [x + u * c - v * s, y, z + u * s + v * c], r = 0.8;
   K.addPrism('concrete', K.rectPoly(x, z, 5.5, 5.5, ang), 0, 1);
   const C = [[-r, -r], [r, -r], [r, r], [-r, r]]; for (const [u, v] of C) K.addBeam(Y, at(u, v, 1), at(u, v, H), 0.2);
