@@ -4497,7 +4497,7 @@ function openGround(geo) {
   const rings = HARD_GROUND.filter((q) => q.cut).map((q) => q.p); if (!rings.length) return geo;
   geo.computeBoundingBox(); const { min, max } = geo.boundingBox, y = min.y, w = max.x - min.x, d = max.z - min.z, V = (p) => new THREE.Vector2(p[0], p[1]);
   const outer = [[min.x, min.z], [max.x, min.z], [max.x, max.z], [min.x, max.z]].map(V), holes = rings.map((r) => (pArea(r) > 0 === pArea([[0, 0], [1, 0], [1, 1]]) > 0 ? r.slice().reverse() : r).map(V)), pts = [...outer, ...holes.flat()], idx = [];
-  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(outer, holes)) { const [p, q, r] = [pts[a], pts[b], pts[c]]; idx.push(a, ...((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x) > 0 ? [c, b] : [b, c])); }
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(outer, holes)) { const [p, q, r] = [pts[a], pts[b], pts[c]], n = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); if (Math.abs(n) > 1e-3) idx.push(a, ...(n > 0 ? [c, b] : [b, c])); }
   const out = new THREE.BufferGeometry(); geo.dispose();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap((p) => [p.x, y, p.y]), 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(pts.flatMap(() => [0, 1, 0]), 3));
   out.setAttribute('uv', new THREE.Float32BufferAttribute(pts.flatMap((p) => [(p.x - min.x) / w, 1 - (p.y - min.z) / d]), 2)); out.setIndex(idx); return out;

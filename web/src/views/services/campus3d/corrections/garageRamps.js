@@ -73,7 +73,8 @@ export function buildRamp(K, r) {
       const o = (v, m) => [v[0] + nx * m, v[1] + nz * m], [i0, i1, o0, o1] = [o(a, -0.05), o(b, -0.05), o(a, W + 0.05), o(b, W + 0.05)], C = buf('stoneWarm');
       C.quadO([i0[0], h0 + 0.1, i0[1], u0, 0], [i1[0], h1 + 0.1, i1[1], u1, 0], [o1[0], h1 + 0.1, o1[1], u1, 0.1], [o0[0], h0 + 0.1, o0[1], u0, 0.1], 0, 1, 0);
       for (const [f, g, m] of [[i0, i1, -1], [o0, o1, 1]]) C.quadO([f[0], h0, f[1], u0, 0], [g[0], h1, g[1], u1, 0], [g[0], h1 + 0.1, g[1], u1, 0.03], [f[0], h0 + 0.1, f[1], u0, 0.03], nx * m, 0, nz * m);
-      K.recWall(...a, ...b, Math.min(p.y, q.y), Math.max(h0, h1) + 0.1); K.recWall(...c, ...e, 0, Math.max(h0, h1) + 0.1);
+      // higher than the wall itself, so that nobody jumps down over it
+      K.recWall(...a, ...b, Math.min(p.y, q.y), 2.3); K.recWall(...c, ...e, 0, Math.max(h0, h1) + 0.1);
     }
     // the blunt end of the wall beside the mouth
     const a = mouth[k], c = at(out, 1), h = topAt(mouth), dx = mouth.a[0] - st[1].a[0], dz = mouth.a[1] - st[1].a[1];
@@ -86,7 +87,7 @@ export function buildRamp(K, r) {
     const [p, q] = [end.a, end.b], w = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / w, uz = (q[1] - p[1]) / w, f = [st[n - 1].a[0] - p[0], st[n - 1].a[1] - p[1]], s = Math.sign(-uz * f[0] + ux * f[1]), nx = -uz * s, nz = ux * s, y = end.y;
     const P = (t, h, o = 0) => [p[0] + ux * t + nx * o, h, p[1] + uz * t + nz * o, t / 4, h / 4];
     buf(shade(y, 1)).quadO(P(0, y), P(w, y), P(w, TOP), P(0, TOP), nx, 0, nz); K.addWalls('concrete', [P(-0.3, 0, -0.3), P(w + 0.3, 0, -0.3), P(w + 0.3, 0, 0), P(-0.3, 0, 0)].map((v) => [v[0], v[2]]), 0, TOP + 0.1); K.addCap('stoneWarm', [P(-0.3, 0, -0.35), P(w + 0.3, 0, -0.35), P(w + 0.3, 0, 0.05), P(-0.3, 0, 0.05)].map((v) => [v[0], v[2]]), TOP + 0.1);
-    K.recWall(p[0], p[1], q[0], q[1], y, TOP);
+    K.recWall(p[0], p[1], q[0], q[1], y, 2.3);
     const m0 = 0.5, m1 = w - 0.5, hh = Math.min(2.5, -y - 0.35), rows = low ? 6 : 12; K.mat('xy:slatA', '#8d9294', { roughness: 0.5, metalness: 0.1 }); K.mat('xy:slatB', '#6f7476', { roughness: 0.5, metalness: 0.1 });
     for (let i = 0; i < rows; i++) { const y0 = y + hh * i / rows, y1 = y + hh * (i + 1) / rows, ym = mix(y0, y1, 0.75); buf('xy:slatA').quadO(P(m0, y0, 0.05), P(m1, y0, 0.05), P(m1, ym, 0.09), P(m0, ym, 0.09), nx, 0, nz); buf('xy:slatB').quadO(P(m0, ym, 0.09), P(m1, ym, 0.09), P(m1, y1, 0.05), P(m0, y1, 0.05), nx, 0.3, nz); }
     K.addBeam('dark', P(m0 - 0.1, y + hh + 0.16, 0.12).slice(0, 3), P(m1 + 0.1, y + hh + 0.16, 0.12).slice(0, 3), 0.32);
@@ -107,7 +108,7 @@ export function buildRamp(K, r) {
   // ---- roof: glass on pale beams, or a concrete lintel where the ramp passes under the building ----
   const t0 = r.cover, m = low ? 6 : 10, A = (t) => at(r.a, t), B = (t) => at(r.b, t), ring = [...Array.from({ length: m + 1 }, (_, i) => at(shift(r.a, 0.2), t0 * i / m)), ...Array.from({ length: m + 1 }, (_, i) => at(shift(r.b, -0.2), t0 * (1 - i / m)))], y = TOP + 0.1;
   if (r.glass) {
-    K.addWalls('white', ring, y - 0.02, y + 0.24); K.addCap('glassClear', ring, y + 0.2);
+    K.addWalls('white', ring, y - 0.02, y + 0.24); K.addCap('glass:roof', ring, y + 0.2);
     for (let i = 0; i <= 6; i++) { const p = A(t0 * i / 6), q = B(t0 * i / 6), h = i === 6 ? 0.5 : 0.34; K.addBeam('white', [p[0], y + 0.24 - h / 2, p[1]], [q[0], y + 0.24 - h / 2, q[1]], h); }
     for (let i = 0; i < m; i++) { const p = mix2(A(t0 * i / m), B(t0 * i / m), 0.5), q = mix2(A(t0 * (i + 1) / m), B(t0 * (i + 1) / m), 0.5); K.addBeam('white', [p[0], y + 0.14, p[1]], [q[0], y + 0.14, q[1]], 0.18); }
     // tube lights along both walls
