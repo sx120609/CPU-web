@@ -100,7 +100,7 @@
               <button data-cpu-button="media" v-if="jwxt.captchaImage" type="button" class="vcode-img-button" :disabled="jwxt.loading || captchaLoading" @click="reloadCaptcha">
                 <img :src="jwxt.captchaImage" alt="captcha" class="vcode-img" loading="lazy" decoding="async" fetchpriority="low" :title="'点击换一张'" />
               </button>
-              <el-button text class="vcode-refresh" :loading="captchaLoading" :disabled="jwxt.loading || captchaLoading" @click="reloadCaptcha"><el-icon><Refresh /></el-icon></el-button>
+              <el-button text class="vcode-refresh" aria-label="刷新验证码" :loading="captchaLoading" :disabled="jwxt.loading || captchaLoading" @click="reloadCaptcha"><el-icon><Refresh /></el-icon></el-button>
             </div>
           </div>
         </el-form-item>
@@ -180,6 +180,9 @@
         </div>
       </div>
 
+      <el-alert v-if="!academicDataUnavailable && currentTabError" type="error" :closable="false" show-icon class="scope-tip" :title="currentTabError">
+        <el-button size="small" @click="loadCurrentTab(true)">重试</el-button>
+      </el-alert>
       <el-tabs v-if="!academicDataUnavailable && hasJwxtTabs" v-model="tab" class="cpu-card jwxt-tabs" @tab-change="onTabChange">
         <el-tab-pane name="schedule" lazy>
           <template #label><AppIcon name="calendar" /> 课表</template>
@@ -192,7 +195,7 @@
         </el-tab-pane>
         <el-tab-pane v-if="!isGraduateIdentity && showExamsTab" name="exams" lazy>
           <template #label><AppIcon name="edit" /> 考试</template>
-          <ExamsPane :data="null" />
+          <ExamsPane :data="null" :active="tab === 'exams'" />
         </el-tab-pane>
         <el-tab-pane v-if="!isGraduateIdentity && availableDataTabs.includes('progress')" name="progress" lazy>
           <template #label><AppIcon name="school" /> 学业</template>
@@ -263,6 +266,7 @@ const {
   progress,
   pyfa,
   tabLoading,
+  currentTabError,
   captchaLoading,
   logoutBusy,
   forgetBusy,
@@ -294,6 +298,7 @@ const {
   onSubmit,
   onLogout,
   onForget,
+  loadCurrentTab,
   onTabChange,
   onSnapshot,
   onProbe,

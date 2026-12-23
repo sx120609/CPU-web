@@ -61,6 +61,7 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
   const progress = ref<any>(null);
   const pyfa = ref<any>(null);
   const tabLoading = ref(false);
+  const tabErrors = reactive<Partial<Record<DataTab, string>>>({});
   const activeRequests = new Map<string, Promise<any>>();
   const captchaLoading = ref(false);
   const logoutBusy = ref(false);
@@ -102,6 +103,13 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     && availableDataTabs.value.includes("grades")
   ));
   const hasJwxtTabs = computed(() => availableDataTabs.value.length > 0 || isDev.value);
+  // 没有任何数据可看时才报读取失败；授权失效由恢复连接的提示负责，课表面板自己读取、自己提示。
+  const currentTabError = computed(() => {
+    const current = tab.value as DataTab;
+    if (current === "schedule" || !jwxt.isLoggedIn || tabLoading.value) return "";
+    if (!availableDataTabs.value.includes(current) || getTabData(current)) return "";
+    return tabErrors[current] ?? "";
+  });
   const hasCachedData = computed(() => availableDataTabs.value.some((item) => Boolean(getTabData(item))));
   const academicDataUnavailable = computed(() => Boolean(
     jwxt.isLoggedIn
@@ -310,6 +318,11 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     grades.value = null;
     progress.value = null;
     pyfa.value = null;
+    (Object.keys(tabErrors) as DataTab[]).forEach(clearTabError);
+  }
+
+  function clearTabError(t: DataTab) {
+    delete tabErrors[t];
   }
 
   function fetchTab(t: DataTab, identity: string = auth.academicIdentity, options?: { silent?: boolean; refresh?: boolean }) {
@@ -340,6 +353,7 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
       writeJwxtTabCache(t, identity, data);
       if (!disposed && identity === auth.academicIdentity && tab.value === t) {
         setTabData(t, data);
+        clearTabError(t);
       }
     } catch {
       /* Keep cached data visible when background refresh fails. */
@@ -472,12 +486,14 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     const cached = restoreCachedTab(current);
     if (cached && !force && !isJwxtTabCacheStale(cached.savedAt)) {
       const seq = ++tabLoadSeq;
-      tabLoading.value = true;
+      // 缓存可以直接看，后台刷新不盖遮罩；这里要复位，上一个标签的加载可能还留着。
+      tabLoading.value = false;
       void refreshTabInBackground(current, identity, seq);
       return;
     }
     const seq = ++tabLoadSeq;
-    tabLoading.value = force || Boolean(cached) || !getTabData(current);
+    tabLoading.value = force || !getTabData(current);
+    clearTabError(current);
     try {
       const data = await fetchTab(current, identity, force ? { refresh: true } : undefined);
       if (disposed || identity !== auth.academicIdentity || current !== tab.value) return;
@@ -485,6 +501,9 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
       writeJwxtTabCache(current, auth.academicIdentity, data);
     } catch {
       // 已有缓存时保留旧数据；错误提示由 API 拦截器统一处理。
+      if (!disposed && identity === auth.academicIdentity && !getTabData(current)) {
+        tabErrors[current] = "教务数据加载失败，请稍后重试";
+      }
     } finally {
       if (!disposed && seq === tabLoadSeq) tabLoading.value = false;
     }
@@ -570,6 +589,7 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     progress,
     pyfa,
     tabLoading,
+    currentTabError,
     captchaLoading,
     logoutBusy,
     forgetBusy,
@@ -601,6 +621,7 @@ export function useJwxtPage(layout: Ref<JwxtPageLayout>) {
     onSubmit,
     onLogout,
     onForget,
+    loadCurrentTab,
     onTabChange,
     onSnapshot,
     onProbe,

@@ -231,7 +231,10 @@ async function unbind() {
   await act(coupleApi.unbind, "已解除绑定");
 }
 
+// 每次打开换一个编号；请求还没回来弹窗就关掉或重开时，旧的那次不再开始轮询。
+let openSession = 0;
 async function onOpen() {
+  const token = ++openSession;
   if (props.initialCode && !code.value) code.value = props.initialCode;
   loading.value = !status.value;
   try {
@@ -242,12 +245,14 @@ async function onOpen() {
   } catch { /* 请求层已提示 */ } finally {
     loading.value = false;
   }
+  if (token !== openSession) return;
   // 等待对方接受时轮询，让邀请方直接看到绑定结果。
+  window.clearInterval(pollTimer);
   pollTimer = window.setInterval(async () => {
     if (status.value?.status !== "pending" || busy.value || document.visibilityState !== "visible") return;
     try {
       const next = await coupleApi.status(true);
-      if (next.status === "pending") return;
+      if (token !== openSession || next.status === "pending") return;
       props.couple.applyStatus(next);
       await props.couple.loadSchedules().catch(() => undefined);
       emit("changed", next.status);
@@ -257,6 +262,7 @@ async function onOpen() {
 }
 
 function onClosed() {
+  openSession += 1;
   window.clearInterval(pollTimer);
   pollTimer = 0;
 }

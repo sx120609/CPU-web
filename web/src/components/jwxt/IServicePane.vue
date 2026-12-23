@@ -20,7 +20,12 @@
       <el-tag
         :type="activeCat === '' ? undefined : 'info'"
         :effect="activeCat === '' ? 'dark' : 'plain'"
+        role="button"
+        tabindex="0"
+        :aria-pressed="activeCat === ''"
         @click="activeCat = ''"
+        @keydown.enter.prevent="activeCat = ''"
+        @keydown.space.prevent="activeCat = ''"
         class="cat-tag"
       >
         全部 {{ apps.length }}
@@ -30,7 +35,12 @@
         :key="c.name"
         :type="activeCat === c.name ? undefined : 'info'"
         :effect="activeCat === c.name ? 'dark' : 'plain'"
+        role="button"
+        tabindex="0"
+        :aria-pressed="activeCat === c.name"
         @click="activeCat = c.name"
+        @keydown.enter.prevent="activeCat = c.name"
+        @keydown.space.prevent="activeCat = c.name"
         class="cat-tag"
       >
         {{ c.name }} {{ c.count }}
