@@ -15,6 +15,7 @@ import { PEDESTRIAN_RADIUS, PEDESTRIAN_WANDER, pointSegmentDistance, segmentDist
 import { GRADUATE_RESIDENCE, graduateVolumes } from './graduateResidences.js';
 import { sportsPitches, courtFrame, sportsPlaces, SPORTS_SOURCE } from './sportsGrounds.js';
 import { STADIUM_STAND, stadiumStandLayout } from './stadiumStand.js';
+import { createStadium } from './stadiumScene.js';
 import { SAFETY_CENTER_PASSAGE, annotateCoveredAccess, splitCoveredGround, groundFootprints, buildingSolidAt, buildingTopAt, passageApproach } from './coveredAccess.js';
 import { createCoaster, STATION_FOOTPRINT } from './coasterScene.js';
 import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
@@ -508,7 +509,7 @@ const INFO = {
   '一食堂': { d: '学生第一食堂，位于学生公寓区西侧。四层，深灰面砖墙面，窗间饰白色竖向条板。', s: '名称与位置：OpenStreetMap；外观参照二食堂实景照片' },
   '二食堂': { d: '学生第二食堂，四层，深灰面砖墙面配白色窗下板，转角立面有竖排“二食堂”字样；楼前常停满自行车。', s: '名称与位置：OpenStreetMap；外观：实景照片' },
   '体育馆': { d: '校园南部的综合体育馆，由东西两片拱形金属屋面拼成，西侧较高、偏灰，东侧较低、偏白，端面为带菱形桁架的玻璃幕墙。馆前是铺装广场和两片草坪。', s: '屋面轮廓与场地：卫星影像量测（2026-12）；外观：实景照片；高度为估计' },
-  '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：卫星影像量测（2026-12）；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
+  '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台，两旁依次是蓝、黄、绿三色座席，主席台顶上写着“精业济群”。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：卫星影像量测（2026-12）；看台外观：2023、2025、2026 年学校活动照片，背面没有照片，按端头样式推测。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
   '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓仍为旧泳池位置上的近似重建。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
   '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；简介：去哪儿网游记' },
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。2025影像尚不能消除屋顶侧向偏移，不据此调整地面边界。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
@@ -2692,21 +2693,12 @@ function buildFence() {
   const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; scene.add(mesh);
 }
 
+let STADIUM_SCENE = null;
 function buildSports() {
   OWNER = -1;
   if (STADIUM) {
-    const ob = STADIUM, perp = [-ob.uz, ob.ux], west = perp[0] < 0 ? 1 : -1;
-    const P = (u, v) => [ob.cx + ob.ux * u + perp[0] * v * west, ob.cz + ob.uz * u + perp[1] * v * west];
-    buildStadiumStand(ob);
-    for (const s2 of [-1, 1]) {
-      const [gx, gz] = P(s2 * 52.5, 0), gp = [-ob.uz, ob.ux];
-      for (const v of [-3.66, 3.66]) addCyl('white', gx + gp[0] * v, 0, gz + gp[1] * v, 0.07, 2.44, 6);
-      addBox('white', gx, 2.38, gz, 0.14, 7.5, 0.12, ob.ang + Math.PI / 2, 'white');
-    }
-    for (const [u, v] of [[-72, -60], [72, -60]]) {
-      const [x, z] = [ob.cx + ob.ux * u - ob.uz * v * west, ob.cz + ob.uz * u + ob.ux * v * west];
-      addCyl('metal', x, 0, z, 0.45, 30, 8, 0.3); addBox('lamp', x, 29, z, 4, 1.2, 2.6, ob.ang, 'metal');
-    }
+    STADIUM_SCENE = createStadium(STADIUM, { low: QUALITY === 'low', mkCanvas, canvasTex, nightMats: NIGHT_MATS });
+    scene.add(STADIUM_SCENE.group); standColliders(STADIUM, STADIUM_SCENE.colliders);
   }
   for (const c of COURTS) {
     const ob = c.ob, P = (u, v) => [ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v];
@@ -2727,52 +2719,10 @@ function buildSports() {
     }
   }
 }
-function buildStadiumStand(ob) {
-  const q=STADIUM_STAND,l=stadiumStandLayout(ob),P=l.point;
-  // A tapered stand, not a rectangular block extending across both end aprons.
-  addPrism('concrete',l.footprint,0,q.modelBaseHeight,'concrete');
-  PROPS.push({p:l.footprint,c:pCentroid(l.footprint),base:0,top:q.modelBaseHeight,inst:true});
-  for(let k=0;k<q.modelRows;k++){
-    const v=q.frontOffset+1+k*q.modelRowDepth,half=l.rowHalfLength(v+q.modelRowDepth/2),top=q.modelBaseHeight+k*q.modelRowRise;
-    addPrism('concrete',[P(-half,v-.5),P(half,v-.5),P(half,v+.5),P(-half,v+.5)],q.modelBaseHeight,top+.08,'concrete');
-    for(let u=-half+.6;u<half-.6;u+=.56){
-      const aisle=Math.abs(Math.abs(u)-37)<3.4||Math.abs(Math.abs(u)-18)<1.1;
-      if(aisle||(Math.abs(u)<6.5&&k<9))continue;
-      const [x,z]=P(u,v),key=Math.abs(u)<18?'seatRed':'seatBlue';
-      addBox(key,x,top+.1,z,.44,.42,.16,ob.ang);addBox(key,x,top+.26,z,.44,.1,.35,ob.ang);
-    }
-  }
-  // Front glazing is a facade detail, not a claim that every panel is an entrance.
-  for(let u=-66;u<=66;u+=8){
-    const [x,z]=P(u,q.frontOffset-.025);addBox('dark',x,.5,z,6.8,.05,2.2,ob.ang);
-    for(const du of [-3.4,0,3.4]){const p=P(u+du,q.frontOffset-.07);addCyl('metal',p[0],.5,p[1],.035,2.2,4);}
-  }
-  const booth=[P(-6.3,q.frontOffset+1),P(6.3,q.frontOffset+1),P(6.3,q.frontOffset+9),P(-6.3,q.frontOffset+9)];
-  addPrism('f:stoneGrey',booth,q.modelBaseHeight,6.4,'roof:light');
-  {const [x,z]=P(0,q.frontOffset+.96);addBox('dark',x,q.modelBaseHeight+.6,z,5.4,.06,1.5,ob.ang);}
-  const roof=buf('seatRed'),A=P(-6.5,q.frontOffset+.6),B=P(6.5,q.frontOffset+.6),C=P(6.5,q.frontOffset+9.3),D2=P(-6.5,q.frontOffset+9.3);
-  roof.quadO([A[0],6.45,A[1]],[B[0],6.45,B[1]],[C[0],7.3,C[1]],[D2[0],7.3,D2[1]],0,1,0);
-  {const [x,z]=P(0,q.frontOffset+.5);addSign('精业济群',x,6.1,z,ob.uz*l.west,-ob.ux*l.west,.7,{color:'#ffffff',bg:'#c41a20',fs:110,gap:.3});}
-  for(let u=-66;u<=66;u+=4){const a=P(u,q.frontOffset-.1);addCyl('metal',a[0],q.modelBaseHeight,a[1],.035,.9,4);}
-  {const a=P(-66,q.frontOffset-.1),b=P(66,q.frontOffset-.1);addBeam('metal',[a[0],q.modelBaseHeight+.9,a[1]],[b[0],q.modelBaseHeight+.9,b[1]],.045);}
-  const membrane=buf('membrane');membrane.cur=-1;
-  for(let bay=0;bay<q.bays;bay++){
-    for(let si=0;si<8;si++)for(let ti=0;ti<10;ti++)membrane.quadO(l.roof(bay,si/8,ti/10),l.roof(bay,(si+1)/8,ti/10),l.roof(bay,(si+1)/8,(ti+1)/10),l.roof(bay,si/8,(ti+1)/10),0,1,0);
-    for(const t of [0,.5,1])for(let j=0;j<12;j++){
-      const a=l.roof(bay,j/12,t),b=l.roof(bay,(j+1)/12,t);
-      addBeam('white',a,b,.1);addBeam('white',[a[0],a[1]-.55,a[2]],[b[0],b[1]-.55,b[2]],.07);addBeam('white',[a[0],a[1]-.55,a[2]],b,.05);
-    }
-  }
-  for(let i=0;i<=q.bays;i++){
-    const bay=Math.min(i,q.bays-1),s=i===q.bays?1:0;
-    for(let k=0;k<12;k++){
-      const a=l.roof(bay,s,k/12),b=l.roof(bay,s,(k+1)/12);
-      addBeam('white',a,b,.18);addBeam('white',[a[0],a[1]-.8,a[2]],[b[0],b[1]-.8,b[2]],.12);addBeam('white',[a[0],a[1]-.8,a[2]],b,.07);
-    }
-    const rear=l.roof(bay,s,0),brace=l.roof(bay,s,.35);
-    addCyl('concrete',rear[0],0,rear[2],.38,rear[1]-.6,8);
-    addBeam('white',[rear[0],rear[1]-3,rear[2]],[brace[0],brace[1]-.5,brace[2]],.22);
-  }
+// The stand is solid up to its deck; the columns and the goal and floodlight posts stop a walker one by one.
+function standColliders(ob, { posts }) {
+  const p = stadiumStandLayout(ob).footprint;
+  PROPS.push({ p, c: pCentroid(p), base: 0, top: STADIUM_STAND.deck, inst: true }); WCYL.push(...posts);
 }
 function buildCourtNet(court) {
   const f=courtFrame(court),tennis=court.type==='tennis',half=tennis?6.4:5,top=tennis?1.07:2.43,low=tennis ? .08 : 1.43;
@@ -3853,6 +3803,7 @@ function chunkify(im, maxD, cell = 140, life = false) {
 const _cv = new THREE.Vector3();
 function updateChunks() {
   const cp = camera.position, far = mode === 'walk' ? 1 : 1 + Math.max(0, cp.y - 60) / 120;
+  STADIUM_SCENE?.update(camera);
   for (const c of CHUNKS) {
     const bs = c.boundingSphere; _cv.copy(bs.center);
     c.visible = (!c.userData.life || LIFE_ON) && _cv.distanceTo(cp) - bs.radius < c.userData.maxD * far;

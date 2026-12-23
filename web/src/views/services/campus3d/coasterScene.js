@@ -18,7 +18,7 @@ const DEG = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // ties, columns and lights is then a single draw call.
 const HEX = new Map();
 function rgb(hex) { let c = HEX.get(hex); if (!c) { const k = new THREE.Color(hex); c = [k.r * 255, k.g * 255, k.b * 255]; HEX.set(hex, c); } return c; }
-class Builder {
+export class Builder {
   constructor(n = 16000) { this.alloc(n); this.idx = new Uint32Array(n * 3); this.nv = this.ni = 0; this.paint('#ffffff'); }
   alloc(n) {
     const old = this.pos ? [this.pos, this.nor, this.col, this.glow, this.mark] : null;
