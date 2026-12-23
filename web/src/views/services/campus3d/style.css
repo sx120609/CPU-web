@@ -343,7 +343,7 @@ button:active { filter: brightness(.94); }
 .locked .c-tools { display: none; }
 .c-tools button { display: grid; justify-items: center; align-content: center; gap: 2px; width: 56px; height: 56px; padding: 0; border-radius: 50%; font-size: 11px; font-weight: 600; color: var(--label); text-shadow: none; cursor: pointer; pointer-events: auto; }
 .c-tools svg { width: 20px; height: 20px; }
-.c-end { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 40px)); padding: 20px 20px 6px; border-radius: var(--r-xl); text-align: center; color: var(--label); text-shadow: none; pointer-events: auto; }
+.c-end { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(360px, calc(100% - 40px)); padding: 20px 20px 6px; border-radius: var(--r-xl); text-align: center; color: var(--label); text-shadow: none; pointer-events: auto; }
 .c-end[hidden] { display: none; }
 .c-end h3 { margin: 0 0 6px; font-size: 20px; }
 .c-end p { font-size: 14px; line-height: 1.5; color: var(--label-2); }

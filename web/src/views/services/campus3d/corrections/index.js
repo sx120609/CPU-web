@@ -16,7 +16,7 @@
 //                 T.road(i, patch|null)     T.addRoad({ t: 'service', n: '', p: [[x, z], ...] })     real carriageways
 //                 T.path(i, patch|null)     T.addPath({ t: 'footway', p })                           walkers use these
 //                   optional looks for both: w (width, m), col (surface colour), plain (no centre line), bare (routing
-//                   only: no surface, kerb or marks, because the zone paints its own), noLamps
+//                   only: no surface, kerb or marks, because the zone paints its own), butt ('start' or 'end': that end is square), noLamps
 //                 T.water(i, { o: [ring], i: [island rings], n, lotus: false }|null)   T.addWater({ n, o, i })
 //                 T.green(i, patch|null)    T.addGreen({ k: 'wood|scrub|meadow|grass|park', p })     colour only, see plant
 //                 T.square / T.landuse / T.pitch (same form)   T.addSquare({ p })  T.addLanduse({ k: 'parking', p })
@@ -120,6 +120,7 @@ export function applyCorrections(D, tools, zones = ZONES) {
       if (patch.st && !patch.fh) delete b.cls.fh;
       for (const [q, v] of Object.entries(patch)) (CLASS_KEYS.has(q) ? b.cls : b)[q] = v;
       if (patch.p && !patch.parts) delete b.parts;
+      if (patch.p && b.osm) b.redrawn = true; // the card names both sources
       delete b.like; if (same(b.p, old.p) && same(b.parts, old.parts)) b.like = old.like || old;
       world.BLD = swap(world.BLD, k, tools.measure(b));
     },
@@ -158,7 +159,7 @@ export function applyCorrections(D, tools, zones = ZONES) {
   const changed = () => {
     if (grid) return grid;
     grid = new tools.Grid(20); const items = grid.items = [];
-    const put = (q, bb, pad) => { grid.add(items.length, [bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad]); items.push(q); };
+    const put = (q, bb, pad) => { grid.add(items.length, [bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad]); items.push({ ...q, bb }); };
     const area = (p, pad, holes = []) => put({ p, pad, holes }, pBox(p), pad), line = (p, half) => { for (let i = 0; i < p.length - 1; i++) put({ a: p[i], b: p[i + 1], half }, pBox([p[i], p[i + 1]]), half); };
     const fresh = (now, was) => { const old = new Set(was); return now.filter((q) => !old.has(q) && !q.like); };
     for (const w of fresh(world.WATERS, legacy.WATERS)) for (const o of w.outer) area(o, 1, w.inner);
@@ -175,6 +176,7 @@ export function applyCorrections(D, tools, zones = ZONES) {
   const taken = (x, z) => { const G = changed(); return G.items.length > 0 && G.at(x, z).some((i) => {
     const q = G.items[i];
     if (q.a) return tools.segDist(x, z, [...q.a, ...q.b]) < q.half;
+    if (x < q.bb[0] - q.pad || x > q.bb[2] + q.pad || z < q.bb[1] - q.pad || z > q.bb[3] + q.pad) return false;
     if (pip(x, z, q.p) && !q.holes.some((h) => pip(x, z, h))) return true;
     return tools.nearestOnPoly(x, z, q.p)[0] < q.pad;
   }); };

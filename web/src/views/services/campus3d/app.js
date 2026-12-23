@@ -1,4 +1,4 @@
-// Generated from cpu-jiangning-3d/src/main.js by tools/export_cpuweb.py. Do not edit by hand.
+// The three-dimensional campus. This file is the source; how it is laid out: docs/campus-3d.md.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Water } from 'three/addons/objects/Water.js';
@@ -45,6 +45,7 @@ D.r = D.r.flatMap(r => {
   return [r];
 });
 const $ = (s) => root.querySelector(s);
+const breathe = () => new Promise((r) => setTimeout(r)); // lets the page answer in the middle of a long stage, without waiting for a frame
 const nextFrame = () => new Promise((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(go); setTimeout(go, 60); });
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -539,7 +540,7 @@ const INFO = {
   '综合研发楼': { d: '位于实训楼南侧，沿精业路布置的科研楼。西段是长条主楼，东端几段较矮的楼围出一个小内院。', s: '位置：OpenStreetMap；轮廓与屋顶：卫星影像（2026-12），各段高度为估算' },
 };
 const TEACH_DESC = '教学楼 A–E（求知、求实、求真、求新、求同）沿镜湖东侧一字排开，是公共课与考试的主要场所，也是全国硕士研究生招生考试中国药科大学考点的考场所在地。居中的求真楼面朝校内河道，白色柱廊前立着雕像，路边摆着一排红色花箱；求实楼与求新楼临河一端各有两座白顶楼梯塔，几层敞开的连廊把它们和求真楼连在一起。求知、求实、求新、求同四栋中间各有一段横楼，围出前后两个内院。外墙是灰色面砖。';
-const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，一排排深色窗之间立着白色短柱，两端山墙正中各有一道竖向窗缝。';
+const LAB_DESC = '学院科研楼，深灰色面砖墙面，一排排深色窗之间立着白色短柱，两端山墙正中各有一道竖向窗缝。', RIVER_LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，一排排深色窗之间立着白色短柱，两端山墙正中各有一道竖向窗缝。';
 const DORM_DESC = '学生公寓按“文”字组团命名：文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑。文萃、文轩、文菁、文澜是灰褐面砖配白色阳台框，文枢、文昌的山墙是陶土色面砖，文思苑为灰褐砖墙。没有拍到的立面和层数为近似。';
 
 const stage = $('#stage');
@@ -1487,12 +1488,20 @@ function paintNortheast(g,site=true) {
   for(const p of NE.parking){fillPoly(g,p,'#797b75');const bb=pBox(p);g.lineWidth=.18;g.strokeStyle='#dedcd0';for(let z=bb[1]+2;z<bb[3]-2;z+=2.7) for(const x of [bb[0]+1,bb[2]-6]){g.strokeRect(x,z,5,2.6);}}
 }
 let GROUND = null;
-function paintGround() {
+// Paints the whole site into one canvas, a coat at a time: the caller lets the page breathe at every yield. The browser
+// only records what is drawn until somebody looks, so each coat ends with a look; otherwise it all lands on one frame.
+function* paintGround() {
   const H = QP.tex, W = Math.round(H * REGW / REGH), s = H / REGH;
   const cv = cpuCanvas(W, H), g = cv.getContext('2d');
   g.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s);
   g.lineJoin = 'round'; g.lineCap = 'round';
-  const pat = (c, meters) => { const p = g.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix().scale(meters / c.width)); return p; };
+  const dry = () => { g.getImageData(0, 0, 1, 1); };
+  // Tiles are drawn at the size they will have on the ground and laid pixel on pixel; shrinking them in every fill takes three times as long.
+  const pat = (c, meters) => {
+    const n = Math.max(1, Math.round(256 / (meters * s))), px = Math.round(n * meters * s), t = cpuCanvas(px, px), tg = t.getContext('2d'); tg.imageSmoothingQuality = 'high';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) tg.drawImage(c, x * px / n, y * px / n, px / n, px / n);
+    const p = g.createPattern(t, 'repeat'); p.setTransform(new DOMMatrix().scale(n * meters / px)); return p;
+  };
   const grassC = mkCanvas(256, 256), gg = grassC.getContext('2d');
   for (let i = 0; i < 5000; i++) { gg.strokeStyle = `rgba(${rand() < 0.5 ? '20,40,10' : '220,235,170'},${rr(0.04, 0.16)})`; gg.lineWidth = rr(0.6, 1.6); const x = rand() * 256, y = rand() * 256; gg.beginPath(); gg.moveTo(x, y); gg.lineTo(x + rr(-2, 2), y - rr(2, 6)); gg.stroke(); }
   const grassP = pat(grassC, 10);
@@ -1505,12 +1514,13 @@ function paintGround() {
   const pebP = pat(pebC, 6);
 
   { const oc = OUTER.canvas, os = OUTER.s; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(oc, (REG.x0 - OREG.x0) * os, (REG.z0 - OREG.z0) * os, REGW * os, REGH * os, 0, 0, W, H); g.restore(); }
+  g.imageSmoothingEnabled = false;
   for (const l of D.lu) { if (l.k === 'railway') fillPoly(g, l.p, '#8e887d'); }
   fillPoly(g, CAMPUS, '#6e894e'); g.fillStyle = grassP; g.fill();
   const GC = { grass: '#78955a', meadow: '#839c5c', park: '#729255', wood: '#4f6a3e', scrub: '#5d7845' };
   for (const q of D.g) { fillPoly(g, q.p, GC[q.k] || '#779a4e'); g.fillStyle = grassP; g.fill(); }
   const correct = (at) => CORR.paint(g, at, { pave: paveP, pebble: pebP, grass: grassP, fillPoly, tracePoly, traceLine, offsetLine, circlePoly, rectPoly });
-  correct('lawn');
+  yield dry(); correct('lawn'); yield dry();
   for (const q of D.sq) { fillPoly(g, q.p, '#c9c4b9'); g.fillStyle = paveP; g.fill(); }
   { const lib = BLD.find((b) => b.name === '图书馆'), sq = lib && D.sq.reduce((best, q) => { const c = pCentroid(q.p), bc = best && pCentroid(best.p); return !best || Math.hypot(c[0] - lib.c[0], c[1] - lib.c[1]) < Math.hypot(bc[0] - lib.c[0], bc[1] - lib.c[1]) ? q : best; }, null);
     if (sq) {
@@ -1533,6 +1543,7 @@ function paintGround() {
   paintSports(g);
   paintNortheast(g);
   correct('paving');
+  yield dry();
   g.strokeStyle = '#b3aea3'; g.lineWidth = 7;
   for (const b of BLD) { if (b.cls.special === 'station' || b.extra?.special === 'xueyuan') continue; for (const p of groundFootprints(b)) { g.beginPath(); tracePoly(g, p); g.stroke(); g.fillStyle = '#b3aea3'; g.fill(); } }
   for (const pod of XY_PODS) { g.beginPath(); tracePoly(g, pod.p); g.lineWidth = 8; g.stroke(); }
@@ -1540,8 +1551,10 @@ function paintGround() {
     traceLine(g, blue); g.strokeStyle = '#e9ebe6'; g.lineWidth = 4.2; g.stroke(); traceLine(g, blue); g.strokeStyle = '#3d6cab'; g.lineWidth = 3.2; g.stroke(); }
   for (const r of D.pa) { if (r.bare) continue; traceLine(g, r.p); g.strokeStyle = r.col ? r.col : r.t === 'steps' ? '#a8a49b' : '#c7b9a0'; g.lineWidth = pathW(r); g.stroke(); }
   const roads = D.r.filter((r) => r.t !== 'proposed' && r.t !== 'construction' && !r.bare);
-  for (const r of roads) { traceLine(g, r.p); g.strokeStyle = '#b8b5ad'; g.lineWidth = roadW(r) + 1.4; g.stroke(); }
-  for (const r of roads) { traceLine(g, r.p); g.strokeStyle = r.col ? r.col : r.wide ? '#c5c0b6' : RCOL[r.t] || '#57595b'; g.lineWidth = roadW(r); g.stroke(); if (r.wide) { g.strokeStyle = paveP; g.stroke(); } }
+  // Round caps knit the pieces of a street together; `butt` leaves one end square, where a road runs out against something.
+  const lay = (r, style, w) => { traceLine(g, r.p); g.strokeStyle = g.fillStyle = style; g.lineWidth = w; g.lineCap = r.butt ? 'butt' : 'round'; g.stroke(); if (r.butt) { g.beginPath(); g.arc(...r.p.at(r.butt === 'start' ? -1 : 0), w / 2, 0, 7); g.fill(); } };
+  for (const r of roads) lay(r, '#b8b5ad', roadW(r) + 1.4);
+  for (const r of roads) { lay(r, r.col ? r.col : r.wide ? '#c5c0b6' : RCOL[r.t] || '#57595b', roadW(r)); if (r.wide) lay(r, paveP, roadW(r)); }
   g.lineCap = 'butt';
   for (const r of roads) {
     const w = roadW(r); if (r.plain) continue;
@@ -1588,6 +1601,7 @@ function paintGround() {
     g.restore();
   }
   correct('road');
+  yield dry();
   for (const w of WATERS) {
     g.beginPath(); for (const o of w.outer) tracePoly(g, o); for (const i of w.inner) tracePoly(g, i);
     g.strokeStyle = '#8c8877'; g.lineWidth = 2.6; g.stroke(); g.fillStyle = '#243837'; g.fill('evenodd');
@@ -1601,26 +1615,37 @@ function paintGround() {
     g.strokeStyle = 'rgba(60,55,50,.9)'; g.lineWidth = 0.12; for (const o of [-0.72, 0.72]) { traceLine(g, offsetLine(r.p, o)); g.stroke(); }
   }
   correct('top');
+  yield dry(); g.imageSmoothingEnabled = true;
   {
-    const ao = cpuCanvas(W, H), ag = ao.getContext('2d');
-    // blurred once as a whole: a filter on the context would blur the full canvas again for every part
-    ag.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s); ag.fillStyle = 'rgba(0,0,0,.6)';
+    const k = 4, ao = cpuCanvas(Math.ceil(W / k), Math.ceil(H / k)), ag = ao.getContext('2d'), as = s / k;
+    // blurred once as a whole, and at a quarter of the size: a filter on the context would blur the full canvas again for every part
+    ag.setTransform(as, 0, 0, as, -REG.x0 * as, -REG.z0 * as); ag.fillStyle = 'rgba(0,0,0,.6)';
     for (const b of BLD) { if (b.extra?.special === 'xueyuan') continue; for (const p of b.parts || [b.p]) { ag.beginPath(); tracePoly(ag, p); ag.fill(); } }
     for (const pod of XY_PODS) { ag.beginPath(); tracePoly(ag, pod.p); ag.fill(); }
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = `blur(${Math.round(s * 3.2)}px)`; g.globalAlpha = 0.55; g.drawImage(ao, 0, 0); g.restore();
+    spreadShade(g, ao, k, s * 3.2, 0.55);
   }
+  yield dry();
   g.setTransform(1, 0, 0, 1, 0, 0);
   const n1 = noiseCanvas(256, 4, 4, 77, 70, 190); const p1 = g.createPattern(n1, 'repeat'); p1.setTransform(new DOMMatrix().scale(s * 90 / 256));
   g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.55; g.fillStyle = p1; g.fillRect(0, 0, W, H);
+  yield dry();
   const n2 = noiseCanvas(128, 8, 3, 91, 60, 200); const p2 = g.createPattern(n2, 'repeat'); p2.setTransform(new DOMMatrix().scale(s * 14 / 128));
   g.globalAlpha = 0.35; g.fillStyle = p2; g.fillRect(0, 0, W, H);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  { const fm = cpuCanvas(W, H), fg = fm.getContext('2d'); fg.drawImage(cv, 0, 0); g.save(); g.globalCompositeOperation = 'copy'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.restore();
+  yield dry();
+  { // towards the edge the campus fades into the map around it
     const bw = Math.round(s * 120);
     // The fade is so soft that an eighth of the size will do; the wide blur is slow at full size.
     const k = 8, bs = bw / k, msk = cpuCanvas(Math.ceil(W / k), Math.ceil(H / k)), xg = msk.getContext('2d'); xg.filter = `blur(${Math.round(bs / 2.5)}px)`; xg.fillStyle = '#fff'; xg.fillRect(bs * 0.9, bs * 0.9, W / k - bs * 1.8, H / k - bs * 1.8);
-    fg.globalCompositeOperation = 'destination-in'; fg.drawImage(msk, 0, 0, W, H); g.drawImage(fm, 0, 0); }
-  GROUND = { canvas: cv, s, W, H };
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(msk, 0, 0, W, H);
+    g.globalCompositeOperation = 'destination-over'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
+  dry(); GROUND = { canvas: cv, s, W, H };
+}
+
+// Lay a shade that was drawn k times smaller over the ground, softened by `blur` pixels of the ground canvas.
+function spreadShade(g, shade, k, blur, alpha) {
+  const soft = cpuCanvas(shade.width, shade.height), sg = soft.getContext('2d'); sg.filter = `blur(${(blur / k).toFixed(2)}px)`; sg.drawImage(shade, 0, 0);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = alpha; g.drawImage(soft, 0, 0, shade.width * k, shade.height * k); g.restore();
 }
 
 let STADIUM = null;
@@ -1649,10 +1674,10 @@ function paintSports(g) {
       const st = 84.39 / 2, r0 = 36.5, r1 = r0 + 8 * 1.22;
       const track = (r) => { g.beginPath(); g.moveTo(-st, -r); g.lineTo(st, -r); g.arc(st, 0, r, -Math.PI / 2, Math.PI / 2); g.lineTo(-st, r); g.arc(-st, 0, r, Math.PI / 2, Math.PI * 1.5); g.closePath(); };
       // Synthetic surfaces: the home straight and its apron up to the stand are one deep blue field, the ends paler.
-      track(r1 + 0.7); g.fillStyle = '#7a9ccf'; g.fill();
-      track(r0); g.fillStyle = '#6a90c8'; g.fill();
-      g.fillStyle = '#4066ac'; g.fillRect(-67.5, 34.6, 135, STADIUM_STAND.frontOffset - 36);
-      g.fillStyle = '#4a72b6'; for (const sg of [-1, 1]) g.fillRect(sg > 0 ? 53.2 : -68.2, -34.6, 15, 69.2);
+      track(r1 + 0.7); g.fillStyle = '#7f86c9'; g.fill();
+      track(r0); g.fillStyle = '#7178c0'; g.fill();
+      g.fillStyle = '#4d52a3'; g.fillRect(-67.5, 34.6, 135, STADIUM_STAND.frontOffset - 36);
+      g.fillStyle = '#565cad'; for (const sg of [-1, 1]) g.fillRect(sg > 0 ? 53.2 : -68.2, -34.6, 15, 69.2);
       g.fillStyle = '#24386a'; g.fillRect(-L / 2 - 1, -W / 2 - 1, L + 2, W + 2);
       for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#1f4f2d' : '#275a36'; g.fillRect(-L / 2 + i * L / 12, -W / 2, L / 12 + 0.05, W); }
       line(0.1); for (let k = 0; k <= 8; k++) { track(r0 + k * 1.22); g.stroke(); }
@@ -1660,12 +1685,12 @@ function paintSports(g) {
       for (const sgn of [-1, 1]) { g.strokeRect(sgn > 0 ? 52.5 - 16.5 : -52.5, -20.15, 16.5, 40.3); g.strokeRect(sgn > 0 ? 52.5 - 5.5 : -52.5, -9.16, 5.5, 18.32); }
       g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(st - 0.1, r0, 0.2, 8 * 1.22);
     } else if (q.s === 'tennis') {
-      g.fillStyle = '#88a4cd'; g.fillRect(-L / 2, -W / 2, L, W);
+      g.fillStyle = '#8f98cc'; g.fillRect(-L / 2, -W / 2, L, W);
       const along = W < 30; const n = along ? Math.max(1, Math.round(L / 36)) : Math.max(1, Math.floor(L / 18.3));
       for (let i = 0; i < n; i++) {
         g.save();
         if (along) g.translate(-L / 2 + (i + 0.5) * L / n, 0); else { g.translate(-L / 2 + (i + 0.5) * L / n, 0); g.rotate(Math.PI / 2); }
-        g.fillStyle = '#4668a9'; g.fillRect(-11.885, -5.485, 23.77, 10.97); line(0.08);
+        g.fillStyle = '#5a55a2'; g.fillRect(-11.885, -5.485, 23.77, 10.97); line(0.08);
         g.strokeRect(-11.885, -5.485, 23.77, 10.97); g.strokeRect(-11.885, -4.115, 23.77, 8.23);
         g.beginPath(); g.moveTo(-6.4, 0); g.lineTo(6.4, 0); g.moveTo(-6.4, -4.115); g.lineTo(-6.4, 4.115); g.moveTo(6.4, -4.115); g.lineTo(6.4, 4.115); g.stroke();
         g.restore();
@@ -1724,7 +1749,8 @@ function courtMaskCanvas() {
 }
 
 let MASK = null, HARD_GROUND = [];
-function buildMask() {
+const PITCH_MAX = 15000; // the largest "pitch" is the outline of the whole sports ground, woods and all
+function buildMask(live = false) {
   const c = cpuCanvas(REGW, REGH), g = c.getContext('2d');
   g.setTransform(1, 0, 0, 1, -REG.x0, -REG.z0); g.lineJoin = g.lineCap = 'round';
   g.fillStyle = g.strokeStyle = '#fff';
@@ -1734,7 +1760,7 @@ function buildMask() {
   for (const w of WATERS) { g.beginPath(); for (const o of w.outer) tracePoly(g, o); for (const i of w.inner) tracePoly(g, i); g.fill('evenodd'); g.lineWidth = 2.5; g.stroke(); }
   for (const r of D.r) { traceLine(g, r.p); g.lineWidth = roadW(r) + 2.5; g.stroke(); }
   for (const r of D.pa) { traceLine(g, r.p); g.lineWidth = pathW(r) + 1.2; g.stroke(); }
-  for (const q of SPORTS_PITCHES) { g.beginPath(); tracePoly(g, q.p); g.fill(); }
+  for (const q of SPORTS_PITCHES) { if (live && Math.abs(pArea(q.p)) > PITCH_MAX) continue; g.beginPath(); tracePoly(g, q.p); g.fill(); }
   for (const q of D.sq) { g.beginPath(); tracePoly(g, q.p); g.fill(); }
   for (const q of HARD_GROUND) { if (q.p) { g.beginPath(); tracePoly(g, q.p); g.fill(); } else { traceLine(g, q.line); g.lineWidth = q.w + 1; g.stroke(); } }
   for(const p of [NE.site,NE.beds,NE.wenzhengYard].filter(Boolean)){g.beginPath();tracePoly(g,p);g.fill();}
@@ -2230,8 +2256,14 @@ function buildCorrections() {
     owner: () => (OWNER < 0 ? null : BLD[OWNER]), nightMats: NIGHT_MATS, roomLights, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; } };
   ROOF = createRoofKit(tools); ribbonWall = createRibbonWall(tools);
 }
+const BOXES = new WeakMap();
+function boxOf(p) { let b = BOXES.get(p); if (!b) BOXES.set(p, b = pBox(p)); return b; }
+function bridgeAt(x, z) {
+  for (const b of BRIDGES) { const q = b.bb ||= pBox(b.p); if (x >= q[0] && x <= q[2] && z >= q[1] && z <= q[3] && pip(x, z, b.p)) return b; }
+  return null;
+}
 function groundAt(x, z) {
-  for (const b of BRIDGES) if (pip(x, z, b.p)) return typeof b.y === 'function' ? b.y(x, z) : b.y;
+  const deck = bridgeAt(x, z); if (deck) return typeof deck.y === 'function' ? deck.y(x, z) : deck.y;
   for (const f of STEP_SURF) { const y = f(x, z); if (y > 0) return y; }
   return 0;
 }
@@ -2516,7 +2548,11 @@ function buildSports() {
         const [hx, hz] = P(s * (c.cl / 2 - 0.3), 0); addBox('white', hx, 2.95, hz, 0.1, 1.8, 1.05, ob.ang + Math.PI / 2, 'white');
       }
     } else if (c.type === 'tennis' || c.type === 'volleyball') {
-      if(c.type==='tennis'&&c.i===0)addFenceRect(rectPoly(ob.cx, ob.cz, ob.L, ob.W, ob.ang), 3.6);
+      if (c.type === 'tennis' && c.i === 0) { // a way in on the east side, by the path; where the real gate is, is not known
+        const p = rectPoly(ob.cx, ob.cz, ob.L, ob.W, ob.ang), k = p.reduce((best, q, i) => { const e = (j) => p[j][0] + p[(j + 1) % 4][0]; return e(i) > e(best) ? i : best; }, 0);
+        const a = p[k], b = p[(k + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        addFenceRect([at(0.5 + 1.1 / l), ...p.slice(k + 1), ...p.slice(0, k + 1), at(0.5 - 1.1 / l)], 3.6, true);
+      }
       buildCourtNet(c);
     } else if (c.type === 'soccer') {
       for (const s of [-1, 1]) {
@@ -2561,8 +2597,9 @@ function buildCourtFences() {
   scene.add(new THREE.Mesh(geo, m));
 }
 
-const TRACKS = [];
+const TRACKS = [], VIADUCTS = [];
 function buildViaduct(pts, deckY, w, opts = {}) {
+  VIADUCTS.push({ p: pts, y: deckY, w });
   OWNER = -1;
   addRibbon('concrete', pts, w, deckY - 1.8, deckY);
   { const l = offsetLine(pts, -w / 2), r = offsetLine(pts, w / 2), y = deckY - 1.8, B = buf('concrete'); // seen from the road below
@@ -3170,7 +3207,7 @@ function buildRollerCoaster() {
   for (const r of D.pa) way(r.p, pathW(r) / 2 + 0.8);
   for (const b of BLD) for (const p of b.parts || [b.p]) area(p, 1.5);
   for (const b of BRIDGES) area(b.p, 0.8);
-  for (const q of [...D.sq, ...SPORTS_PITCHES.filter((s) => Math.abs(pArea(s.p)) < 15000), ...D.lu.filter((l) => l.k === 'parking')]) area(q.p, 0.8); // the largest pitch is the outline of the whole sports ground
+  for (const q of [...D.sq, ...SPORTS_PITCHES.filter((s) => Math.abs(pArea(s.p)) < PITCH_MAX), ...D.lu.filter((l) => l.k === 'parking')]) area(q.p, 0.8);
   for (const p of [PLAZAS.gate, PLAZAS.xueyuan, ...GATE_FORE]) if (p) area(p, 0.8);
   for (const q of HARD_GROUND) {
     for (const p of q.edges || []) way([...p, p[0]], 0.9);
@@ -3182,7 +3219,11 @@ function buildRollerCoaster() {
   COASTER = createCoaster({ low: QUALITY === 'low', nightMats: NIGHT_MATS, siteFree, groundAt, isWet, inWater,
     solid: (x, y, z) => TALL.at(x, z).some(([p, h]) => y < h + 0.5 && pip(x, z, p)) });
   WSEG.push(...COASTER.colliders.walls); WCYL.push(...COASTER.colliders.posts); WCAPS.push(...COASTER.colliders.caps); scene.add(COASTER.group);
+  COLUMN_FEET = new Grid(12); for (const c of COASTER.colliders.posts) if (c[3] < 1) COLUMN_FEET.add(c, [c[0] - 5, c[1] - 5, c[0] + 5, c[1] + 5]);
 }
+// Is something of radius r (4 m at most) at (x, z) in the way of a coaster column? The track is laid before anything is planted or parked.
+let COLUMN_FEET = null;
+const byColumn = (x, z, r) => !!COLUMN_FEET && COLUMN_FEET.at(x, z).some((c) => Math.hypot(c[0] - x, c[1] - z) < c[2] + r);
 // Keep every crown out of the buildings: a tree standing inside a footprint goes, one whose crown would cut
 // into a wall shrinks until it clears, and one that would have to shrink too far goes as well.
 function clearTreesFromBuildings() {
@@ -3222,6 +3263,14 @@ function settleTrees() {
   const solid = (x, z) => inWater(x, z) || BLD.some((b) => x > b.bb[0] && x < b.bb[2] && z > b.bb[1] && z < b.bb[3] && solidFootprints(b).some((p) => pip(x, z, p)));
   CORR.plant({ put, solid, free: (x, z) => !blocked(x, z) && !inWater(x, z) && !NO_TREE.some((q) => pip(x, z, q)), dens: QP.trees });
   clearTreesFromBuildings(); clearTreesFromCoaster();
+  TREES = TREES.filter((t) => !byColumn(t.x, t.z, trunkR(t) + 0.3));
+  // Crowns under or beside a viaduct stay below its deck.
+  const spans = new Grid(24); for (const v of VIADUCTS) for (let i = 1; i < v.p.length; i++) spans.add([...v.p[i - 1], ...v.p[i], v.y, v.w / 2], pBox([v.p[i - 1], v.p[i]]).map((c, k) => c + (k < 2 ? -12 : 12)));
+  TREES = TREES.filter((t) => {
+    const S = SPECIES[t.type]; if (S.shrub) return true;
+    for (const v of spans.at(t.x, t.z)) if (segDist(t.x, t.z, v) < v[5] + S.rx * t.s) t.s = Math.min(t.s, (v[4] - 2.1) / ((S.base + 2 * S.ry) * 1.08));
+    return t.s > 0.45;
+  });
 }
 const treesBySpecies = (list) => { const out = {}; list.forEach((t, i) => { (out[t.type + ':' + t.v] ||= []).push(i); }); return out; };
 function buildTrees() {
@@ -3416,7 +3465,7 @@ function buildHedges() {
     const w = roadW(r), col = /以仁|精业|博爱/.test(r.n || '') ? 'red' : /博学|博思|博雅/.test(r.n || '') ? 'gold' : 'green';
     for (const side of [-1, 1]) add(offsetLine(r.p, side * (w / 2 + 1.7)), col);
     return out;
-  }, fits);
+  }, (q) => fits(q) && ![-1.1, 0, 1.1].some((d) => byColumn(q[0] + Math.cos(q[2]) * d, q[1] + Math.sin(q[2]) * d, 0.85)));
   const hc = mkCanvas(256, 256), hg = hc.getContext('2d'); hg.fillStyle = '#8a8a8a'; hg.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 3000; i++) { const v = Math.floor(rr(110, 250)); hg.fillStyle = `rgb(${v},${v},${v})`; hg.beginPath(); hg.ellipse(rand() * 256, rand() * 256, rr(2.5, 5), rr(1.4, 2.6), rand() * 3, 0, 7); hg.fill(); }
   const ht = canvasTex(hc);
@@ -3479,9 +3528,11 @@ function buildCurbs() {
     }
   });
   const segD = (x, z, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t); };
-  const onOther = (x, z, r, pad) => G.at(x, z).some((k) => { const [a, b, w, rr2] = segs[k]; return rr2 !== r && segD(x, z, a, b) < w + pad; });
+  const past = (x, z, a, b) => (x - b[0]) * (b[0] - a[0]) + (z - b[1]) * (b[1] - a[1]) > 0;
+  const beyond = (x, z, a, b, r) => (r.butt === 'end' && b === r.p.at(-1) && past(x, z, a, b)) || (r.butt === 'start' && a === r.p[0] && past(x, z, b, a));
+  const onOther = (x, z, r, pad) => G.at(x, z).some((k) => { const [a, b, w, rr2] = segs[k]; return rr2 !== r && segD(x, z, a, b) < w + pad && !beyond(x, z, a, b, rr2); });
   const paved = HARD_GROUND.filter((q) => q.at === 'road' && q.p);   // squares laid over a road have a kerb of their own
-  const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05 && !paved.some((q) => pip(x, z, q.p));
+  const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05 && !paved.some((q) => { const b = boxOf(q.p); return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pip(x, z, q.p); });
   for (const r of roads) {
     const w = roadW(r);
     for (const side of [-1, 1]) {
@@ -3510,7 +3561,7 @@ function buildCurbs() {
     }
   }
 }
-function buildLamps() {
+function lampPoles() {
   const poles = [];
   // Lamps with a second, lower arm over the footway stand at the main gate (r08) and by the middle bridge (r38).
   const pair = [[...gateP(0, -6), 34], [BRIDGE_SPEC[1].x, BRIDGE_SPEC[1].z, 34]], doubled = (x, z) => pair.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
@@ -3525,12 +3576,46 @@ function buildLamps() {
     const line = offsetLine(r.p, 2), cum = cumLen(line);
     for (let s = 8; s < cum[cum.length - 1]; s += 24) { const q = sampleAt(line, cum, s); if (!inWater(q.x, q.z) && !blocked(q.x, q.z)) poles.push([q.x, q.z, 0, 3.4]); }
   }
-  // At junctions the offset line of one road runs across another, and some lines pass through later buildings: no lamp there.
-  const ways = new Grid(24); D.r.forEach((r) => { for (let i = 0; i < r.p.length - 1; i++) { const q = [...r.p[i], ...r.p[i + 1]], h = roadW(r) / 2; ways.add([q, h], [Math.min(q[0], q[2]) - h, Math.min(q[1], q[3]) - h, Math.max(q[0], q[2]) + h, Math.max(q[1], q[3]) + h]); } });
-  const misplaced = ([x, z]) => ways.at(x, z).some(([q, h]) => segDist(x, z, q) < h - 0.1) || BLD.some((b) => x > b.bb[0] && x < b.bb[2] && z > b.bb[1] && z < b.bb[3] && solidFootprints(b).some((p) => pip(x, z, p)));
-  for (let i = poles.length; i--;) if (misplaced(poles[i])) poles.splice(i, 1);
-  poles.push(...LAMPS_SET);
-  for (let i = poles.length; i--;) if (inCoasterWay(poles[i][0], poles[i][1], poles[i][3] + 0.8, 3.4)) poles.splice(i, 1);
+  return seatLamps(poles, LAMPS_SET);
+}
+// Offsetting a line past a junction or round a bend puts poles on other carriageways, squares and buildings. Each goes to
+// the nearest edge, turned to face what it lights, or is left out. `placed` stand where the pictures show them.
+function seatLamps(poles, placed = []) {
+  const lanes = new Grid(20), PUSH = 0.6, FAR = 16;
+  const lane = (p, half) => { for (let i = 0; i < p.length - 1; i++) lanes.add({ a: p[i], b: p[i + 1], half }, pBox([p[i], p[i + 1]]).map((v, k) => v + (k < 2 ? -half : half))); };
+  for (const r of D.r) if (r.t !== 'proposed' && r.t !== 'construction') lane(r.p, roadW(r) / 2 + 0.3);
+  const squares = [...HARD_GROUND.filter((q) => q.p && q.feet !== true).map((q) => q.p), ...D.lu.filter((l) => l.k === 'parking').map((l) => l.p), ...SPORTS_PITCHES.filter((q) => Math.abs(pArea(q.p)) < PITCH_MAX).map((q) => q.p)].map((p) => ({ p, bb: pBox(p) }));
+  for (const q of HARD_GROUND) if (q.line && q.feet !== true) lane(q.line, q.w / 2 + 0.3);
+  const solid = BLD.flatMap((b) => (b.cls.special === 'station' ? [] : solidFootprints(b))).map((p) => ({ p, bb: pBox(p) }));
+  const posts = new Grid(8); for (const c of WCYL) if (c[3] < 2 && c[4] > 0.3) posts.add(c, [c[0] - 2, c[1] - 2, c[0] + 2, c[1] + 2]);
+  const inBox = (x, z, bb, m = 0) => x > bb[0] - m && x < bb[2] + m && z > bb[1] - m && z < bb[3] + m;
+  // How far to go to leave whatever surface (x, z) stands on, or null.
+  const way = (x, z) => {
+    let far = null, depth = 0;
+    for (const { a, b, half } of lanes.at(x, z)) {
+      const ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1), px = a[0] + ex * t, pz = a[1] + ez * t, d = Math.hypot(x - px, z - pz);
+      if (half - d <= depth) continue;
+      const l = Math.hypot(ex, ez) || 1, [nx, nz] = d > 0.05 ? [(x - px) / d, (z - pz) / d] : [-ez / l, ex / l]; depth = half - d; far = [nx * (depth + PUSH), nz * (depth + PUSH)];
+    }
+    if (far) return far;
+    for (const { p, bb } of squares) if (inBox(x, z, bb) && pip(x, z, p)) { const [d, px, pz] = nearestOnPoly(x, z, p), k = (d + PUSH) / (d || 1); return d < FAR ? [(px - x) * k, (pz - z) * k] : [FAR, FAR]; }
+    return null;
+  };
+  const kept = new Grid(3), out = [], keep = (pole) => { const [x, z] = pole; out.push(pole); kept.add(pole, [x - 3, z - 3, x + 3, z + 3]); };
+  for (const q of placed) if (!inCoasterWay(q[0], q[1], q[3] + 0.8, 3.4)) keep(q);
+  for (const q of poles) {
+    let [x, z, a, h] = q, go = way(x, z), k = 0;
+    for (; go && k < 6; k++, go = way(x, z)) { x += go[0]; z += go[1]; a = Math.atan2(-go[0], -go[1]); }
+    if (go || Math.hypot(x - q[0], z - q[1]) > FAR || inWater(x, z) || !inRegion(x, z)) continue;
+    if (solid.some(({ p, bb }) => inBox(x, z, bb, 0.5) && (pip(x, z, p) || nearestOnPoly(x, z, p)[0] < 0.5))) continue;
+    if (posts.at(x, z).some((c) => Math.hypot(c[0] - x, c[1] - z) < c[2] + 0.4) || kept.at(x, z).some((o) => Math.hypot(o[0] - x, o[1] - z) < 3)) continue;
+    if (inCoasterWay(x, z, h + 0.8, 3.4)) continue;
+    keep([x, z, a, h, ...q.slice(4)]);
+  }
+  return out;
+}
+function buildLamps() {
+  const poles = lampPoles();
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
   const byKind = new Map(), glow = [], tone = [];
   for (const q of poles) { const k = q[3] + (q[4] ? 'd' : ''); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(q); }
@@ -3556,7 +3641,7 @@ function buildLamps() {
       .replace('#include <opaque_fragment>', 'diffuseColor.a *= vFade;\n#include <opaque_fragment>');
   };
   LAMP_GLOW.layers.set(1); scene.add(LAMP_GLOW);
-  const bare = ([x, z]) => !blocked(x, z) && !inWater(x, z);
+  const bare = ([x, z]) => !blocked(x, z) && !inWater(x, z) && !byColumn(x, z, 1);
   const benches = strew(() => D.pa, (r) => { const out = []; for (let i = 0; i < r.p.length - 1; i += 2) {
     const a = r.p[i], b = r.p[i + 1], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     if (!inCampus(mx, mz) || rand() > 0.45) continue;
@@ -3590,9 +3675,9 @@ function buildBikes() {
   const parts = [];
   const rod = (a, b, r, color) => {
     const aa = new THREE.Vector3(...a), bb = new THREE.Vector3(...b), d = bb.clone().sub(aa);
-    const g = new THREE.CylinderGeometry(r, r, d.length(), r < 0.012 ? 3 : 5, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(...aa.add(bb).multiplyScalar(0.5).toArray()); parts.push([g, color]);
+    const g = new THREE.CylinderGeometry(r, r, d.length(), r < 0.02 ? 3 : 4, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(...aa.add(bb).multiplyScalar(0.5).toArray()); parts.push([g, color]);
   };
-  const wheel = new THREE.TorusGeometry(0.33, 0.035, 4, 14);
+  const wheel = new THREE.TorusGeometry(0.33, 0.035, 3, 14);
   for (const dx of [-0.52, 0.52]) { const w = wheel.clone(); w.translate(dx, 0.36, 0); parts.push([w, 0.08]); }
   const back = [-0.52, 0.36, 0], crank = [-0.05, 0.36, 0], seatTop = [-0.22, 0.85, 0], front = [0.52, 0.36, 0], stem = [0.37, 0.84, 0];
   for (const [a, b] of [[back, crank], [back, seatTop], [seatTop, crank], [seatTop, stem], [crank, stem], [stem, front], [stem, [0.41, 1.02, 0]]]) rod(a, b, 0.026, 1);
@@ -3605,6 +3690,9 @@ function buildBikes() {
   rod([-0.12, 0.34, 0.03], [-0.3, 0.0, 0.2], 0.012, 0.3);
   const geo = mergeColored(parts);
   const clear = ([x, z]) => !inWater(x, z) && !bushAt(x, z) && !NO_TREE.some((q) => pip(x, z, q));
+  // no bike inside a building or under a post
+  const free = ([x, z]) => !CORR.taken(x, z) && !byColumn(x, z, 1) && !WCYL.some((c) => c[3] < 1.1 && c[4] > 0.3 && Math.hypot(c[0] - x, c[1] - z) < c[2] + 0.8)
+    && !BLD.some((b) => b.cls.special !== 'station' && Math.hypot(b.c[0] - x, b.c[1] - z) < 120 && (b.parts || [b.p]).some((p) => pip(x, z, p)));
   const spots = strew(() => BLD.filter((b) => /食堂|求|楼|苑|图书馆/.test(b.name) && b.cls.special !== 'station' && b.cls.special !== 'activityConstruction' && (!b.parts || b.plan)), (b) => {
     const out = [], e = edgeFacing(b.p, b.c[0] + 20, b.c[1] + 40, 20); if (!e) return out;
     const n = Math.min(28, Math.floor(e.len * 0.9 / 1.1)) * (/食堂|图书馆/.test(b.name) ? 1 : 0.4);
@@ -3614,8 +3702,8 @@ function buildBikes() {
       if (!passage && !pip(x, z, ACTIVITY_CENTER.site) && clear([x, z])) out.push([x, z, Math.atan2(e.nz, e.nx) + rr(-0.12, 0.12) + Math.PI * 0.08]);
     }
     return out;
-  }, (q) => clear(q) && !CORR.taken(q[0], q[1]) && !NO_BIKES.some((r) => pip(q[0], q[1], r)));
-  for (const q of BIKES_SET) if (!inWater(q[0], q[1]) && !bushAt(q[0], q[1]) && !(q[0] > 200 && BLD.some((b) => pip(q[0], q[1], b.p)))) spots.push(q);
+  }, (q) => clear(q) && free(q) && !NO_BIKES.some((r) => pip(q[0], q[1], r)));
+  for (const q of BIKES_SET) if (!byColumn(q[0], q[1], 1) && !inWater(q[0], q[1]) && !bushAt(q[0], q[1]) && !(q[0] > 200 && BLD.some((b) => pip(q[0], q[1], b.p)))) spots.push(q);
   for (const q of ACTIVITY_CENTER.twoWheelers) if (clear(q)) spots.push([...q]);
   BIKE_SPOTS = spots;
   BIKE_PROPS=spots.map(([x,z,a],bikeIndex)=>{
@@ -3719,12 +3807,14 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
   if(!WGRID)return false;
   const length=Math.hypot(b[0]-a[0],b[1]-a[1]),steps=Math.max(1,Math.ceil(length/.3));
   let low=Infinity,high=-Infinity;
+  const closed=[ACTIVITY_CENTER.fence];if(COASTER)closed.push(STATION_FOOTPRINT);
+  const near=closed.filter(p=>{const q=boxOf(p);return Math.max(a[0],b[0])+radius>=q[0]&&Math.min(a[0],b[0])-radius<=q[2]&&Math.max(a[1],b[1])+radius>=q[1]&&Math.min(a[1],b[1])-radius<=q[3];});
   for(let i=0;i<=steps;i++){
     const x=a[0]+(b[0]-a[0])*i/steps,z=a[1]+(b[1]-a[1])*i/steps,y=groundAt(x,z);
     low=Math.min(low,y);high=Math.max(high,y);
     for(const [dx,dz] of [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius],[radius*.707,radius*.707],[-radius*.707,radius*.707],[radius*.707,-radius*.707],[-radius*.707,-radius*.707]]){
       const px=x+dx,pz=z+dz;
-      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||pip(px,pz,ACTIVITY_CENTER.fence)||(COASTER&&pip(px,pz,STATION_FOOTPRINT)))return false;
+      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||near.some(p=>pip(px,pz,p)))return false;
     }
   }
   // Prevent initial spawns within enclosed model footprints. Bespoke A-labs
@@ -3993,6 +4083,21 @@ function carGeometry(o = {}) {
   box(0.03, 0.12, 0.44, 2.35, 0.47, 0, [0.92, 0.92, 0.88]); box(0.03, 0.12, 0.44, -2.34, 0.58, 0, [0.92, 0.92, 0.88]);
   return { body: mergeColored(body), trim: mergeColored(trim), wheel: mergeColored(wheel) };
 }
+// May a car stand with its centre at (x, z), heading a? Not on a carriageway, in a trunk, hedge, lamp or post, or in another car.
+function parkingTest() {
+  const things = new Grid(8), put = (x, z, r) => things.add([x, z, r], [x - r - 3, z - r - 3, x + r + 3, z + r + 3]), lanes = new Grid(16), taken = [];
+  for (const t of TREES) put(t.x, t.z, Math.max(0.12, trunkR(t)));
+  for (const [x, z] of LAMP_POS) put(x, z, 0.17);
+  for (const c of WCYL) if (c[3] < 1.4 && c[4] > 0.3) put(c[0], c[1], c[2]);
+  if (HEDGES) for (let i = 0; i < HEDGES.n; i++) { const m = HEDGES.m, o = i * 16; for (const d of [-1.1, 0, 1.1]) put(m[o + 12] + m[o] * d, m[o + 14] + m[o + 2] * d, 0.52); }
+  for (const r of D.r) if (!r.bare && r.t !== 'proposed' && r.t !== 'construction') for (let i = 0; i < r.p.length - 1; i++) { const w = roadW(r) / 2 - 0.25; lanes.add([...r.p[i], ...r.p[i + 1], w], pBox([r.p[i], r.p[i + 1]]).map((v, k) => v + (k < 2 ? -w : w))); }
+  return ([x, z, a]) => {
+    const c = Math.cos(a), s = Math.sin(a), out = (dx, dz) => Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - 2.3), Math.max(0, Math.abs(dz * c - dx * s) - 0.92));
+    if (taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < 2) || things.at(x, z).some((q) => out(q[0] - x, q[1] - z) < q[2] + 0.3)) return false;
+    for (const [u, v] of [[0, 0], [2.3, 0.92], [2.3, -0.92], [-2.3, 0.92], [-2.3, -0.92]]) { const px = x + u * c - v * s, pz = z + u * s + v * c; if (lanes.at(px, pz).some((q) => segDist(px, pz, q) < q[4])) return false; }
+    taken.push([x, z]); return true;
+  };
+}
 function buildCars() {
   const cg = carGeometry(), geo = cg.body, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.55 });
   const cols = ['#f1f1ef', '#1c1d20', '#9aa0a6', '#c9ccd0', '#2c4a7a', '#8c2a2a', '#f1f1ef', '#4a4f55', '#e8e2d2'];
@@ -4007,7 +4112,7 @@ function buildCars() {
     }
     return out;
   });
-  const free = (q) => !CORR.taken(q[0], q[1]);
+  const clear = parkingTest(), free = (q) => !CORR.taken(q[0], q[1]) && clear(q);
   const kerbside = strew(() => D.r.filter((r) => inCampus(r.p[0][0], r.p[0][1]) && !r.wide && !r.bare && ['unclassified', 'service', 'tertiary'].includes(r.t)), (r) => {
     const out = [], w = roadW(r), side = rand() < 0.5 ? 1 : -1, line = offsetLine(r.p, side * (w / 2 + 1.3)), cum = cumLen(line), dens = /济群|以诚|博文/.test(r.n || '') ? 0.32 : 0.1;
     for (let s = 5; s < cum[cum.length - 1] - 5; s += 5.6) {
@@ -4017,7 +4122,7 @@ function buildCars() {
     }
     return out;
   }, free);
-  const lots = strew(() => D.lu.filter((l) => l.k === 'parking'), (l) => { const out = [], ob = obb(l.p); for (let u = -ob.L / 2 + 1.5; u < ob.L / 2 - 1; u += 2.5) for (const v of l.row ? [0] : [-ob.W / 2 + 3, ob.W / 2 - 3]) if (rand() < 0.7) out.push([ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v, ob.ang + Math.PI / 2]); return out; }, (q, fresh) => fresh || free(q));
+  const lots = strew(() => D.lu.filter((l) => l.k === 'parking'), (l) => { const out = [], ob = obb(l.p); for (let u = -ob.L / 2 + 1.5; u < ob.L / 2 - 1; u += 2.5) for (const v of l.row ? [0] : [-ob.W / 2 + 3, ob.W / 2 - 3]) if (rand() < 0.7) out.push([ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v, ob.ang + Math.PI / 2]); return out; }, (q, fresh) => (fresh ? clear : free)(q));
   const gateRow = strew(() => [GATE], () => { const out = []; for (let a = 2.3; a < 31; a += 2.6) if (rand() < 0.7) { const [x, z] = gateP(a, 16.1); out.push([x, z, Math.atan2(GATE.nz, GATE.nx)]); } return out; }, () => false); // no parking in front of the gate: the draws stay, the cars go
   const parked = joinStrewn(kerbside, lots, gateRow), paint = carry(joinStrewn(movers, parked), () => pick(cols));
   const N = movers.length + parked.length;
@@ -4367,18 +4472,25 @@ async function loadStage(label,work){
   $('#loadBar').style.width=(LOAD_STATE.completed/LOAD_STATE.total*100)+'%';
   $('#loading .bar').setAttribute('aria-valuenow',String(LOAD_STATE.completed));
 }
+function sceneTextures(){
+  const textures=new Set();scene.traverse(o=>{for(const m of o.material?[].concat(o.material):[])for(const key of ['map','normalMap','roughnessMap','metalnessMap','alphaMap','emissiveMap'])if(m[key]?.isTexture)textures.add(m[key]);});
+  return [...textures].sort((a,b)=>(b.image?.width||0)-(a.image?.width||0)); // a big one waits for whatever was sent before it
+}
+// Hands over the textures made so far, so that the graphics card works through them while the script goes on building. Comes
+// after the last stage that reads a canvas back: such a read would wait for all of them.
+const SENT=new Set();
+function sendTextures(){if(renderer.initTexture){for(const texture of sceneTextures()){renderer.initTexture(texture);SENT.add(texture);}renderer.getContext().flush();}}
 async function uploadSceneTextures(){
   if(!renderer.initTexture)return;
-  const textures=new Set();scene.traverse(o=>{for(const m of o.material?[].concat(o.material):[])for(const key of ['map','normalMap','roughnessMap','metalnessMap','alphaMap','emissiveMap'])if(m[key]?.isTexture)textures.add(m[key]);});
-  let n=0;
-  for(const texture of textures){renderer.initTexture(texture);n++;if(n%6===0){$('#loadMsg').textContent=`上传贴图 ${n}/${textures.size} · ${LOAD_STATE.completed}/${LOAD_STATE.total}`;$('#loadBar').style.width=((LOAD_STATE.completed+n/textures.size)/LOAD_STATE.total*100)+'%';await nextFrame();}}
+  const textures=sceneTextures().filter(texture=>!SENT.has(texture));let n=0;SENT.clear();
+  for(const texture of textures){renderer.initTexture(texture);n++;if(n%6===0){$('#loadMsg').textContent=`上传贴图 ${n}/${textures.length} · ${LOAD_STATE.completed}/${LOAD_STATE.total}`;$('#loadBar').style.width=((LOAD_STATE.completed+n/textures.length)/LOAD_STATE.total*100)+'%';await nextFrame();}}
 }
 function paintTreeShade() {
   const { canvas, s } = GROUND, g = canvas.getContext('2d');
-  const sh = cpuCanvas(canvas.width, canvas.height), sg = sh.getContext('2d');
-  sg.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s); sg.fillStyle = 'rgba(0,0,0,.42)';
+  const k = 3, ss = s / k, sh = cpuCanvas(Math.ceil(canvas.width / k), Math.ceil(canvas.height / k)), sg = sh.getContext('2d');
+  sg.setTransform(ss, 0, 0, ss, -REG.x0 * ss, -REG.z0 * ss); sg.fillStyle = 'rgba(0,0,0,.42)';
   for (const t of TREES) { const r = SPECIES[t.type].rx * t.s * 0.7; sg.beginPath(); sg.arc(t.x, t.z, r, 0, 7); sg.fill(); }
-  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = `blur(${Math.round(s * 1.6)}px)`; g.globalAlpha = 0.5; g.drawImage(sh, 0, 0); g.restore();
+  spreadShade(g, sh, k, s * 1.6, 0.5); g.getImageData(0, 0, 1, 1); // see paintGround
 }
 function buildGround() {
   const tex = new THREE.CanvasTexture(GROUND.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAXANI;
@@ -4712,18 +4824,21 @@ function buildPlaces() {
   const jing = WATERS.find((w) => w.name === '镜湖'), ming = WATERS.find((w) => w.name === '明湖');
   const wc = (w) => pCentroid(w.outer[0]);
   if (jing) { const [x, z] = wc(jing); PLACES.push({ name: '镜湖', cat: 'scenic', x, z, h: 2, water: true, sub: '正门内的景观湖', desc: '进入正门即可看到镜湖。湖面倒映着图书馆与行政楼，岸边遍植垂柳与樱花，西岸平台铺着环形石材，散着几座圆花坛；南侧湖湾有成排的石阶座位和一道贴水的窄步道，湖中三座小岛。', src: '水体与岛屿：OpenStreetMap；岸线与铺装：卫星影像（2026-12）；景观：去哪儿网游记、校园航拍', area: Math.abs(pArea(jing.outer[0])) }); }
-  if (ming) { const [x, z] = wc(ming); PLACES.push({ name: '明湖', cat: 'scenic', x, z, h: 2, water: true, sub: '学院实验楼东侧的带状湖', desc: '自西北向东南蜿蜒的带状湖泊，东临实训楼与综合研发楼，西接学院实验楼的弧形办公翼；湖中有一座林木茂密的长岛，北岸有一条蓝色健身步道。', src: '岸线、岛与步道：卫星影像测量（2026-12）', area: Math.abs(pArea(ming.outer[0])) }); }
+  if (ming) { const [x, z] = wc(ming); PLACES.push({ name: '明湖', cat: 'scenic', x, z, h: 2, water: true, sub: '学院实验楼东侧的带状湖', desc: '自东北向西南蜿蜒的带状湖泊，东临实训楼与综合研发楼，西接学院实验楼的弧形办公翼；湖中有一座林木茂密的长岛，北岸有一条蓝色健身步道。', src: '岸线、岛与步道：卫星影像测量（2026-12）', area: Math.abs(pArea(ming.outer[0])) }); }
   PLACES.push({ name: '校内河道', cat: 'scenic', x: 58.5, z: 60, h: 2, sub: '贯穿校园的景观河', desc: '河道分隔教学区与学生公寓区，两岸是科研楼群与垂柳，车行桥和石拱桥跨河而过，东岸有木平台和灯柱。', src: '水体：OpenStreetMap；景观：去哪儿网实拍' });
   PLACES.push({ name: '正门', cat: 'gate', x: GATE.x, z: GATE.z, h: 6, major: true, sub: '龙眠大道 639 号', desc: '面向龙眠大道的主入口，门外即南京地铁 1 号线终点站“中国药科大学”站。校名石墙刻官方书法“中国药科大学”，墙后七根灯柱高低错落；两条车道夹着中轴，三座方框圆洞景墙“连中三元”沿中轴通向镜湖与图书馆。', src: '闸机与大门位置：OpenStreetMap；外观：去哪儿网实拍、“学习强国”图片' });
   const garden = D.g.filter((q) => q.k === 'grass' || q.k === 'meadow').map((q) => ({ q, c: pCentroid(q.p) })).filter(({ c }) => c[0] > 150 && c[1] < -600)[0];
   PLACES.push({ name: '药用植物园', cat: 'scenic', x: garden ? garden.c[0] : 320, z: garden ? garden.c[1] : -720, h: 4, major: true, sub: '校园北部，分东、西两区', desc: '药大最具特色的校园景观，栽培多种药用植物，东区有展示温室与管理用房，园内水塘曲径相连。', src: '位置：OpenStreetMap；简介：去哪儿网游记' });
   if (STADIUM) PLACES.push({ name: '体育场', cat: 'sport', x: STADIUM.cx, z: STADIUM.cz, h: 6, major: true, sub: '田径场 · 足球场 · 西看台', desc: INFO['体育场'].d, src: INFO['体育场'].s, links:[...STADIUM_STAND.links,...SPORTS_SOURCE.links] });
-  PLACES.push(...sportsPlaces(COURTS));
+  PLACES.push(...sportsPlaces(COURTS, inCampus));
+  PLACES.push({ name: '篮球场（东北角）', cat: 'sport', x: 626, z: -441, h: 3, sub: '3 片篮球场 · 影像参考布局', desc: '研究生公寓北侧的围网篮球场，南面隔路还有一片紫色地面的围网球场。场地数量与尺寸按影像近似示意。', src: '位置与画线：卫星影像（2026-12）' });
   PLACES.push({ name: '龙眠大道', cat: 'transit', x: -520, z: 330, h: 4, sub: '地铁 1 号线高架沿路而行' });
   PLACES.push({ name: GRADUATE_PHASE_FIVE.name, cat: 'life', x: GRADUATE_PHASE_FIVE.center[0], z: GRADUATE_PHASE_FIVE.center[1], h: 4, major: true, sub: '北门西侧 · 通知参考范围', referenceArea: GRADUATE_PHASE_FIVE.referenceArea, viewFrom: GRADUATE_PHASE_FIVE.viewFrom });
   if (COASTER) PLACES.push({ name: COASTER_INFO.name, cat: 'scenic', x: COASTER.labelAt[0], z: COASTER.labelAt[2], h: COASTER.labelAt[1], major: true, sub: COASTER_INFO.sub, desc: COASTER_INFO.desc, src: COASTER_INFO.src, coaster: true, tags: '过山车胶囊飞车',
     viewFrom: [STATION_FOOTPRINT[0][0] - 9, COASTER.labelAt[2]], viewTarget: [COASTER.labelAt[0], COASTER.labelAt[2]] });
   mapNames();
+  // What people type when they do not know the name.
+  for (const p of PLACES) p.tags = [p.tags, p.dorm && '宿舍 公寓 寝室', p.cat === 'gate' && '校门 大门', p.name === '体育场' && '操场 田径场 跑道', /食堂/.test(p.name) && '餐厅 饭堂'].filter(Boolean).join(' ');
   for (const p of PLACES) {
     p.icon = iconFor(p); p.color = placeColor(p);
     p.label = addLabel(p.name, p.x, (p.h || 10) + (p.unit ? 1.5 : p.water ? 1 : 3), p.z, { cls: p.unit ? 'unit' : p.water ? 'water' : p.major ? 'major' : p.dorm ? '' : 'minor', color: p.color, icon: p.icon, max: p.unit ? 480 : p.major || p.water ? 2600 : p.dorm ? 1100 : 750, onClick: () => select(p), place: p, prio: /^图书馆$/.test(p.name) ? 12 : /^(正门|兴药楼|镜湖)$/.test(p.name) ? 11 : p.major ? 10 : p.water ? 9 : p.dorm ? 5 : p.unit ? 2 : 3 });
@@ -4766,7 +4881,7 @@ function mapNames() {
   pt('北门', 'gate', 170, -881, 8, '晚 7 点关闭', { major: true });
   pt('西门', 'gate', -424, -319.5, 4, '西侧围墙门');
   pt('东门', 'gate', 512, 6, 4, '东侧围墙门，临医务室');
-  pt('东南门', 'gate', 46, 595, 4, '体育场东侧');
+  pt('东南门', 'gate', 46, 595, 4, '体育场西侧');
   pt('菜鸟驿站', 'life', 353, -257, 6, '快递收发 · 文思苑西侧');
   pt('警务室', 'life', 330, -82, 6, '校园警务室 · 文枢苑与文昌苑之间');
   pt('樱花大道', 'scenic', 340, -505, 4, '河畔樱花步道');
@@ -4793,15 +4908,18 @@ function select(p) {
   $('#infoSub').textContent = parts.join(' · ');
   let desc = p.desc || info?.d || '';
   if (!desc && /求.楼|教学楼/.test(p.name)) desc = TEACH_DESC;
-  if (!desc && /科学楼|化学楼|分析楼|理学楼|经管文楼/.test(p.name)) desc = LAB_DESC;
+  if (!desc && /科学楼/.test(p.name)) desc = RIVER_LAB_DESC;
+  if (!desc && /化学楼|分析楼|理学楼|经管文楼/.test(p.name)) desc = LAB_DESC;
   if (!desc && p.dorm) desc = DORM_DESC;
   $('#infoDesc').textContent = desc; $('#infoRide').hidden = !p.coaster;
   const facts = placeFacts(p), [lat, lon] = toLL(p.x, p.z);
   const cell = (k, v, wide) => { const d = elt('div'); if (wide) d.style.gridColumn = 'span 2'; d.append(elt('span', '', k), elt('b', '', v)); return d; };
   $('#infoFacts').replaceChildren(...facts.map(([k, v], i) => cell(k, v, facts.length % 2 && i === facts.length - 1)), cell('参考坐标（WGS84）', `约 ${lat.toFixed(5)}° N, ${lon.toFixed(5)}° E`, true));
   let src = p.src || info?.s || geometrySource(bs);
-  if (bs.some((b) => /inferred/.test(b.src))) src += info?.nameConfirmed ? '三维位置与外形为近似重建。' : '。名称与位置为推断，以学校公布为准。';
-  else if (bs.some((b) => b.src === 'sat')) src += '。OpenStreetMap 未收录，按卫星影像补建。';
+  const note = (text) => { src = src.replace(/。$/, '') + '。' + text; };
+  if (bs.some((b) => /inferred/.test(b.src))) note(info?.nameConfirmed ? '三维位置与外形为近似重建。' : '名称与位置为推断，以学校公布为准。');
+  else if (bs.some((b) => b.src === 'sat' && !b.osm)) note('OpenStreetMap 未收录，按卫星影像补建。');
+  else if (bs.some((b) => b.redrawn) && !src.includes('卫星影像')) note('轮廓按卫星影像修正。');
   $('#infoSrc').textContent = src;
   for (const link of p.links || info?.links || []) {
     const a = elt('a', '', link.title); a.href = link.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -5122,7 +5240,7 @@ function walkResolve(x, z, feet, RR = WALK_R) {
   }
   return [x, z];
 }
-const onBridge = (x, z) => BRIDGES.some((b) => pip(x, z, b.p));
+const onBridge = (x, z) => Boolean(bridgeAt(x, z));
 const inRegion = (x, z) => x > REG.x0 + 5 && x < REG.x1 - 5 && z > REG.z0 + 5 && z < REG.z1 - 5;
 const walkable = (x, z) => inRegion(x, z) && (!inWater(x, z) || onBridge(x, z));
 // Lakes are 3.4 m deep below a surface at WATER_Y; in winter they are frozen and carry the walker on the ice.
@@ -5140,7 +5258,22 @@ function walkMove(dx, dz) {
     else if (Math.abs(dz) > 1e-4 && canStand(az[0], az[1])) [nx, nz] = az;
     else return;
   }
+  if (throughWall(WALK.x, WALK.z, nx, nz, f)) return;
   WALK.x = nx; WALK.z = nz;
+}
+// Between a wall and a pillar closer than a walker is wide, one pushes the walker through the other.
+function throughWall(x0, z0, x1, z1, f) {
+  if (!WGRID || Math.hypot(x1 - x0, z1 - z0) < 1e-6) return false;
+  const swimmer = WALK.swim && f > -1.6;
+  for (const k of WGRID.at(x1, z1)) {
+    if (k < 0) continue;
+    const w = WSEG[k]; if (w[4] > f + 1.7 || w[5] <= f + STEP_UP || (swimmer && w[5] < WATER_Y + 0.7)) continue;
+    const ex = w[2] - w[0], ez = w[3] - w[1], a = (x0 - w[0]) * ez - (z0 - w[1]) * ex, b = (x1 - w[0]) * ez - (z1 - w[1]) * ex;
+    if (a * b >= 0) continue;
+    const t = a / (a - b), s = ((x0 + (x1 - x0) * t - w[0]) * ex + (z0 + (z1 - z0) * t - w[1]) * ez) / (ex * ex + ez * ez);
+    if (s >= 0 && s <= 1) return true;
+  }
+  return false;
 }
 // Highest surface under the walker it can stand on: terrain, bridges, steps, or a prop no taller than a step above the feet.
 function floorAt(x, z, feet) {
@@ -5816,7 +5949,7 @@ function updateRide(dt) {
 const COAST = { on: false, phase: '', near: false, rode: false, cam: 'fp', camYaw: 0, camPitch: 0, yaw: 0, pitch: 0, lookT: 9, lap: 0, go: 0, s0: 0, from: null, snap: true, boom: 3.6, side: null,
   g: 1, top: 0, gmax: 1, time: 0, name: '', nameT: 0, hudT: 0, fadeT: 0, sec: null, clack: 0, cheerAt: -9, snd: null };
 const COAST_EYE = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() }, COAST_LOOK = new THREE.Quaternion(), COAST_Q = new THREE.Quaternion(), COAST_Q2 = new THREE.Quaternion(), COAST_BASE = new THREE.Quaternion();
-const COAST_E = new THREE.Euler(0, 0, 0, 'YXZ'), COAST_M = new THREE.Matrix4(), COAST_V = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), COAST_RAY = new THREE.Ray();
+const COAST_E = new THREE.Euler(0, 0, 0, 'YXZ'), COAST_M = new THREE.Matrix4(), COAST_V = [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), COAST_RAY = new THREE.Ray(), SIDE_STOPS = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
 const COAST_VIEWS = { fp: ['tail', '车尾视角'], tail: ['side', '轨道旁视角'], side: ['fp', '第一排视角'] };
 const coasterOpen = () => Boolean(COASTER && COASTER.group.visible);
 const coasterAt = (s) => { const C = COASTER.C; return Math.floor((((s % C.length) + C.length) % C.length) / C.ds) % C.n; };
@@ -5915,20 +6048,20 @@ function coasterSees(from, to) {
 // The next trackside spot: a little ahead of the train, on the other side than last time, with the train in plain sight
 // when it arrives, passes and leaves.
 function coasterSideCam() {
-  const s = COASTER.sim.s, v = COASTER.sim.v, k0 = COAST.side && COAST.side.k > 0 ? -1 : 1, [at0, now, a, b, c] = COAST_V, lead0 = clamp(v * 1.9, 16, 60);
+  const s = COASTER.sim.s, v = COASTER.sim.v, k0 = COAST.side && COAST.side.k > 0 ? -1 : 1, at0 = COAST_V[0], lead0 = clamp(v * 1.9, 16, 60), hold = clamp(v * 1.3, 12, 42);
   let spare = null;
-  COASTER.pose(s - 8, COAST_M); now.setFromMatrixPosition(COAST_M).y += 1;
   for (const lead of [lead0, lead0 * 1.35, lead0 * 0.65]) {
-    const at = s + lead, e = COAST_M.elements;
-    COASTER.pose(s + lead * 0.5, COAST_M); a.setFromMatrixPosition(COAST_M).y += 1; COASTER.pose(at + 12, COAST_M); c.setFromMatrixPosition(COAST_M).y += 1; COASTER.pose(at, COAST_M); b.setFromMatrixPosition(COAST_M).y += 1;
+    // The train has to stay in sight from here until the next cut.
+    const at = s + lead, e = COAST_M.elements, stops = SIDE_STOPS.map((p, i) => { COASTER.pose(s - 8 + (lead + hold + 8) * i / (SIDE_STOPS.length - 1), COAST_M); p.setFromMatrixPosition(COAST_M).y += 1; return p; });
+    COASTER.pose(at, COAST_M);
     const l = Math.hypot(e[0], e[2]) || 1, nx = -e[2] / l, nz = e[0] / l;
-    for (const [d, h] of [[12, 1.4], [15, 5], [9, -1.6], [21, 9], [13, 13], [30, 16]]) for (const k of [k0, -k0]) {
+    for (const [d, h] of [[12, 1.4], [15, 5], [9, -1.6], [21, 9], [13, 13], [30, 16], [16, 22], [36, 26]]) for (const k of [k0, -k0]) {
       const x = e[12] + nx * d * k, z = e[14] + nz * d * k, y = Math.max(Math.max(groundAt(x, z), WATER_Y) + 1.8, e[13] + h);
       if (!coasterCamFree(x, y, z)) continue;
-      at0.set(x, y, z); const n = coasterSees(at0, now) + coasterSees(at0, a) + coasterSees(at0, b) + coasterSees(at0, c);
-      const cam = { x, y, z, k, until: at + clamp(v * 1.3, 12, 42) };
-      if (n === 4) return cam;
-      if (n > (spare ? spare.n : 0)) spare = { ...cam, n };
+      at0.set(x, y, z); let n = 0; while (n < stops.length && coasterSees(at0, stops[n])) n++;
+      if (n === stops.length) return { x, y, z, k, until: at + hold };
+      // otherwise the spot that keeps it longest, left just before the view closes
+      if (n > (spare ? spare.n : 2)) spare = { x, y, z, k, n, until: s - 8 + (lead + hold + 8) * (n - 1) / (stops.length - 1) };
     }
   }
   if (spare) return spare;
@@ -6620,7 +6753,7 @@ function tourStops() {
     S('中心广场与图书馆', '图书馆主楼 7 层，楼顶北侧立着“中国药科大学”红字；柱廊裙房前是宽阔台阶，西侧是药学博物馆的深灰石墙。', lib ? [lib.front.x * 0.4 + lib.c[0] * 0.6 - 25, 14, lib.front.z * 0.4 + lib.c[1] * 0.6 + 55] : [-240, 12, 40], lib ? [lib.c[0], 16, lib.c[1]] : [-160, 14, -60]),
     S('教学楼 A–E', '求知、求实、求真、求新、求同五栋教学楼沿镜湖东侧一字排开，中间的求真楼面朝校内河道，临河的白顶楼梯塔高出屋面。', [-330, 95, 300], [-110, 10, 70]),
     S('校内河道', '河道两岸是深灰面砖的学院科研楼群，石拱桥跨河而过，东岸有木平台和灯柱。', [10, 22, 170], [120, 8, -110]),
-    S('明湖', '带状湖泊自西北向东南蜿蜒，湖心有岛，北岸蓝色健身步道。', [80, 80, -170], [-120, 0, -360]),
+    S('明湖', '带状湖泊自东北向西南蜿蜒，湖心有岛，北岸蓝色健身步道。', [80, 80, -170], [-120, 0, -360]),
     S('兴药楼（新大楼）', '两个“A”形翼楼在西侧交汇，中庭分别覆盖玻璃天窗与光伏板；东侧三条白色弧形楼面向明湖与卵石纹广场。', [110, 150, -520], [-145, 0, -585]),
     ...(coasterOpen() ? [coasterStop(S)] : []),
     S('药用植物园', '校园北部的植物园分东西两区，东区有展示温室。', [180, 90, -540], [340, 4, -720]),
@@ -7034,15 +7167,15 @@ async function boot() {
     const jobs=[
       ['载入校徽与字体',async()=>{await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);await imgReady(CALLI);}],
       ['准备材质',initMaterials],['绘制周边地表',paintOuter],['规划周边道路',()=>inLegacyWorld(buildOuterMask)],['建造周边建筑',()=>{inLegacyWorld(buildCity);OUT_BLD=LEGACY.OUT_BLD.filter((p)=>!CITY_GONE.has(p));}],
-      ['绘制校园与施工区',paintGround],['规划步道与绿地',()=>{inLegacyWorld(buildMask);buildMask();}],['建造校园建筑',buildBuildings],
+      ['绘制校园与施工区',async()=>{for(const coat of paintGround())await breathe();}],['规划步道与绿地',()=>{inLegacyWorld(()=>buildMask());buildMask(true);}],['建造校园建筑',buildBuildings],
       ['建造校门与施工设施',()=>{buildNortheastSite();buildCorrections();}],
       ['布置湖岸景观',()=>{lakeSteps();buildFlags();pavilion(-10,-150);pavilion(-38,-297);pavilion(-124,-274,2.6);pavilion(300,-760,2.8);pavilion(-268,45,2.2);}],
       ['建造桥梁与围栏',()=>{buildBridges();buildShoreline();buildFence();buildCurbs();}],['建造轨道与高架',buildRail],
-      ['布置体育设施',()=>{buildSports();buildCourtFences();}],['构建远景',buildHills],['合并建筑与贴图',flushBuffers],['生成水面',buildWater],
+      ['布置体育设施',()=>{buildSports();buildCourtFences();}],['构建远景',buildHills],['合并建筑与贴图',flushBuffers],['生成水面',buildWater],['建造过山车',buildRollerCoaster],
       ['布置校园树木',()=>inLegacyWorld(placeTrees)],['布置周边树木',()=>inLegacyWorld(placeOuterTrees)],['布置北侧林地苗圃',()=>inLegacyWorld(placeNorthTrees)],
-      ['铺设地表与树荫',()=>{settleTrees();paintTreeShade();buildGround();}],['生成树木模型',()=>{buildTrees();buildGrass();}],
+      ['铺设地表与树荫',()=>{settleTrees();paintTreeShade();buildGround();}],['生成树木模型',()=>{buildTrees();buildGrass();sendTextures();}],
       ['布置绿篱与路灯',()=>{buildHedges();buildLamps();}],['布置单车',buildBikes],
-      ['布置车辆与列车',()=>{buildCars();buildTrains();}],['建造过山车',buildRollerCoaster],['准备行人与地标',()=>{initGrid();buildPeople();buildPlaces();buildPlaceList();buildMinimap();}],
+      ['布置车辆与列车',()=>{buildCars();buildTrains();}],['准备行人与地标',()=>{initGrid();buildPeople();buildPlaces();buildPlaceList();buildMinimap();}],
       ['设置四季与光照',()=>{buildParticles();applySeason();tuneEnv();}],
       ['准备画面效果',()=>{AO_NEAR.push(...LIFE,...BIKE_CHUNKS);initComposer();updateTreeLOD(true);updateShadowCam();}],
       ['上传场景贴图',uploadSceneTextures],

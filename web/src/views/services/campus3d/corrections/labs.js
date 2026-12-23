@@ -120,7 +120,13 @@ export const labs = {
     const line = [[-147.9, -467.3], [-150, -452], [-153.5, -440], [-156.5, -430], [-163, -420], [-166, -411], [-168.5, -403], [-172, -393], [-172, -374], [-178, -360], [-204.3, -355]];
     lane(156, { p: line.slice(0, 4), w: 6 }); T.addRoad({ p: line.slice(3), w: 4.5, col: '#aeaaa0', plain: true });
     T.addRoad({ p: [[-291.8, -403], [-262, -403], [-215, -402.5], [-188, -401], [-175, -393], [-172, -390]], w: 6, col: '#aeaaa0', plain: true });
-    const bosi = T.D.r.find((r) => r.ix === 64); T.road(64, { p: bosi.p.slice(0, bosi.p.findIndex((q) => q[0] === -128.6) + 1) });
+    // West and north sides of 综合研发楼: clear of the building's corner and south of the parked cars.
+    const rd = T.D.r.find((r) => r.ix === 99).p; lane(99, { p: [...rd.slice(0, rd.findIndex((q) => q[1] < -190)), [33.6, -200.3], [33, -225.1], [32.2, -256], [34, -263], [39.5, -266.8], [65.7, -266.8], [126.7, -267.2], [126.6, -268.8]] });
+    lane(100, { p: [[65.8, -286.7], [65.7, -266.8]] }); lane(101, { p: [[127.9, -283], [126.7, -267.2]] });
+    lane(98); lane(103);
+    // Two tracks through the nursery wood, bare earth.
+    T.road(67, { col: '#aba098', butt: 'end' });
+    for (const i of [68, 69]) { T.addPath({ t: 'path', p: T.D.r.find((r) => r.ix === i).p, w: 2.6, col: '#a3957a' }); T.road(i, null); }
     T.addPath({ p: [[-377, -281], [-387, -271], [-388.5, -261], [-387, -250], [-397, -239], [-405, -231], [-408.5, -222], [-409, -215]], w: 2, col: '#c2bdb2' });
     T.addPath({ p: [[-340.5, -272], [-340.5, -223]], w: 5, col: '#c2bdb2' }); T.addPath({ p: CORRIDOR, w: 3.4, col: '#c2bdb2' });
     for (const [c, L, W, a, , row] of LOTS) T.addLanduse({ k: 'parking', p: T.rectPoly(...c, L, W, a), row });

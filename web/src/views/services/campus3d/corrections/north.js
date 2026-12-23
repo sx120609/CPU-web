@@ -29,6 +29,7 @@ function lakePath(K) {
 // ---- meadow and ponds east and west of 学院实验楼 ----
 // East pond: dark open water with a timber deck on its south shore and a white footway to the trodden path.
 const EAST_POND = [[-6, -686], [2, -688], [18, -687.5], [23, -682], [25.5, -672], [26, -662], [21, -655], [14, -651], [0, -655], [-6, -657], [-9, -662], [-9, -676]];
+const BOSI_END = [[-144.7, -354.4], [-138, -368.1], [-129.8, -382.6], [-126.5, -388.4]];
 const LAB_WALK = [[-14, -712], [-15.4, -699], [-20, -688], [-36, -659], [-43.5, -643]]; // the paved strip to 药苑路, for the walkers
 const GROVE_S = [[-50, -440], [-46, -455], [-35, -462], [-25, -467], [-15, -462], [-13, -450], [-15, -437], [-25, -428], [-45, -425], [-52, -432]];
 const ROAD_BELT = [[-6, -711], [57, -711], [110, -702], [137, -696], [175, -683.5], [215, -668], [240, -655.5], [225, -650], [200, -662], [150, -685], [110, -697], [60, -703], [10, -705]];
@@ -60,7 +61,8 @@ export default {
     T.addWater({ n: '', o: [T.chaikin(EAST_POND, 2)], lotus: false });
     T.addWater({ n: '', o: [T.chaikin(WEST_POND, 1)], lotus: false });
     // 博思路 ends at the south-west corner of the meadow; from there on the lake path takes its line.
-    T.road(64, { p: T.D.r.find((r) => r.ix === 64).p.slice(0, 14) }); T.road(154, null);
+    T.road(64, { p: T.D.r.find((r) => r.ix === 64).p.slice(0, 13), col: '#aeaaa0', plain: true, butt: 'end' }); T.road(154, null);
+    T.addPath({ p: BOSI_END, w: 3, col: '#cfcbc0' });
     T.road(155, { p: [[-287.8, -472.5], [-247.2, -533.1], [-235.4, -553.2], [-227.8, -570.2], [-222.5, -586.8], [-219.6, -588.8], [-138, -589.4]], col: '#c3c0b7', w: 5, plain: 1 });
     T.addRoad({ p: [[-222, -686], [-221, -668], [-219, -648], [-218, -625], [-218, -591]], col: '#cfcdc5', w: 7, plain: 1 });
     T.addPath({ p: smoothLine(LAKE_PATH), w: 4.7, bare: 1, noFoot: 1 });

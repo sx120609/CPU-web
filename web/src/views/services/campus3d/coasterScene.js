@@ -528,7 +528,7 @@ export function createCoaster(ctx) {
       for (let i = 1; i < f.ring.length; i++) if (f.s < 0) idx.push(m, m + i, m + i + 1); else idx.push(m, m + i + 1, m + i);
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeBoundingSphere();
-    add(geo, mats.sign, { layer: 1, shadow: false });
+    mats.sign.shadowSide = THREE.DoubleSide; add(geo, mats.sign, { layer: 1 }); // the ring round the letters alone would cast a hollow shadow
   }
 
   // ---- train: capsule cars and their riders, two instanced meshes ----

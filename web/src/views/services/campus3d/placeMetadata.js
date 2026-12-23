@@ -60,7 +60,8 @@ export function geometrySource(buildings) {
   if (!buildings.length) return '校园地图位置示意';
   const sources = new Set();
   for (const b of buildings) {
-    if (b.src === 'osm') sources.add('OpenStreetMap');
+    if (b.redrawn) sources.add('OpenStreetMap，按卫星影像修正');
+    else if (b.src === 'osm') sources.add('OpenStreetMap');
     else if (b.src === 'osm+') sources.add('OpenStreetMap 旧轮廓扩建估算');
     else if (b.src === 'photo+sat') sources.add('公开照片与卫星影像近似重建');
     else if (b.src?.startsWith('sat')) sources.add('卫星影像近似重建');

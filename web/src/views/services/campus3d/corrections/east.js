@@ -28,7 +28,7 @@ const CAR_PARK = [[572, -290], [642, -290], [642, -269], [578, -269], [572, -276
 const SERVICE_YARD = [[658, -289], [691, -289], [691, -263], [675, -263], [658, -271]];
 
 // ---- High-rise dorms, east gate, clinic ----
-const PERIMETER = [[404.2, 1.9], [420, -4.4], [500, -6], [519, -30], [531, -52], [543, -76], [573, -118], [590, -138], [618, -166], [638, -188], [655, -213], [669, -230], [674, -245], [671, -260], [658, -267], [646, -271], [580, -271], [552, -268]];
+const PERIMETER = [[404.2, 1.9], [420, -4.4], [500, -6], [519, -30], [531, -52], [543, -76], [573, -118], [590, -138], [618, -166], [638, -188], [655, -213], [669, -230], [674, -245], [671, -255], [660, -262], [646, -264.6], [580, -264.6], [566, -265.6], [552, -268]];
 const HIGH = ['文华苑1号楼', '文华苑2号楼', '文华苑3号楼', '文正苑4号楼', '文正苑5号楼'];
 // The low community buildings between the slabs; photo r04 shows the one between 文华苑 2 and 3, its front in an S-curve.
 const HALL_FRONT = waveFront([455, -71.2], [434, -36.8], 1);
@@ -55,12 +55,12 @@ const LOOP = [[361, 117], [371, 118], [388, 122.5], [411, 128], [423, 132], [429
 const POOL_BAYS = [[433, 150], [440, 150], [427, 212], [420, 212]];
 const NETTED = [[374, 112], [392, 110], [443, 114.5], [443, 135], [432, 133], [410, 127], [385, 121]];
 const WHITE_HOUSE = [[394, 95], [439, 95], [439, 107], [435, 107], [435, 113], [394, 113]];
-const YIREN_EAST = [[115.9, 6.3], [148.1, 24.4], [261.4, 67], [371.7, 84], [398, 87], [439.8, 90.5], [463, 93.5], [480, 95.4]];
+const YIREN_EAST = [[115.9, 6.3], [148.1, 24.4], [261.4, 67], [371.7, 84], [398, 87], [439.8, 90.5], [463, 93.5], [486, 96]];
 // Fence between the south field and the east gate. Its line south of z 235 is only probable: it runs 5 m further out than
 // the image suggests and joins the old one at z 418, clear of the low pass of the (fictional) roller coaster.
 const EAST_FENCE = [[384.7, 452.4], [393.5, 418], [398, 370], [406, 345], [412, 320], [417, 290], [423, 260], [429, 235], [431, 200], [438, 165], [442, 140], [444, 120], [443, 100], [460, 102], [470, 84.5], [487, 83.5], [500.6, 50.2], [511.4, 16], [512, 9.5], [512, 1], [519, -9]];
 const ROADSIDE = [[460, 102], [483, 102], [466, 158], [449, 222], [437, 272], [420, 345], [402, 424], [393.5, 418], [398, 370], [406, 345], [412, 320], [417, 290], [423, 260], [429, 235], [431, 200], [438, 165], [442, 140], [444, 120], [443, 100]];
-const EDGE_PATH = [[379, 432], [371, 450], [363, 479], [358, 500], [352, 522], [348, 562], [340, 582]];
+const EDGE_PATH = [[379, 432], [371, 450], [363, 479], [357, 500], [350, 519], [344.5, 531], [338, 548], [330, 566]];
 
 // ---- Canteens ----
 const CANTEEN1 = [[141, 53], [128.3, 81.7], [215.1, 118.2], [228.5, 86], [176, 65], [174.5, 66.8]];
@@ -155,9 +155,9 @@ export default {
     sheds(T, [[r4(339, -264, 368, -250), { h: 4, roof: 'roof:mid', st: 'plain' }], [r4(323, -260, 337, -250), { h: 3.4, roof: 'roof:metalBlue' }], [r4(406, -231.5, 425, -219), { h: 4, st: 'plain', roof: 'roof:dark' }], [r4(407.5, -218, 425, -187), { h: 4, st: 'plain' }]]);
 
     T.building('游泳馆', { p: POOL, src: 'sat', raise: natatorium });
-    T.addRoad({ p: LOOP, w: 6 }); T.road(49, { p: YIREN_EAST.slice(0, 4), w: 9, col: '#77797a' }); T.addRoad({ p: YIREN_EAST.slice(3), w: 12, col: '#c4c1b8', plain: true });
+    T.addRoad({ p: LOOP, w: 6 }); T.road(49, { p: YIREN_EAST.slice(0, 4), w: 9, col: '#77797a' }); T.addRoad({ p: YIREN_EAST.slice(3), w: 12, col: '#c4c1b8', plain: true, butt: 'end' });
     sheds(T, [[WHITE_HOUSE, { h: 7, st: 'plain' }], [r4(390, 95, 394, 107), { h: 3.4, st: 'plain' }], [r4(347.5, 92.5, 359, 104.5), { h: 4, roof: 'roof:metalBlue' }]]);
-    T.addLanduse({ k: 'parking', p: POOL_BAYS });
+    T.addLanduse({ k: 'parking', p: POOL_BAYS, row: 1 });
     const c = T.D.campus, a = c.findIndex((q) => q[0] === 384.7), z = c.findIndex((q) => q[0] === 500.6);
     T.campus([...c.slice(0, a), ...EAST_FENCE, ...c.slice(z + 1)]);
     T.addPath({ p: EDGE_PATH, w: 2 });
@@ -198,11 +198,10 @@ export default {
     { at: 'paving', draw(g) { for (const [x, z] of PITS) { g.fillStyle = '#efece4'; g.fillRect(x - 1.3, z - 1.3, 2.6, 2.6); g.fillStyle = '#5b4a37'; g.fillRect(x - 1.05, z - 1.05, 2.1, 2.1); } } },
     { draw(g) { g.fillStyle = PALE; g.beginPath(); g.moveTo(52, 258); g.lineTo(80, 258); g.lineTo(80, 286); g.lineTo(52, 286); g.fill(); g.fillStyle = '#567a3c'; g.strokeStyle = '#efece4'; g.lineWidth = 0.6; g.beginPath(); g.arc(66, 272, 11, 0, 7); g.fill(); g.stroke(); } },
 
-    { at: 'lawn', p: NETTED, fill: '#5f8a86', tex: 'grass' },
+    { at: 'lawn', p: NETTED, fill: '#5f8a86', tex: 'grass' }, { at: 'road', p: [[478, 89.1], [488.5, 90.3], [484.4, 101.8], [478, 101.1]], fill: '#c4c1b8', hard: true },
     { p: [[372, 88], [440, 95], [440, 97], [390, 95], [390, 108], [374, 111], [362, 114], [360, 92]], fill: '#c4c1b8', hard: true },
     { p: [[352, 206], [367, 131], [426, 139.6], [424, 150], [411, 219], [398, 219]], fill: '#c7c5bd', tex: 'pave', hard: true },
     { p: [[369, 136], [422.5, 144], [424, 133], [370.5, 121.5], [365, 124], [343.5, 205], [355.5, 207.5]], hard: true, draw: poolPaint },
-    { at: 'road', p: [[466, 87.9], [490, 90.4], [487.5, 102.4], [464.8, 99.8]], fill: '#c4c1b8', hard: true }, // 以仁路 meets the avenue with a straight edge
     { at: 'road', draw(g, P) { g.fillStyle = '#a9afa6'; g.beginPath(); P.tracePoly(g, POOL_BAYS); g.fill(); bays(g, [440, 150], [427, 212], 6); } },
 
     { at: 'road', p: C2_YARD, fill: '#66504d', hard: true, feet: true }, { p: C1_APRON, fill: '#b5b0a6', tex: 'pave', hard: true },
@@ -248,6 +247,7 @@ export default {
     const [c0, c1] = [[127.4, 84.4], [213.6, 120.6]], L = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]), ux = (c1[0] - c0[0]) / L, uz = (c1[1] - c0[1]) / L;
     K.addBox('trim:white', (c0[0] + c1[0]) / 2, 4, (c0[1] + c1[1]) / 2, L, 5, 0.32, Math.atan2(uz, ux)); for (let t = 4; t < L; t += 8.2) K.addCyl('metal', c0[0] + ux * t - uz * 1.9, 0, c0[1] + uz * t + ux * 1.9, 0.12, 4, 8);
   },
+  clear: [[[126.7, 80.9], [216.6, 118.6], [213.7, 125.5], [123.8, 87.8]]], // the canopy along the first canteen
   plant(G) {
     G.area('ne scrub', (A) => { A.fill(SCRUB, 15, [['shrub', 5], ['camphor', 1], ['maple', 1]], { s: 0.8 }); A.fill(GRAVEL, 17, 'shrub', { s: 0.6 }); });
     G.area('boai road', (A) => { for (const off of [-5.6, 5.6]) A.row([[386, -493], [418.9, -431.9], [448, -393]], 7.5, 'camphor', { off, s: 1.05 }); });
