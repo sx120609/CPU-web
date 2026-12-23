@@ -28,7 +28,7 @@ function buildCourt(K) {
   // bust on a black plinth, facing the street
   const [x, z] = [-202.5, -448.5], S = 'dark'; K.addBox('stoneWarm', x, 0, z, 2.2, 1.8, 0.14, 0, 'stoneWarm'); K.addBox('dark', x, 0.14, z, 1.15, 0.8, 1.6, 0, 'dark'); K.addBox('dark', x, 0.14, z, 1.35, 1, 0.16, 0, 'dark');
   K.addCyl(S, x, 1.74, z, 0.36, 0.34, 10, 0.3); K.addCyl(S, x, 2.08, z, 0.3, 0.1, 10, 0.12); K.addCyl(S, x, 2.16, z, 0.1, 0.12, 8); K.addCyl(S, x, 2.26, z, 0.13, 0.14, 10, 0.17); K.addCyl(S, x, 2.4, z, 0.17, 0.14, 10, 0.08);
-  const red = K.mat('planterRed', '#c0432a', { roughness: 0.75 }); K.addCyl(red, x, 2.12, z, 0.2, 0.09, 10, 0.17); K.addBox(red, x + 0.1, 1.7, z - 0.33, 0.13, 0.05, 0.45, 0);
+  const red = K.mat('planterRed', '#c4461f', { roughness: 0.75 }); K.addCyl(red, x, 2.12, z, 0.2, 0.09, 10, 0.17); K.addBox(red, x + 0.1, 1.7, z - 0.33, 0.13, 0.05, 0.45, 0);
   // entrance in the back wall: doors behind a flat canopy
   const wall = -434.75, cx = -207.5; K.addBox('white', cx, 3.75, wall - 1.9, 17, 3.8, 0.55, 0, 'white'); K.addCap('white', K.rectPoly(cx, wall - 1.9, 17, 3.8, 0), 3.75, true);
   K.addBox(libPane(K), cx, 0.12, wall - 0.06, 14, 0.14, 3.6, 0); for (let u = -7; u <= 7; u += 1.4) K.addBox('dark', cx + u, 0.12, wall - 0.16, 0.08, 0.08, 3.6, 0); K.addPrism('stoneWarm', K.rectPoly(cx, wall - 2, 16, 3.6, 0), 0, 0.14, 'stoneWarm');
