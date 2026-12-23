@@ -61,10 +61,59 @@ function paintBrick(g, P) {
   for (const p of [MEDIAN, BED]) { P.fillPoly(g, p, '#78955a'); g.fillStyle = P.grass; g.fill(); }
 }
 
+// ---- main gate, junction by the lake, 会议中心 and the south field ----
+const GATE_AT = [-382, 296.5], gateAt = (a, b) => [GATE_AT[0] + 0.837 * a - 0.548 * b, GATE_AT[1] + 0.548 * a + 0.837 * b];
+const JUNCTION = [[-357, 184], [-352, 181], [-344, 187], [-332, 196], [-318, 206], [-303, 214], [-293, 221], [-287, 233], [-300, 242], [-309, 244], [-317, 238], [-324, 229], [-334, 219], [-345, 211], [-356, 207], [-364, 212], [-371, 212], [-366, 200], [-360, 190]];
+const HALL_RING = [[-532, 114], [-485, 113.3], [-485, 167.6], [-456, 167.5], [-454.5, 174], [-451.5, 188],
+  ...curve([[-453, 189], [-466, 193.4], [-478.7, 194], [-491.7, 192], [-504.6, 188], [-515.5, 182], [-523, 174.5], [-529, 164], [-535.5, 150], [-536.5, 139], [-535.5, 129], [-532, 114]], 3).slice(0, -1)];
+const FORUM = [[-481, 104], [-460, 104], [-456, 100], [-448, 101], [-443, 106], [-436, 118], [-431, 122.5], [-410, 123.5], [-396, 143], [-418, 145], [-422, 148], [-422, 199], [-440, 202], [-484, 204], [-505, 199], [-505, 189], [-452, 192], [-440, 188], [-433, 178], [-433, 161], [-456, 161], [-485, 161], [-485, 104]];
+const FORUM_BEDS = [rect(-461.5, -443.5, 114, 126), rect(-461.5, -443.5, 142, 154.5)];
+const WEST_POND = [[-397, 196], [-393, 195], [-391, 208], [-395.5, 220], [-400, 232], [-404, 242], [-410, 250], [-418, 251.5], [-425, 250], [-434, 247], [-440, 244], [-436, 238], [-432, 234], [-425.5, 230], [-420, 226], [-412, 220], [-405, 214], [-400.5, 209]];
+const WEST_MARSH = [[-468.8, 237.1], [-461.3, 235.4], [-454.2, 230.6], [-440.9, 229.2], [-426.8, 227], [-417.5, 222.7], [-408.6, 213], [-404.2, 205.5], [-400.2, 188.8], [-397.1, 180.5], [-393.2, 183.1], [-390.5, 198.5], [-390.9, 206.8], [-399.5, 230.1], [-410.3, 253.3], [-418.2, 260.5], [-434.2, 265.8], [-450, 260.8], [-473.6, 244.6], [-489.9, 231.8], [-492, 224], [-480.6, 226.6], [-475.3, 233.6]];
+const EAST_MARSH = [[-319.3, 278.6], [-300.1, 283.3], [-293.9, 282.7], [-283.7, 276.6], [-281.7, 271.7], [-274.1, 268.5], [-265.9, 273.1], [-266.2, 283.9], [-269.4, 305.6], [-274.7, 312.3], [-281.4, 317.8], [-302.1, 318.6], [-313.8, 321], [-332.7, 311.4], [-336, 301.8], [-334.2, 292], [-327.5, 283]];
+const POOLS = [[-307, 304, 8, 4.5], [-286, 300, 7, 4], [-294, 312, 6, 2.6], [-276, 285, 4.6, 6]];
+const MEADOW = [[-255, 266], [-230, 271], [-133, 303], [-125, 322], [-114, 332], [-118, 350], [-128, 358], [-165, 352], [-176, 344], [-197, 333], [-212, 340], [-212, 352], [-250, 357], [-254, 330]];
+const SOUTH_WOOD = [[-250, 357], [-212, 352], [-197, 333], [-176, 344], [-128, 358], [-118, 365], [-145, 440], [-160, 445], [-300, 349], [-333, 322], [-266, 322], [-255, 335]];
+const VERGE = [[-345, 325], [-300, 356], [-164, 450], [-150, 472], [-190, 488], [-330, 392], [-352, 352]];
+const MID_BRIDGE = [[-27, 131], [-14, 139.5], [10, 155], [35, 168.5], [22, 190], [13, 182], [0, 172.5], [-20, 157.5], [-36, 148]];
+
+function paintForum(g, P) {
+  P.fillPoly(g, FORUM, '#c9bcb0'); g.fillStyle = P.pave; g.fill();
+  g.save(); g.beginPath(); P.tracePoly(g, FORUM); g.clip(); g.strokeStyle = 'rgba(108,98,90,.7)'; g.lineWidth = 0.4;
+  for (let x = -508; x < -394; x += 6) P.traceLine(g, [[x, 98], [x, 206]]), g.stroke();
+  for (let z = 100; z < 206; z += 6) P.traceLine(g, [[-508, z], [-394, z]]), g.stroke();
+  g.restore();
+}
+function paintMeadow(g, P) {
+  P.fillPoly(g, MEADOW, '#8b9157'); g.fillStyle = P.grass; g.fill();
+  g.save(); g.beginPath(); P.tracePoly(g, MEADOW); g.clip();
+  // Uneven regrowth: soft greener and barer patches, always the same.
+  let s = 7; const rn = () => (s = (s * 16807) % 2147483647) / 2147483647; g.filter = 'blur(5px)';
+  for (let i = 0; i < 170; i++) { g.fillStyle = i % 3 ? 'rgba(112,142,74,.55)' : 'rgba(146,130,94,.5)'; g.beginPath(); g.ellipse(-255 + rn() * 140, 266 + rn() * 90, 4 + rn() * 11, 2 + rn() * 5, 0.35, 0, 7); g.fill(); }
+  g.restore();
+}
+// Reed clumps: five blades each, one buffer for all of them.
+function reeds(K, p, step, skip = () => false) {
+  const key = K.mat('reed', '#93905a', { roughness: 1, side: K.THREE.DoubleSide }), rn = K.rnd('reeds ' + p[0]), bb = K.pBox(p), v = [], uv = [];
+  for (let x = bb[0]; x < bb[2]; x += step) for (let z = bb[1]; z < bb[3]; z += step) {
+    const cx = x + rn() * step, cz = z + rn() * step, h0 = 0.8 + rn() * 0.9;
+    if (!K.pip(cx, cz, p) || skip(cx, cz) || K.inWater(cx, cz)) continue;
+    for (let i = 0; i < 5; i++) { const a = rn() * 6.28, r = 0.12 + rn() * 0.3, h = h0 * (0.7 + rn() * 0.4), px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r, w = 0.07, t = 0.25 + rn() * 0.3; v.push(px - Math.sin(a) * w, 0, pz + Math.cos(a) * w, px + Math.sin(a) * w, 0, pz - Math.cos(a) * w, px + Math.cos(a) * t, h, pz + Math.sin(a) * t); uv.push(0, 0, 1, 0, 0.5, 1); }
+  }
+  const g = new K.THREE.BufferGeometry(); g.setAttribute('position', new K.THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new K.THREE.Float32BufferAttribute(uv, 2)); K.addGeo(key, g); g.dispose();
+}
+
 export default {
   id: 'south',
   data(T) {
     MAP = T.D;
+    // 会议中心 and 行政楼 stand further east and south than on the map; the ring road behind them is free again.
+    T.building(548931192, { p: HALL_RING }); T.building(548931191, { p: rect(-540, -459, 87, 103) });
+    T.square(2, null);
+    T.road(63, { col: '#cbbdb0', w: 6, plain: true, p: [[-314.6, 228.6], [-306, 221], [-300, 215], [-291.7, 208], [-282.8, 204], [-276, 202], [-267, 201], [-258, 201.5], [-253.3, 203.8]] });
+    for (const i of [15, 130, 131]) T.road(i, { col: '#c0bdb4', plain: true });
+    T.water(2, { o: [T.chaikin(WEST_POND, 1)], lotus: false }); T.water(8, null);
+    T.water(3, { o: POOLS.map(([x, z, a, b]) => T.circlePoly(x, z, 1, 22).map(([px, pz], i) => [x + (px - x) * a * (1 + 0.16 * Math.sin(i * 1.7)), z + (pz - z) * b * (1 + 0.16 * Math.cos(i * 1.3))])), lotus: false });
     // Routing keeps its lines; the paving is painted from the outlines above.
     T.road(6, { bare: true, w: 23 }); for (const i of [42, 47]) T.road(i, { bare: true, w: 10 });
     T.road(43, { bare: true, w: 7 });
@@ -74,22 +123,40 @@ export default {
     T.drop('rondoIsland');
   },
   layout(L) {
+    L.gate({ x: GATE_AT[0], z: GATE_AT[1], a0: -33, a1: 32 });
     L.bridge([102.5, -2.5], { W: 16, sw: 2.3 });
   },
   ground: [
+    { at: 'lawn', draw: paintMeadow },
+    { at: 'lawn', p: SOUTH_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: VERGE, fill: '#4f6a3e', tex: 'grass' },
+    { at: 'lawn', p: WEST_MARSH, fill: '#7f9a63', tex: 'grass' }, { at: 'lawn', p: EAST_MARSH, fill: '#6b5a45' },
+    { p: rect(-541, -460, 64, 73), fill: '#aaa69d', tex: 'pave', hard: true },
+    { p: FORUM, fill: '#c9bcb0', hard: true }, { draw: paintForum },
+    ...FORUM_BEDS.map((p) => ({ p, fill: '#6d6048' })),
+    { p: MID_BRIDGE, fill: '#c0bdb4', tex: 'pave', hard: true },
+    { at: 'road', line: [[-222, 267], [-245, 259.5], [-277.6, 244.8], [-307, 235]], w: 7.4, fill: '#54575a' }, { at: 'road', p: JUNCTION, fill: '#66686a', hard: true },
     { p: EAST, fill: BRICK },
     ...[WEST, EAST, disc(...RONDO, RONDO_R)].map((p) => ({ at: 'road', p, fill: BRICK, brick: 1, hard: true })),
     { at: 'road', draw: paintBrick },
   ],
   build(K) {
+    for (const p of FORUM_BEDS) kerb(K, ringOf(p), { h: 0.42, w: 0.45, key: 'granite' });
+    kerb(K, [...JUNCTION.slice(1, 8)]); kerb(K, JUNCTION.slice(9, 16));
+    reeds(K, WEST_MARSH, 1.9); reeds(K, EAST_MARSH, 1.5);
     for (const l of [WEST_N, WEST_S, EAST_N, EAST_S]) kerb(K, l); for (const p of [MEDIAN, BED]) kerb(K, ringOf(p), { piece: 2 });
     kerb(K, ringOf(K.circlePoly(...RONDO, ISLAND_R, 48)), { h: 0.3, w: 0.3, key: 'granite' });
     // Ring road kerb: open towards the three arms of 以仁路.
     const arc = (a0, a1) => Array.from({ length: 25 }, (_, i) => { const a = a0 + (a1 - a0) * i / 24; return [RONDO[0] + Math.cos(a) * RONDO_R, RONDO[1] + Math.sin(a) * RONDO_R]; });
     kerb(K, arc(-2.2, -0.12)); kerb(K, arc(0.85, 2.95));
   },
-  clear: [disc(...RONDO, RONDO_R + 1)],
+  clear: [MEADOW, WEST_MARSH, EAST_MARSH, [gateAt(-15, -14), gateAt(14, -14), gateAt(14, -80), gateAt(-15, -80)], disc(-451, 113, 1), disc(-432, 151, 1), disc(...RONDO, RONDO_R + 1)],
   plant(G) {
+    G.area('gate garden', (A) => { for (let b = -17; b > -70; b -= 6.5) for (const a of [-9.6, 8.6]) A.put('ginkgo', ...gateAt(a, b), 1.05); for (let b = -18; b > -76; b -= 5) for (const a of [-12.5, 11.5]) A.put('ginkgo', ...gateAt(a, b), 0.85); });
+    G.area('forum', (A) => { for (const p of FORUM_BEDS) for (const dx of [2.8, 7, 11.2, 15.4]) for (const dz of [3.2, 9]) A.put('camphor', p[0][0] + dx, p[0][1] + dz, 0.62); A.fill([[-450, 192], [-433, 180], [-433, 162], [-452, 170], [-440, 180]], 4, [['camphor', 1], ['shrub', 2]], { s: 0.7 }); });
+    G.area('meadow clumps', (A) => { A.fill(A.circlePoly(-237, 301, 17, 20), 5.5, [['camphor', 4], ['metasequoia', 1]]); A.fill(A.circlePoly(-150, 335, 14, 20), 5.5, 'camphor'); });
+    G.area('south wood', (A) => A.fill(SOUTH_WOOD, 7.5, [['camphor', 4], ['metasequoia', 2], ['maple', 1]]));
+    G.area('verge', (A) => A.fill(VERGE, 7, [['camphor', 4], ['cedar', 1], ['shrub', 2]], { holes: [rect(-331, -294, 357, 395)] }));
+    G.area('marsh edge', (A) => { A.row(ringOf(EAST_MARSH), 8, ['willow', 'camphor', 'shrub'], { off: 3 }); A.row(ringOf(WEST_MARSH), 9, ['camphor', 'shrub'], { off: -3 }); });
     G.area('west gate median', (A) => { for (const [x, z] of [[-331, -279.5], [-326, -275], [-321.5, -271.5]]) A.put('camphor', x, z, 0.75); pits(A, curve([[-376, -295], [-350, -287], [-336, -281]]), 6, ['shrub'], 0.5); });
     G.area('west gate rows', (A) => { A.row(WEST_N.slice(0, 26), 8, 'camphor', { off: -3.2 }); A.row(WEST_S, 8, 'camphor', { off: 3.4 }); });
     G.area('rondo', (A) => {

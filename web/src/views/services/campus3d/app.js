@@ -1282,7 +1282,8 @@ const gateRect = (a0, a1, b0, b1) => [gateP(a0, b0), gateP(a1, b0), gateP(a1, b1
 const gateFore = () => [gateRect(GATE.a0, GATE.a1, 3.4, 34.5)];
 let GATE_FORE = gateFore();
 function paintGate(g, paveP) {
-  fillPoly(g, gateRect(GATE.a0, GATE.a1, 7.4, 34.5), '#56595c');
+  fillPoly(g, gateRect(GATE.a0, GATE.a1, 7.4, 21), '#7d8082'); fillPoly(g, gateRect(GATE.a0, GATE.a1, 21, 34.5), '#606467');
+  fillPoly(g, gateRect(GATE.a0, GATE.a1, 19.6, 21), '#b9b5ab');
   g.strokeStyle = 'rgba(238,238,232,.8)'; g.lineWidth = 0.15;
   for (let a = 1; a <= 32; a += 2.6) { traceLine(g, [gateP(a, 13.4), gateP(a, 18.8)]); g.stroke(); }
   traceLine(g, [gateP(1, 18.8), gateP(32.2, 18.8)]); g.stroke();
@@ -2009,9 +2010,16 @@ function buildAdmin(b) {
   addWalls('f:confDark', b.p, 0, 9.2); addWalls('plinth', insetPoly(b.p, -0.05), 0, 0.8);
   framedUpper(b.p, 9.2, h, 4, 'adminPanel', 'adminGlass', 'adminFrame');
   addCap('roof:mid', b.p, h); addParapet('adminFrame', b.p, h, 1.2, 0.35); roofClutter(b.p, h, 5);
-  const e = edgeFacing(b.p, b.c[0] + 10, b.c[1] + 200, 20), ang = Math.atan2(e.dz, e.dx);
-  addBox('adminPanel', e.mx + e.nx * 3, 4.5, e.mz + e.nz * 3, 18, 6, 0.5, ang);
-  for (const t of [-7, 7]) addBox('adminPanel', e.mx + e.dx * t + e.nx * 5.5, 0, e.mz + e.dz * t + e.nz * 5.5, 0.65, 0.65, 4.5, ang);
+  // The porch opens on the plaza, east of the glass court shared with 会议中心.
+  const e = edgeFacing(b.p, b.c[0] + 10, b.c[1] + 200, 20), ang = Math.atan2(e.dz, e.dx), px = -474;
+  addBox('adminPanel', px, 4.5, e.mz + 3, 18, 6, 0.5, ang);
+  for (const t of [-7, 7]) addBox('adminPanel', px + t, 0, e.mz + 5.5, 0.65, 0.65, 4.5, ang);
+  // White beam frames over the western half of the roof.
+  const [x0, z0, , z1] = pBox(b.p), y = h + 3.1;
+  for (const [a, c] of [[z0 + 0.8, z0 + 6.8], [z0 + 8.6, z1 - 0.8]]) {
+    for (const z of [a, c]) addBox('trim:white', x0 + 25, y, z, 48, 0.45, 0.5);
+    for (let k = 0; k <= 8; k++) { const x = x0 + 1.2 + k * 5.95; addBox('trim:white', x, y, (a + c) / 2, 0.4, c - a, 0.5); if (k % 2 === 0) for (const z of [a, c]) addBox('trim:white', x, h, z, 0.4, 0.4, 3.1); }
+  }
   b.h = h + 1.2;
 }
 function framedUpper(p, bottom, top, rows, wallKey = 'stoneFacade', glassKey = 'f:ribbonGlass', frameKey='stoneWarm') {
@@ -2122,10 +2130,7 @@ function buildMuseum(b) {
   b.h = 19;
 }
 function buildConference(b) {
-  const C = [-487.9, 123.2], R = 69.3, arc = [];
-  for (let a = 70.3; a <= 147.01; a += 77 / 28) { const r = a * Math.PI / 180; arc.push([C[0] + Math.cos(r) * R, C[1] + Math.sin(r) * R]); }
-  const P = [[-546, 112.5], [-485, 112.5], [-485, 158], [-464.5, 158], ...arc];
-  if (pArea(P) < 0) P.reverse();
+  const P = pArea(b.p) < 0 ? [...b.p].reverse() : b.p;
   const h = 9.6;
   addWalls('f:glassGrey', insetPoly(P, 0.9), 0, 4.4); addWalls('plinth', insetPoly(P, 0.85), 0, 0.5);
   addCap('stoneFacade', insetPoly(P, 0.9), 4.4, true);
@@ -2139,28 +2144,29 @@ function buildConference(b) {
   }
   const ring = big.concat([big[0]]), cum = cumLen(ring);
   for (let t = 2; t < cum[cum.length - 1]; t += 6.5) { const q = sampleAt(ring, cum, t), x = q.x - q.dz * 0.25, z = q.z + q.dx * 0.25; if (!pip(x, z, insetPoly(P, -0.2))) addCyl('stoneWarm', x, 0, z, 0.22, 4.3, 10); }
-  const hall = [[-537.4, 118.8], [-507.3, 118.8], [-507.3, 147.6], [-537.4, 147.6]];
+  const hall = [[-528.5, 121], [-499.5, 121], [-499.5, 149], [-528.5, 149]];
   addWalls('stoneFacade', hall, h, 18); addCap('roof:light', hall, 18); addParapet('stoneWarm', hall, 18, 0.9, 0.4);
   for (let i = 0; i < 4; i++) {
     const e = edgeOutward(hall, i), a = Math.atan2(e.dz, e.dx);
     for (let t = 1.5; t < e.len - 1; t += 2.4) addBox('stoneWarm', e.a[0] + e.dx * t + e.nx * 0.3, h, e.a[1] + e.dz * t + e.nz * 0.3, 0.35, 0.6, 18 - h, a);
     addBox('stoneWarm', e.mx + e.nx * 0.35, 16.6, e.mz + e.nz * 0.35, e.len + 0.8, 0.7, 1.4, a);
   }
-  addPrism('stoneFacade', [[-540, 148.4], [-512, 148.4], [-512, 161], [-540, 161]], h, 12.4, 'roof:mid');
-  const atr = [[-534.4, 99.2], [-497, 99.2], [-497, 112.5], [-534.4, 112.5]];
+  addPrism('stoneFacade', [[-533, 150.5], [-499, 150.5], [-499, 163], [-526, 163]], h, 12.4, 'roof:mid');
+  const atr = [[-528, 103], [-491, 103], [-491, 113.4], [-528, 113.9]];
   addWalls('f:glass', atr, 0, 9.2); addPrism('glass:roof', atr, 9.2, 9.5);
-  for (let x = -532; x < -497; x += 3.7) addBeam('white', [x, 9.55, 99.2], [x, 9.55, 112.5], 0.16);
+  for (let x = -526; x < -491; x += 3.7) addBeam('white', [x, 9.55, 103], [x, 9.55, 113.4], 0.16);
   addWalls('trim:white', atr, 9.5, 10.0);
-  for (let z = 114; z + 6 <= 158; z += 6) addPrism('f:glass', [[-485, z], [-480.6, z + 3], [-485, z + 6]], 0, h - 0.2, 'roof:dark');
-  for (let z = 114; z + 6 <= 158; z += 6) addBox('trim:white', -480.6, 0, z + 3, 0.3, 0.3, h, 0);
-  const wedge = [[-464.5, 170.5], [-438.5, 176], [-464.5, 181.5]];
+  for (let z = 114; z + 6 <= 162; z += 6) addPrism('f:glass', [[-485, z], [-480.6, z + 3], [-485, z + 6]], 0, h - 0.2, 'roof:dark');
+  for (let z = 114; z + 6 <= 162; z += 6) addBox('trim:white', -480.6, 0, z + 3, 0.3, 0.3, h, 0);
+  const wedge = [[-455.6, 170], [-440.5, 179.8], [-452, 186.5]];
   addPrism('trim:white', wedge, 5.0, 5.6); addCap('trim:white', wedge, 5.0, true);
-  for (const x of [-445, -455]) addCyl('stoneWarm', x, 0, 176, 0.25, 5.0, 10);
-  for (let k = 0; k < 7; k++) addBox('stoneWarm', -543 - k * 0.0, k * 0.6, 150 + k * 1.5, 5.5, 1.6, 0.6, 0);
+  for (const [x, z] of [[-444.5, 180], [-450.5, 176.5]]) addCyl('stoneWarm', x, 0, z, 0.25, 5.0, 10);
+  // Porch of the south-east block, towards the plaza.
+  addPrism('trim:white', [[-480.5, 162.6], [-457, 162.6], [-457, 167.6], [-480.5, 167.6]], 4.3, 4.85);
+  for (const x of [-479, -471.5, -464, -458.2]) addCyl('stoneWarm', x, 0, 163.4, 0.2, 4.3, 10);
   b.h = 18.6;
   // the footprint actually built, for collision and keeping trees out (the OSM outline misses the arc's east end)
-  b.parts = [P, atr, [[-485, 113], [-480.4, 113], [-480.4, 158], [-485, 158]], [[-540, 148.4], [-512, 148.4], [-512, 161], [-540, 161]]];
-  addCap('paveBrick', [[-483,100],[-437,100],[-432,181],[-462,185],[-462,161],[-482,158],[-483,113]], 0.04);
+  b.parts = [P, atr, [[-485, 113], [-480.4, 113], [-480.4, 162], [-485, 162]]];
 }
 function buildGym(b) {
   MAT.gymRib ||= (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 2); return plainMat('#b4b9bd', { map: canvasTex(c), roughness: 0.45, metalness: 0.55 }); })();
@@ -2394,11 +2400,11 @@ function buildGate() {
   for (const [a0, a1, b0, b1] of [[-6, -5.4, -14, -78], [4.4, 5, -14, -78], [-5.4, 4.4, -14, -14.6], [-5.4, 4.4, -77.4, -78]]) box('stoneWarm', (a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b0 - b1, 0, 0.45, 'stoneWarm');
   for (const a of [-7.6, 6.6]) for (const [b0, b1] of [[-15, -27], [-35, -47], [-55, -67]]) box('garden', a, (b0 + b1) / 2, 0.9, b0 - b1, 0, 0.7);
   const house = (a, b) => {
-    box('stone', a, b, 8.4, 5.9, 0, 0.35);
-    box('f:glassGrey', a, b, 7.6, 5.1, 0.35, 3.1, 'roof:light');
-    box('trim:white', a, b, 9.6, 7.1, 3.45, 0.5, 'trim:white');
+    box('stone', a, b, 11, 6, 0, 0.35);
+    box('f:glassGrey', a, b, 10.2, 5.2, 0.35, 3.1, 'roof:light');
+    box('trim:white', a, b, 12, 7, 3.45, 0.5, 'trim:white');
   };
-  house(-33, 6.5); house(29, 5.5);
+  house(-32, 6.7); house(30, 3.7);
   for (const [a, b, dir] of [[-12.2, 4.6, -1], [13.9, 4.6, 1]]) {
     box('white', a, b, 0.45, 0.45, 0, 1.05);
     box('white', a + dir * 3.3, b, 6.2, 0.1, 0.95, 0.1);
@@ -3629,7 +3635,8 @@ function buildCurbs() {
   });
   const segD = (x, z, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t); };
   const onOther = (x, z, r, pad) => G.at(x, z).some((k) => { const [a, b, w, rr2] = segs[k]; return rr2 !== r && segD(x, z, a, b) < w + pad; });
-  const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05;
+  const paved = HARD_GROUND.filter((q) => q.at === 'road' && q.p);   // squares laid over a road have a kerb of their own
+  const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05 && !paved.some((q) => pip(x, z, q.p));
   for (const r of roads) {
     const w = roadW(r);
     for (const side of [-1, 1]) {
