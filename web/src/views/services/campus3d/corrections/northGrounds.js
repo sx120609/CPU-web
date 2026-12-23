@@ -75,10 +75,9 @@ const GARDEN_WALK = [[-92, -735], [-85, -731], [-74, -730], [-67, -732], [-62, -
 const PLOT = [[-94, -738], [-71, -737], [-68, -748], [-72, -759], [-95, -760]], SCULPTURE = [-40, -732.6], SLABS_SC = [[-46, -723], [-41, -728], [-34, -729]];
 const SHORE_WALK = [[-228, -679], [-229, -663], [-226, -655], [-224.6, -646]];
 
-// Rows of parked two-wheelers: line, spacing, share taken. Under the pods, along 药苑路, at the canteen passage, in the yard.
+// Rows of parked two-wheelers: line, spacing, share taken. Under the pods, along 药苑路, in the yard.
 const YARD_W = [[-137, -451], [-158, -406]], YARD_E = [[-118.5, -440], [-131.5, -398]];
 const BIKE_ROWS = [[[[-88, -700.4], [-75, -703.2]], 0.66, 0.9], [[[-57, -706.2], [-20, -711.8]], 0.66, 0.8], [[[-58, -718], [-48, -719.4]], 0.7, 0.8],
-  [[[262.4, 31.7], [287.2, -30.1]], 0.8, 0.36], [[[268.4, 34.8], [292.4, -24.6]], 0.8, 0.36],
   ...[0.1, 0.3, 0.5, 0.7, 0.9].map((f) => [[lerp2(lerp2(YARD_W[0], YARD_E[0], f), lerp2(YARD_W[1], YARD_E[1], f), 0.05), lerp2(lerp2(YARD_W[0], YARD_E[0], f), lerp2(YARD_W[1], YARD_E[1], f), 0.95)], 1.15, 0.5])];
 export function placeBikes(K, pods) {
   const rn = K.mulberry(20261225), rows = [...BIKE_ROWS, [K.offsetLine(pods[0], 3), 0.7, 0.66], [K.offsetLine(pods[2], 3), 0.7, 0.45]], list = [];
@@ -102,22 +101,15 @@ export function groundsData(T) {
   for (const p of WALK_W) T.addPath({ p: smoothLine(p), w: p.length > 3 ? 2.4 : 1.6, col: '#cfccc4' });
   for (const p of MEADOW_WALK) T.addPath({ p: smoothLine(p), w: 2, col: '#cdc9bf' });
   T.addPath({ p: smoothLine(POND_RING), w: 1.5, col: '#6b655c' });
-  T.path((q) => q.n === '二食堂东侧防护通道', { n: '二食堂东侧通道', w: 6.4, col: '#8e5b51' });
   T.path(62, null); T.addPath({ p: smoothLine(GARDEN_WALK), w: 1.8, col: '#c4bfb3' }); T.addPath({ p: SLABS_SC, w: 1.4, col: '#d3d0c8' });
   T.addPath({ p: SHORE_WALK, w: 1.5, col: '#cfccc4' });
   tighten(T, 44, 11.4, 6.8); tighten(T, 45, 11.4, 6.8);
-  // The hoarding of the student centre closes the lanes on both sides of it.
-  T.road(52, null); T.road(24, null); T.road(72, { p: [[169.3, -2], [265.4, 36.6]] }); T.road(166, { p: [[207.5, -57], [302.4, -25.4], [314.6, -26.6]] });
-  T.road(77, { p: [...T.D.r.find((r) => r.ix === 77).p.slice(0, -1), [314.6, -26.6]] }); T.addPath({ p: [[265.4, 36.6], [261, 50], [258.5, 65.6]], w: 3.4, col: '#b9b4a9' });
   // 成药性评价中心: lane into the court.
   T.addRoad({ t: 'residential', p: [[-215, -472], [-215, -445]], w: 6, col: '#aeaaa0', plain: 1 });
 }
 
 const paintBand = (g, P, line, w, fill) => { P.traceLine(g, line); g.strokeStyle = fill; g.lineWidth = w; g.stroke(); };
 export const groundsGround = [
-  { at: 'top', line: ACTIVITY_CENTER.passage, w: 6.4, hard: true, draw(g, P) {                       // dark red bricks, open to the sky
-    const line = ACTIVITY_CENTER.passage; paintBand(g, P, line, 6.4, '#7d574e'); g.lineCap = 'butt'; g.setLineDash([0.12, 0.5]); paintBand(g, P, line, 6.4, 'rgba(58,28,24,.4)'); g.setLineDash([]); for (let o = -3; o < 3.1; o += 0.6) paintBand(g, P, P.offsetLine(line, o), 0.07, 'rgba(58,28,24,.4)');
-  } },
   { at: 'lawn', line: BOULDERS, w: 2.6, fill: '#a39d84', tex: 'pebble' },
   { p: EAST_DECK, fill: '#6f665d', hard: true }, { p: LANDING, fill: PAVED, tex: 'pave', hard: true }, { p: TERRACE, fill: '#d2cfc7', tex: 'pave', hard: true, edge: ['#e2dfd7', 0.4] },
   { p: [[-156.4, -680.4], [-140, -680.4], [-126, -681.4], [-117, -685], [-116.6, -672.4], [-156.4, -672.4]], fill: ASPHALT, hard: true }, { p: [[-113.6, -689], [-105.6, -694.6], [-101.2, -686.6], [-107.8, -681]], fill: ASPHALT, hard: true },
@@ -135,7 +127,7 @@ export const paintGrounds = (g, P, T) => {
   for (const p of ISLES_S) green(p); green(T.chaikin([[-211, -468], [-190, -468], [-190, -445], [-211, -445]], 3));
   P.fillPoly(g, T.rectPoly(-199.5, -477.4, 23.4, 1.6, 0), '#6f9350');
   const [sw, nw] = ramps(T); paintRamp(g, P, T, sw, YELLOW_SW); paintRamp(g, P, T, nw, YELLOW_NW);
-  for (const [line] of BIKE_ROWS.slice(5)) { P.traceLine(g, line); g.strokeStyle = 'rgba(96,104,98,.34)'; g.lineWidth = 1.9; g.stroke(); }   // the marked rows of the yard
+  for (const [line] of BIKE_ROWS.slice(3)) { P.traceLine(g, line); g.strokeStyle = 'rgba(96,104,98,.34)'; g.lineWidth = 1.9; g.stroke(); }   // the marked rows of the yard
 };
 export const groundsClear = [[...ACTIVITY_CENTER.fence.slice(0, 9), [261, 60], [264, 38], [284, -26]], WEST_POND, PLOT, TERRACE, [[-46, -722], [-32, -722], [-32, -737], [-46, -737]], [[-276, -500], [-222, -560], [-218, -550], [-250, -480], [-280, -478]], [[-238, -494], [-166, -494], [-166, -474], [-238, -474]],
   ...ISLANDS.map(([x, z]) => Array.from({ length: 16 }, (_, i) => [x + Math.cos(i * Math.PI / 8) * 9.6, z + Math.sin(i * Math.PI / 8) * 9.6]))];
