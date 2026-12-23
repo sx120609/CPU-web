@@ -167,11 +167,11 @@ export function createRibbonWall(ctx) {
       if (!f && o.ground === 'bays') { groundBays(y, next1); from = next1; continue; }
       if (!f && o.ground === 'open') { from = next1 - o.head; ledge(panel, p, inner, from + 0.06, -1); continue; } // off the level of the soffit, or separateCoplanar() sets it far below the band
       const sill = !f && o.ground === 'glass' ? y + 0.25 : y + o.sill, head = next1 - o.head;
-      upper = f > 0; band(from, sill, f > 0); ledge(panel, p, inner, sill, 1); ledge(panel, p, inner, head, -1); ends(sill, head);
+      upper = f > 0; band(from, sill, f > 0); ledge(panel, p, inner, sill, 1); if (!bladeLine || !o.crown) ledge(panel, p, inner, head, -1); ends(sill, head);
       strip(glassKey(head - sill), inner, sill, head, scale(o.bw * 8), ...(o.ground === 'bays' ? [(1 + f % 2) / 3 + 0.003, (2 + f % 2) / 3 - 0.003] : [f / 2 + 0.004, f / 2 + 0.496]), 1, start);
       if (lipLine) { ledge(panel, lipLine, p, sill, 1); strip(panel, lipLine, sill - 0.07, sill, 1 / TILE[0], 0.01, 0.03); ledge(panel, lipLine, p, sill - 0.07, -1); }
       if (finLine) { const g = head - o.finDrop, r = o.finDrop ? inner : p; ledge(panel, finLine, r, g + 0.07, 1); strip(panel, finLine, g, g + 0.07, 1 / TILE[0], 0.01, 0.03); ledge(panel, finLine, r, g, -1); }
-      if (bladeLine) for (const [g, r, t] of [[head - 0.02, p, 0.12], [head - o.slit - 0.12, inner, 0.12]].slice(o.crown ? 0 : 1)) { ledge(panel, bladeLine, r, g + t, 1); strip(panel, bladeLine, g, g + t, 1 / TILE[0], 0.01, 0.05); ledge(panel, bladeLine, r, g, -1); bladeEnds(r, g, g + t); }
+      if (bladeLine) for (const [g, r, t] of [[head - 0.02, p, 0.12], [head - o.slit - 0.12, inner, 0.12]].slice(o.crown ? 0 : 1)) { if (!low || r === inner) ledge(panel, bladeLine, r, g + t, 1); strip(panel, bladeLine, g, g + t, 1 / TILE[0], 0.01, 0.05); ledge(panel, bladeLine, inner, g, -1); bladeEnds(r, g, g + t); }
       upper = false; from = head;
     }
     band(from, top, true);

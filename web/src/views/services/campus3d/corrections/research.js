@@ -24,8 +24,8 @@ function ramp(K, a, b, w, h, both) {
   B.quadO(v3(q[0], h), v3(q[1], 0.01), v3(q[2], 0.01), v3(q[3], h), 0, 1, 0); for (const [c, d, s] of [[q[0], q[1], -1], [q[3], q[2], 1]]) B.tri(...(s > 0 ? [v3(c, 0), v3(d, 0.01), v3(c, h)] : [v3(c, 0), v3(c, h), v3(d, 0.01)]));
   K.walk(q, (x, z) => Math.max(0.01, y((x - a[0]) * ux + (z - a[1]) * uz)));
   for (const v of both ? [w / 2 - 0.06, 0.06 - w / 2] : [w / 2 - 0.06]) {
-    const [c, d] = [P(0, v), P(l, v)]; for (const g of K.low ? [0.9, 0.5] : [0.9, 0.7, 0.5, 0.3, 0.14]) t.beam('#b9c0c4', [c[0], h + g, c[1]], [d[0], g, d[1]], g === 0.9 ? 0.05 : 0.025);
-    for (let k = 0, n = Math.round(l / 1.2); k <= n; k++) { const u = l * k / n, [x, z] = P(u, v); t.cyl('#a9b1b5', x, y(u), z, 0.022, 0.9, 5); }
+    const [c, d] = [P(0, v), P(l, v)]; for (const g of K.low ? [0.9] : [0.9, 0.7, 0.5, 0.3, 0.14]) t.beam('#b9c0c4', [c[0], h + g, c[1]], [d[0], g, d[1]], g === 0.9 ? 0.05 : 0.025);
+    for (let k = 0, n = Math.round(l / (K.low ? 2.8 : 1.2)); k <= n; k++) { const u = l * k / n, [x, z] = P(u, v); t.cyl('#a9b1b5', x, y(u), z, 0.022, 0.9, 5); }
   }
   K.recWall(...P(0, w / 2), ...P(l, w / 2), 0, h + 0.9);
 }
@@ -66,31 +66,26 @@ function smoothGeo(K, key, g, c, r, uv = 0) {
     for (const q of v) { let n = q.map((w, k) => (w - c[k]) / (r[k] * r[k])); const m = Math.hypot(...n) || 1; n = n.map((w, k) => w / m * 0.75 + f[k] / l * 0.25); const h = Math.hypot(...n); B.p.push(...q); B.n.push(...n.map((w) => w / h)); B.u.push(q[0] * uv, q[2] * uv); } B.o.push(B.cur);
   }
 }
-// Bed of rounded dark stones, 2.4 m to the picture.
-const pebbles = (K) => {
-  const key = 'research:pebble'; if (K.MAT[key]) return key;
-  const S = K.low ? 128 : 256, c = K.mkCanvas(S, S), g = c.getContext('2d'), rn = K.mulberry(4417); g.fillStyle = '#1f2326'; g.fillRect(0, 0, S, S); g.scale(S / 256, S / 256);
-  for (let k = 0; k < 760; k++) { const x = rn() * 256, y = rn() * 256, r = 4 + rn() * 5, a = rn() * 3.14, v = 72 + rn() * 76 | 0, b = r * (0.6 + rn() * 0.25); for (const [dx, dy] of [[0, 0], [-256, 0], [0, -256], [-256, -256]]) for (const [o, s, m] of [[0, 1, 0.62], [-0.7, 0.8, 1]]) { g.fillStyle = `rgb(${v * m | 0},${v * m * 1.03 | 0},${v * m * 1.08 | 0})`; g.beginPath(); g.ellipse(x + dx + o, y + dy + o, r * s, b * s, a, 0, 6.3); g.fill(); } }
-  return K.mat(key, '#ffffff', { map: K.canvasTex(c), roughness: 0.9 });
-};
-const pebble = (K, rnd, x, z, r, y, key) => { const g = new K.THREE.IcosahedronGeometry(1, 0), h = r * 0.65; g.scale(r * 1.3, h, r).rotateY(rnd() * 6).translate(x, y + h * 0.4, z); smoothGeo(K, key, g, [x, y + h * 0.4, z], [r * 1.15, h, r * 1.15], 1 / 2.4); g.dispose(); };
+// Bed of rounded dark stones: the leaves of the clipped hedges in grey, 3.2 m to the picture, so it is drawn along with them.
+const BED = 1 / 3.2, pebbles = (K) => { hedge(K, 'green'); return K.mat('research:pebble', '#7a8699', { map: K.MAT.hedgeTex, roughness: 1 }); };
+const pebble = (K, rnd, x, z, r, y, key) => { const g = new K.THREE.IcosahedronGeometry(1, 0), h = r * 0.65; g.scale(r * 1.3, h, r).rotateY(rnd() * 6).translate(x, y + h * 0.4, z); smoothGeo(K, key, g, [x, y + h * 0.4, z], [r * 1.15, h, r * 1.15], BED); g.dispose(); };
 function buildCourt(K) {
   const rnd = K.mulberry(8803), stone = (x, z, r, h, key) => { // a lump with a few flat faces
     const g = new K.THREE.IcosahedronGeometry(1, K.low ? 0 : 1), p = g.attributes.position, seed = rnd() * 9; for (let i = 0; i < p.count; i++) { const [a, b, c] = [p.getX(i), p.getY(i), p.getZ(i)], k = 0.86 + 0.2 * Math.sin(a * 3.1 + seed) * Math.cos(c * 2.7 + b * 2 + seed); p.setXYZ(i, a * k * r, b * k * h * 0.8, c * k * r * 0.8); }
     g.rotateY(seed); g.translate(x, h * 0.3, z); smoothGeo(K, key, g, [x, h * 0.3, z], [r, h * 0.8, r * 0.8]); g.dispose(); if (r > 0.5) K.recWall(x - r * 0.6, z, x + r * 0.6, z, 0, h);
   };
   const cum = K.cumLen(STREAM), L = cum.at(-1), bed = pebbles(K), side = [-1, 1].map((s) => STREAM.map((_, i) => { const q = K.sampleAt(STREAM, cum, cum[i]), w = s * (0.95 + 0.22 * Math.sin(i * 1.7 + s)); return [q.x - q.dz * w, q.z + q.dx * w]; }));
-  for (let i = 0; i < STREAM.length - 1; i++) K.buf(bed).quadO(...[side[0][i], side[0][i + 1], side[1][i + 1], side[1][i]].map(([x, z]) => [x, 0.02, z, x / 2.4, z / 2.4]), 0, 1, 0);
+  for (let i = 0; i < STREAM.length - 1; i++) K.buf(bed).quadO(...[side[0][i], side[0][i + 1], side[1][i + 1], side[1][i]].map(([x, z]) => [x, 0.02, z, x * BED, z * BED]), 0, 1, 0);
   if (!K.low) for (let k = 0; k < 90; k++) { const q = K.sampleAt(STREAM, cum, rnd() * L), o = (rnd() - 0.5) * 1.7; pebble(K, rnd, q.x - q.dz * o, q.z + q.dx * o, 0.06 + rnd() * 0.08, 0.02, bed); }
   const rock = lit(K, K.mat('research:rock', '#b5a591', { roughness: 0.95 })), grey = lit(K, K.mat('research:rockGrey', '#8d8a84', { roughness: 0.95 }));
   for (let d = 0.5; d < L; d += K.low ? 4 : 1.7) { const q = K.sampleAt(STREAM, cum, d), s = rnd() < 0.5 ? -1 : 1, o = 1.05 + rnd() * 0.8; stone(q.x - q.dz * o * s, q.z + q.dx * o * s, 0.3 + rnd() * 0.45, 0.25 + rnd() * 0.5, rnd() < 0.3 ? grey : rock); }
   // bust on a black plinth, facing the street
-  const [x, z] = BUST, BRONZE = '#7b665b', pen = tint(K).sh, turn = (rows) => { // a lathe of ellipses, [y, half width, half depth, set forward]
-    const n = K.low ? 8 : 14, ring = ([y, a, b, f = 0]) => Array.from({ length: n }, (_, i) => { const t = i / n * Math.PI * 2; return [x + Math.cos(t) * a, y, z - f + Math.sin(t) * b]; });
+  const [x, z] = BUST, BRONZE = '#655650', pen = tint(K).sh, turn = (rows) => { // a lathe of ellipses, [y, half width, half depth, set forward]
+    const n = K.low ? 6 : 14, ring = ([y, a, b, f = 0]) => Array.from({ length: n }, (_, i) => { const t = i / n * Math.PI * 2; return [x + Math.cos(t) * a, y, z - f + Math.sin(t) * b]; });
     for (let k = 0; k < rows.length - 1; k++) { const lo = ring(rows[k]), hi = ring(rows[k + 1]); for (let i = 0; i < n; i++) { const j = (i + 1) % n, t = (i + 0.5) / n * Math.PI * 2; pen.quad(BRONZE, lo[i], lo[j], hi[j], hi[i], [Math.cos(t), (rows[k][1] - rows[k + 1][1]) / Math.max(0.05, rows[k + 1][0] - rows[k][0]), Math.sin(t)]); } }
   };
   pen.box('#cfcabd', x, 0, z, 2.2, 1.8, 0.14); pen.box('#403836', x, 0.14, z, 1.2, 0.85, 1.6); K.addSign('彭司勋', x, 1.2, z - 0.32, 0, -1, 0.3, { gap: 0.3, color: '#e8bf62', metal: 0.1 }); K.addSign('（1919-2018）', x, 0.86, z - 0.32, 0, -1, 0.15, { color: '#d9cfb8', metal: 0.1 });
-  turn([[1.74, 0.36, 0.22], [1.95, 0.5, 0.27], [2.16, 0.58, 0.28], [2.32, 0.48, 0.25], [2.4, 0.22, 0.17], [2.48, 0.125, 0.13], [2.56, 0.125, 0.14, 0.02], [2.64, 0.165, 0.19, 0.05], [2.8, 0.195, 0.215, 0.03], [2.94, 0.18, 0.2, 0.01], [3.03, 0.1, 0.12]]);
+  turn((K.low ? (q) => q.filter((_, i) => i !== 1 && i !== 6 && i !== 9) : (q) => q)([[1.74, 0.36, 0.22], [1.95, 0.5, 0.27], [2.16, 0.58, 0.28], [2.32, 0.48, 0.25], [2.4, 0.22, 0.17], [2.48, 0.125, 0.13], [2.56, 0.125, 0.14, 0.02], [2.64, 0.165, 0.19, 0.05], [2.8, 0.195, 0.215, 0.03], [2.94, 0.18, 0.2, 0.01], [3.03, 0.1, 0.12]]));
   if (!K.low) { pen.box(BRONZE, x, 2.7, z - 0.25, 0.045, 0.06, 0.09); for (const s of [-1, 1]) { pen.box('#3d312b', x + s * 0.075, 2.78, z - 0.225, 0.075, 0.02, 0.022); pen.box(BRONZE, x + s * 0.2, 2.7, z - 0.01, 0.03, 0.07, 0.13); } } // nose, brows, ears
   { const RED = '#cf2d22'; pen.cyl(RED, x, 2.36, z, 0.22, 0.17, 10, 0.17); pen.beam(RED, [x - 0.02, 2.44, z - 0.22], [x - 0.07, 2.1, z - 0.31], 0.14); pen.beam(RED, [x - 0.07, 2.12, z - 0.31], [x - 0.13, 1.7, z - 0.33], 0.15); }
   K.addParapet('stoneWarm', LAWN_EDGE, 0, 0.12, 0.2);
@@ -102,7 +97,7 @@ function buildCourt(K) {
   for (let k = 2; k >= 0; k--) { const x0 = cx - W / 2 - 1.8, x1 = cx + W / 2 + 1.6 - k * 0.36, z0 = wall - 3 + k * 0.36, z1 = k === 2 ? wall + 0.55 : wall, p = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]; K.addPrism('stoneWarm', p, k * 0.15, (k + 1) * 0.15, 'stoneWarm'); K.walk(p, (k + 1) * 0.15); }
   ramp(K, [cx - W / 2 - 1.8, wall - 1], [cx - W / 2 - 7.6, wall - 1], 1.4, 0.45);
   // a flat pane of glass on dark brackets, right under the first strip of windows
-  gl.slab('#9fb4bd', K.rectPoly(cx, wall - 0.85, 15.6, 1.6, 0), 5.06, 5.1); for (let k = 0; k < 10; k++) { const x = cx - 7.4 + k * 14.8 / 9; t.beam(DARK, [x, 5, wall], [x, 5, wall - 1.5], 0.09); t.beam(DARK, [x, 4.7, wall], [x, 4.98, wall - 0.75], 0.07); } for (const z of [wall - 0.7, wall - 1.5]) t.beam('#8d979c', [cx - 7.7, 5.03, z], [cx + 7.7, 5.03, z], 0.05);
+  gl.slab('#9fb4bd', K.rectPoly(cx, wall - 0.85, 15.6, 1.6, 0), 5.06, 5.1); for (let k = 0; k < 10; k++) { const x = cx - 7.4 + k * 14.8 / 9; t.beam(DARK, [x, 5, wall], [x, 5, wall - 1.5], 0.09); if (!K.low) t.beam(DARK, [x, 4.7, wall], [x, 4.98, wall - 0.75], 0.07); } for (const z of [wall - 0.7, wall - 1.5]) t.beam('#8d979c', [cx - 7.7, 5.03, z], [cx + 7.7, 5.03, z], 0.05);
   // pale louvres in the blank top band over the entrance
   const y0 = 22.3, n = K.low ? 4 : 10; sh.box('#a4abb0', cx, y0, wall - 0.03, 30, 0.1, 2, 0); for (let k = 0; k < n; k++) sh.box('#cdd1d3', cx, y0 + 2 * k / n, wall - 0.12, 30, 0.12, K.low ? 0.24 : 0.1, 0);
 }
@@ -143,13 +138,13 @@ function buildClinical(K, b) {
   { const a = out(0.4), B = K.buf(WHITE), into = (i) => line.at(i).map((c, k) => c * 2 - a.at(i)[k]); for (const [p, q, e] of [[skin[0], into(0), line[1]], [skin.at(-1), into(-1), line.at(-2)]]) for (const s of [1, -1]) B.quadO([p[0], fh, p[1], 0, 0], [q[0], fh, q[1], 0.1, 0], [q[0], roof, q[1], 0.1, 1], [p[0], roof, p[1], 0, 1], (p[0] - e[0]) * s, 0, (p[1] - e[1]) * s); }
   // lights that stand open in the photograph: hung at the top, on the glass end and in the west ribbon
   { const pen = tint(K), wl = Math.hypot(3.8, 16.4), wd = [3.8 / wl, -16.4 / wl], west = (s, v) => [W[0] + wd[0] * s + wd[1] * v, W[1] + wd[1] * s - wd[0] * v];
-    for (const [at, u, v0, y, h] of [[west, 4.4, 0.06, 5.25, 0.95], [west, 10.6, -0.28, 6.1, 0.8], [west, 13.3, -0.28, 6.1, 0.8], [on, 4.6, 0.06, 22.5, 0.95]]) {
+    if (!K.low) for (const [at, u, v0, y, h] of [[west, 4.4, 0.06, 5.25, 0.95], [west, 10.6, -0.28, 6.1, 0.8], [west, 13.3, -0.28, 6.1, 0.8], [on, 4.6, 0.06, 22.5, 0.95]]) {
       const w = 0.6, P = (e, d, g) => { const [x, z] = at(u + e, v0 + d); return [x, g, z]; }, o = at(0, 0), m = at(0, 1), n = [m[0] - o[0], 0.4, m[1] - o[1]], d = h * 0.42, q = [P(-w, 0.02, y + h), P(w, 0.02, y + h), P(w, d, y + 0.08), P(-w, d, y + 0.08)];
       pen.gl.quad('#7d9ba3', ...q, n); pen.t.quad('#4c5a5e', ...q, n.map((c) => -c)); for (let i = 1; i < 4; i++) pen.t.beam('#2b3539', q[i], q[(i + 1) % 4], 0.06);
     } }
-  const bow = (cu, cv, r, t0, t1, n = K.low ? 5 : 10) => Array.from({ length: n + 1 }, (_, i) => { const t = t0 + (t1 - t0) * i / n; return on(cu + Math.cos(t) * r, cv + Math.sin(t) * r); }), PI = Math.PI;
+  const bow = (cu, cv, r, t0, t1, n = K.low ? 4 : 10) => Array.from({ length: n + 1 }, (_, i) => { const t = t0 + (t1 - t0) * i / n; return on(cu + Math.cos(t) * r, cv + Math.sin(t) * r); }), PI = Math.PI;
   { const edge = (e) => [on(0.4, -2.4), on(-0.8 + e, -2.4 + e), ...bow(2.6, -0.2, 3.4 - e, PI, PI / 2), ...bow(15, 2, 1.2 - e, PI / 2, 0, 5), on(16.2 - e, -0.02), on(1, -0.02)], a = edge(0), c = edge(0.09); K.addPrism(WHITE, a, 4.1, 4.17, WHITE); K.addCap(WHITE, a, 4.1, true); K.addWalls(WHITE, c, 4.17, 4.88); K.addPrism(WHITE, a, 4.88, 4.95, WHITE); K.addCap(WHITE, a, 4.88, true); }
-  clad(bow(1.6, 0.1, 2.2, PI * 1.12, 0, K.low ? 8 : 16), 0, 4.1); clad([on(11.35, -0.02), on(11.35, 1.3), on(12.6, 1.3), on(12.6, -0.02)], 0, 4.1);
+  clad(bow(1.6, 0.1, 2.2, PI * 1.12, 0, K.low ? 6 : 16), 0, 4.1); clad([on(11.35, -0.02), on(11.35, 1.3), on(12.6, 1.3), on(12.6, -0.02)], 0, 4.1);
   glassFront(K, (u, v) => on(7.6 + u, v - 0.55), { w: 7.4, y0: 0.45, h: 3.3, head: 4.05, bays: 4, doors: [[0, 3]], sash: 2.35 });
   for (let k = 2; k >= 0; k--) { const e = k * 0.36, r = [on(3.4, k === 2 ? -0.5 : 0), ...bow(4.4 + 0.2, 1.4, 1.7 - e, PI, PI / 2, 5), on(13, 3.1 - e), on(13, k === 2 ? -0.5 : 0)]; K.addPrism('stoneWarm', r, k * 0.15, (k + 1) * 0.15, 'stoneWarm'); K.walk(r, (k + 1) * 0.15); }
   ramp(K, on(13, 1.2), on(18.6, 1.2), 1.5, 0.45, true);
@@ -169,7 +164,7 @@ export function raiseBlockB(K, b) {
   { const n = K.low ? 8 : 16, arc = Array.from({ length: n + 1 }, (_, i) => { const t = Math.PI * (0.5 + i / n); return [x0 - 1 + Math.cos(t) * 7, -370 + Math.sin(t) * 7]; }); K.addPrism('concrete', arc, 0.02, 0.06, 'dark'); K.addRibbon('white', arc, 0.3, 0, 1.1); for (let i = 0; i < n; i++) K.recWall(...arc[i], ...arc[i + 1], 0, 1.1); } // ramp down to the basement
   // low landings before the doors, and rough gravel along the foot of the south front where there are none
   for (const [a, c, d] of [[-268.8, -263, 2.6], [-256.7, -255.1, 2.4], [-254.3, -247, 3]]) for (const [y, e] of [[0.3, 0], [0.15, 0.36]]) { const s = a > -260 ? z1 : z1 + 1.4, r = [[a, s], [c, s], [c, s + d - 0.36 + e], [a, s + d - 0.36 + e]]; K.addPrism('stoneWarm', r, 0, y, 'stoneWarm'); K.walk(r, y); }
-  const bed = pebbles(K), rnd = K.mulberry(5209); for (const [a, c, z, w] of GRAVEL) { K.buf(bed).quadO(...[[a, z], [c, z], [c, z + w], [a, z + w]].map(([x, v]) => [x, 0.03, v, x / 2.4, v / 2.4]), 0, 1, 0); if (!K.low) for (let k = 0, n = (c - a) * 1.6; k < n; k++) pebble(K, rnd, a + rnd() * (c - a), z + 0.15 + rnd() * (w - 0.3), 0.08 + rnd() * 0.1, 0.03, bed); }
+  const bed = pebbles(K), rnd = K.mulberry(5209); for (const [a, c, z, w] of GRAVEL) { K.buf(bed).quadO(...[[a, z], [c, z], [c, z + w], [a, z + w]].map(([x, v]) => [x, 0.03, v, x * BED, v * BED]), 0, 1, 0); if (!K.low) for (let k = 0, n = (c - a) * 1.6; k < n; k++) pebble(K, rnd, a + rnd() * (c - a), z + 0.15 + rnd() * (w - 0.3), 0.08 + rnd() * 0.1, 0.03, bed); }
   K.noBikes(FRONT_B);
   b.h = H + 3.8;
 }
