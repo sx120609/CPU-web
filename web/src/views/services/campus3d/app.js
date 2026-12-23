@@ -22,6 +22,7 @@ import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
 import { applyCorrections, seedOf } from './corrections/index.js';
 import { createRoofKit } from './roofKit.js';
 import { createRibbonWall } from './ribbonWall.js';
+import { mergePlain, mergeSigns } from './mergePlain.js';
 import { lampParts, lampHeads } from './streetLamps.js';
 
 export function mountCampus3D(root, opts) {
@@ -3539,7 +3540,8 @@ function buildLamps() {
     const pm = new THREE.InstancedMesh(mergeColored(g.pole), h > 5 ? MAT.lampPole : MAT.metal, list.length), hm = new THREE.InstancedMesh(mergeColored(g.head), g.cool ? MAT.lampCool : MAT.lamp, list.length), shade = g.cool ? [0.5, 0.75, 1.5] : h < 1.3 ? [0.3, 0.3, 0.3] : [1, 1, 1];
     list.forEach(([x, z, a, , , foot = 0], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, foot, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); for (const [y, o] of at) { glow.push(x + Math.sin(a) * o, foot + y, z + Math.cos(a) * o); tone.push(...shade); } });
     pm.castShadow = h > 5; pm.layers.set(1); hm.layers.set(1); scene.add(pm, hm);
-    for (const c of [...chunkify(pm, h > 5 ? 900 : 380, 600), ...chunkify(hm, h > 5 ? 900 : 380, 600)]) NO_AO.push(c);
+    const far = h > 5 ? 900 : 380, cell = list.length < 40 ? 4000 : 600; // the rare kinds are one mesh for the campus
+    for (const c of [...chunkify(pm, far, cell), ...chunkify(hm, far, cell)]) NO_AO.push(c);
   }
   const gc = mkCanvas(64, 64), gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,230,180,1)'); gr.addColorStop(0.25, 'rgba(255,200,130,.5)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
@@ -3677,9 +3679,6 @@ function updateChunks() {
     const bs = c.boundingSphere; _cv.copy(bs.center);
     c.visible = (!c.userData.life || LIFE_ON) && _cv.distanceTo(cp) - bs.radius < c.userData.maxD * far;
   }
-  // lettering a pixel or two high at most is not drawn
-  const px = 1.4 * 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height; // not clientHeight, which forces a layout
-  for (const m of SIGNS.children) m.visible = m.position.distanceToSquared(cp) * px * px < m.geometry.parameters.height ** 2;
 }
 let PEOPLE = null;
 function pedestrianCandidates() {
@@ -4648,6 +4647,7 @@ function splitMesh(mesh) {
 }
 function flushBuffers() {
   separateCoplanar();
+  const meshes = [];
   for (const [k, B] of Object.entries(BUFS)) {
     if (!B.p.length) continue;
     let m = MAT[k] || MAT[k.replace(/^f:/, 'f:')];
@@ -4663,7 +4663,12 @@ function flushBuffers() {
     mesh.userData.owner = Int32Array.from(B.o);
     // flat on the ground or facing the sky: never in the lake's reflection, which renders layer 0 only
     if (k === 'curb' || k === 'paint' || k === 'seatRed' || k === 'seatBlue') mesh.layers.set(1);
-    PICKABLE.push(mesh); if (B.o.length > 30000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
+    PICKABLE.push(mesh); meshes.push(mesh);
+  }
+  // materials that are lit at night, reflect the sky or carry a shader of their own are drawn by themselves
+  const own = new Set([...NIGHT_MATS.map((q) => q.m), MAT.solar, MAT.gold, MAT.poolWater]), dim = new Set(SHADED.map((k) => MAT[k]));
+  for (const mesh of mergePlain(THREE, meshes, { keep: (m) => own.has(m), shaded: (m) => (dim.has(m) ? footShade : null) })) {
+    if (mesh.geometry.index.count > 90000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
   }
   // Facade textures are drawn on first use, just above. They used to spend 177856 draws of the shared stream here, in an
   // order that followed the buildings; each now has its own seed and the stream moves on by the old count.
@@ -4671,6 +4676,7 @@ function flushBuffers() {
   // roof plant: one mesh per district, left out of the lake's reflection and dropped when it is only specks
   for (const m of ROOF.bake()) { m.castShadow = m.receiveShadow = true; m.layers.set(1); m.userData.maxD = QUALITY === 'low' ? 420 : 900; scene.add(m); CHUNKS.push(m); AO_NEAR.push(m); }
   for (const k of Object.keys(BUFS)) delete BUFS[k]; // the builders' number arrays, a few hundred MB
+  mergeSigns(THREE, SIGNS, { mkCanvas, canvasTex, nightMats: NIGHT_MATS });
   scene.add(SIGNS); NO_AO.push(SIGNS);
 }
 
@@ -6941,8 +6947,11 @@ function updateLabels() {
   for (const L of LABELS) { const on = !!L.vis; if (on !== L.shown) { L.shown = on; L.el.classList.toggle('off', !on); } }
 }
 const _sm = new THREE.Matrix4();
+const SUN_DUSK = new THREE.Vector3(0.3, 0.6, 0.2).normalize();
 function updateShadowCam() {
-  if (!sunLight.castShadow) return;
+  if (!sunLight.castShadow) { // no shadows on phones, but the light must still come from the sun
+    sunLight.target.position.set(0, 0, 0); sunLight.position.copy(SUN.y > 0.02 ? SUN : SUN_DUSK); return;
+  }
   const c = mode === 'walk' ? camera.position : controls.target;
   const r = mode === 'walk' ? 120 : Math.min(700, 90 * Math.pow(1.2, Math.round(Math.log(clamp(camera.position.distanceTo(controls.target) * 0.8, 90, 700) / 90) / Math.log(1.2))));
   const cam = sunLight.shadow.camera;
@@ -6952,7 +6961,7 @@ function updateShadowCam() {
   const texel = (2 * r) / sunLight.shadow.mapSize.x, sx = Math.round(c.x / texel) * texel, sz = Math.round(c.z / texel) * texel;
   const slack = DRIVE.on || RIDE.on ? texel : r * 0.08; // your own car's or bike's shadow must not lag behind it
   if (Math.abs(SHADOW_AT.x - sx) > slack || Math.abs(SHADOW_AT.z - sz) > slack) shadowDirty = true;
-  const dir = SUN.y > 0.02 ? SUN : new THREE.Vector3(0.3, 0.6, 0.2).normalize();
+  const dir = SUN.y > 0.02 ? SUN : SUN_DUSK;
   sunLight.target.position.set(sx, 0, sz); sunLight.position.set(sx + dir.x * 1500, dir.y * 1500, sz + dir.z * 1500);
 }
 let FILMING = false, REVIEW_PAUSED = false, FRAME_SAMPLE = null;
