@@ -274,6 +274,10 @@ export function createCoaster(ctx) {
       if (h > 7) for (const [a, b] of [[0.2, 0.34], [0.34, 0.2], [0.12, 0.42], [0.42, 0.12], [0.34, 0.34], [0.05, 0.36], [0.36, 0.05]]) if (legs(h * a, -h * b)) return true;
       return false;
     }
+    if (tier === 3) {   // nothing free below the track or on both sides of it: an A-frame that leans in from one side
+      if (h > 6) for (const a of [5, 6.5, 8, 10]) for (const s of [1, -1]) for (const w of [3, 4.2, 2.2]) if (a < h * 0.7 && legs(a * s, a * s, w, -w)) return true;
+      return false;
+    }
     for (const [a, b] of [[3, 3], [3, 5], [5, 3], [5, 5], [3, 7.5], [7.5, 3], [7, 7], [4, 9.5], [9.5, 4], [9, 9]]) {
       if (h < 2.4) break; const A = foot(a), D = foot(-b), y = h - SPINE_R - 0.22;
       if (tryTower(i, [[A, [A[0], y + 0.25, A[2]], r * 1.1], [D, [D[0], y + 0.25, D[2]], r * 1.1], [[A[0], y, A[2]], [D[0], y, D[2]], 0.26]], [[A[0], A[2], r * 1.1], [D[0], D[2], r * 1.1]], { top, portal: true })) return true;
@@ -306,8 +310,8 @@ export function createCoaster(ctx) {
   const order = []; for (let d = 0; d <= GAP[1] - GAP[0]; d++) for (const g of d ? [WANT + d, WANT - d] : [WANT]) if (g >= GAP[0] && g <= GAP[1]) order.push(g);
   for (let last = -WANT; last < n - GAP[0];) {
     let hit = -1;
-    for (const tier of [0, 1, 2]) { for (const g of order) { const i = last + g; if (i >= 0 && i < n && fits(i) && place(i, tier)) { hit = i; break; } } if (hit >= 0) break; }
-    for (let i = last + GAP[1] + 1; hit < 0 && i < n; i++) if (fits(i) && (place(i, 0) || place(i, 1) || place(i, 2))) hit = i;
+    for (const tier of [0, 1, 2, 3]) { for (const g of order) { const i = last + g; if (i >= 0 && i < n && fits(i) && place(i, tier)) { hit = i; break; } } if (hit >= 0) break; }
+    for (let i = last + GAP[1] + 1; hit < 0 && i < n; i++) if (fits(i) && (place(i, 0) || place(i, 1) || place(i, 2) || place(i, 3))) hit = i;
     if (hit < 0) break;
     if ((hit - last) * ds > 20 && last > 0 && !inLoop(wrap((last + hit) >> 1))) gaps.push({ a: last, b: hit,  from: Math.round(last * ds), to: Math.round(hit * ds), len: Math.round((hit - last) * ds), y: Math.round(C.pos[wrap((last + hit) >> 1) * 3 + 1]), sec: C.section[hit].id });
     last = hit;

@@ -18,6 +18,7 @@ import { STADIUM_STAND, stadiumStandLayout } from './stadiumStand.js';
 import { createStadium } from './stadiumScene.js';
 import { SAFETY_CENTER_PASSAGE, annotateCoveredAccess, splitCoveredGround, groundFootprints, buildingSolidAt, buildingTopAt, passageApproach } from './coveredAccess.js';
 import { createCoaster, STATION_FOOTPRINT } from './coasterScene.js';
+import { builtNearGround } from './columnSites.js';
 import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
 import { applyCorrections, seedOf } from './corrections/index.js';
 import { withPool, calmPool, plainPool, poolSpots } from './corrections/gatePool.js';
@@ -3298,7 +3299,10 @@ function buildRollerCoaster() {
     for (const p of q.solids || []) area(p, 0.8);
     if (q.feet !== true) { if (q.p) put({ p: q.p, pad: 0.8, feet: q.feet }, pBox(q.p), 0.8); else way(q.line, q.w / 2 + 0.8); }
   }
-  const siteFree = (x, z) => inRegion(x, z) && !G.at(x, z).some((k) => { const q = items[k]; return q.seg ? segDist(x, z, q.seg) < q.pad : (pip(x, z, q.p) || nearestOnPoly(x, z, q.p)[0] < q.pad) && !(q.feet && q.feet.some((p) => pip(x, z, p))); });
+  // Nor on or against anything that has been built there: planters, raised stones, kerbs, steps, hedges, fences, rims of pools.
+  const built = []; scene.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && m !== waterObj && !m.material.transparent) built.push(m); });
+  const taken = builtNearGround(built, REG, (COASTER_TRACK?.C || buildCoaster()).pos);
+  const siteFree = (x, z) => inRegion(x, z) && !taken(x, z, 0.95) && !G.at(x, z).some((k) => { const q = items[k]; return q.seg ? segDist(x, z, q.seg) < q.pad : (pip(x, z, q.p) || nearestOnPoly(x, z, q.p)[0] < q.pad) && !(q.feet && q.feet.some((p) => pip(x, z, p))); });
   const TALL = new Grid(16); for (const b of BLD) for (const p of b.parts || [b.p]) TALL.add([p, b.h], pBox(p));
   COASTER = createCoaster({ low: QUALITY === 'low', nightMats: NIGHT_MATS, siteFree, groundAt, isWet, inWater,
     solid: (x, y, z) => TALL.at(x, z).some(([p, h]) => y < h + 0.5 && pip(x, z, p)) });
