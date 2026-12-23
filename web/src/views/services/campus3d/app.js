@@ -1540,6 +1540,8 @@ function courtMaskCanvas() {
   if(COURT_MASK_CANVAS)return COURT_MASK_CANVAS;
   const c=mkCanvas(Math.round(REGW),Math.round(REGH)),g=c.getContext('2d');
   g.translate(-REG.x0,-REG.z0);g.fillStyle=g.strokeStyle='#fff';g.lineWidth=.8;
+  // Blue: brick paving, for the ground shader to lay setts on. White: courts.
+  g.fillStyle='#00f';for(const q of HARD_GROUND)if(q.brick){g.beginPath();tracePoly(g,q.p);g.fill();}g.fillStyle='#fff';
   const seen=new Set();
   for(const court of COURTS){
     if(court.type==='soccer'||seen.has(court.ob))continue;seen.add(court.ob);
@@ -4536,7 +4538,8 @@ function buildGround() {
         diffuseColor.rgb *= mix(1.0, 0.74 + det * 0.52, kk);
         vec2 courtUv=(vWP.xz-vec2(${REG.x0.toFixed(1)},${REG.z0.toFixed(1)}))/vec2(${REGW.toFixed(1)},${REGH.toFixed(1)});
         float courtBounds=step(0.0,courtUv.x)*step(courtUv.x,1.0)*step(0.0,courtUv.y)*step(courtUv.y,1.0);
-        float hardCourt=texture2D(uCourtMask,vec2(courtUv.x,1.0-courtUv.y)).r*courtBounds;
+        vec3 courtTex=texture2D(uCourtMask,vec2(courtUv.x,1.0-courtUv.y)).rgb*courtBounds;
+        float hardCourt=courtTex.r,brick=courtTex.b*(1.0-courtTex.r)*(1.0-smoothstep(16.0,42.0,dd));
         float gmx = max(diffuseColor.r, diffuseColor.b); float gr = clamp((diffuseColor.g - gmx) * 9.0, 0.0, 1.0)*(1.0-hardCourt);
         float glum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.42 + glum * 1.5), gr * uGrassAmt);
@@ -4553,6 +4556,11 @@ function buildGround() {
           float pave = smoothstep(0.32, 0.45, lum) * (1.0 - gm) * (1.0 - smoothstep(18.0, 40.0, dd))*(1.0-hardCourt);
           diffuseColor.rgb *= 1.0 + kn * (gm * blade + (1.0 - gm) * grain);
           diffuseColor.rgb *= 1.0 - pave * joint * 0.18;
+          if (brick > 0.0) {
+            vec2 bp = vec2(vWP.x, vWP.z) / vec2(0.24, 0.12); bp.x += 0.5 * mod(floor(bp.y), 2.0);
+            vec2 bj = min(fract(bp), 1.0 - fract(bp)) * vec2(0.24, 0.12); float tone = fract(sin(dot(floor(bp), vec2(12.9898, 78.233))) * 43758.5);
+            diffuseColor.rgb *= 1.0 + brick * (1.0 - gm) * ((tone - 0.5) * 0.26 - 0.3 * (1.0 - smoothstep(0.004, 0.012, min(bj.x, bj.y))));
+          }
         }`);
   };
   const mesh = new THREE.Mesh(geo, groundMat); mesh.receiveShadow = true; scene.add(mesh);
