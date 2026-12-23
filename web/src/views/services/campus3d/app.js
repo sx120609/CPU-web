@@ -810,6 +810,9 @@ function renderFrame() {
 }
 
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+// A canvas kept off the GPU, for masks that decide what stands where and for the ground. When graphics memory runs short
+// Chrome drops shapes from accelerated canvases without an error: lawns turned grey and buildings stood on streets.
+function cpuCanvas(w, h) { const c = mkCanvas(w, h); c.getContext('2d', { willReadFrequently: true }); return c; }
 function canvasTex(c, srgb = true, rep = true) {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -1341,7 +1344,7 @@ function paintNortheast(g,site=true) {
 let GROUND = null;
 function paintGround() {
   const H = QP.tex, W = Math.round(H * REGW / REGH), s = H / REGH;
-  const cv = mkCanvas(W, H), g = cv.getContext('2d');
+  const cv = cpuCanvas(W, H), g = cv.getContext('2d');
   g.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s);
   g.lineJoin = 'round'; g.lineCap = 'round';
   const pat = (c, meters) => { const p = g.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix().scale(meters / c.width)); return p; };
@@ -1457,7 +1460,7 @@ function paintGround() {
   }
   correct('top');
   {
-    const ao = mkCanvas(W, H), ag = ao.getContext('2d');
+    const ao = cpuCanvas(W, H), ag = ao.getContext('2d');
     // blurred once as a whole: a filter on the context would blur the full canvas again for every part
     ag.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s); ag.fillStyle = 'rgba(0,0,0,.6)';
     for (const b of BLD) { if (b.extra?.special === 'xueyuan') continue; for (const p of b.parts || [b.p]) { ag.beginPath(); tracePoly(ag, p); ag.fill(); } }
@@ -1470,10 +1473,11 @@ function paintGround() {
   const n2 = noiseCanvas(128, 8, 3, 91, 60, 200); const p2 = g.createPattern(n2, 'repeat'); p2.setTransform(new DOMMatrix().scale(s * 14 / 128));
   g.globalAlpha = 0.35; g.fillStyle = p2; g.fillRect(0, 0, W, H);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  { const fm = mkCanvas(W, H), fg = fm.getContext('2d'); fg.drawImage(cv, 0, 0); g.save(); g.globalCompositeOperation = 'copy'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.restore();
+  { const fm = cpuCanvas(W, H), fg = fm.getContext('2d'); fg.drawImage(cv, 0, 0); g.save(); g.globalCompositeOperation = 'copy'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.restore();
     const bw = Math.round(s * 120);
-    const msk = mkCanvas(W, H), xg = msk.getContext('2d'); xg.filter = `blur(${Math.round(bw / 2.5)}px)`; xg.fillStyle = '#fff'; xg.fillRect(bw * 0.9, bw * 0.9, W - bw * 1.8, H - bw * 1.8); xg.filter = 'none'; xg.globalCompositeOperation = 'source-in'; xg.drawImage(fm, 0, 0);
-    g.drawImage(msk, 0, 0); }
+    // The fade is so soft that an eighth of the size will do; the wide blur is slow at full size.
+    const k = 8, bs = bw / k, msk = cpuCanvas(Math.ceil(W / k), Math.ceil(H / k)), xg = msk.getContext('2d'); xg.filter = `blur(${Math.round(bs / 2.5)}px)`; xg.fillStyle = '#fff'; xg.fillRect(bs * 0.9, bs * 0.9, W / k - bs * 1.8, H / k - bs * 1.8);
+    fg.globalCompositeOperation = 'destination-in'; fg.drawImage(msk, 0, 0, W, H); g.drawImage(fm, 0, 0); }
   GROUND = { canvas: cv, s, W, H };
 }
 
@@ -1564,7 +1568,7 @@ function hardCourtAt(x,z) {
 }
 function courtMaskCanvas() {
   if(COURT_MASK_CANVAS)return COURT_MASK_CANVAS;
-  const c=mkCanvas(Math.round(REGW),Math.round(REGH)),g=c.getContext('2d');
+  const c=cpuCanvas(Math.round(REGW),Math.round(REGH)),g=c.getContext('2d');
   g.translate(-REG.x0,-REG.z0);g.fillStyle=g.strokeStyle='#fff';g.lineWidth=.8;
   // Blue: brick paving, for the ground shader to lay setts on. White: courts.
   g.fillStyle='#00f';for(const q of HARD_GROUND)if(q.brick){g.beginPath();tracePoly(g,q.p);g.fill();}g.fillStyle='#fff';
@@ -1579,7 +1583,7 @@ function courtMaskCanvas() {
 
 let MASK = null, HARD_GROUND = [];
 function buildMask() {
-  const c = mkCanvas(REGW, REGH), g = c.getContext('2d');
+  const c = cpuCanvas(REGW, REGH), g = c.getContext('2d');
   g.setTransform(1, 0, 0, 1, -REG.x0, -REG.z0); g.lineJoin = g.lineCap = 'round';
   g.fillStyle = g.strokeStyle = '#fff';
   for (const b of BLD) { if (b.extra?.special === 'xueyuan') continue; for (const p of groundFootprints(b)) { g.beginPath(); tracePoly(g, p); g.fill(); g.lineWidth = 5; g.stroke(); } }
@@ -2830,8 +2834,7 @@ const OMS = 0.5;
 function inZone(x, z) { for (const Z of ZONES) if (pip(x, z, Z.p)) return Z; return null; }
 function paintOuter() {
   const N = QUALITY === 'low' ? 2048 : 4096, sc = N / (OREG.x1 - OREG.x0);
-  // kept off the GPU: with this many shapes Chrome sometimes dropped the early ones there and the city lost its ground
-  const cv = mkCanvas(N, N), g = cv.getContext('2d', { willReadFrequently: true });
+  const cv = cpuCanvas(N, N), g = cv.getContext('2d');
   g.setTransform(sc, 0, 0, sc, -OREG.x0 * sc, -OREG.z0 * sc); g.lineJoin = g.lineCap = 'round';
   g.fillStyle = '#8f9871'; g.fillRect(OREG.x0, OREG.z0, OREG.x1 - OREG.x0, OREG.z1 - OREG.z0);
   const rn = mulberry(4242), R = (a, b) => a + (b - a) * rn();
@@ -2868,7 +2871,7 @@ function paintOuter() {
   OUTER = { canvas: cv, s: sc, N, g };
 }
 function buildOuterMask() {
-  const N = Math.round((OREG.x1 - OREG.x0) * OMS), c = mkCanvas(N, N), g = c.getContext('2d');
+  const N = Math.round((OREG.x1 - OREG.x0) * OMS), c = cpuCanvas(N, N), g = c.getContext('2d');
   g.setTransform(OMS, 0, 0, OMS, -OREG.x0 * OMS, -OREG.z0 * OMS); g.lineJoin = g.lineCap = 'round'; g.fillStyle = g.strokeStyle = '#fff';
   for (const r of O.roads) { traceLine(g, r.p); g.lineWidth = (ORW[r.t] || 5) + 9; g.stroke(); }
   for (const r of D.r) { traceLine(g, r.p); g.lineWidth = roadW(r) + 9; g.stroke(); }
@@ -3575,7 +3578,7 @@ function buildGrass() {
   GRASS = { mesh, R, S, cx: 1e9, cz: 1e9, mask: null };
 }
 function grassMaskBuild() {
-  const W = Math.round(REGW), H = Math.round(REGH), c = mkCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
+  const W = Math.round(REGW), H = Math.round(REGH), c = cpuCanvas(W, H), g = c.getContext('2d');
   g.drawImage(GROUND.canvas, 0, 0, W, H);
   // Green rubber/acrylic paint is not vegetation. White mask pixels fail the
   // grass-color test, while transparent surroundings retain the original lawn.
@@ -4570,7 +4573,7 @@ async function uploadSceneTextures(){
 }
 function paintTreeShade() {
   const { canvas, s } = GROUND, g = canvas.getContext('2d');
-  const sh = mkCanvas(canvas.width, canvas.height), sg = sh.getContext('2d');
+  const sh = cpuCanvas(canvas.width, canvas.height), sg = sh.getContext('2d');
   sg.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s); sg.fillStyle = 'rgba(0,0,0,.42)';
   for (const t of TREES) { const r = SPECIES[t.type].rx * t.s * 0.7; sg.beginPath(); sg.arc(t.x, t.z, r, 0, 7); sg.fill(); }
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = `blur(${Math.round(s * 1.6)}px)`; g.globalAlpha = 0.5; g.drawImage(sh, 0, 0); g.restore();
