@@ -80,23 +80,27 @@ function guardHouse(K, stone, { a, b, L, s }) {
 }
 
 // A square slab of granite with a round opening: the band between the circle and the outline, cut at the same angles.
+// Slabs as in r25: ten by ten of them between the two upright grooves, one wide slab to the row beyond; the lining is made of
+// short stones. The picture has a joint every 1.1 x 0.717 m of its own four, so the mapping is stretched to these sizes.
+const EDGE = 0.93;
 function ringWall(K, granite, b) {
-  const { t } = tint(K), { W, H, R, Y, D } = RING, n = K.low ? 28 : 48, G = K.buf(granite), ang = [];
-  for (let i = 0; i < n; i++) ang.push(i / n * Math.PI * 2); for (const [x, y] of [[W, H - Y], [-W, H - Y], [-W, -Y], [W, -Y]]) ang.push((Math.atan2(y, x) + Math.PI * 2) % (Math.PI * 2));
+  const { t } = tint(K), { W, H, R, Y, D } = RING, X = W - EDGE, su = 1.1 / (X / 5) / 4, sv = 0.717 / (Y / 5) / 4, se = 1.1 / EDGE / 4, sl = 1.1 / (Math.PI * 2 * R / 30) / 4, n = K.low ? 28 : 48, G = K.buf(granite), ang = [];
+  for (let i = 0; i < n; i++) ang.push(i / n * Math.PI * 2); for (const [x, y] of [[X, H - Y], [-X, H - Y], [-X, -Y], [X, -Y]]) ang.push((Math.atan2(y, x) + Math.PI * 2) % (Math.PI * 2));
   ang.sort((x, y) => x - y); const list = ang.filter((x, i) => !i || x - ang[i - 1] > 1e-3);
-  const rim = (q) => { const c = Math.cos(q), s = Math.sin(q), k = Math.min(Math.abs(c) > 1e-6 ? W / Math.abs(c) : 1e9, Math.abs(s) > 1e-6 ? (s > 0 ? H - Y : Y) / Math.abs(s) : 1e9); return [c * k, s * k + Y]; }, hole = (q) => [Math.cos(q) * R, Math.sin(q) * R + Y];
-  const V = ([x, y], d) => [...P(RING_A + x, b + d, y), x / 4, y / 4];
+  const rim = (q) => { const c = Math.cos(q), s = Math.sin(q), k = Math.min(Math.abs(c) > 1e-6 ? X / Math.abs(c) : 1e9, Math.abs(s) > 1e-6 ? (s > 0 ? H - Y : Y) / Math.abs(s) : 1e9); return [c * k, s * k + Y]; }, hole = (q) => [Math.cos(q) * R, Math.sin(q) * R + Y];
+  const V = ([x, y], d) => [...P(RING_A + x, b + d, y), (x + X) * su, y * sv];
   list.forEach((q, i) => {
     const r = list[(i + 1) % list.length], [h0, h1, o0, o1] = [hole(q), hole(r), rim(q), rim(r)];
     G.quadO(V(h0, D), V(o0, D), V(o1, D), V(h1, D), ...N); G.quadO(V(h0, -D), V(o0, -D), V(o1, -D), V(h1, -D), ...S);
-    const m = (q + (r < q ? r + Math.PI * 2 : r)) / 2, c = -Math.cos(m); t.quad('#d3d0c9', V(h0, D), V(h1, D), V(h1, -D), V(h0, -D), [c * RIGHT[0], -Math.sin(m), c * RIGHT[2]]);
+    const m = (q + (r < q ? r + Math.PI * 2 : r)) / 2, c = -Math.cos(m); const L = (p, d, a) => [...V(p, d).slice(0, 3), a * R * sl, 0.09 + d * 0.11]; G.quadO(L(h0, D, q), L(h1, D, r < q ? r + Math.PI * 2 : r), L(h1, -D, r < q ? r + Math.PI * 2 : r), L(h0, -D, q), c * RIGHT[0], -Math.sin(m), c * RIGHT[2]);
   });
-  for (const [x, nrm] of [[-W, LEFT], [W, RIGHT]]) G.quadO([...P(RING_A + x, b - D, 0), 0, 0], [...P(RING_A + x, b + D, 0), D / 2, 0], [...P(RING_A + x, b + D, H), D / 2, H / 4], [...P(RING_A + x, b - D, H), 0, H / 4], ...nrm);
+  for (const [x, nrm] of [[-W, LEFT], [W, RIGHT]]) G.quadO([...P(RING_A + x, b - D, 0), 0, 0], [...P(RING_A + x, b + D, 0), D / 2, 0], [...P(RING_A + x, b + D, H), D / 2, H * sv], [...P(RING_A + x, b - D, H), 0, H * sv], ...nrm);
   t.quad('#c6c9c7', P(RING_A - W, b - D, H), P(RING_A + W, b - D, H), P(RING_A + W, b + D, H), P(RING_A - W, b + D, H), [0, 1, 0]);
+  for (const [x0, x1] of [[-W, -X], [X, W]]) for (const [d, nrm] of [[D, N], [-D, S]]) G.quadO([...P(RING_A + x0, b + d, 0), 0, 0], [...P(RING_A + x1, b + d, 0), EDGE * se, 0], [...P(RING_A + x1, b + d, H), EDGE * se, H * sv], [...P(RING_A + x0, b + d, H), 0, H * sv], ...nrm);
   // grooves: half way up, on the axis, and near both edges
   for (const [d, nrm] of [[D + 0.012, N], [-D - 0.012, S]]) {
-    const strip = (x0, x1, y0, y1) => t.quad('#868c8e', P(RING_A + x0, b + d, y0), P(RING_A + x1, b + d, y0), P(RING_A + x1, b + d, y1), P(RING_A + x0, b + d, y1), nrm), w = 0.03;
-    for (const m of [-1, 1]) { strip(Math.min(m * (R + 0.02), m * W), Math.max(m * (R + 0.02), m * W), Y - w, Y + w); strip(m * (W - 1) - w, m * (W - 1) + w, 0, H); }
+    const strip = (x0, x1, y0, y1) => t.quad('#868c8e', P(RING_A + x0, b + d, y0), P(RING_A + x1, b + d, y0), P(RING_A + x1, b + d, y1), P(RING_A + x0, b + d, y1), nrm), w = 0.024;
+    for (const m of [-1, 1]) { strip(Math.min(m * (R + 0.02), m * W), Math.max(m * (R + 0.02), m * W), Y - w, Y + w); strip(m * X - w, m * X + w, 0, H); }
     strip(-w, w, 0, Y - R - 0.02); strip(-w, w, Y + R + 0.02, H);
   }
   K.recWall(...gateAt(RING_A - W, b), ...gateAt(RING_A + W, b), 0, H);
@@ -163,7 +167,7 @@ export function buildGate(K) {
   // clipped hedges outside the paths, brown-red all year (s30, r25)
   for (const [side, out] of [[0, -1.75], [1, 1.75]]) { const p = PATHS[side].slice(1).map(([a, b]) => gateAt(a + out, b)), cum = K.cumLen(p), len = cum[cum.length - 1]; for (let d = 0.6; d < len - 2; d += 5.4) { if (Math.abs(d - 15.8) < 2.4) continue; const q = K.sampleAt(p, cum, d), r = K.sampleAt(p, cum, d + 4.4), line = [[q.x, q.z], [r.x, r.z]]; hedgeRow(K, hedgeKey(K, 'brown'), line, 1.7, 0.8); } }
   // whitewashed trunks
-  for (const a of GINKGO) for (const b of ROW) if (RING_GAP(b)) { const [x, z] = gateAt(a, b); if (!K.inCoasterWay(x, z, 11.4, 4.25)) whitewash(K, x, z, 0.21); } // no tree grows under the coaster
+  for (const a of GINKGO) for (const b of ROW) if (RING_GAP(b)) { const [x, z] = gateAt(a, b); if (!K.inCoasterWay(x, z, 11.4, 4.25)) whitewash(K, x, z, 0.245); } // no tree grows under the coaster
 }
 // Yellow lattice in front of the wall and a white line along the kerb: drawn as quads, the ground picture is too coarse.
 function roadPaint(K) {

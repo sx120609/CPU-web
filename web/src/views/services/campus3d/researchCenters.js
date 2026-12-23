@@ -22,6 +22,8 @@ const namingUrl = 'https://www.cpu.edu.cn/_t768/8e/05/c10408a232965/page.htm';
 const namingSource = { title: '学校楼宇介绍与实景照片（2026-03-05）', url: namingUrl };
 const imagerySource = { title: '影像日期与定位精度（Esri / Vantor）', url: RESEARCH_IMAGERY.metadataUrl };
 
+// wall: how ribbonWall() builds the storeys, in metres, estimated on the school's photographs from the storey height and the
+// people-sized parts beside it: white band, low row of panes, sunshade blade, tall row. The ground floors stand back between piers.
 export const RESEARCH_CENTERS = Object.freeze({
   chemistry: {
     name: '新建科研楼 A', floors: 5, basementFloors: 1, publishedGrossArea: 16050.51,
@@ -29,6 +31,8 @@ export const RESEARCH_CENTERS = Object.freeze({
     groundOffsetPixels: [45,12],
     roofGroundChecks: [[[1101,588],[1146,600]],[[1033,776],[1078,788]]],
     courtyardPixels: [[827,591],[1001,592],[968,691],[827,691]],
+    wall: { sill: 1.5, head: 0.1, recess: 0.55, slit: 0.45, blade: 0.06, crown: false, bw: 1.3, transom: 0.54, mull: '#2b3138', glass: ['#5d7993', '#7795b3'], pale: '#9dbfc6', ground: 'bays',
+      bays: { unit: 8.4, pier: 1.55, n: 4, w: 1.25, gap: 0.35, sill: 1.25, h: 2.5, head: 4.05, depth: 0.45 }, doors: [{ at: [-209, -434.7], w: 12, depth: 0.6 }] },
   },
   animal: {
     name: '新建科研楼 B', floors: 6,
@@ -41,6 +45,9 @@ export const RESEARCH_CENTERS = Object.freeze({
     roofPixels: [[243,882],[526,882],[526,963],[334,963],[310,999],[298,1001],[217,984],[232,919]],
     groundOffsetPixels: [54,14],
     roofGroundChecks: [[[526,882],[580,896]],[[526,963],[580,977]]],
+    // `gap` is the glass end of the west wing, `doors` its entrance and the blank recess beside it: corrections/research.js
+    wall: { sill: 1.75, head: 0.26, slit: 0.7, blade: 0.7, bw: 1.35, transom: 0.66, mull: '#2b3539', glass: ['#a3c4cc', '#64868d'], ground: 'bays', gap: [[-351.4, -361.6], [-375.77, -369.97]],
+      bays: { unit: 6.2, pier: 2, n: 3, w: 0.95, gap: 0.5, sill: 1.15, h: 2.45, head: 4.05, depth: 0.5 }, doors: [{ at: [-370.3, -359.6], w: 7.4, depth: 0.55, alone: true }, { at: [-362.9, -358.1], w: 4.6, depth: 0.5, blank: true }] },
   },
 });
 

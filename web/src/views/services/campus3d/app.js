@@ -1995,7 +1995,7 @@ function buildGeneric(b, idx) {
 function buildResearchCenter(b) {
   const clinical = b.extra.researchId === 'clinical', band = clinical ? 4 : 3.6, fh = b.cls.h ? (b.cls.h - band) / b.cls.fl : b.cls.fh, roof = fh * b.cls.fl;
   const w = ribbonWall(b.p, 0, b.cls.fl, { closed: true, round: clinical ? 0 : 3.5, fh, sill: 1.1, head: clinical ? 0.85 : 0.95, band, finDrop: 0.32, ground: 'solid', panel: '#f6f6f3', bw: 1.1, transom: 0.3, mull: '#2f373c',
-    glass: clinical ? ['#2f5f57', '#83aca5'] : ['#2f4a5c', '#6c8ea2'], lit: 0.34 });
+    glass: clinical ? ['#2f5f57', '#83aca5'] : ['#2f4a5c', '#6c8ea2'], lit: 0.34, ...RESEARCH_CENTERS[b.extra.researchId].wall });
   addCap(ROOF.skinKey('roof:slab'), w.line, roof); ROOF(w.line, roof, clinical ? {} : { zones: CHEMISTRY_ROOF.map((q, i) => ({ p: researchGroundTrace(RESEARCH_CENTERS.chemistry, q), ...(i ? {} : { arms: 4.6, armSides: [-1], stairs: 0 }) })) });
   if (b.extra.researchId === 'chemistry') NO_TREE.push(CHEMISTRY_COURT);
   b.h = w.top; b.finish?.(correctionKit(), b);
