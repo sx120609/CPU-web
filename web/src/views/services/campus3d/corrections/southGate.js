@@ -92,7 +92,7 @@ function ringWall(K, granite, b) {
   list.forEach((q, i) => {
     const r = list[(i + 1) % list.length], [h0, h1, o0, o1] = [hole(q), hole(r), rim(q), rim(r)];
     G.quadO(V(h0, D), V(o0, D), V(o1, D), V(h1, D), ...N); G.quadO(V(h0, -D), V(o0, -D), V(o1, -D), V(h1, -D), ...S);
-    const m = (q + (r < q ? r + Math.PI * 2 : r)) / 2, c = -Math.cos(m); L = (p, d, a) => [...V(p, d).slice(0, 3), a * R * sl, 0.09 + d * 0.11]; G.quadO(L(h0, D, q), L(h1, D, r < q ? r + Math.PI * 2 : r), L(h1, -D, r < q ? r + Math.PI * 2 : r), L(h0, -D, q), c * RIGHT[0], -Math.sin(m), c * RIGHT[2]);
+    const m = (q + (r < q ? r + Math.PI * 2 : r)) / 2, c = -Math.cos(m); const L = (p, d, a) => [...V(p, d).slice(0, 3), a * R * sl, 0.09 + d * 0.11]; G.quadO(L(h0, D, q), L(h1, D, r < q ? r + Math.PI * 2 : r), L(h1, -D, r < q ? r + Math.PI * 2 : r), L(h0, -D, q), c * RIGHT[0], -Math.sin(m), c * RIGHT[2]);
   });
   for (const [x, nrm] of [[-W, LEFT], [W, RIGHT]]) G.quadO([...P(RING_A + x, b - D, 0), 0, 0], [...P(RING_A + x, b + D, 0), D / 2, 0], [...P(RING_A + x, b + D, H), D / 2, H * sv], [...P(RING_A + x, b - D, H), 0, H * sv], ...nrm);
   t.quad('#c6c9c7', P(RING_A - W, b - D, H), P(RING_A + W, b - D, H), P(RING_A + W, b + D, H), P(RING_A - W, b + D, H), [0, 1, 0]);
