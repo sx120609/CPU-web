@@ -2036,8 +2036,8 @@ function framedUpper(p, bottom, top, rows, wallKey = 'stoneFacade', glassKey = '
 // Only the first tree planting still asks for this version's tree pits; see corrections/library.js for the building.
 function buildLibrary(b) {
   const c = b.c, plazaQ = D.sq.reduce((best, q) => { const qc = pCentroid(q.p); return !best || Math.hypot(qc[0] - c[0], qc[1] - c[1]) < Math.hypot(pCentroid(best.p)[0] - c[0], pCentroid(best.p)[1] - c[1]) ? q : best; }, null), plaza = pCentroid(plazaQ.p);
-  const { b: o, dx, dz, nx, nz } = edgeFacing(b.p, plaza[0], plaza[1], 15);
-  for (const a of [-1, 5, 11, 47, 54, 61, 68, 75, 82]) LIB_TREES.push([o[0] - dx * a + nx * 9.5, o[1] - dz * a + nz * 9.5]);
+  const { a: o, dx, dz, nx, nz } = edgeFacing(b.p, plaza[0], plaza[1], 15);
+  for (const a of [-1, 5, 11, 47, 54, 61, 68, 75, 82]) LIB_TREES.push([o[0] + dx * a + nx * 9.5, o[1] + dz * a + nz * 9.5]);
   LIB_PLAZA.x = plaza[0]; LIB_PLAZA.z = plaza[1];
 }
 function buildConference(b) {
@@ -4595,6 +4595,7 @@ function raiseBuilding(b, idx) {
   const sp = b.cls.special;
   if (b.raise) b.raise(correctionKit(), b);
   else if (sp === 'library') buildLibrary(b);
+  else if (sp === 'museum') return; // legacy pass only: nothing of it went into the planting
   else if (sp === 'conference') buildConference(b);
   else if (sp === 'gym') buildGym(b);
   else if (sp === 'greenhouse') buildGreenhouse(b);
