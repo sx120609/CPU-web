@@ -2552,7 +2552,7 @@ function buildShoreline() {
       if (q.x < -290 && q.z > -30 && q.z < 160) out.push([q.x, q.z, 0.5 + rand() * 0.6, 0.35 + rand() * 0.3]);
     }
     return out;
-  });
+  }, ([x, z]) => !CORR.hard.some((h) => h.p && pip(x - 1.5, z, h.p))); // none along a paved quay
   for (const [x, z, r, h] of boulders) addCyl('granite', x, 0.2, z, r, h, 7);
   if (!CORR.kept('bankWalk')) return;
   // A narrow timber bank walk on Minghu, connected to the mapped pedestrian path.

@@ -4,6 +4,8 @@
 import { LIBRARY, GREEN_COURT, BACK_YARD, LIBRARY_TREES, MUSEUM, raiseLibrary, raiseMuseum } from './library.js';
 import { TEACHING, teachingGround, buildPlanters, plantTeaching } from './teaching.js';
 import { labs } from './labs.js';
+import { lake } from './lake.js';
+import { river } from './river.js';
 
 // ---- road surfaces ----
 // Most lanes are pale concrete without a centre line; 济群路, 龙眠大道, 福英路, 格致路 and the pool loop stay asphalt.
@@ -34,7 +36,7 @@ const PLAZA_PITS = [[-246, -6], [-240, -2], [-234, 2], [-251, 0], [-245, 5], [-2
 
 export default {
   id: 'centre',
-  clear: [...GEZHI_WOODS, NORTH_BED, ...labs.clear],
+  clear: [...GEZHI_WOODS, NORTH_BED, ...labs.clear, ...river.clear],
   data(T) {
     const lane = (i, patch) => {
       const r = T.D.r.find((q) => q.ix === i); if (!r || r.col) return; // taken over by the zone it lies in
@@ -52,7 +54,7 @@ export default {
     lane(66, { p: east.p.slice(0, a).concat(LAKE_EAST, east.p.slice(b)), col: '#bdbbb2' });
     lane(58, { col: '#b9b6ac' }); lane(134, { w: 14 }); lane(135, { w: 14 });
 
-    labs.data(T, lane);
+    labs.data(T, lane); lake.data(T); river.data(T);
     for (const [id, patch] of Object.entries(TEACHING)) T.building(+id, patch);
     T.building(548293595, { p: LIBRARY, raise: raiseLibrary }); T.building(548473491, { p: MUSEUM, raise: raiseMuseum });
     T.addLanduse({ k: 'parking', p: T.rectPoly(...CAR_ROWS[0], ...CAR_ROWS.slice(1)) });
@@ -67,7 +69,7 @@ export default {
     T.bridge([259, -241], { W: 16, walk: false, flare: 0, sw: 0, road: 'bridgeConcrete', fascia: 'concrete' });
   },
   ground: [
-    ...teachingGround, ...labs.ground,
+    ...teachingGround, ...labs.ground, ...lake.ground, ...river.ground,
     ...GEZHI_WOODS.map((p) => ({ p, fill: '#4f6a3e', tex: 'grass' })),
     ...[BACK_YARD, CAR_PARK, [[-166, -90], [-127, -66], [-127, -50], [-178, -82]]].map((p) => ({ p, fill: '#b9b6ac', hard: true })), { p: GREEN_COURT, fill: '#6f8f4c', tex: 'grass' },
     { at: 'road', draw(g, P) { // the car park is concrete too; bays along both sides
@@ -82,9 +84,9 @@ export default {
     { at: 'road', line: alongGezhi(8), w: 4.6, fill: '#5f7d42', tex: 'grass', edge: ['#c4c1b8', 0.25] },
     { at: 'road', line: alongGezhi(21.5), w: 1.6, fill: '#bdb8ac', hard: true },
   ],
-  build(K) { buildPlanters(K); labs.build(K); },
+  build(K) { buildPlanters(K); labs.build(K); lake.build(K); },
   plant(G) {
-    plantTeaching(G); labs.plant(G);
+    plantTeaching(G); labs.plant(G); lake.plant(G); river.plant(G);
     G.area('library', (A) => {
       for (const [x, z] of LIBRARY_TREES) A.put('camphor', x, z, 0.5);
       for (const [x, z] of PLAZA_PITS) A.put('camphor', x, z, 0.55);
