@@ -42,13 +42,13 @@ test('duplicate parts and ordering do not change dorm identity', () => {
   assert.deepEqual(dormSummary([]), { count: 0, numbers: [], codes: [] });
 });
 
-test('G11 uses its own mapped outline rather than a graduate phase-four photo model',()=>{
-  const mapped=data.b.find(b=>b.id===553917100);
+test('G11 is its own measured building, not a graduate phase-four photo model, and has seven storeys',()=>{
   const buildings=Array.from(model.BLD).filter(b=>b.name==='文德苑');
-  assert.equal(buildings.length,1);
-  assert.equal(buildings[0].osm,mapped.id);
-  assert.deepEqual(JSON.parse(JSON.stringify(buildings[0].p)),mapped.p);
-  assert.equal(buildings[0].src,'osm');
+  assert.equal(buildings.length,1);const b=buildings[0];
+  assert.equal(b.osm,553917100);
+  assert.equal(b.cls.fl,7);
+  assert.equal(b.parts.length,2,'slab and wing');
+  assert.equal(b.src,'sat');
 });
 
 test('natatorium roof and parapet use the announced 14.8 m height, not the former 16.6 m', () => {
