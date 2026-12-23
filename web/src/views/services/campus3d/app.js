@@ -911,7 +911,12 @@ function facadeRelief(mat, hTex, uvPerM) {
 }
 const RELIEF_U = { value: QUALITY === 'low' ? 0 : 1 };
 function plainMat(color, o = {}) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0 }, o)); }
-function baseAO(mat) {
+// Materials wrapped here were meant to darken towards the ground, but the season patch gave them all one program key and
+// the look was tuned with the shading landing where it did. SHADED keeps exactly that, now that the keys are right.
+function baseAO(mat) { return mat; }
+const SHADED = ['trim:white', 'trim:grey', 'trim:dark', 'villaRoof', 'membrane', ...(QUALITY !== 'low' ? [] : ['equip', 'museumGlass', 'gold', 'garden',
+  'redPlant', 'adminGlass', 'white', 'dark', 'poolBlue', 'cactus', 'redcol', 'terracotta', 'solar', 'siteFence', 'poolWater', 'tile', 'bridgeRoad', 'wood', 'curb', 'paint'])];
+function footShade(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 4.5, vWY));');
@@ -4205,7 +4210,9 @@ const SEASON_U = { uSnow: { value: 0 }, uGrass: { value: new THREE.Color('#4c7c3
 function seasonPatch(mat) {
   if (!mat || !mat.isMeshStandardMaterial || mat.userData.seasonPatched) return;
   mat.userData.seasonPatched = true;
-  const prev = mat.onBeforeCompile;
+  // taken before the patch: three's default key is the source of onBeforeCompile, which is this same wrapper for
+  // every material afterwards, and materials with different shaders would share whichever compiled first
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
     sh.uniforms.uSnow = SEASON_U.uSnow;
@@ -4228,8 +4235,7 @@ function seasonPatch(mat) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95), sk);
       }`);
   };
-  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
-  mat.customProgramCacheKey = () => key() + '|snow';
+  mat.customProgramCacheKey = () => key + '|snow';
 }
 let CLOUDS = null;
 function buildClouds() {
@@ -4366,6 +4372,7 @@ function applyTime() {
 let envSeason = '';
 function tuneEnv() {
   const shiny = new Set([MAT.glassClear, MAT.glassRoof, MAT.solar, MAT.metal, MAT.gold, MAT.greenhouse, MAT.poolWater]);
+  for (const m of [...SHADED.map((k) => MAT[k]), QUALITY === 'low' && waterSimple.material]) if (m && !m.userData.seasonPatched) footShade(m);
   scene.traverse((o) => {
     if (!o.material) return;
     for (const m of [].concat(o.material)) {
