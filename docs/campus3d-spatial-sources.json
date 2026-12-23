@@ -230,7 +230,7 @@
     "No photogrammetric model or surveyed footprint was obtained.",
     "Clinical total-height value comes from a project notice, not an as-built survey.",
     "Chemical model height and animal-center floor count remain estimates.",
-    "The temporary facilities shown in 2025 imagery may not remain in October 2026.",
+    "The temporary facilities shown in 2025 imagery are gone in the imagery measured in December 2026 and were removed from the scene.",
     "Published floor areas constrain scale but do not prove identical footprints on every storey."
   ],
   "roadAndDormChecks": {
@@ -3194,6 +3194,80 @@
       "Actual heights, row count, column spacing, internal rooms, entrances and accessible routes remain unverified. Glazing is decorative, not a traversable entrance declaration.",
       "The March 2026 photograph confirms visible features then; it is not proof that the entire stadium is unchanged in October 2026.",
       "Supplier page https://jsbkmjg.com/news/4_114 was found but could not be fetched. Its indexed 3000 m² claim is not used as a measured canopy area."
+    ]
+  },
+  "northZoneSatellite2026": {
+    "checkedOn": "2026-12-23",
+    "status": "plan_measured_heights_estimated",
+    "method": "Satellite measurement 2026-12: outlines read by eye off georeferenced tiles kept outside the repository. Acquisition date of the tiles is unknown.",
+    "data": ["web/src/views/services/campus3d/corrections/north.js", "web/src/views/services/campus3d/corrections/xueyuan.js", "web/src/views/services/campus3d/corrections/northSites.js", "web/src/views/services/campus3d/corrections/northGarden.js"],
+    "accuracyMeters": { "groundSurfacesAndWater": 1.5, "collegeLaboratoryBuilding": 3 },
+    "replaces": ["Minghu shoreline and island", "college laboratory building, plaza and ponds", "north wood between Yaoyuan Road and Yushu Road", "north gate road", "botanical garden pond, greenhouse plan and plots"],
+    "facades": "Slotted white walls, banded pods on columns, finned atrium fronts and roof plant of the college laboratory building follow the aerial photographs already used for this model.",
+    "estimated": ["all heights", "tower crane size and jib direction", "columns, piers and gatehouses of the north gate", "crops on the plots", "bays and planting inside the greenhouse"],
+    "deliberateOffset": "The western tower crane stands 24 m south of its place in the imagery, clear of the fictional roller coaster."
+  },
+  "eastZoneCorrections": {
+    "source": "satellite measurement 2026-12",
+    "checkedOn": "2026-12-23",
+    "module": "web/src/views/services/campus3d/corrections/east.js, eastDorms.js; graduateResidences.js (GRADUATE_PARTS)",
+    "accuracy": "Outlines and ground surfaces read off zoom-18 tiles to about 1.5 m. Roofs lean with their height, so ground positions carry that extra offset.",
+    "measured": [
+      "Student dorms A-G as bars 8.5-15 m deep; the former outlines traced roof and shadow together",
+      "文正苑6、7号楼 as two straight slabs, a one-storey hall, a stair and a low wing; replaces the curved envelope of graduateResidenceMassing",
+      "博爱路 north of z -243 back on its mapped line, the perimeter road, cross lanes and east gate",
+      "Basketball and violet courts, car park, service yard, storage compound",
+      "游泳馆 outline, loop road, parking, buildings beside 以仁路",
+      "一食堂 and 二食堂 outlines, roof plant and tree-grid plaza",
+      "Outlines of 综合门诊楼, 后勤保卫楼 and the unnamed 医学楼"
+    ],
+    "estimated": [
+      "All building heights and floor counts not listed elsewhere, above all sheds (3.4-4.4 m), the halls between the high dorms and the two-floor annexes of 文思苑",
+      "Facades: balcony frames, stair towers and slab ends follow single site photos and are repeated on their dorm groups",
+      "Species, number and size of the new trees",
+      "Course of the east fence south of z 235"
+    ],
+    "photosOverImagery": [
+      "文德苑 keeps its mapped outline and seven floors: the imagery reads as a ring block with a court, which is not confirmed by a photo or notice",
+      "The roof of 游泳馆 keeps its collectors and open white frames: an aerial photo taken after opening shows them, the older imagery does not"
+    ],
+    "deviationsForTheFictionalCoaster": [
+      "The east fence runs about 5 m further east than read for z 235..418 and joins the former line there"
+    ]
+  },
+  "centreSatelliteMeasurement": {
+    "retrievedOn": "2026-12-23",
+    "source": "Satellite measurement 2026-12: map screenshots of the campus registered to the OSM frame, about 0.54 m per pixel. The images are kept outside the repository and are not embedded.",
+    "estimatedAccuracyMeters": "1.5-3 for outlines; roof displacement not removed",
+    "code": [
+      "corrections/centre.js",
+      "corrections/library.js",
+      "corrections/teaching.js",
+      "corrections/labs.js",
+      "corrections/lake.js",
+      "corrections/river.js"
+    ],
+    "measured": [
+      "Lane surfaces and widths campus-wide, 博学路 bridge at (259,-241), two carriageways and planted median of 格致路.",
+      "Library and museum outlines, roof levels, back yard, car park and terrace.",
+      "Teaching buildings A, B, D, E with two courts each, 求真楼 as a front block and a lower rear one, forecourt paving, grove south of 求知楼.",
+      "化学楼, 分析楼, 理学楼, the covered way between them, 药学/中药/生命科学楼, 综合研发楼, 经管文楼, 实训楼, their yards and car parks.",
+      "Research area: access road, car park on the site of the former temporary facilities, yards, 库房, 同位素楼, planting.",
+      "镜湖: west terrace, south bay with its narrow walk, south island, north pier. Stream banks and riverside woods."
+    ],
+    "estimatedOnly": [
+      "All heights and storeys not named by another entry.",
+      "Rows of parked cars, planters, benches, rails and canopy posts.",
+      "Tree species and positions inside a wood."
+    ],
+    "keptFromPhotos": [
+      "求真楼 portico, statue, red planters and covered links",
+      "stair towers with glazed tops",
+      "library colonnade, steps and roof lettering",
+      "museum lettering wall"
+    ],
+    "limits": [
+      "Ground under tree canopy and in building shadow is not visible; nothing was removed only because it is hidden."
     ]
   }
 }

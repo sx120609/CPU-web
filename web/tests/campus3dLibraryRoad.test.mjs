@@ -20,13 +20,14 @@ const ctx=vm.createContext({
   MAT:{stoneWarm:{},'roof:light':{}},plainMat:()=>({}),baseAO:x=>x,
   // Roof clutter and lettering do not affect eye-level wall crossings; ground
   // walls, portico, terraces, columns, flags and rock geometry execute unchanged.
-  roofClutter(){},addSign(){},FLAGS:[],LIB_PLAZA:{},LIB_TREES:[],STEP_SURF:[],
+  roofClutter(){},addSign(){},mkCanvas:()=>({getContext:()=>({fillRect(){}})}),canvasTex:()=>({repeat:{set(){}}}),FLAGS:[],LIB_PLAZA:{},LIB_TREES:[],STEP_SURF:[],
 });
 vm.runInContext([
   source.slice(source.indexOf('const D ='),source.indexOf('const stage =')),
   source.slice(source.indexOf('class GB {'),source.indexOf('function textCanvas(')),
-  fn('framedUpper'),fn('addGeo'),fn('addDisc'),fn('buildLibrary'),
-  'const library=BLD.find(b=>b.name==="图书馆"); buildLibrary(library);',
+  fn('framedUpper'),fn('addGeo'),fn('addDisc'),
+  source.slice(source.indexOf('const correctionKit ='),source.indexOf('function buildCorrections(')),
+  'const addFenceRect=0,inCoasterWay=0,boardwalk=0,pavilion=0,roadBridge=0,groundAt=0,inWater=0; const library=BLD.find(b=>b.name==="图书馆"); library.raise(correctionKit(),library);',
 ].join('\n'),ctx);
 const model=vm.runInContext('({D,BUFS,WSEG,sampleAt,cumLen})',ctx);
 const oldManual=[[-278,245],[-250,200],[-206,154],[-194.5,141],[-186,114],[-172.4,60.6],[-160,20],[-140,0],[-108,-36],[-89,-58],[-66,-84]];

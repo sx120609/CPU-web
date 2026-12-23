@@ -240,7 +240,7 @@ export function createCoaster(ctx) {
         const k = j * 3, dx = x - C.pos[k], dy = y - C.pos[k + 1], dz = z - C.pos[k + 2]; if (dx * dx + dy * dy + dz * dz > 16) continue;
         if (Math.abs(dx * T[k] + dy * T[k + 1] + dz * T[k + 2]) > 0.7) continue;
         const side = Math.abs(dx * R[k] + dy * R[k + 1] + dz * R[k + 2]), up = dx * V[k] + dy * V[k + 1] + dz * V[k + 2], own = Math.min(Math.abs(j - i), n - Math.abs(j - i)) * ds < 9;
-        if (own ? side < 1.1 + r && up > -0.38 - r && up < 2.6 + r : side < 1.6 + r && up > -1.4 - r && up < 3 + r) return true;
+        if (own ? side < 1.1 + r && up > -0.38 - r && up < 2.6 + r : side < (up > 0.3 - r ? 2.05 : 1.6) + r && up > -1.4 - r && up < 3 + r) return true;
       }
     }
     return false;
@@ -387,7 +387,7 @@ export function createCoaster(ctx) {
 
   // ---- lift hill fittings, left out of the lake's reflection ----
   if (liftB > liftA) {
-    const rows = rowsOf(liftA, liftB), walk = rowsOf(Math.min(liftB, liftA + Math.round(4 / ds)), liftB), W0 = 1.34, W1 = 2.06, WY = -0.34, up = (p, h) => [p[0], p[1] + h, p[2]], later = [];
+    const rows = rowsOf(liftA, liftB), walk = rowsOf(Math.min(liftB, liftA + Math.round(4 / ds)), liftB), W0 = 1.34, W1 = 2.18, WY = -0.34, up = (p, h) => [p[0], p[1] + h, p[2]], later = [];
     B.paint('#4a4f55', 0, 0.6); ribbon(rows, [-0.13, -0.13], [0.13, -0.13]); ribbon(rows, [0.13, -0.13], [0.13, -0.24]); ribbon(rows, [-0.13, -0.24], [-0.13, -0.13]); ribbon(rows, [0.13, -0.24], [-0.13, -0.24]);
     if (!low) later.push(() => {
       // chain links, then the ratchet the anti-rollback pawls drop into

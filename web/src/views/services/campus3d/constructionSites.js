@@ -6,7 +6,7 @@ export const GRADUATE_PHASE_FIVE = Object.freeze({
   referenceArea: GRADUATE5_REFERENCE_AREA,
   center: GRADUATE5_REFERENCE_AREA.reduce((a,p)=>[a[0]+p[0]/4,a[1]+p[1]/4],[0,0]),
   viewFrom: [143, -751],
-  description: '位于北门西侧林地的独立建设项目。学校 2025 年试桩通知附图标出了施工区域，2026 年在建项目清单仍列有该项目。招标规划为地上 19 层、地下 1 层，约 59.80 米；这些不是当前施工高度。选中后的地面虚线仅表示通知附图的参考范围，现状结构与围挡边界尚待核实。',
+  description: '位于北门西侧林地的独立建设项目。学校 2025 年试桩通知附图标出了施工区域，2026 年在建项目清单仍列有该项目。招标规划为地上 19 层、地下 1 层，约 59.80 米；这些不是当前施工高度。场景里的围挡、基坑底板、塔吊和板房按 2026 年 12 月核对的卫星影像摆放，高度为估算；影像拍摄日期不详，进度以学校公告为准。选中后的地面虚线是通知附图的参考范围，与影像中的围挡并不完全重合。',
   sources: [
     { title:'施工区域通知附图（2025-04-30）',url:'https://jjc.cpu.edu.cn/61/db/c494a221659/page.htm' },
     { title:'学校在建项目清单',url:'https://jjc.cpu.edu.cn/507/list.htm' },
