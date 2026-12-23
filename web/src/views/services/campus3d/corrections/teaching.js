@@ -1,9 +1,11 @@
 // 教学楼 A-E on satellite imagery (December 2026): two courts each instead of one, and 求真楼 as a front block with a
 // lower hall towards the river. Faces and heights come from the photos r38, r21, r20 and r23. The builder in app.js only
 // feeds the first tree planting now.
-import { greyBrick, libPane, teachBody, teachBand, teachSlots, teachGrid } from './facades-centre.js';
+import { greyBrick, libPane, teachBody, teachBand, teachSlots } from './facades-centre.js';
 import { hedge } from './square.js';
-import { skin, turned, leaf } from './shapes.js';
+import { turned, leaf } from './shapes.js';
+import { LAKE, lakeEnd } from './lakeEnds.js';
+import { teacherStatue } from './statue.js';
 
 // Rectangles in a building's own frame, metres: u from corner o along dir, v to the side `side` of it.
 const point = ([x, z], [ux, uz], side) => (u, v) => [x + ux * u - uz * side * v, z + uz * u + ux * side * v];
@@ -19,7 +21,7 @@ const outline = (r, u, v) => r(0, u, 0, v);
 export const TEACHING = {
   553656896: { p: outline(a, 90, 46.4), raise: (K, q) => raiseCourt(K, q, { pt: ptA, U: 90, V: 46.4, wide: [0, 13, 33.4, 46.4] }), parts: block([a(0, 90, 0, 13), a(0, 90, 33.4, 46.4), a(0, 13, 13, 33.4), a(77, 90, 13, 33.4), a(36, 50, 13, 33.4)], { courts: [a(13, 36, 13, 33.4), a(50, 77, 13, 33.4)] }) },
   553656895: { p: [...b(0, 98, 0, 44.4).slice(0, 3), ...b(0, 14.4, 44.4, 57.8).slice(1)], raise: (K, q) => raiseCourt(K, q, { pt: ptB, U: 92, V: 44.4, V2: 57.8, letter: 'B', wide: [0, 11, 31.4, 44.4], tower: [5.4, 37.4] }), parts: block([b(0, 92, 0, 11), b(28, 92, 31.4, 44.4), b(0, 14.4, 11, 44.4), b(78, 92, 11, 31.4), b(42, 54, 11, 31.4), b(0, 14.4, 44.4, 57.8)], { courts: [b(14.4, 42, 11, 31.4), b(54, 78, 11, 31.4)], low: [[b(14.4, 28, 33, 43), 8]], roof: ['roof:light', 'roof:mid', 'roof:light', 'roof:light', 'roof:light'] }) },
-  553656893: { p: [...d(0, 100, 0, 47).slice(0, 3), ...d(0, 14.6, 47, 60).slice(1)], raise: (K, q) => raiseCourt(K, q, { pt: ptD, U: 94, V: 47, V2: 60, letter: 'D', wide: [0, 13, 34, 47], tower: [6.8, 41] }), parts: block([d(0, 94, 0, 13), d(14.6, 94, 34, 47), d(0, 14.6, 13, 47), d(81, 94, 13, 34), d(41, 55, 13, 34), d(0, 14.6, 47, 60)], { courts: [d(14.6, 41, 13, 34), d(55, 81, 13, 34)], roof: Array(5).fill('roof:light') }) },
+  553656893: { p: [...d(0, 100, 0, 47).slice(0, 3), ...d(0, 14.6, 47, 60).slice(1)], raise: (K, q) => raiseCourt(K, q, { pt: ptD, U: 94, V: 47, V2: 60, letter: 'D', wide: [0, 13, 34, 47], tower: [6.8, 41] }), parts: block([d(0, 94, 0, 13), d(28, 94, 34, 47), d(0, 14.6, 13, 47), d(81, 94, 13, 34), d(41, 55, 13, 34), d(0, 14.6, 47, 60)], { courts: [d(14.6, 41, 13, 34), d(55, 81, 13, 34)], low: [[d(14.6, 28, 40, 47), 8]], roof: Array(5).fill('roof:light') }) },
   553656894: { raise: (K, q) => raiseCourt(K, q, { pt: ptE, U: 87.5, V: 50, wide: [6, 19, 37, 50] }), p: [...e(0, 23.4, 0, 6).slice(0, 2), ...e(23.4, 87.5, 6, 50).slice(0, 3), e(0, 1, 0, 50)[3]], parts: block([[...e(0, 23.4, 0, 6).slice(0, 2), ...e(23.4, 87.5, 6, 19).slice(0, 3), e(0, 23.4, 0, 19)[3]], e(0, 87.5, 37, 50), e(0, 14, 19, 37), e(74, 87.5, 19, 37), e(33, 46, 19, 37)], { courts: [e(14, 33, 19, 37)], bare: [e(46, 74, 19, 37)] }) },
   553656892: { p: [[-91, 85], [-76, 93.5], [-75.5, 101], [-62.7, 110], [-71, 124.5], [-85, 113.5], [-91.7, 120], [-107.5, 110.3]], placed: true, raise: (K, q) => raiseHall(K, q),
     front: [[-91, 85], [-76, 93.5], [-91.7, 120], [-107.5, 110.3]] },
@@ -28,32 +30,39 @@ export const TEACHING = {
 const H = 20, BAND = 1.3; // five storeys of 4 m and the brick band above them, level on all five blocks (r38)
 
 // 求知, 求实, 求新, 求同: wings round two courts. `wide` are the edges of the two wings across the block; 求实 and 求新 also have the
-// white grid on the lake side and, on the river side, two stair towers with a leaning brick volume between them.
+// white grid on the lake side (lakeEnds.js) and, on the river side, two stair towers with a leaning brick volume between them.
 function raiseCourt(K, q, { pt, U, V, V2, letter, wide, tower }) {
   const { addBox, addWalls, addCap, addParapet, addFaces, addSign, addPrism, insetPoly, obb, roofClutter, recWall } = K;
   const brick = greyBrick(K), body = teachBody(K), band = teachBand(K), slots = teachSlots(K), pane = libPane(K), o = pt(0, 0), i = pt(1, 0), j = pt(0, 1);
   const ux = i[0] - o[0], uz = i[1] - o[1], vx = j[0] - o[0], vz = j[1] - o[1], ang = Math.atan2(uz, ux), hi = !K.low, parts = q.parts, toC = letter ? 1 : -1;
   const box = (key, u0, u1, v0, v1, y, h, cap) => { const [x, z] = pt((u0 + u1) / 2, (v0 + v1) / 2); addBox(key, x, y, z, u1 - u0, v1 - v0, h, ang, cap); };
   const P3 = (u, v, y) => { const [x, z] = pt(u, v); return [x, y, z]; };
-  const g1 = V2 * 0.8, c1 = V2 * 0.915, cut = letter && [[g1 + 0.3, 19.2], [c1, 19.2], [c1, 12.4]]; // corner cut out of the lake gable, [v, y]
-  parts.forEach((p, k) => {
+  const lake = LAKE[letter];
+  parts.forEach((part, k) => {
+    if (lake && k === 5) return; // the open corner towards 求真楼
+    const p = lake && k === 2 ? [pt(0, wide[1]), pt(lake.W, wide[1]), pt(lake.W, lake.cols[5]), pt(0, lake.cols[5])] : part;
     addFaces(p, { long: body, top: slots }, 0, H, { topH: 4, pick(e, layer, key) {
       const f = e.nx * ux + e.nz * uz, s = e.nx * vx + e.nz * vz;
-      if (cut && k === 5 && f < 0 && Math.abs(f) > 0.8) return null; // drawn with its opening below
+      if (lake && f < -0.8 && (k === 0 || k === 2)) return null; // the gable, drawn in lakeEnds.js
+      if (lake && k === 2 && s * toC > 0.8) return brick;
       if (Math.abs(f) > 0.8) return f > 0 && e.len < 16 || letter && f < 0 && k !== 3 && k !== 4 ? brick : key; // blank gables, and the lake side under its grid
       return layer === 'top' && letter && s * toC > 0.8 && e.len > 25 ? band : key;
     } });
     addWalls('plinth', insetPoly(p, -0.04), 0, 0.5);
-    addCap(parts.roof?.[k] || 'roof:dark', p, H); addParapet(brick, p, H, BAND, 0.3); roofClutter(p, H, k < 2 ? 3 : 1);
+    addCap(parts.roof?.[k] || 'roof:dark', p, H); addParapet(brick, p, H, lake && k === 1 ? 2 : BAND, 0.3); // the wing beside 求真楼 stands a little higher than the rest (r38, s43)
+    roofClutter(p, H, k < 2 ? 3 : 1);
   });
   // One white canopy on posts above the parapet, along the court and, on the wing beside 求真楼, along the outer face with slats behind.
-  const canopy = (v, s, u0, u1, slats) => {
-    box('trim:white', u0, u1, Math.min(v, v + s * 1.9), Math.max(v, v + s * 1.9), 22.2, 0.28, 'trim:white'); const p = [pt(u0, v), pt(u1, v), pt(u1, v + s * 1.9), pt(u0, v + s * 1.9)]; addCap('trim:white', p, 22.2, true);
-    for (let u = u0 + 1; u < u1; u += hi ? 6.15 : 12.3) box('trim:white', u - 0.2, u + 0.2, v + Math.min(s * 0.4, s * 0.8), v + Math.max(s * 0.4, s * 0.8), H, 2.2);
-    if (slats) for (let u = u0 + 0.8; u < u1; u += hi ? 1.9 : 3.8) box('trim:white', u - 0.09, u + 0.09, v + Math.min(s * 1.9, s * 5.4), v + Math.max(s * 1.9, s * 5.4), 22.2, 0.2);
+  const canopy = (v, s, u0, u1, y = 22.2) => {
+    box('trim:white', u0, u1, Math.min(v, v + s * 1.9), Math.max(v, v + s * 1.9), y, 0.28, 'trim:white'); const p = [pt(u0, v), pt(u1, v), pt(u1, v + s * 1.9), pt(u0, v + s * 1.9)]; addCap('trim:white', p, y, true);
   };
+  const posts = (v, s, u0, u1, y = 22.2) => { for (let u = u0 + 1; u < u1; u += hi ? 6.15 : 12.3) box('trim:white', u - 0.2, u + 0.2, v + Math.min(s * 0.4, s * 0.8), v + Math.max(s * 0.4, s * 0.8), H, y - H); };
   const [v0, v1, v2, v3] = wide, lo = parts[2][1] && 15;
-  canopy(v1, -1, lo, U - 14, false); canopy(v2, 1, lo, U - 14, false); if (letter) canopy(v3 + 0.25, -1, 30, U - 1, true); else canopy(v0 - 0.25, 1, 26, U - 1, false);
+  for (const [v, s] of [[v1, -1], [v2, 1]]) { canopy(v, s, lo, U - 14); posts(v, s, lo, U - 14); }
+  if (letter) { // the outer one hangs 1.3 m out over the face, slats run back from it over the roof (r21, r38), and the gable rises to meet it
+    canopy(v3 + 1.3, -1, 28, U, 25.3); posts(v3 + 0.25, -1, 34, U, 25.3); for (let u = 35; u < U; u += hi ? 1.2 : 3.8) box('trim:white', u - 0.09, u + 0.09, v3 - 3.6, v3 - 0.6, 25.4, 0.1);
+    box(brick, U - 0.3, U, tower[1] + 3.3, v3, H, 5.3);
+  } else { canopy(v0 - 0.25, 1, 26, U - 1); posts(v0 - 0.25, 1, 26, U - 1); }
   for (const court of parts.courts) {
     const oc = obb(court); addCap('garden', insetPoly(court, 0.6), 0.03);
     addBox('deck', oc.cx, 0.02, oc.cz, oc.L - 1.2, 2.6, 0.04, oc.ang); addBox('deck', oc.cx, 0.02, oc.cz, 2.6, oc.W - 1.2, 0.04, oc.ang);
@@ -63,18 +72,7 @@ function raiseCourt(K, q, { pt, U, V, V2, letter, wide, tower }) {
   q.area = parts.reduce((sum, p) => sum + Math.abs(K.pArea(p)), 0); q.h = 23;
   if (!letter) return;
 
-  // ---- lake side: the white grid in its brick border, a dark triangle cut out of the corner next to 求真楼 ----
-  const g0 = V2 * 0.185; box(teachGrid(K), -0.12, 0, g0, g1, 1, 17.8);
-  for (const v of [g0, g1]) box('trim:white', -0.3, 0, v - 0.15, v + 0.15, 1, 17.8);
-  { // the gable round the opening, and the opening itself: brick on the back and the sides, a white edge down the slope
-    const B = K.buf(brick), W = K.buf('trim:white'), C = K.buf('trim:grey'), at = (u) => ([v, y]) => [...P3(u, v, y), v / 32, y / 16], [p, q, r] = cut, vs = Math.min(V, V2), ve = Math.max(V, V2), deep = 1.5, wall = (...s) => B.quadO(...s.map(at(0)), -ux, 0, -uz);
-    wall([vs, 0], [ve, 0], [ve, 12.4], [vs, 12.4]); wall([vs, 12.4], [p[0], 12.4], [p[0], H], [vs, H]); wall([c1, 12.4], [ve, 12.4], [ve, H], [c1, H]); wall([p[0], 19.2], [c1, 19.2], [c1, H], [p[0], H]); wall([p[0], 12.4], r, p, p);
-    const b3 = cut.map(at(deep)); B.quadO(b3[0], b3[1], b3[2], b3[2], -ux, 0, -uz);
-    const side = (Q, a, b, n) => { const f = at(0), g = at(deep), t = ([x, y, z, m, l], k) => [x, y, z, m + k, l]; Q.quadO(t(f(a), 0), t(f(b), 0), t(g(b), deep / 32), t(g(a), deep / 32), ...n); };
-    side(B, q, r, [-vx, 0, -vz]); side(C, p, q, [0, -1, 0]); side(B, p, r, [vx, 0.9, vz]);
-    W.quadO(...[p, r, [r[0], r[1] - 0.4], [p[0], p[1] - 0.4]].map(at(-0.08)), -ux, 0, -uz);
-  }
-  { const [x, z] = pt(-0.1, V2 * 0.09); addBox(pane, x, 16, z, 0.12, 1.5, 1.5, ang); }
+  lakeEnd(K, letter, pt, V2, box);
 
   // ---- river side ----
   const top = H + BAND + 0.1, cap = 5.4, half = 3.25;
@@ -108,7 +106,7 @@ function raiseHall(K, q) {
   const rect = (f0, f1, s0, s1) => [ptC(f0, s0), ptC(f1, s0), ptC(f1, s1), ptC(f0, s1)], half = 15.4, h = 21.3, W = half * 2;
   // ---- the brick block ----
   const block = q.front; addWalls(brick, block, 0, h); addWalls('plinth', insetPoly(block, -0.05), 0, 0.5); addCap('roof:dark', block, h - 0.9); addWalls(brick, insetPoly(block, 0.35), h - 0.9, h, undefined, true); addCap('trim:grey', block, h, false, [insetPoly(block, 0.35)]); roofClutter(block, h - 0.9, 4);
-  const at = (t) => -half + W * t, group = (t0, t1, piers, y, hh = 2.2) => { box(pane, 0, 0.07, at(t0), at(t1), y, hh); for (const p of piers) box('white', 0, 0.22, at(p) - 0.2, at(p) + 0.2, y - 0.25, hh + 0.35); for (const f of hi ? [1 / 3, 2 / 3] : []) box('trim:white', 0.05, 0.12, at(t0), at(t1), y + hh * f - 0.05, 0.1); };
+  const at = (t) => -half + W * t, group = (t0, t1, piers, y, hh = 2.2) => { box(pane, 0, 0.07, at(t0), at(t1), y, hh); for (const p of piers) box('white', 0, 0.22, at(p) - 0.2, at(p) + 0.2, y - 0.25, hh + 0.35); const e = [t0, ...piers, t1]; for (let k = 1; k < e.length; k++) { const m = (at(e[k - 1]) + at(e[k])) / 2; box('trim:white', 0.05, 0.13, m - 0.05, m + 0.05, y, hh); } for (const f of hi ? [1 / 3, 2 / 3] : []) box('trim:white', 0.05, 0.12, at(t0), at(t1), y + hh * f - 0.05, 0.1); };
   for (const y of [16.5, 12.6, 8.7, 4.8]) { group(0.124, 0.263, [0.193], y); group(0.734, 0.876, [0.805], y); if (y > 12) group(0.38, 0.615, [0.458, 0.537], y); }
   box('white', 0, 0.05, at(0.38), at(0.615), 14.8, 1.7); for (const p of [0.458, 0.537]) box('white', 0, 0.22, at(p) - 0.2, at(p) + 0.2, 12.4, 4.2);
   for (const t of [0.378, 0.617]) box('dark', 0, 0.03, at(t) - 0.05, at(t) + 0.05, 16, h - 16);
@@ -132,32 +130,28 @@ function raiseHall(K, q) {
   // behind it: glazing with a white rail below, the black screen over the doors, brick panels at the sides
   const g = 17.4;
   box(pane, g, g + 0.08, -HS + 0.5, HS - 0.5, fl, 3.1); box('white', g, g + 0.2, -HS + 0.5, -4.1, fl + 3.2, 1.1); box('white', g, g + 0.2, 4.1, HS - 0.5, fl + 3.2, 1.1);
+  // the wall over the side windows is painted white, the windows themselves are small panes in a white grid (r21)
+  for (const s of [-1, 1]) { const m = s * (4.1 + HS - 0.5) / 2, w = (HS - 0.5 - 4.1) / 2; box('white', g, g + 0.1, m - w, m + w, fl + 4.3, beam - 1.35 - fl - 4.3); for (const t of [-1, -1 / 3, 1 / 3, 1]) box('trim:white', g + 0.06, g + 0.16, m + t * w - 0.05, m + t * w + 0.05, fl, 3.2); for (const y of [0.05, 1.1, 2.2]) box('trim:white', g + 0.06, g + 0.15, m - w, m + w, fl + y, 0.1); }
   for (const s of [-3.4, 3.4]) { box('stone', g, g + 0.3, s - 0.55, s + 0.55, fl, 4); box(pane, g, g + 0.12, s - 0.55, s + 0.55, fl + 4.1, 3); }
   for (const s of [-2.75, 2.75]) box('white', g, g + 0.4, s - 0.14, s + 0.14, fl, 3.4); box('white', g, g + 0.4, -2.9, 2.9, fl + 3.4, 0.22);
   box('dark', g + 0.05, g + 0.55, -2.9, 2.9, fl + 3.75, 4.8); for (const s of [-1.15, 0, 1.15]) box('metal', g + 0.08, g + 0.14, s - 0.04, s + 0.04, fl, 2.5);
 
   // ---- open galleries to 求实楼 and 求新楼: three floors and a roof, set back from the front ----
   for (const [s0, s1] of [[-half - 18.3, -half + 0.3], [half - 0.3, half + 13]]) {
-    const L = s1 - s0, mid = (s0 + s1) / 2, f0 = -9.6, f1 = -4.4;
+    // From 求真楼 outwards: a wide bay with one brick panel in it, a slatted screen, a brick pier and a narrow bay (r38).
+    const f0 = -9.6, f1 = -4.4, L = s1 - s0, c = s0 < 0 ? s1 : s0, o = s0 < 0 ? -1 : 1, along = (key, f, g, t0, t1, y, hh) => box(key, f, g, Math.min(c + o * t0, c + o * t1), Math.max(c + o * t0, c + o * t1), y, hh);
     for (const y of [3.7, 7.7, 11.7, 16.3]) { box('concrete', f0, f1, s0, s1, y, 0.35, y > 16 ? 'roof:dark' : 'deck'); addCap('trim:white', rect(f0, f1, s0, s1), y, true); }
-    for (const f of [f0, f1 - 0.25]) { box(brick, f, f + 0.25, s0, s1, 16.3, 1.5); for (const y of [4.05, 8.05, 12.05]) for (const t of [-0.26, 0.26]) box(brick, f, f + 0.25, mid + L * t - L * 0.2, mid + L * t + L * 0.2, y, 1.1); for (const y of [4.75, 8.75, 12.75]) box('metal', f + 0.1, f + 0.16, s0, s1, y + 0.45, 0.06); }
-    for (const t of [-0.5, 0, 0.5]) for (const f of [f0, f1 - 0.8]) box(brick, f, f + 0.8, mid + t * (L - 1.4) - 0.45, mid + t * (L - 1.4) + 0.45, 0, 16.3);
+    for (const f of [f0, f1 - 0.25]) {
+      box(brick, f, f + 0.25, s0, s1, 16.3, 1.5);
+      for (const y of [4.05, 8.05, 12.05]) { along(brick, f, f + 0.25, 1, 7.8, y, 1.35); along(brick, f, f + 0.25, 11.3, L, y, 1.35); along('concrete', f - 0.03, f + 0.28, 1, 7.8, y - 0.02, 0.14); for (const h of hi ? [0.6, 1.1] : [1.1]) along('metal', f + 0.1, f + 0.16, 0, 11.3, y + h, 0.05); }
+    }
+    for (const y of [4.05, 8.05, 12.05]) for (let h = 0.2; h < 3.5; h += hi ? 0.36 : 1) along('trim:grey', f1 - 0.16, f1 - 0.06, 8.8, 10.2, y + h, hi ? 0.1 : 0.3);
+    for (const f of [f0, f1 - 0.8]) { along(brick, f, f + 0.8, 10.2, 11.3, 0, 16.3); along(brick, f, f + 0.8, L - 0.9, L, 0, 16.3); }
   }
 
   // ---- statue on the axis, looking at the river ----
   {
-    const [x, z] = STATUE, S = 'stoneWarm', sx = FA[1], sz = -FA[0]; addBox('granite', x, 0, z, 1.75, 1.75, 0.28, ang);
-    // A bearded man in a flat cap and a long robe, hands joined before him under wide hanging sleeves; 2.8 m on a 1 m block, off r21.
-    const T = K.mat('statueStone', '#cdc1ad', { roughness: 0.9 }), y = 1.3, folds = (n, k) => (t, i) => 1 + k * Math.sin(t * n + i * 0.35), P = (s, h, f) => [x + sx * s + nx * f, y + h, z + sz * s + nz * f];
-    addBox(T, x, 0.28, z, 1.15, 1.15, 1.02, ang, T);
-    turned(K, T, [x, y, z], FA, [[0, 0.46, 0.42], [0.12, 0.48, 0.44], [0.3, 0.44, 0.4], [0.37, 0.34, 0.3], [0.8, 0.34, 0.28], [1.25, 0.36, 0.28], [1.7, 0.42, 0.29], [1.98, 0.47, 0.27], [2.12, 0.42, 0.24], [2.22, 0.25, 0.18], [2.32, 0.12, 0.12], [2.35, 0, 0]], hi ? 28 : 12, folds(9, 0.03));
-    turned(K, T, P(0, 2.24, 0.03), FA, [[0, 0.1, 0.1], [0.07, 0.13, 0.14], [0.2, 0.175, 0.185], [0.33, 0.18, 0.195], [0.35, 0.2, 0.215], [0.42, 0.2, 0.215], [0.44, 0.16, 0.175], [0.53, 0.14, 0.15], [0.56, 0, 0]], hi ? 18 : 9);
-    turned(K, T, P(0, 1.95, 0.17), FA, [[0, 0, 0], [0.12, 0.055, 0.035], [0.28, 0.105, 0.07], [0.42, 0.12, 0.075], [0.48, 0, 0]], hi ? 12 : 6);
-    for (const s of [-1, 1]) {
-      turned(K, T, P(s * 0.31, 0.74, 0.1), FA, [[0, 0.09, 0.14], [0.05, 0.16, 0.22], [0.45, 0.175, 0.24], [0.85, 0.17, 0.22], [1.15, 0.14, 0.17], [1.3, 0, 0]], hi ? 16 : 8, folds(6, 0.05));
-      const arm = [[0.4, 1.46, 0.1, 0.01, 0.01], [0.37, 1.46, 0.16, 0.1, 0.16], [0.27, 1.47, 0.28, 0.12, 0.27], [0.13, 1.52, 0.36, 0.1, 0.27], [0.03, 1.56, 0.39, 0.07, 0.12], [0, 1.56, 0.39, 0.01, 0.01]], n = hi ? 12 : 6; // side, height, forward, half width, half depth
-      skin(K, T, arm.map(([a, h, f, w, d], i) => { const p = arm[Math.max(0, i - 1)], q = arm[Math.min(arm.length - 1, i + 1)], da = q[0] - p[0], df = q[2] - p[2], l = Math.hypot(da, df) || 1; return Array.from({ length: n }, (_, j) => { const t = j / n * Math.PI * 2, c = Math.cos(t) * w; return P(s * (a + df / l * c), h + Math.sin(t) * d - Math.max(0, d - 0.1), f - da / l * c); }); }));
-    }
+    teacherStatue(K, STATUE, FA);
   }
   q.h = h + 0.5; q.signed = true;
 }
