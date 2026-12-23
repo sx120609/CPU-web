@@ -1006,7 +1006,7 @@ function roofTex(base, joint, seed) {
   return canvasTex(c);
 }
 function initMaterials() {
-  for (const k of Object.keys(FAC)) Object.defineProperty(MAT,'f:'+k,{configurable:true,enumerable:true,get(){const material=facadeMat(k);Object.defineProperty(MAT,'f:'+k,{value:material,enumerable:true});return material;}});
+  for (const k of Object.keys(FAC)) Object.defineProperty(MAT,'f:'+k,{configurable:true,enumerable:true,get(){const material=seeded('facade '+k,()=>facadeMat(k));Object.defineProperty(MAT,'f:'+k,{value:material,enumerable:true});return material;}});
   const rt = roofTex('#ffffff', 'rgba(0,0,0,.12)', 11);
   MAT['roof:light'] = plainMat('#b3b2ad', { map: rt, roughness: 0.95 });
   MAT['roof:dark'] = plainMat('#5c6064', { map: rt, roughness: 0.9 });
@@ -4691,6 +4691,9 @@ function flushBuffers() {
     mesh.userData.owner = Int32Array.from(B.o);
     scene.add(mesh); PICKABLE.push(mesh);
   }
+  // Facade textures are drawn on first use, just above. They used to spend 177856 draws of the shared stream here, in an
+  // order that followed the buildings; each now has its own seed and the stream moves on by the old count.
+  RAND = RAND + Math.imul(177856, 0x6D2B79F5) | 0;
   scene.add(SIGNS);
 }
 
