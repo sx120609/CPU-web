@@ -2442,10 +2442,10 @@ function buildFlags() {
   const star = (cx, cy, r, rot) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? r * 0.382 : r; g.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2); } g.closePath(); g.fill(); };
   star(50, 50, 30, 0); for (const [x, y] of [[100, 20], [120, 40], [120, 70], [100, 90]]) star(x, y, 10, Math.atan2(50 - y, 50 - x) + Math.PI / 2);
   const tex = canvasTex(c, true, false);
-  const geo = new THREE.PlaneGeometry(4.8, 3.2, 24, 8); geo.translate(2.4, 0, 0);
+  const geo = new THREE.PlaneGeometry(2.9, 1.93, 20, 6); geo.translate(1.45, 0, 0);
   const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.8 });
-  mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fx = position.x / 4.8; transformed.z += sin(position.x * 1.6 - uTime * 6.0) * 0.32 * fx + sin(position.x * 3.1 - uTime * 9.0 + position.y) * 0.08 * fx; transformed.y -= fx * fx * 0.25;'); };
-  for (const f of FLAGS) { const m2 = new THREE.Mesh(geo, mat); m2.position.set(f.x, f.top - 1.6, f.z); m2.rotation.y = -f.ang + Math.PI * 0.85; m2.castShadow = true; scene.add(m2); }
+  mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fx = position.x / 2.9; transformed.z += sin(position.x * 2.4 - uTime * 6.0) * 0.2 * fx + sin(position.x * 4.6 - uTime * 9.0 + position.y) * 0.05 * fx; transformed.y -= fx * fx * 0.18;'); };
+  for (const f of FLAGS) { const m2 = new THREE.Mesh(geo, mat); m2.position.set(f.x, f.top - 1.0, f.z); m2.rotation.y = -f.ang + Math.PI * 0.85; m2.castShadow = true; scene.add(m2); }
 }
 function addGeo(key, geo) {
   const B = buf(key); B.cur = OWNER;
@@ -5040,7 +5040,7 @@ function mapNames() {
   pt('警务室', 'life', 330, -82, 6, '校园警务室 · 文枢苑与文昌苑之间');
   pt('樱花大道', 'scenic', 318, -505, 4, '河畔樱花步道');
   pt('旧馆', 'sport', 150, 590, 10, '体育场西看台');
-  pt('1936广场', 'scenic', LIB_PLAZA.x, LIB_PLAZA.z, 3, '图书馆前广场', { major: true, desc: '图书馆正前方的大广场，以建校的 1936 年命名。大方格石材铺装，西侧临草坪处立有一根国旗旗杆，裙楼前一排方形树池，临湖一侧有景观石。' });
+  pt('1936广场', 'scenic', LIB_PLAZA.x, LIB_PLAZA.z, 3, '图书馆前广场', { major: true, desc: '图书馆正前方的大广场，以建校的 1936 年命名。大方格石材铺装，临湖一侧、正对图书馆大台阶处立着国旗旗杆，旁边有一块景观石，台阶两侧各有两排方形树池。' });
   const lib = BLD.findIndex((b) => b.name === '图书馆');
   if (lib >= 0) pt('药大文创', 'life', BLD[lib].c[0] - 16, BLD[lib].c[1] + 4, 6, '图书馆二楼', { bld: [lib], desc: '药大文创位于图书馆二楼。' });
 }
