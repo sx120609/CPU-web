@@ -42,15 +42,13 @@ test('duplicate parts and ordering do not change dorm identity', () => {
   assert.deepEqual(dormSummary([]), { count: 0, numbers: [], codes: [] });
 });
 
-test('G11 is a ring round its own court rather than a graduate phase-four photo model',()=>{
+test('G11 uses its own mapped outline rather than a graduate phase-four photo model',()=>{
   const mapped=data.b.find(b=>b.id===553917100);
   const buildings=Array.from(model.BLD).filter(b=>b.name==='文德苑');
   assert.equal(buildings.length,1);
   assert.equal(buildings[0].osm,mapped.id);
-  const { p, src, plan } = buildings[0], inside = ([x, z], q) => q.reduce((r, a, i) => { const b = q[(i + 1) % q.length]; return (a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0] ? !r : r; }, false);
-  assert.equal(src,'sat');
-  assert.ok(plan.court.every(q=>inside(q,p)),'court lies within the block');
-  assert.ok(inside([418,-368],plan.court)&&inside([418,-368],mapped.p),'still on the mapped plot');
+  assert.deepEqual(JSON.parse(JSON.stringify(buildings[0].p)),mapped.p);
+  assert.equal(buildings[0].src,'osm');
 });
 
 test('natatorium roof and parapet use the announced 14.8 m height, not the former 16.6 m', () => {

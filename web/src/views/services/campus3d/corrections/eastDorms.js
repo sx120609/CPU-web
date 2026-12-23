@@ -69,7 +69,6 @@ export const STRIPED = [
   ['文思苑9号楼', 553917104, { bars: [[351, -327.5, 406.5, -312.5]], annex: [[348.5, -319.5], [364, -319.5], [364, -303.3], [348.5, -303.3]] }],
   ['文思苑10号楼', 553917109, { bars: [[425.5, -327, 481, -313.5]], annex: [[480, -326], [492.8, -326], [505.5, -310.5], [505.5, -302.3], [494.2, -302.3], [481, -318]] }],
 ];
-export const WENDE = { osm: 553917100, p: [[393, -387], [436, -387], [446, -377], [446, -361], [439, -359], [439, -350], [398, -350], [378, -367], [384, -374]], court: [[398, -374], [434, -374], [437, -370], [437, -361], [405, -361], [394, -370]] };
 
 const area = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 const box4 = ([x0, z0, x1, z1]) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -95,7 +94,6 @@ export function dormData(T) {
     const slabs = d.bars.map(frame), [x0, z0, x1] = d.bars[0], tower = [x1 - 3.4, z0, x1 + 2.6, z0 + 6.2], parts = d.bars.map(box4).concat(d.annex ? [d.annex] : [], [box4(tower)]);
     T.building(osm, { p: hull(parts.flat()), parts, src: 'sat', raise: stripedDorm, plan: { slabs, annex: d.annex, tower, x0 } });
   }
-  T.building(WENDE.osm, { p: WENDE.p, src: 'sat', raise: courtDorm, plan: { court: WENDE.court } });
 }
 
 function tileMats(K) {
@@ -188,16 +186,4 @@ function stripedDorm(K, b) {
   { const p = box4(tower); banded(p, h + 2.7, fl); K.addCap('roof:light', p, h + 2.7); K.addParapet('trim:white', p, h + 1.9, 1.1, 0.3); door(K, tower[2] - 1.9, tower[1]); }
   if (annex) { const p = annex, y = 2 * fh; banded(p, y, 2); K.addCap('roof:dark', p, y); K.addParapet('trim:white', p, y, 0.5, 0.3); }
   b.h = h + 3; b.area = b.parts.slice(0, -1).reduce((a, p) => a + Math.abs(area(p)), 0);
-}
-
-// 文德苑: a ring of rooms round a closed court.
-function courtDorm(K, b) {
-  const { fl, fh } = b.cls, { court } = b.plan, h = fl * fh, inner = K.insetPoly(court, 0.22);
-  K.addWalls('f:dormStripe', b.p, 0, h); K.addWalls('f:dormStripe', court, 0, h, undefined, true); K.addWalls('plinth', K.insetPoly(b.p, -0.05), 0, 0.65);
-  for (let f = 1; f <= fl; f++) { K.addWalls('trim:white', K.insetPoly(b.p, -0.22), f * fh - 0.75, f * fh); K.addWalls('trim:white', inner, f * fh - 0.75, f * fh, undefined, true); }
-  K.addCap('roof:dark', b.p, h, false, [court]); K.addParapet('trim:white', b.p, h, 0.9, 0.3); K.addWalls('trim:white', court, h, h + 0.9); K.addCap('garden', K.insetPoly(court, 1.4), 0.03);
-  for (const [x, z] of [[415, -383.4], [441.6, -369], [420, -355.6], [391.4, -365.6]]) K.addBox('equip', x, h, z, 4.6, 3, 1.9, x < 400 ? 0.7 : 0);
-  const e = K.edgeFacing(b.p, 418, -330, 9), a = Math.atan2(e.dz, e.dx);
-  K.addBox('f:ribbonGlass', e.mx + e.nx * 0.1, 0.12, e.mz + e.nz * 0.1, 5, 0.14, 2.8, a); K.addBox('trim:white', e.mx + e.nx * 1.5, 3.2, e.mz + e.nz * 1.5, 7, 3, 0.3, a);
-  b.h = h + 1.9; b.area = Math.abs(area(b.p)) - Math.abs(area(court));
 }
