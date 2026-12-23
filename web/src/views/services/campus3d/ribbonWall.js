@@ -15,17 +15,18 @@ export function createRibbonWall(ctx) {
     g.fillStyle = 'rgba(143,153,156,.3)'; for (let i = 0; i < 4; i++) { g.fillRect(i * 64, 0, 1, 128); g.fillRect(0, i * 32, 256, 1); }
     MAT[key] = plainMat(color, { map: canvasTex(c), roughness: 0.62 }); return key;
   };
-  // Eight bays by two storeys, `h` metres of glass high. Rooms are lit in runs of three to five bays.
+  // Eight bays by two storeys, `h` metres of glass high. Each storey has one lit run, plus now and then a single bay;
+  // the wall shifts the tile from floor to floor so that the runs do not stack up.
   const glassMat = ({ glass, mull, bw, transom, lit, blank, blankColor }, h) => {
     const key = `rw:glass:${glass.join()}${mull}${bw}${transom}${lit}${blank}${blankColor}`; if (MAT[key]) return key;
     const s = low ? 0.5 : 1, c = mkCanvas(512 * s, 256 * s), e = mkCanvas(256, 128), g = c.getContext('2d'), n = e.getContext('2d'), rn = mulberry(seedOf(key)), px = 64 / bw, py = 128 / h; g.scale(s, s); n.scale(0.5, 0.5);
     n.fillStyle = '#000'; n.fillRect(0, 0, 512, 256);
     const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), dim = (hex, k) => `rgb(${rgb(hex).map((v) => Math.min(255, v * k) | 0)})`;
     for (let f = 0; f < 2; f++) {
-      let room = 0, on = false, tone = '';
+      const first = Math.floor(rn() * 8), run = Math.max(1, Math.round(8 * lit * (0.8 + rn() * 0.5))), single = rn() < 0.6 ? (first + run + 1 + Math.floor(rn() * 3)) % 8 : -1;
       for (let b = 0; b < 8; b++) {
         const x = b * 64, y = f * 128, solid = blank && b % blank === blank - 1;
-        if (!room--) { room = 2 + Math.floor(rn() * 3); on = rn() < lit; tone = ['#ffe9b0', '#fff0cc', '#ffdf9e'][Math.floor(rn() * 3)]; }
+        const on = lit > 0 && ((b - first + 8) % 8 < run || b === single), tone = b === single ? '#ffdf9e' : f ? '#ffe9b0' : '#fff0cc';
         if (solid) { g.fillStyle = blankColor; g.fillRect(x, y, 64, 128); continue; }
         const k = 0.94 + rn() * 0.12, gr = g.createLinearGradient(0, y, 0, y + 128); gr.addColorStop(0, dim(glass[1], k)); gr.addColorStop(1, dim(glass[0], k)); g.fillStyle = gr; g.fillRect(x, y, 64, 128);
         const blind = rn() < 0.13; if (blind) { g.fillStyle = 'rgba(212,214,208,.62)'; g.fillRect(x, y, 64, 128 * (0.22 + rn() * 0.2)); }
@@ -94,7 +95,7 @@ export function createRibbonWall(ctx) {
     const nrm = Array.from({ length: m }, (_, i) => { const a = p[i], b = p[next(i)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l * s, -(b[0] - a[0]) / l * s]; });
     const area = (a, b, c) => Math.hypot((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
     const quad = (B, a, b, c, d, nx, ny, nz) => { if (area(a, b, c) > 1e-5 && area(a, c, d) > 1e-5) B.quadO(a, b, c, d, nx, ny, nz); };
-    const strip = (key, q, ya, yb, U, va, vb, back = 1) => { const B = buf(key); for (let i = 0; i < m; i++) { const a = q[i], b = q[next(i)]; quad(B, [a[0], ya, a[1], cum[i] * U, va], [b[0], ya, b[1], cum[i + 1] * U, va], [b[0], yb, b[1], cum[i + 1] * U, vb], [a[0], yb, a[1], cum[i] * U, vb], nrm[i][0] * back, 0, nrm[i][1] * back); } };
+    const strip = (key, q, ya, yb, U, va, vb, back = 1, u0 = 0) => { const B = buf(key); for (let i = 0; i < m; i++) { const a = q[i], b = q[next(i)]; quad(B, [a[0], ya, a[1], cum[i] * U + u0, va], [b[0], ya, b[1], cum[i + 1] * U + u0, va], [b[0], yb, b[1], cum[i + 1] * U + u0, vb], [a[0], yb, a[1], cum[i] * U + u0, vb], nrm[i][0] * back, 0, nrm[i][1] * back); } };
     const ledge = (key, q, r, y, up) => { const B = buf(key); for (let i = 0; i < m; i++) { const a = q[i], b = q[next(i)], c = r[next(i)], d = r[i]; quad(B, [a[0], y, a[1], cum[i] / 4.8, 0], [b[0], y, b[1], cum[i + 1] / 4.8, 0], [c[0], y, c[1], cum[i + 1] / 4.8, 0.05], [d[0], y, d[1], cum[i] / 4.8, 0.05], 0, up, 0); } };
     const panel = panelMat(o.panel), glassKey = (h) => glassMat(o, h), band = (ya, yb) => { if (yb - ya > 0.02) strip(panel, p, ya, yb, 1 / TILE[0], ya / TILE[1], yb / TILE[1]); };
     const lipLine = !low && o.lip > 0 && shift(p, o.lip, o.closed, s), finLine = !low && o.fin > 0 && shift(p, o.fin, o.closed, s);
@@ -107,7 +108,7 @@ export function createRibbonWall(ctx) {
       if (!f && o.ground === 'open') { from = next1 - o.head; ledge(panel, p, inner, from, -1); continue; }
       const sill = !f && o.ground === 'glass' ? y + 0.25 : y + o.sill, head = next1 - o.head;
       band(from, sill); ledge(panel, p, inner, sill, 1); ledge(panel, p, inner, head, -1); ends(sill, head);
-      { const v = (f % 2) / 2; strip(glassKey(head - sill), inner, sill, head, scale(o.bw * 8) , v + 0.004, v + 0.496); }
+      { const v = (f % 2) / 2; strip(glassKey(head - sill), inner, sill, head, scale(o.bw * 8), v + 0.004, v + 0.496, 1, o.blank ? 0 : (f * 5 + (f >> 1) * 2) % 8 / 8); }
       if (lipLine) { ledge(panel, lipLine, p, sill, 1); strip(panel, lipLine, sill - 0.07, sill, 1 / TILE[0], 0.01, 0.03); ledge(panel, lipLine, p, sill - 0.07, -1); }
       if (finLine) { const g = head - o.finDrop, r = o.finDrop ? inner : p; ledge(panel, finLine, r, g + 0.07, 1); strip(panel, finLine, g, g + 0.07, 1 / TILE[0], 0.01, 0.03); ledge(panel, finLine, r, g, -1); }
       from = head;
