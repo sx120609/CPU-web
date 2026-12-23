@@ -4598,10 +4598,20 @@ function paintTreeShade() {
   for (const t of TREES) { const r = SPECIES[t.type].rx * t.s * 0.7; sg.beginPath(); sg.arc(t.x, t.z, r, 0, 7); sg.fill(); }
   spreadShade(g, sh, k, s * 1.6, 0.5); g.getImageData(0, 0, 1, 1); // see paintGround
 }
+// A level rectangle with an opening for every ground entry marked `cut`; positions, normals and uv as before.
+function openGround(geo) {
+  const rings = HARD_GROUND.filter((q) => q.cut).map((q) => q.p); if (!rings.length) return geo;
+  geo.computeBoundingBox(); const { min, max } = geo.boundingBox, y = min.y, w = max.x - min.x, d = max.z - min.z, V = (p) => new THREE.Vector2(p[0], p[1]);
+  const outer = [[min.x, min.z], [max.x, min.z], [max.x, max.z], [min.x, max.z]].map(V), holes = rings.map((r) => (pArea(r) > 0 === pArea([[0, 0], [1, 0], [1, 1]]) > 0 ? r.slice().reverse() : r).map(V)), pts = [...outer, ...holes.flat()], idx = [];
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(outer, holes)) { const [p, q, r] = [pts[a], pts[b], pts[c]], n = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); if (Math.abs(n) > 1e-3) idx.push(a, ...(n > 0 ? [c, b] : [b, c])); }
+  const out = new THREE.BufferGeometry(); geo.dispose();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap((p) => [p.x, y, p.y]), 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(pts.flatMap(() => [0, 1, 0]), 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(pts.flatMap((p) => [(p.x - min.x) / w, 1 - (p.y - min.z) / d]), 2)); out.setIndex(idx); return out;
+}
 function buildGround() {
   const tex = new THREE.CanvasTexture(GROUND.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAXANI;
   tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
-  const geo = new THREE.PlaneGeometry(REGW, REGH); geo.rotateX(-Math.PI / 2); geo.translate(REG.x0 + REGW / 2, 0, REG.z0 + REGH / 2);
+  let geo = new THREE.PlaneGeometry(REGW, REGH); geo.rotateX(-Math.PI / 2); geo.translate(REG.x0 + REGW / 2, 0, REG.z0 + REGH / 2); geo = openGround(geo);
   const det = canvasTex(noiseCanvas(256, 16, 3, 33, 0, 255), false);
   const courtMask=canvasTex(courtMaskCanvas(),false,false);CLEANUP.push(()=>courtMask.dispose());
   const near = (() => {
@@ -4669,13 +4679,13 @@ function buildGround() {
   { const ot = new THREE.CanvasTexture(OUTER.canvas); ot.colorSpace = THREE.SRGBColorSpace; ot.anisotropy = MAXANI;
     const og2 = new THREE.PlaneGeometry(OREG.x1 - OREG.x0, OREG.z1 - OREG.z0); og2.rotateX(-Math.PI / 2); og2.translate((OREG.x0 + OREG.x1) / 2, -0.12, (OREG.z0 + OREG.z1) / 2);
     const om = groundMat.clone(); om.map = ot; om.onBeforeCompile = groundMat.onBeforeCompile; om.customProgramCacheKey = groundMat.customProgramCacheKey;
-    const o2 = new THREE.Mesh(og2, om); o2.receiveShadow = true; scene.add(o2); }
+    const o2 = new THREE.Mesh(openGround(og2), om); o2.receiveShadow = true; scene.add(o2); }
   const og = new THREE.PlaneGeometry(36000, 36000); og.rotateX(-Math.PI / 2);
   const oc = mkCanvas(1024, 1024), octx = oc.getContext('2d'); octx.fillStyle = '#8f9671'; octx.fillRect(0, 0, 1024, 1024);
   for (let i = 0; i < 700; i++) { octx.save(); octx.translate(rand() * 1024, rand() * 1024); octx.rotate(-0.58 + rr(-0.15, 0.15)); octx.globalAlpha = 0.55; octx.fillStyle = pick(['#9d9d80', '#aba58f', '#8f9a72', '#a5a291', '#86926a', '#b4af9f', '#7f8c62', '#b9b6a8', '#c2beb2']); octx.fillRect(-rr(8, 30), -rr(6, 26), rr(16, 60), rr(12, 52)); octx.restore(); }
   octx.globalAlpha = 0.5; octx.globalCompositeOperation = 'soft-light'; octx.drawImage(noiseCanvas(256, 4, 4, 12, 40, 220), 0, 0, 1024, 1024);
   const ot = canvasTex(oc); ot.repeat.set(9, 9);
-  const outer = new THREE.Mesh(og, new THREE.MeshStandardMaterial({ map: ot, roughness: 1 }));
+  const outer = new THREE.Mesh(openGround(og), new THREE.MeshStandardMaterial({ map: ot, roughness: 1 }));
   outer.position.y = -0.4; scene.add(outer);
 }
 function buildWater() {

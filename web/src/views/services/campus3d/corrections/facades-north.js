@@ -50,9 +50,11 @@ export const panel = (K) => tile(K, 'xy:panel', '#e2e7e5', 256, 256, (g, W, H, r
   g.fillStyle = 'rgba(98,108,112,.4)'; for (let x = 0; x < W; x += 64) g.fillRect(x, 0, 1.4, H); for (const y of [0, 85, 170]) g.fillRect(0, y, W, 1.2);
 }, { roughness: 0.62, wall: true });
 // Flat roofs around the plant, and the pod terraces with a dark joint every 3 m (12 x 12 m to the tile).
-export const terrace = (K) => tile(K, 'xy:terrace', '#7a7879', 512, 512, (g, W, H, rn) => {
+export const terrace = (K) => tile(K, 'xy:terrace', '#6f6c6b', 512, 512, (g, W, H, rn) => {
   for (let i = 0; i < 4; i++) { const v = 238 + rn() * 17 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i * 128, 0, 128, H); }
-  stains(g, W, H, rn, 46, 0.12); g.fillStyle = 'rgba(26,22,24,.6)'; for (let x = 0; x < W; x += 128) g.fillRect(x, 0, 4, H); g.fillStyle = 'rgba(26,22,24,.28)'; g.fillRect(0, 250, W, 2);
+  // dried puddles along the sheets, rust and dust
+  for (let i = 0; i < 90; i++) { const x = Math.floor(rn() * 4) * 128 + rn() * 90, y = rn() * H, h = 20 + rn() * 120; g.fillStyle = `rgba(${['44,38,36', '96,70,52', '255,250,244'][Math.floor(rn() * 3)]},${0.03 + rn() * 0.09})`; for (const o of [0, -H]) g.fillRect(x, y + o, 8 + rn() * 34, h); }
+  g.fillStyle = 'rgba(26,22,24,.6)'; for (let x = 0; x < W; x += 128) g.fillRect(x, 0, 4, H); g.fillStyle = 'rgba(26,22,24,.28)'; g.fillRect(0, 250, W, 2);
 }, { roughness: 0.95 });
 // Blue glass of the northern atrium: a pale seam every 1.1 m and one across at 60 % of the slope. One tile is 4.4 m wide.
 export const sawGlass = (K) => tile(K, 'xy:saw', '#ffffff', 256, 256, (g, W, H, rn) => {
