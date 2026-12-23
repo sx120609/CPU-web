@@ -5,8 +5,8 @@
   "scope": "All model buildings and source roads, plus footpaths, waters and sports areas. No category is marked complete by unit-test success.",
   "counts": {
     "modelBuildings": 138,
-    "roads": 196,
-    "footpaths": 95,
+    "roads": 194,
+    "footpaths": 98,
     "waters": 16,
     "sports": 35
   },
@@ -4469,7 +4469,7 @@
       "key": "road-64",
       "name": "博思路",
       "type": "service",
-      "vertices": 14,
+      "vertices": 13,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4493,7 +4493,7 @@
       "key": "road-67",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 4,
+      "vertices": 6,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4501,7 +4501,7 @@
       "key": "road-68",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 6,
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4509,28 +4509,12 @@
       "key": "road-69",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 6,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-70",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 4,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-71",
-      "name": "(未命名)",
-      "type": "service",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
-      "key": "road-72",
+      "key": "road-70",
       "name": "博学路",
       "type": "service",
       "vertices": 8,
@@ -4538,7 +4522,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-73",
+      "key": "road-71",
       "name": "精业路",
       "type": "unclassified",
       "vertices": 8,
@@ -4546,7 +4530,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-74",
+      "key": "road-72",
       "name": "(未命名)",
       "type": "service",
       "vertices": 5,
@@ -4554,7 +4538,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-75",
+      "key": "road-73",
       "name": "(未命名)",
       "type": "service",
       "vertices": 3,
@@ -4562,7 +4546,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-76",
+      "key": "road-74",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 9,
@@ -4570,10 +4554,26 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-77",
+      "key": "road-75",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 7,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-76",
+      "name": "(未命名)",
+      "type": "residential",
+      "vertices": 3,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-77",
+      "name": "(未命名)",
+      "type": "residential",
+      "vertices": 5,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4589,7 +4589,7 @@
       "key": "road-79",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 5,
+      "vertices": 3,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4597,7 +4597,7 @@
       "key": "road-80",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 3,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4605,7 +4605,7 @@
       "key": "road-81",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 3,
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4621,7 +4621,7 @@
       "key": "road-83",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 4,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4629,7 +4629,7 @@
       "key": "road-84",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 3,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4637,14 +4637,14 @@
       "key": "road-85",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 3,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-86",
       "name": "(未命名)",
-      "type": "residential",
+      "type": "service",
       "vertices": 3,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
@@ -4652,23 +4652,23 @@
     {
       "key": "road-87",
       "name": "(未命名)",
-      "type": "residential",
-      "vertices": 3,
+      "type": "service",
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-88",
       "name": "(未命名)",
-      "type": "service",
-      "vertices": 3,
+      "type": "residential",
+      "vertices": 6,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-89",
       "name": "(未命名)",
-      "type": "service",
+      "type": "residential",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
@@ -4677,7 +4677,7 @@
       "key": "road-90",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 6,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4685,7 +4685,7 @@
       "key": "road-91",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4693,7 +4693,7 @@
       "key": "road-92",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4701,28 +4701,12 @@
       "key": "road-93",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 4,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-94",
-      "name": "(未命名)",
-      "type": "residential",
-      "vertices": 4,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-95",
-      "name": "(未命名)",
-      "type": "residential",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
-      "key": "road-96",
+      "key": "road-94",
       "name": "(未命名)",
       "type": "service",
       "vertices": 12,
@@ -4730,7 +4714,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-97",
+      "key": "road-95",
       "name": "(未命名)",
       "type": "service",
       "vertices": 3,
@@ -4738,10 +4722,26 @@
       "currentAccessVerified": false
     },
     {
+      "key": "road-96",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 16,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-97",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
       "key": "road-98",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 14,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4749,7 +4749,7 @@
       "key": "road-99",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 2,
+      "vertices": 10,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4764,15 +4764,15 @@
     {
       "key": "road-101",
       "name": "(未命名)",
-      "type": "service",
-      "vertices": 10,
+      "type": "residential",
+      "vertices": 7,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-102",
       "name": "(未命名)",
-      "type": "service",
+      "type": "residential",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
@@ -4781,7 +4781,7 @@
       "key": "road-103",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 7,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4789,7 +4789,7 @@
       "key": "road-104",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 7,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4805,7 +4805,7 @@
       "key": "road-106",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 7,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4813,7 +4813,7 @@
       "key": "road-107",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 12,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4829,7 +4829,7 @@
       "key": "road-109",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 12,
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4845,7 +4845,7 @@
       "key": "road-111",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 4,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4861,7 +4861,7 @@
       "key": "road-113",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 10,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4869,7 +4869,7 @@
       "key": "road-114",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 6,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4877,7 +4877,7 @@
       "key": "road-115",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 10,
+      "vertices": 7,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4885,7 +4885,7 @@
       "key": "road-116",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 6,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4901,7 +4901,7 @@
       "key": "road-118",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 2,
+      "vertices": 11,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4909,7 +4909,7 @@
       "key": "road-119",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 7,
+      "vertices": 3,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4917,7 +4917,7 @@
       "key": "road-120",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 11,
+      "vertices": 19,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -4933,28 +4933,12 @@
       "key": "road-122",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 19,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-123",
-      "name": "(未命名)",
-      "type": "residential",
-      "vertices": 3,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-124",
-      "name": "(未命名)",
-      "type": "residential",
       "vertices": 24,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
-      "key": "road-125",
+      "key": "road-123",
       "name": "福英路",
       "type": "secondary",
       "vertices": 22,
@@ -4962,7 +4946,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-126",
+      "key": "road-124",
       "name": "(未命名)",
       "type": "service",
       "vertices": 5,
@@ -4970,82 +4954,98 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-127",
+      "key": "road-125",
       "name": "以仁路",
       "type": "unclassified",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-126",
+      "name": "以仁路",
+      "type": "unclassified",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-127",
+      "name": "(未命名)",
+      "type": "residential",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-128",
-      "name": "以仁路",
-      "type": "unclassified",
+      "name": "(未命名)",
+      "type": "residential",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-129",
-      "name": "(未命名)",
-      "type": "residential",
+      "name": "博爱路",
+      "type": "unclassified",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-130",
-      "name": "(未命名)",
-      "type": "residential",
+      "name": "博爱路",
+      "type": "unclassified",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-131",
-      "name": "博爱路",
-      "type": "unclassified",
+      "name": "(未命名)",
+      "type": "service",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-132",
-      "name": "博爱路",
-      "type": "unclassified",
+      "name": "(未命名)",
+      "type": "service",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-133",
-      "name": "(未命名)",
-      "type": "service",
+      "name": "博爱路",
+      "type": "unclassified",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-134",
-      "name": "(未命名)",
-      "type": "service",
+      "name": "博爱路",
+      "type": "unclassified",
       "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-135",
-      "name": "博爱路",
-      "type": "unclassified",
-      "vertices": 2,
+      "name": "(未命名)",
+      "type": "residential",
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-136",
-      "name": "博爱路",
-      "type": "unclassified",
-      "vertices": 2,
+      "name": "(未命名)",
+      "type": "residential",
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5053,28 +5053,12 @@
       "key": "road-137",
       "name": "(未命名)",
       "type": "residential",
-      "vertices": 4,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-138",
-      "name": "(未命名)",
-      "type": "residential",
-      "vertices": 4,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-139",
-      "name": "(未命名)",
-      "type": "residential",
       "vertices": 9,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
-      "key": "road-140",
+      "key": "road-138",
       "name": "(未命名)",
       "type": "service",
       "vertices": 6,
@@ -5082,10 +5066,26 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-141",
+      "key": "road-139",
       "name": "(未命名)",
       "type": "service",
       "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-140",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-141",
+      "name": "(未命名)",
+      "type": "unclassified",
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5094,35 +5094,19 @@
       "name": "(未命名)",
       "type": "service",
       "vertices": 2,
-      "spatialSource": "OSM snapshot; date not recorded",
+      "spatialSource": "osm-covered-way-970880295",
       "currentAccessVerified": false
     },
     {
       "key": "road-143",
       "name": "(未命名)",
-      "type": "unclassified",
-      "vertices": 4,
+      "type": "service",
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
       "key": "road-144",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 2,
-      "spatialSource": "osm-covered-way-970880295",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-145",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 2,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-146",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 6,
@@ -5130,10 +5114,26 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-147",
+      "key": "road-145",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-146",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-147",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5157,7 +5157,7 @@
       "key": "road-150",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 2,
+      "vertices": 7,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5165,7 +5165,7 @@
       "key": "road-151",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 4,
+      "vertices": 7,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5173,28 +5173,12 @@
       "key": "road-152",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 7,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-153",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 7,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-154",
-      "name": "(未命名)",
-      "type": "service",
       "vertices": 4,
       "spatialSource": "research-imagery-2025-06-16",
       "currentAccessVerified": false
     },
     {
-      "key": "road-155",
+      "key": "road-153",
       "name": "(未命名)",
       "type": "service",
       "vertices": 5,
@@ -5202,7 +5186,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-156",
+      "key": "road-154",
       "name": "玉树路",
       "type": "tertiary",
       "vertices": 2,
@@ -5210,7 +5194,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-157",
+      "key": "road-155",
       "name": "玉树路",
       "type": "tertiary",
       "vertices": 4,
@@ -5218,23 +5202,23 @@
       "currentAccessVerified": false
     },
     {
+      "key": "road-156",
+      "name": "(未命名)",
+      "type": "residential",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-157",
+      "name": "(未命名)",
+      "type": "residential",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
       "key": "road-158",
-      "name": "(未命名)",
-      "type": "residential",
-      "vertices": 2,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-159",
-      "name": "(未命名)",
-      "type": "residential",
-      "vertices": 2,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-160",
       "name": "(未命名)",
       "type": "service",
       "vertices": 4,
@@ -5242,7 +5226,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-161",
+      "key": "road-159",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 3,
@@ -5250,7 +5234,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-162",
+      "key": "road-160",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 2,
@@ -5258,10 +5242,26 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-163",
+      "key": "road-161",
       "name": "(未命名)",
       "type": "residential",
       "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-162",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 2,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-163",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 14,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5275,22 +5275,6 @@
     },
     {
       "key": "road-165",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 14,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-166",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 2,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-167",
       "name": "格致路",
       "type": "secondary",
       "vertices": 15,
@@ -5298,7 +5282,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-168",
+      "key": "road-166",
       "name": "龙眠大道",
       "type": "primary",
       "vertices": 24,
@@ -5306,7 +5290,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-169",
+      "key": "road-167",
       "name": "龙眠大道",
       "type": "primary",
       "vertices": 23,
@@ -5314,7 +5298,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-170",
+      "key": "road-168",
       "name": "(未命名)",
       "type": "unclassified",
       "vertices": 2,
@@ -5322,7 +5306,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-171",
+      "key": "road-169",
       "name": "修文路",
       "type": "tertiary",
       "vertices": 10,
@@ -5330,9 +5314,25 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-172",
+      "key": "road-170",
       "name": "(未命名)",
       "type": "residential",
+      "vertices": 4,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-171",
+      "name": "(未命名)",
+      "type": "service",
+      "vertices": 5,
+      "spatialSource": "OSM snapshot; date not recorded",
+      "currentAccessVerified": false
+    },
+    {
+      "key": "road-172",
+      "name": "(未命名)",
+      "type": "service",
       "vertices": 4,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
@@ -5341,7 +5341,7 @@
       "key": "road-173",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 5,
+      "vertices": 6,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5349,7 +5349,7 @@
       "key": "road-174",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 4,
+      "vertices": 6,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5357,7 +5357,7 @@
       "key": "road-175",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 6,
+      "vertices": 13,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5365,7 +5365,7 @@
       "key": "road-176",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 6,
+      "vertices": 10,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5373,7 +5373,7 @@
       "key": "road-177",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 13,
+      "vertices": 19,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5381,7 +5381,7 @@
       "key": "road-178",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 10,
+      "vertices": 3,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5389,7 +5389,7 @@
       "key": "road-179",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 18,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5397,7 +5397,7 @@
       "key": "road-180",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 3,
+      "vertices": 2,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
@@ -5421,28 +5421,12 @@
       "key": "road-183",
       "name": "(未命名)",
       "type": "service",
-      "vertices": 2,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-184",
-      "name": "(未命名)",
-      "type": "service",
-      "vertices": 2,
-      "spatialSource": "OSM snapshot; date not recorded",
-      "currentAccessVerified": false
-    },
-    {
-      "key": "road-185",
-      "name": "(未命名)",
-      "type": "service",
       "vertices": 15,
       "spatialSource": "OSM snapshot; date not recorded",
       "currentAccessVerified": false
     },
     {
-      "key": "road-186",
+      "key": "road-184",
       "name": "(未命名)",
       "type": "secondary",
       "vertices": 3,
@@ -5450,7 +5434,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-187",
+      "key": "road-185",
       "name": "(未命名)",
       "type": "tertiary",
       "vertices": 3,
@@ -5458,7 +5442,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-188",
+      "key": "road-186",
       "name": "(未命名)",
       "type": "service",
       "vertices": 9,
@@ -5466,7 +5450,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-189",
+      "key": "road-187",
       "name": "(未命名)",
       "type": "service",
       "vertices": 4,
@@ -5474,7 +5458,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-190",
+      "key": "road-188",
       "name": "(未命名)",
       "type": "service",
       "vertices": 8,
@@ -5482,7 +5466,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-191",
+      "key": "road-189",
       "name": "(未命名)",
       "type": "service",
       "vertices": 6,
@@ -5490,7 +5474,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-192",
+      "key": "road-190",
       "name": "(未命名)",
       "type": "service",
       "vertices": 2,
@@ -5498,7 +5482,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-193",
+      "key": "road-191",
       "name": "(未命名)",
       "type": "service",
       "vertices": 3,
@@ -5506,7 +5490,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-194",
+      "key": "road-192",
       "name": "格致路",
       "type": "secondary",
       "vertices": 17,
@@ -5514,7 +5498,7 @@
       "currentAccessVerified": false
     },
     {
-      "key": "road-195",
+      "key": "road-193",
       "name": "格致路",
       "type": "secondary",
       "vertices": 17,
@@ -5916,79 +5900,79 @@
     {
       "key": "footpath-65",
       "name": null,
-      "vertices": 163,
+      "vertices": 4,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-66",
       "name": null,
-      "vertices": 5,
+      "vertices": 163,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-67",
       "name": null,
-      "vertices": 22,
+      "vertices": 5,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-68",
       "name": null,
-      "vertices": 52,
+      "vertices": 22,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-69",
       "name": null,
-      "vertices": 34,
+      "vertices": 52,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-70",
       "name": null,
-      "vertices": 25,
+      "vertices": 34,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-71",
       "name": null,
-      "vertices": 31,
+      "vertices": 25,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-72",
       "name": null,
-      "vertices": 80,
+      "vertices": 31,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-73",
       "name": null,
-      "vertices": 38,
+      "vertices": 80,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-74",
       "name": null,
-      "vertices": 19,
+      "vertices": 38,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-75",
       "name": null,
-      "vertices": 16,
+      "vertices": 19,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-76",
       "name": null,
-      "vertices": 2,
+      "vertices": 16,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-77",
       "name": null,
-      "vertices": 7,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
@@ -6000,49 +5984,49 @@
     {
       "key": "footpath-79",
       "name": null,
-      "vertices": 6,
+      "vertices": 7,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-80",
       "name": null,
-      "vertices": 61,
+      "vertices": 6,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-81",
       "name": null,
-      "vertices": 39,
+      "vertices": 61,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-82",
       "name": null,
-      "vertices": 24,
+      "vertices": 39,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-83",
       "name": null,
-      "vertices": 6,
+      "vertices": 24,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-84",
       "name": null,
-      "vertices": 9,
+      "vertices": 6,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-85",
       "name": null,
-      "vertices": 3,
+      "vertices": 9,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-86",
       "name": null,
-      "vertices": 2,
+      "vertices": 3,
       "currentAccessVerified": false
     },
     {
@@ -6054,7 +6038,7 @@
     {
       "key": "footpath-88",
       "name": null,
-      "vertices": 7,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
@@ -6066,29 +6050,47 @@
     {
       "key": "footpath-90",
       "name": null,
-      "vertices": 2,
+      "vertices": 4,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-91",
       "name": null,
-      "vertices": 10,
+      "vertices": 6,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-92",
       "name": null,
-      "vertices": 2,
+      "vertices": 8,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-93",
       "name": null,
-      "vertices": 3,
+      "vertices": 2,
       "currentAccessVerified": false
     },
     {
       "key": "footpath-94",
+      "name": null,
+      "vertices": 10,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-95",
+      "name": null,
+      "vertices": 2,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-96",
+      "name": null,
+      "vertices": 3,
+      "currentAccessVerified": false
+    },
+    {
+      "key": "footpath-97",
       "name": null,
       "vertices": 5,
       "currentAccessVerified": false
@@ -6582,7 +6584,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-69",
+      "road": "road-67",
       "roadName": "(未命名)",
       "building": "osm-way-553917306",
       "buildingName": "(未命名)",
@@ -6595,7 +6597,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-83",
+      "road": "road-81",
       "roadName": "(未命名)",
       "building": "osm-way-553917177",
       "buildingName": "文昌苑6号楼",
@@ -6608,7 +6610,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-87",
+      "road": "road-85",
       "roadName": "(未命名)",
       "building": "osm-way-553917163",
       "buildingName": "文枢苑2号楼",
@@ -6621,7 +6623,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-90",
+      "road": "road-88",
       "roadName": "(未命名)",
       "building": "osm-way-553917109",
       "buildingName": "文思苑10号楼",
@@ -6634,7 +6636,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-93",
+      "road": "road-91",
       "roadName": "(未命名)",
       "building": "osm-way-553917133",
       "buildingName": "文思苑3号楼",
@@ -6647,7 +6649,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-94",
+      "road": "road-92",
       "roadName": "(未命名)",
       "building": "osm-way-553917130",
       "buildingName": "文思苑4号楼",
@@ -6660,7 +6662,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-95",
+      "road": "road-93",
       "roadName": "(未命名)",
       "building": "osm-way-553917133",
       "buildingName": "文思苑3号楼",
@@ -6673,20 +6675,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-98",
-      "roadName": "(未命名)",
-      "building": "osm-way-553656877",
-      "buildingName": "综合研发楼",
-      "sampledContacts": 38,
-      "centerlineContacts": 19,
-      "edgeContacts": 19,
-      "groundCenterlineContacts": 19,
-      "candidateKind": "centerline_overlap",
-      "groundMeshEvidence": null,
-      "status": "needs rendered/source inspection"
-    },
-    {
-      "road": "road-144",
+      "road": "road-142",
       "roadName": "(未命名)",
       "building": "osm-way-553656883",
       "buildingName": "安评中心",
@@ -6699,7 +6688,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-145",
+      "road": "road-143",
       "roadName": "(未命名)",
       "building": "osm-way-553656883",
       "buildingName": "安评中心",
@@ -6712,7 +6701,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-168",
+      "road": "road-166",
       "roadName": "龙眠大道",
       "building": "osm-way-857774704",
       "buildingName": "中国药科大学",
@@ -6725,7 +6714,7 @@
       "status": "needs rendered/source inspection"
     },
     {
-      "road": "road-169",
+      "road": "road-167",
       "roadName": "龙眠大道",
       "building": "osm-way-857774704",
       "buildingName": "中国药科大学",
