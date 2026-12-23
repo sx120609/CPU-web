@@ -1,4 +1,4 @@
-// Generated from cpu-jiangning-3d/src/ui.html by tools/export_cpuweb.py. Do not edit by hand.
+// Interface of the three-dimensional campus, built without innerHTML. This file is the source; see docs/campus-3d.md.
 const NS = "http://www.w3.org/2000/svg";
 const COASTER_ICON = "M3 19h9.5a6.5 6.5 0 1 0-6.5-6.5C6 17 11 19 21 19";
 export function buildCampusUI(root, opts) {

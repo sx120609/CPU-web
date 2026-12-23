@@ -51,9 +51,10 @@ export function courtGroups(courts,type,gap=70) {
   return groups.sort((a,b)=>a.z-b.z||a.x-b.x);
 }
 
-export function sportsPlaces(courts) {
+export function sportsPlaces(courts,onCampus=()=>true) {
   const places=[];
   for(const type of ['basketball','tennis','volleyball'])for(const group of courtGroups(courts,type)){
+    if(!onCampus(group.x,group.z))continue;
     const north=group.z<0;
     const name=type==='tennis'?'网球场':type==='volleyball'?'排球场':`篮球场（${north?'北区':group.z<450?'体育场东北侧':'体育场东南侧'}）`;
     const date=type==='volleyball'?SPORTS_SOURCE.volleyballDate:north?SPORTS_SOURCE.northDate:type==='tennis'?SPORTS_SOURCE.stadiumDate:SPORTS_SOURCE.southBasketballDates;

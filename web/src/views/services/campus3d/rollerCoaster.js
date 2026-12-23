@@ -1,4 +1,4 @@
-// 「胶囊飞车」—— a fictional roller coaster over 明湖. Nothing like it exists on the real campus.
+// 「胶囊飞车」—— a fictional roller coaster around the whole campus. Nothing like it exists on the real campus.
 // This module is pure numbers (no three.js): the layout, the banking and the ride physics, so tests can check them.
 //
 // The layout is written the way a coaster engineer reads it: a list of sections, each saying how far the track runs and
