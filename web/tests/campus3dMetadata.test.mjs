@@ -114,7 +114,7 @@ test('satellite-only buildings do not claim OpenStreetMap footprint provenance',
   const h = Array.from(model.BLD).filter(b => b.name.startsWith('文正苑'));
   assert.equal(geometrySource(h), '轮廓：卫星影像近似重建');
   const d = Array.from(model.BLD).filter(b => b.name.startsWith('文澜苑'));
-  assert.equal(geometrySource(d), '轮廓：卫星影像近似重建');
+  assert.equal(geometrySource(d), '轮廓：OpenStreetMap，按卫星影像修正', 'mapped houses whose outline was corrected name both sources');
   const mapped = { src: 'osm' };
   assert.equal(geometrySource([mapped]), '轮廓：OpenStreetMap');
   assert.equal(geometrySource([mapped, h[0]]), '轮廓：OpenStreetMap、卫星影像近似重建');

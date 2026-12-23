@@ -59,3 +59,17 @@ test('each planted area has a seed of its own', () => {
   assert.deepEqual(ab.slice(-b.length), b);
   assert.notDeepEqual(ab.slice(0, 5), b.slice(0, 5));
 });
+
+test('no lamp post stands on a carriageway or in a building', () => {
+  const { run } = sceneContext({ variables: ['HARD_GROUND'] });
+  run('buildBuildings();buildBridges()');
+  const { poles, roads, houses } = run(`({ poles: seatLamps(D.r.flatMap((r) => { const out = [];
+      for (const side of [1, -1]) { const line = offsetLine(r.p, side * (roadW(r) / 2 + 0.9)), cum = cumLen(line); for (let s = 5; s < cum.at(-1); s += 28) { const q = sampleAt(line, cum, s); out.push([q.x, q.z, 0, 6.5]); } }
+      return out; })),
+    roads: D.r.filter((r) => r.t !== 'proposed' && r.t !== 'construction').map((r) => ({ p: r.p, w: roadW(r) / 2 })), houses: BLD.filter((b) => b.cls.special !== 'station').flatMap((b) => solidFootprints(b)) })`);
+  const { segDist, pip } = run('({ segDist, pip })');
+  assert.ok(poles.length > 400, `${poles.length} lamps`);
+  const onRoad = poles.filter(([x, z]) => roads.some((r) => r.p.some((a, i) => i > 0 && segDist(x, z, [...r.p[i - 1], ...a]) < r.w)));
+  assert.deepEqual(plain(onRoad), []);
+  assert.deepEqual(plain(poles.filter(([x, z]) => houses.some((p) => pip(x, z, p)))), []);
+});
