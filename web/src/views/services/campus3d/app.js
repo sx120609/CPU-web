@@ -3715,7 +3715,7 @@ function buildBikes() {
   const lean = new THREE.Euler(0, 0, 0, 'YXZ'), paint = carry(spots, () => pick(cols));
   spots.forEach(([x, z, a], i) => { lean.set(-0.11, -a, 0); _q.setFromEuler(lean); _m4.compose(_v.set(x, groundAt(x,z), z), _q, _s.set(1, 1, 1)); bm.setMatrixAt(i, _m4); bm.setColorAt(i, _c.set(paint[i])); });
   bm.castShadow = false; bm.layers.set(1); scene.add(bm);
-  BIKE_CHUNKS = chunkify(bm, 260, 240, true);
+  BIKE_CHUNKS = chunkify(bm, 180, 240, true);
 }
 function syncParkedBike(k,active) {
   const prop=BIKE_PROPS[k];if(!prop)return;

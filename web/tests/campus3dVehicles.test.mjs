@@ -145,3 +145,18 @@ for(const kind of ['bicycle','car'])test(`a walking actor detours around a ${kin
   })()`);
   assert.equal(result.contacts,0);assert.ok(result.largestOffset>1);assert.ok(result.progress>3,'the actor passes the obstacle rather than vanishing or remaining stuck');
 });
+
+test('a pillar close to a wall cannot push a walker through the wall',()=>{
+  const world=vehicleScene();
+  const crossings=world.run(`(()=>{
+    const X=50,Z=-600;PED_GRID=null;WSEG.push([X-10,Z,X+10,Z,0,4]);
+    for(const dx of [-4,0,4]){const q=rectPoly(X+dx,Z-.85,.5,.5,.2);q.forEach((p,i)=>WSEG.push([...p,...q[(i+1)%4],0,2.2]));}
+    collisionGrids();let through=0;
+    for(let k=0;k<400;k++){
+      WALK.x=X-6+k*.03;WALK.z=Z-2;WALK.y=0;WALK.swim=false;const a=(k%41-20)*.078;
+      for(let i=0;i<40;i++){walkMove(Math.sin(a)*.3,Math.cos(a)*.3);if(WALK.z>Z&&Math.abs(WALK.x-X)<10){through++;break;}}
+    }
+    return through;
+  })()`);
+  assert.equal(crossings,0);
+});
