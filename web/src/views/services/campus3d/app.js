@@ -3267,9 +3267,9 @@ function settleTrees() {
   // Crowns under or beside a viaduct stay below its deck.
   const spans = new Grid(24); for (const v of VIADUCTS) for (let i = 1; i < v.p.length; i++) spans.add([...v.p[i - 1], ...v.p[i], v.y, v.w / 2], pBox([v.p[i - 1], v.p[i]]).map((c, k) => c + (k < 2 ? -12 : 12)));
   TREES = TREES.filter((t) => {
-    const S = SPECIES[t.type]; if (S.shrub) return true;
+    const S = SPECIES[t.type], s0 = t.s; if (S.shrub) return true;
     for (const v of spans.at(t.x, t.z)) if (segDist(t.x, t.z, v) < v[5] + S.rx * t.s) t.s = Math.min(t.s, (v[4] - 2.1) / ((S.base + 2 * S.ry) * 1.08));
-    return t.s > 0.45;
+    return t.s === s0 || t.s > 0.45; // small trees elsewhere are meant to be small
   });
 }
 const treesBySpecies = (list) => { const out = {}; list.forEach((t, i) => { (out[t.type + ':' + t.v] ||= []).push(i); }); return out; };

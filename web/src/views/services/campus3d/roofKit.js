@@ -313,7 +313,7 @@ export function createRoofKit(ctx) {
   function bake() {
     if (!LIST.length) return [];
     PARTS ||= makeParts(low);
-    const size = low ? 1060 : 430, cells = new Map(), cell = (x, z) => { const k = Math.floor((x + 760) / size) + ',' + Math.floor((z + 1160) / size); if (!cells.has(k)) cells.set(k, { p: [], n: [], u: [], c: [] }); return cells.get(k); };
+    const size = low ? 1060 : 600, cells = new Map(), cell = (x, z) => { const k = Math.floor((x + 760) / size) + ',' + Math.floor((z + 1160) / size); if (!cells.has(k)) cells.set(k, { p: [], n: [], u: [], c: [] }); return cells.get(k); };
     const tri = (B, P, N, U, tint) => {
       const [a, b, c] = P, x = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), z = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), l = Math.hypot(x, y, z);
       if (l < 1e-6) return; // a face without area turns into black blocks in the bloom
