@@ -166,7 +166,8 @@ export default {
     // The site of the activity centre took in the lane beside it; the way along the canteen stays open and has no roof.
     T.building('大学生活动中心', { p: ACTIVITY_CENTER.fence, raise: activitySite }); T.road(52, null); T.road(24, null); T.road(72, { p: [[169.3, -2], [267, 37.4]] });
     T.road(166, { p: [[207.5, -57], [290, -28.6], [313.6, -28.2]] }); T.road(77, { p: [[371.4, -182.9], [366.1, -159.4], [365.7, -140.1], [365.4, -122.8], [330.3, -122.7], [330.3, -116.6], [330.1, -87], [315.1, -70.1], [313.6, -28.2]] }); T.path((q) => q.n === '二食堂东侧防护通道', { n: '二食堂东侧通道' });
-    for (const i of [61, 162, 163]) T.road(i, { col: '#808282', plain: true }); // the river road on the dormitory side is asphalt
+    for (const i of [162, 163]) T.road(i, { col: '#808282', plain: true, w: 7.5 }); // the river road on the dormitory side is asphalt
+    T.road(128, { col: '#77797a' });
     for (const i of [19, 21]) T.green(i, { k: 'wood' });
   },
   ground: [
@@ -200,7 +201,7 @@ export default {
     { at: 'lawn', p: NETTED, fill: '#5f8a86', tex: 'grass' },
     { p: [[372, 88], [440, 95], [440, 97], [390, 95], [390, 108], [374, 111], [362, 114], [360, 92]], fill: '#c4c1b8', hard: true },
     { p: [[352, 206], [367, 131], [426, 139.6], [424, 150], [411, 219], [398, 219]], fill: '#c7c5bd', tex: 'pave', hard: true },
-    { draw: poolPaint },
+    { p: [[369, 136], [422.5, 144], [424, 133], [370.5, 121.5], [365, 124], [343.5, 205], [355.5, 207.5]], hard: true, draw: poolPaint },
     { at: 'road', draw(g, P) { g.fillStyle = '#a9afa6'; g.beginPath(); P.tracePoly(g, POOL_BAYS); g.fill(); bays(g, [440, 150], [427, 212], 6); } },
 
     { at: 'road', p: C2_YARD, fill: '#66504d', hard: true, feet: true }, { p: C1_APRON, fill: '#b5b0a6', tex: 'pave', hard: true },
@@ -259,6 +260,7 @@ export default {
     G.area('garden square', (A) => { A.fill(GARDEN, 6.2, [['camphor', 4], ['maple', 1], ['shrub', 3]], { s: 0.8 }); });
     G.area('wensi', (A) => { for (const [x, z] of PITS) A.put('camphor', x, z, 0.6); A.fill([[414.5, -308], [421, -312.5], [427.5, -306], [421, -299.5]], 4, 'shrub', { s: 0.7 }); });
     G.area('island', (A) => { A.fill([[58, 266], [66, 262], [74, 266], [75, 276], [66, 282], [57, 277]], 6, [['camphor', 3], ['shrub', 2]], { s: 0.8 }); });
+    G.area('pool front', (A) => { for (const [x, z, s] of [[379, 127, 0.4], [394, 130, 0.35], [362.5, 139, 0.4], [357, 163, 0.35], [352, 187, 0.4]]) A.put('camphor', x, z, s); });
     G.area('bridge island', (A) => { A.fill([[33, 180], [38, 176], [44, 178], [46, 185], [45, 190.5], [35, 190.5], [31.5, 186]], 4.6, [['camphor', 3], ['shrub', 2]], { s: 0.75 }); });
     G.area('dorm woods', (A) => { for (const p of [[[-3, 388], [50, 400], [92, 408], [92, 418], [40, 421], [5, 410]], [[125, 382], [260, 380], [300, 350], [312, 330], [300, 342], [250, 372]], [[333, 145], [352, 146], [334, 225], [331, 255], [320, 255], [322, 215], [326, 175]]]) A.fill(p, 8.5, [['camphor', 5], ['metasequoia', 1], ['shrub', 1]]); });
     G.area('east edge', (A) => {
