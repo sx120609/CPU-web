@@ -14,7 +14,8 @@ export const NIGHT_GLSL = `
         vec4 lm = texture2D(uLampMap, lq); lm *= lm * step(0.0, min(min(lq.x, lq.y), min(1.0 - lq.x, 1.0 - lq.y)));
         vec3 ln = normalize(vSnN); float ly = max(vSnP.y, 0.0), lh = lm.b * ${TOP.toFixed(1)} + 0.01;
         float la = (0.62 + 0.38 * ln.y) * (1.0 - smoothstep(0.45 * lh, lh, ly));
-        totalEmissiveRadiance += diffuseColor.rgb * uLamps * (la * (vec3(1.0, 0.70, 0.38) * lm.r + vec3(0.72, 0.84, 1.0) * lm.g) + vec3(1.0, 0.80, 0.52) * lm.a * (1.0 - abs(ln.y)) * exp(-0.8 * ly) * 2.6);
+        vec3 lc = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.55); // little colour is left at such brightness
+        totalEmissiveRadiance += lc * uLamps * (la * (vec3(1.0, 0.70, 0.38) * lm.r + vec3(0.72, 0.84, 1.0) * lm.g) + vec3(1.0, 0.80, 0.52) * lm.a * (1.0 - abs(ln.y)) * exp(-0.8 * ly) * 2.6);
       }`;
 
 // box: [x0, z0, x1, z1] in metres; px: pixels per metre

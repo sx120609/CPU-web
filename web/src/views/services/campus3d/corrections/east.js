@@ -8,6 +8,7 @@ import { activitySite, canteenOne, canteenTwo, COURT, natatorium, notched, poolP
 import { crane } from './northSites.js';
 import { ACTIVITY_CENTER } from '../constructionSites.js';
 import { GRADUATE_PARTS } from '../graduateResidences.js';
+import { bays, zebra } from './markings.js';
 
 const r4 = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const CONCRETE = '#aaa9a2', PALE = '#cfccc4', LANE = '#92938f', SOIL = '#7f6656';
@@ -54,6 +55,11 @@ const PITS = [[377, -207], [382, -211], [387, -216.5], [387.5, -206], [383, -202
 const POOL = [[369, 136], [422.5, 144], [407.5, 216.5], [355.5, 207.5]];
 const LOOP = [[361, 117], [371, 118], [388, 122.5], [411, 128], [423, 132], [429, 139], [430, 150], [426, 168], [421, 195], [417, 210], [409, 220], [390, 218.5], [368, 213.5], [353, 211], [343, 212]];
 const POOL_BAYS = [[433, 150], [440, 150], [427, 212], [420, 212]];
+// bare ground beside the pool under green dust netting (satellite): straight lengths, lapped
+function netting(g, P) {
+  P.fillPoly(g, [[377, 113], [391, 111.4], [441.5, 116], [441.5, 133], [432, 131.2], [410, 125.4], [386, 119.4]], '#6d8577');
+  g.strokeStyle = '#8b7d66'; g.lineWidth = 0.5; for (const x of [391, 401, 411, 421, 431]) { g.beginPath(); g.moveTo(x, 110); g.lineTo(x - 2, 134); g.stroke(); }
+}
 const NETTED = [[374, 112], [392, 110], [443, 114.5], [443, 135], [432, 133], [410, 127], [385, 121]];
 const WHITE_HOUSE = [[394, 95], [439, 95], [439, 107], [435, 107], [435, 113], [394, 113]];
 const YIREN_EAST = [[115.9, 6.3], [148.1, 24.4], [261.4, 67], [371.7, 84], [398, 87], [439.8, 90.5], [463, 93.5], [486, 96]];
@@ -114,13 +120,6 @@ function violet(g, P) {
   const [x, z] = TENNIS; g.fillStyle = '#6d6fb4'; g.fillRect(x - 5.485, z - 11.885, 10.97, 23.77); line();
   g.strokeRect(x - 5.485, z - 11.885, 10.97, 23.77); g.strokeRect(x - 4.115, z - 11.885, 8.23, 23.77);
   g.beginPath(); for (const s of [-1, 1]) { g.moveTo(x - 4.115, z + s * 6.4); g.lineTo(x + 4.115, z + s * 6.4); } g.moveTo(x, z - 6.4); g.lineTo(x, z + 6.4); g.stroke();
-}
-// A crossing over a road running at `ang`: `w` across the carriageway, `d` along it.
-function zebra(g, x, z, ang, w, d) { g.save(); g.translate(x, z); g.rotate(ang); g.fillStyle = 'rgba(242,242,238,.9)'; for (let v = -w / 2 + 0.3; v < w / 2 - 0.3; v += 0.95) g.fillRect(-d / 2, v, d, 0.48); g.restore(); }
-// Marked bays along a line: `d` deep, on both sides when two is set.
-function bays(g, a, b, d, step = 2.6) {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; g.strokeStyle = 'rgba(244,244,240,.85)'; g.lineWidth = 0.13;
-  for (let t = 0; t <= l; t += step) { g.beginPath(); g.moveTo(a[0] + ux * t, a[1] + uz * t); g.lineTo(a[0] + ux * t - uz * d, a[1] + uz * t + ux * d); g.stroke(); }
 }
 
 function sheds(T, list) { for (const [p, o] of list) T.addBuilding({ name: '', p, st: 'shed', fl: 1, h: 3.4, roof: 'roof:light', cat: 'transit', nolabel: 1, src: 'sat', ...o }); }
@@ -186,10 +185,11 @@ export default {
     { p: COMPOUND_YARD, fill: '#c8c0ac', hard: true }, { line: [[613, -495], [634, -511]], w: 7, fill: '#c8c0ac', hard: true }, { p: r4(598, -441, 604.6, -384), fill: '#c9c6ba', hard: true },
     { p: BASKET, hard: true, draw: basketball }, { p: VIOLET, hard: true, draw: violet },
     { p: SERVICE_YARD, fill: '#bdb9ad', hard: true },
-    { at: 'road', draw(g, P) { g.fillStyle = '#9b9e98'; g.beginPath(); P.tracePoly(g, CAR_PARK); g.fill(); bays(g, [574, -290], [641, -290], 5); bays(g, [641, -279.5], [576, -279.5], 5); bays(g, [577, -279.5], [641, -279.5], 5); bays(g, [641, -269.2], [579, -269.2], 5); } },
+    { at: 'road', draw(g, P) { g.fillStyle = '#9b9e98'; g.beginPath(); P.tracePoly(g, CAR_PARK); g.fill(); } },
+    { marks: [bays([574, -290], [641, -290], 5), bays([641, -279.5], [576, -279.5], 5), bays([577, -279.5], [641, -279.5], 5), bays([641, -269.2], [579, -269.2], 5)] },
 
     { line: [[561, -252], [557.7, -237.5], [498.8, -155.9], [480.6, -126.2], [444.8, -69], [424, -20]], w: 13, fill: '#a5a49c', tex: 'pave', hard: true, feet: true }, // verge under the street trees
-    { p: r4(503, 1, 520, 9), fill: '#cfcac0', tex: 'pave', hard: true },
+    { at: 'road', p: [[495.5, 2.5], [503, 1], [531, 0.6], [529, 9.2], [503, 9], [496.5, 8]], fill: '#cfcac0', tex: 'pave', hard: true },
     { p: [[416, 24], [484, 24], [484, -2], [477, -2], [477, 24], [477, 28], [405, 28], [405, 40], [484, 40], [484, 28]], fill: '#bab6aa', hard: true },
     { draw(g) { g.strokeStyle = '#d2cbb9'; g.lineWidth = 2; g.beginPath(); g.arc(474.7, 49, 5.6, 0, 7); g.stroke(); g.beginPath(); g.moveTo(475, 40); g.lineTo(475, 43.4); g.moveTo(480, 51.5); g.lineTo(480.5, 61); g.stroke(); } },
     { p: r4(405, 74, 446, 85), fill: '#b3aa98', hard: true, feet: true },
@@ -200,13 +200,13 @@ export default {
     { at: 'paving', draw(g) { for (const [x, z] of PITS) { g.fillStyle = '#efece4'; g.fillRect(x - 1.3, z - 1.3, 2.6, 2.6); g.fillStyle = '#5b4a37'; g.fillRect(x - 1.05, z - 1.05, 2.1, 2.1); } } },
     { draw(g) { g.fillStyle = PALE; g.beginPath(); g.moveTo(52, 258); g.lineTo(80, 258); g.lineTo(80, 286); g.lineTo(52, 286); g.fill(); g.fillStyle = '#567a3c'; g.strokeStyle = '#efece4'; g.lineWidth = 0.6; g.beginPath(); g.arc(66, 272, 11, 0, 7); g.fill(); g.stroke(); } },
 
-    { at: 'lawn', p: NETTED, fill: '#5f8a86', tex: 'grass' }, { at: 'road', p: [[478, 89.1], [488.5, 90.3], [484.4, 101.8], [478, 101.1]], fill: '#c4c1b8', hard: true },
+    { at: 'lawn', p: NETTED, fill: '#8b7d66' }, { at: 'lawn', draw: netting }, { at: 'road', p: [[478, 89.1], [488.5, 90.3], [484.4, 101.8], [478, 101.1]], fill: '#c4c1b8', hard: true },
     { p: [[372, 88], [440, 95], [440, 97], [390, 95], [390, 108], [374, 111], [362, 114], [360, 92]], fill: '#c4c1b8', hard: true },
     { p: [[352, 206], [367, 131], [426, 139.6], [424, 150], [411, 219], [398, 219]], fill: '#c7c5bd', tex: 'pave', hard: true },
     { p: [[369, 136], [422.5, 144], [424, 133], [370.5, 121.5], [365, 124], [343.5, 205], [355.5, 207.5]], hard: true, draw: poolPaint },
-    { at: 'road', draw(g, P) { g.fillStyle = '#a9afa6'; g.beginPath(); P.tracePoly(g, POOL_BAYS); g.fill(); bays(g, [440, 150], [427, 212], 6); } },
+    { at: 'road', draw(g, P) { g.fillStyle = '#a9afa6'; g.beginPath(); P.tracePoly(g, POOL_BAYS); g.fill(); } }, { marks: [bays([440, 150], [427, 212], 6)] },
 
-    { at: 'road', p: C2_YARD, fill: '#66504d', hard: true, feet: true }, { p: C1_APRON, fill: '#b5b0a6', tex: 'pave', hard: true },
+    { at: 'road', p: C2_YARD, fill: '#66504d', hard: true, feet: true, brick: 1 }, { p: C1_APRON, fill: '#b5b0a6', tex: 'pave', hard: true },
     { at: 'road', draw(g, P) { // white line of the two-wheeler strip, planted ground with its paths
       g.fillStyle = '#5f5238'; g.beginPath(); P.tracePoly(g, TREE_PLAZA); g.fill(); g.strokeStyle = '#d9d6cd'; g.lineWidth = 0.35; g.stroke();
       g.strokeStyle = '#b7aa98'; g.lineWidth = 5; P.traceLine(g, PLAZA_PATH); g.stroke();
@@ -216,11 +216,8 @@ export default {
     { at: 'top', p: COURT, fill: '#8d8c84', tex: 'pave' }, { at: 'top', draw(g, P) { g.save(); g.translate(154.4, 81.3); g.rotate(0.37); g.beginPath(); g.ellipse(0, 0, 7.4, 3.6, 0, 0, 7); g.fillStyle = '#55703c'; g.fill(); g.fillStyle = P.grass; g.fill(); g.strokeStyle = '#d3cfc4'; g.lineWidth = 0.5; g.stroke(); g.restore(); } },
     { at: 'top', draw: sitePaint },
     // crossings of 以仁路 and at its bridge; parallel parking along the river on both banks
-    { at: 'road', draw(g) {
-      zebra(g, 141.3, 20.6, 0.51, 9, 4); zebra(g, 256.5, 65.1, 0.36, 10, 6); zebra(g, 74, -9, -0.89, 7, 3.6); zebra(g, 87, -13, 0.52, 9, 3.6);
-      for (const [a, b] of [[[112, 58], [52, 135]], [[52, 135], [20, 190]], [[20, 190], [-10, 240]]]) bays(g, a, b, 2.3, 6);
-      bays(g, [-10, 125], [27, 62], 2.3, 6);
-    } },
+    { marks: [zebra(141.3, 20.6, 0.51, 9, 4), zebra(256.5, 65.1, 0.36, 10, 5), zebra(74, -9, -0.89, 7, 3.6), zebra(87, -13, 0.52, 9, 3.6),
+      ...[[[112, 58], [52, 135]], [[52, 135], [20, 190]], [[20, 190], [-10, 240]], [[-10, 125], [27, 62]]].map(([a, b]) => bays(a, b, 2.3, 6))] },
     // island at the middle bridge, the small walk on the bank south of it
     { at: 'road', draw(g) { const q = [[30, 181], [34, 175.5], [40, 173.5], [46, 177], [49, 185], [48.6, 192], [40, 194], [32, 192.5], [28.5, 187]]; g.beginPath(); q.forEach((a, i) => { const b = q[(i + 1) % q.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (!i) { const z = q[q.length - 1]; g.moveTo((z[0] + a[0]) / 2, (z[1] + a[1]) / 2); } g.quadraticCurveTo(...a, ...m); }); g.closePath(); g.fillStyle = '#56713a'; g.fill(); g.strokeStyle = '#a08b7c'; g.lineWidth = 2.2; g.stroke(); } },
     ...[[[-60, 314.5], [-55, 317], [-53, 321], [-53.5, 326], [-61, 331]], [[-61, 331], [-46, 325], [-45.5, 314], [-41, 306]], [[-50, 326.5], [-49.5, 316], [-54, 317]]].map((line) => ({ line, w: 1.6, fill: '#c9c3b5', hard: true })),

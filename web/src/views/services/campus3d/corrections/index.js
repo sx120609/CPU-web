@@ -184,13 +184,13 @@ export function applyCorrections(D, tools, zones = ZONES) {
   }); };
 
   return {
-    hard, taken, survey: changed, kept: (key) => !dropped.has(key),
+    hard, marks: ground.flatMap((q) => q.marks || []), taken, survey: changed, kept: (key) => !dropped.has(key),
     layout() { for (const z of zones) z.layout?.(L); },
     keepsTree: (t) => !taken(t.x, t.z) && !rings.some((q) => t.x > q.bb[0] && t.x < q.bb[2] && t.z > q.bb[1] && t.z < q.bb[3] && (!q.only || q.only.includes(t.type)) && pip(t.x, t.z, q.p)),
     cityGone(p) { const c = pCentroid(p); return [c, ...p].some(([x, z]) => taken(x, z) || cityRings.some((q) => pip(x, z, q))); },
     paint(g, at, P) {
       for (const q of ground) {
-        if ((q.at || 'paving') !== at) continue;
+        if ((q.at || 'paving') !== at || q.marks) continue;
         g.save();
         if (q.draw) q.draw(g, P);
         else {

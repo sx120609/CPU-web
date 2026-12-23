@@ -41,7 +41,7 @@ const SHORE_WALK = [[-228, -679], [-229, -663], [-226, -655], [-224.6, -646]];
 // Rows of parked two-wheelers: line, spacing, share taken. Under the pods, along 药苑路, in the yard.
 const YARD_W = [[-137, -451], [-158, -406]], YARD_E = [[-118.5, -440], [-131.5, -398]];
 const BIKE_ROWS = [[[[-88, -700.4], [-75, -703.2]], 0.66, 0.9], [[[-57, -706.2], [-20, -711.8]], 0.66, 0.8], [[[-58, -718], [-48, -719.4]], 0.7, 0.8],
-  ...[0.1, 0.3, 0.5, 0.7, 0.9].map((f) => [[lerp2(lerp2(YARD_W[0], YARD_E[0], f), lerp2(YARD_W[1], YARD_E[1], f), 0.05), lerp2(lerp2(YARD_W[0], YARD_E[0], f), lerp2(YARD_W[1], YARD_E[1], f), 0.95)], 1.15, 0.5])];
+  ...[0.1, 0.3, 0.5, 0.7, 0.9].map((f) => [[lerp2(lerp2(YARD_W[0], YARD_E[0], f), lerp2(YARD_W[1], YARD_E[1], f), 0.05), lerp2(lerp2(YARD_W[0], YARD_E[0], f), lerp2(YARD_W[1], YARD_E[1], f), 0.95)], 0.85, 0.72])];
 export function placeBikes(K, pods) {
   const rn = K.mulberry(20261225), rows = [...BIKE_ROWS, [K.offsetLine(pods[0], 3), 0.7, 0.66], [K.offsetLine(pods[2], 3), 0.7, 0.45]], list = [];
   for (const [line, step, share] of rows) { const c = K.cumLen(line), L = c[c.length - 1]; let k = 0; for (let t = 1.2; t < L - 1; t += step, k++) { const q = K.sampleAt(line, c, t), r = rn(), w = (rn() - 0.5) * 0.24, v = (rn() - 0.5) * 0.3; if (r > share || K.low && k % 4) continue; list.push([q.x - q.dz * v, q.z + q.dx * v, Math.atan2(q.dz, q.dx) + Math.PI / 2 + w + (r < share / 2 ? Math.PI : 0)]); } }
@@ -77,7 +77,7 @@ export const groundsGround = [
   ...ISLANDS.map(([x, z]) => ({ p: Array.from({ length: 28 }, (_, i) => [x + Math.cos(i * Math.PI / 14) * 7.9, z + Math.sin(i * Math.PI / 14) * 7.9]), fill: LAWN, tex: 'grass', hard: true })),
   { p: PAD_W, fill: ASPHALT, hard: true, edge: ['#b8b5ad', 0.5] }, ...PAVED_N.map((p) => ({ p, fill: PAVED, tex: 'pave', hard: true })), { p: STEPS, fill: '#c9c9c4', hard: true },
   { p: COURT_S, fill: ASPHALT, hard: true, edge: ['#b8b5ad', 0.5], feet: true }, { p: PLOT, fill: '#a2906c' },
-  { p: [[-139.6, -452.6], [-138, -466], [-131.6, -466], [-133, -449]], fill: '#c9d2c6', tex: 'pave', hard: true }, { line: [[-159, -404.6], [-131, -395.8], [-128, -390]], w: 3, fill: '#c9d2c6', tex: 'pave', hard: true },
+  { p: [[-139.6, -452.6], [-138, -466], [-131.6, -466], [-133, -449]], fill: '#a0938d', tex: 'pave', hard: true }, { line: [[-159, -404.6], [-131, -395.8], [-128, -390]], w: 3, fill: '#a0938d', tex: 'pave', hard: true },
   { p: [[-360, -432], [-296, -432], [-296, -402], [-360, -402]], fill: '#b1ada2', hard: true },
   { p: [[-242, -410], [-238, -410], [-238, -404], [-242, -404]], fill: PAVED, tex: 'pave', hard: true }, { p: [[-231, -410], [-224, -410], [-224, -404], [-231, -404]], fill: PAVED, tex: 'pave', hard: true },
   ...rampGround,

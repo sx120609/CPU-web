@@ -2,7 +2,8 @@
 // Ground plan from the 2026-12 satellite tiles; what grows on a plot and all heights are assumptions.
 import { smoothLine, soilMat } from './northSites.js';
 import { hedge } from './square.js';
-import { pale, wineLeaves, yellowLeaves } from './facades-north.js';
+import { skin } from './shapes.js';
+import { pale } from './facades-north.js';
 
 const ARM = [[299, -790.6], [295.5, -798], [297, -808], [307, -820], [320, -833], [331, -844], [338, -843], [332, -829], [326, -812], [316, -802], [307, -790]];
 const CAUSEWAY = [[285.5, -799], [287.5, -796.5], [292, -792.5], [297, -788.5], [303, -785.5], [310.6, -785.4]];
@@ -90,19 +91,18 @@ function raiseGreenhouse(K, b) {
   b.h = y0 + 0.8 + rise;
 }
 function ringGarden(K) {
-  const [cx, cz] = RING, wine = wineLeaves(K), rn = K.mulberry(40);
+  const [cx, cz] = RING, wine = hedge(K, '#7c2c50'), rn = K.mulberry(40);
   const W = K.buf(pale(K)), n = K.low ? 36 : 60, kerb = (i, r, y) => { const t = i / n * 2 * Math.PI, x = cx + Math.cos(t) * r, z = cz + Math.sin(t) * r; return [x, y, z, x / 8, z / 8]; };
   for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * 2 * Math.PI, o = RING[2] + 0.28, q = RING[2] - 0.27; W.quadO(kerb(i, q, 0.09), kerb(i + 1, q, 0.09), kerb(i + 1, o, 0.09), kerb(i, o, 0.09), 0, 1, 0); for (const [r, s] of [[o, 1], [q, -1]]) W.quadO(kerb(i, r, 0), kerb(i + 1, r, 0), kerb(i + 1, r, 0.09), kerb(i, r, 0.09), Math.cos(t) * s, 0, Math.sin(t) * s); }
   for (const [x, z, a] of STONES) { const u = [Math.cos(a) * 0.3, Math.sin(a) * 0.3], v = [-Math.sin(a) * 0.14, Math.cos(a) * 0.14], f = (i, j) => [x + u[0] * i + v[0] * j, 0.05, z + u[1] * i + v[1] * j, 0, 0]; W.quadO(f(-1, -1), f(1, -1), f(1, 1), f(-1, 1), 0, 1, 0); }
-  // a bushy dome: rings of points pushed in and out, shaded by its own facets
+  // a bushy dome: rings of points pushed in and out, the lowest two one above the other so that nobody sees under it
   const dome = (key, x, z, a, b, h, seg, rows, rough) => {
-    const P = Array.from({ length: rows }, (_, j) => Array.from({ length: seg }, (_, i) => { const t = i / seg * 2 * Math.PI, e = j / rows * Math.PI / 2, k = 1 + (rn() - 0.5) * rough; return [x + Math.cos(t) * Math.cos(e) * a * k, j ? Math.sin(e) * h * (1 + (rn() - 0.5) * rough) : 0, z + Math.sin(t) * Math.cos(e) * b * k]; })), top = [x, h, z], B = K.buf(key);
-    const tri = (p, q, r) => { const f = (c) => [...c, c[0] / 2, c[2] / 2]; B.quadO(f(p), f(q), f(r), f(r), (p[0] + q[0] + r[0]) / 3 - x, 0.6, (p[2] + q[2] + r[2]) / 3 - z); };
-    for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const k = (i + 1) % seg, p = P[j][i], q = P[j][k]; if (j === rows - 1) tri(p, q, top); else { tri(p, q, P[j + 1][k]); tri(p, P[j + 1][k], P[j + 1][i]); } }
+    const P = Array.from({ length: rows }, (_, j) => Array.from({ length: seg }, (_, i) => { const t = i / seg * 2 * Math.PI, e = j / rows * Math.PI / 2, k = 1 + (rn() - 0.5) * rough; return [x + Math.cos(t) * Math.cos(e) * a * k, j ? Math.sin(e) * h * (1 + (rn() - 0.5) * rough) : 0, z + Math.sin(t) * Math.cos(e) * b * k]; }));
+    skin(K, key, [P[0].map((q) => [q[0], -0.05, q[2]]), P[0].map((q) => [q[0], h * 0.22, q[2]]), ...P.slice(1).map((r) => r.map((q) => [q[0], h * 0.22 + q[1] * 0.78, q[2]])), P[0].map(() => [x, h, z])], 1);
   };
   const s = K.low ? 12 : 22, r = K.low ? 3 : 6;
   dome(wine, cx - 2.6, cz + 0.3, 3.5, 4, 1.25, s, r, 0.16); dome(wine, cx + 1.9, cz + 1.6, 1.1, 0.95, 0.7, 9, 3, 0.2);
-  for (const [x, z, a, b] of [[-0.4, -3.4, 2.4, 1.6], [0.9, -1.4, 1.5, 1.9], [-3, -4.4, 1.8, 1.2]]) dome(yellowLeaves(K), cx + x, cz + z, a, b, 0.5, 10, 3, 0.24);
+  for (const [x, z, a, b] of [[-0.4, -3.4, 2.4, 1.6], [0.9, -1.4, 1.5, 1.9], [-3, -4.4, 1.8, 1.2]]) dome(hedge(K, '#b3b352'), cx + x, cz + z, a, b, 0.5, 10, 3, 0.24);
   for (const [t, d, l, a] of HEDGES) K.addBox(hedge(K, 'green'), cx + Math.cos(t) * d, 0, cz + Math.sin(t) * d, l, 0.75, 0.62, t + Math.PI / 2 + a);
 }
 export function buildGarden(K) {

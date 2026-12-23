@@ -3,8 +3,11 @@
 
 import { greyBrick, labRow, libPane } from './facades-centre.js';
 import { raiseBlockB, finishResearch, researchGround, buildLabRoofs } from './research.js';
+import { strokes } from './markings.js';
 
-const YARD = '#b1ada2', ASPHALT = '#5a5d60', PAVER = '#c9d2c6';
+const YARD = '#b1ada2', ASPHALT = '#5a5d60', PAVER = '#a0938d'; // grey-pink setts (r14)
+// Yard of the two-wheelers: west side, east side, north to south. Five rows of bays, a line behind each.
+const TW_W = [[-137, -451], [-158, -406]], TW_E = [[-118.5, -440], [-131.5, -398]], mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], across = (f, t) => mid(mid(TW_W[0], TW_E[0], f), mid(TW_W[1], TW_E[1], f), t);
 const box = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const RD = 553656877, TRAINING = 553656876, ECONOMICS = 553656887, STORE = 553656882;
 const SLOPE = Math.atan2(0.956, -0.294); // 博文路 past the lab blocks
@@ -156,18 +159,17 @@ export const labs = {
     yard([[-436, -198], [-240, -198], [-238, -171], [-262, -174], [-430, -174]]), yard([[-330, -190], [-316, -196], [-311, -178], [-318, -152], [-321, -124], [-345, -124], [-345, -176]]), yard(box(-346, -336, -103, -69)),
     yard([[150, -180], [160, -189.5], [180, -189], [190, -184], [132, -92], [114, -92]], '#a5a296'),
     yard([[78, -305], [180, -305], [180, -312], [210, -312], [210, -297], [190, -296], [78, -296]]), yard(box(39, 144, -277, -257)), yard(box(134, 192, -211, -200)),
-    yard([[-137, -451], [-118.5, -440], [-131.5, -398], [-158, -406]], PAVER), yard([[-385, -368], [-380, -357], [-364, -351], [-358, -349], [-358, -338], [-385, -346], [-392, -343]], ASPHALT, 'asphalt'),
+    { ...yard([TW_W[0], TW_E[0], TW_E[1], TW_W[1]], PAVER, 'pave'), edge: ['#8f8a84', 0.5] },
+    { marks: [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => { const a = across(f - 0.045, 0.04), b = across(f - 0.045, 0.96), c = across(f + 0.045, 0.04); return [[...a, ...b, 0.12], ...strokes(a, b, c[0] - a[0], c[1] - a[1], 3, 0.1)]; }) }, yard([[-385, -368], [-380, -357], [-364, -351], [-358, -349], [-358, -338], [-385, -346], [-392, -343]], ASPHALT, 'asphalt'),
     ...END_YARDS.map((p) => yard(p)), yard(CANOPY_N),
     yard(box(-356, -321, -430, -414)), yard([[-288, -325], [-240, -325], [-240, -312], [-267, -312], [-270, -286], [-288, -286]]), yard([[-318, -346], [-300, -346], [-297, -340], [-297, -328], [-318, -328]]),
     { p: NURSERY, fill: '#a4946c' }, { p: SHRUBS, fill: '#5f7d42', tex: 'grass' }, { p: DENSE, fill: '#4f6a3e', tex: 'grass' },
     { at: 'road', draw(g, P) {
-      for (const [[x, z], L, W, a, fill, row] of LOTS) {
+      for (const [[x, z], L, W, a, fill] of LOTS) {
         P.fillPoly(g, P.rectPoly(x, z, L + 0.6, W + 0.6, a), fill);
-        g.save(); g.translate(x, z); g.rotate(a); g.strokeStyle = 'rgba(245,244,238,.8)'; g.lineWidth = 0.15; g.beginPath();
-        for (let u = -L / 2; u <= L / 2 + 0.1; u += 2.5) for (const s of row ? [1] : [-1, 1]) { g.moveTo(u, s * W / 2); g.lineTo(u, s * (W / 2 - 5.2)); }
-        g.stroke(); g.restore();
       }
     } },
+    { marks: LOTS.flatMap(([[x, z], L, W, a, , row]) => { const c = Math.cos(a), n = Math.sin(a), at = (u, v) => [x + c * u - n * v, z + n * u + c * v]; return (row ? [1] : [-1, 1]).map((s) => strokes(at(-L / 2, s * W / 2), at(L / 2 + 0.1, s * W / 2), n * s * 5.2, -c * s * 5.2, 2.5)); }) },
   ],
   build(K) {
     // Lighter and darker strips on the flat roofs; the plant comes with the buildings (roofKit.js).
@@ -178,6 +180,7 @@ export const labs = {
     for (let z = -331; z < -317; z += 1.5) K.addBox('stoneWarm', 189.7, 20.5, z, 26, 0.5, 0.25);
     slab('trim:white', box(-239.3, -234.5, -324, -309.5), 16.8); buildLabRoofs(K);
 
+    for (const [a, b] of [TW_W, TW_E]) K.addBox('curb', (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1]), 0.18, 0.12, Math.atan2(b[1] - a[1], b[0] - a[0]), 'curb');
     // Covered way from 化学楼 past 分析楼 to 理学楼: two flat canopies, a fan-shaped roof; the path south of it runs behind the curved wall.
     const post = (x, z, h) => K.addCyl('metal', x, 0, z, 0.13, h, 8);
     for (const q of [box(-344, -338.5, -198.4, -176), box(-344.5, -338.5, -138.6, -124.1), FAN, CANOPY_N, CANOPY_E]) {

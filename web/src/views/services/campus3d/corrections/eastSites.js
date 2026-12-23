@@ -79,7 +79,7 @@ function canteenBody(K, b, p, holes) {
   K.addWalls(key, p, 0, h); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.65); K.addParapet('trim:white', p, h, 0.9, 0.35);
   for (const q of holes) { K.addWalls(key, q, 0, h, undefined, true); K.addWalls('trim:white', q, h, h + 0.7, undefined, true); K.addWalls('trim:white', K.insetPoly(q, -0.3), h, h + 0.7); K.addCap('trim:white', K.insetPoly(q, -0.3), h + 0.7, false, [q]); }
   const e = K.edgeFacing(p, b.c[0] - 60, b.c[1] + 60, 15), a = Math.atan2(e.dz, e.dx), F = frame(K, e.mx, e.mz, a + (Math.sin(a) * -e.nx + Math.cos(a) * e.nz > 0 ? 0 : Math.PI));
-  for (let u = -e.len / 2 + 3; u < e.len / 2 - 2; u += 4.2) F.box('stoneWarm', u - 0.19, u + 0.19, 0, 0.62, 1, h, 'flrd');
+  for (let u = -e.len / 2 + 3; u < e.len / 2 - 2; u += 4.2) F.box('stoneWarm', u - 0.19, u + 0.19, 0, 0.62, 0, h, 'flr');
   F.line('f:ribbonGlass', -6.5, 6.5, 0.64, 0.2, 4.5); F.box('trim:white', -8, 8, 0, 4.4, 4.6, 5, 'flrtd');
   for (const u of [-6.5, 6.5]) { const [x, z] = F.at(u, 3.8); K.addCyl('metal', x, 0, z, 0.18, 4.6, 8); }
   return h;
@@ -124,7 +124,11 @@ export function canteenTwo(K, b) {
   for (let i = 0; i <= 18; i++) if (!low || i % 2 === 0) { const u = P0 + (P1 - P0) * i / 18; F.box(C, u - 0.13, u + 0.13, V0, V1, y0, y1, 'lrtd'); }
   for (const v of [V0 + 0.15, (V0 + V1) / 2, V1 - 0.15]) F.box(C, P0, P1, v - 0.15, v + 0.15, y0 - 0.1, y1 + 0.04, 'fblrtd');
   for (let i = 0; i < 5; i++) { const [x, z] = F.at(P0 + 0.4 + i * (P1 - P0 - 0.8) / 4, i % 4 ? (V0 + V1) / 2 : V1 - 0.4); K.addCyl(C, x, 0, z, 0.38, y0 - 0.1, low ? 8 : 12); }
-  { const [x, z] = F.at((P0 + P1) / 2 + 2, 2.2); K.addBox('stoneWarm', x, 0, z, 7, 2.6, 0.15, F.ang); F.line('f:ribbonGlass', 22, 30, -2.38, 0.2, 3.6); }
+  { // entrance: a glazed porch front down to the slab, which reaches the wall
+    const [x, z] = F.at(26, 0.6), g = -2.22, H = 4.35; K.addBox('stoneWarm', x, 0, z, 9.4, 6, 0.15, F.ang);
+    F.box('trim:white', 21.7, 30.3, -2.4, g - 0.04, 0, H + 0.35, 'flrt'); F.line('f:ribbonGlass', 22, 30, g, 0.15, H); F.box('metal', 22, 30, g, g + 0.08, 2.75, 2.87, 'ftd');
+    for (const u of [22, 24.4, 26, 27.6, 30]) F.box('metal', u - 0.06, u + 0.06, g, g + 0.1, 0.15, H, 'flr'); for (const u of [25.84, 26.16]) F.box('trim:grey', u - 0.025, u + 0.025, g + 0.1, g + 0.15, 0.95, 1.5, 'flr');
+  }
   // outside stair at the south-east corner, teal canopy beside it
   const n = low ? 8 : 16, run = 4.9 / n; for (let i = 0; i < n; i++) { const [x, z] = F.at(7.3, 3.3 - (i + 0.5) * run); K.addBox('concrete', x, 0, z, 1.9, run, 2.8 * (i + 1) / n, F.ang); }
   for (const u of [6.3, 8.3]) { const a = F.at(u, 3.3), c = F.at(u, -1.5); K.addBeam('metal', [a[0], 1, a[1]], [c[0], 3.8, c[1]], 0.06); }

@@ -8,6 +8,18 @@ export const southGlass = (K) => K.facade('southGlass', { bw: 1.6, fh: 4.4, lit:
   cell((x, y) => { win(x + 3, y + 1, 59, 62, { c1: '#1f272d', c2: '#46545e', tr: 0.55 }); g.fillStyle = '#66717a'; g.fillRect(x, y, 3, 64); g.fillStyle = 'rgba(120,132,140,.55)'; g.fillRect(x, y, 64, 1.5); });
 });
 
+// A glazed opening in a wall from p to q (the outside on the left): glass, the shade under its head and on one side, a light
+// frame and `n` panes. Painted parts only, so it costs no draw call.
+export function framedGlass(K, p, q, y0, y1, { n = 1, w = 0.08, rail = 0, frame = '#c9cdd0' } = {}) {
+  const { t } = tint(K), dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, N = [uz, 0, -ux], at = (s, v) => [p[0] + ux * s + uz * v, p[1] + uz * s - ux * v];
+  const flat = (c, s0, s1, a, b, v) => { const [x, z] = at(s0, v), [e, f] = at(s1, v); t.quad(c, [x, a, z], [e, a, f], [e, b, f], [x, b, z], N); };
+  K.facadeLine(southGlass(K), [at(0, 0.04), at(L, 0.04)], y0, y1, { hit: false });
+  if (!K.low) { flat('#14181c', 0, L, y1 - w - 0.13, y1, 0.055); flat('#14181c', 0, w + 0.1, y0, y1, 0.055); }
+  flat(frame, 0, L, y1 - w, y1, 0.08); flat(frame, 0, L, y0, y0 + w, 0.08); for (const s of [0, L - w]) flat(frame, s, s + w, y0 + w, y1 - w, 0.08);
+  for (let i = 1; i < n; i++) flat(frame, L * i / n - 0.03, L * i / n + 0.03, y0 + w, y1 - w, 0.075);
+  if (rail) flat(frame, w, L - w, rail - 0.03, rail + 0.03, 0.075);
+}
+
 // ---- 行政楼: eight storeys behind a white grid of fins and floor bands, one metre deep ----
 const F = 3.65, ROOF = 8 * F, X0 = -540, X1 = -459, PITCH = (X1 - X0 - 0.45) / 10;
 export function raiseAdmin(K, b) {
@@ -63,7 +75,7 @@ export const hallRing = (curve) => [[-532, 114], [-485, 113.3], [-485, 167.6], C
 const HALL = box4(-528.5, -499.5, 121, 149), COURT = [[-528, 103], [-491, 103], [-491, 113.4], [-528, 113.9]];
 
 export function raiseConference(K, b) {
-  const { t, gl } = tint(K), P = b.p, H = 12.5, R = 11.8, SILL = 9.2, glass = southGlass(K);
+  const { t } = tint(K), P = b.p, H = 12.5, R = 11.8, SILL = 9.2, glass = southGlass(K);
   const stone = panels(K, 'south:stone', { colour: '#ebeae6', joint: '#bcbbb7', w: 1.25, h: 0.62, shade: 4, stain: 0.05 });
   const along = (p, q, d) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; };
   // The portal: opening A-B to the lawn, D-E to the plaza, a solid corner between them, and a glass room set back in the west.
@@ -92,10 +104,10 @@ export function raiseConference(K, b) {
   t.slab('#e8e6e1', box4(x, x + 1.35, z0, EAST_Z), R + 0.3, H + 0.02);
   for (let k = 0; k < 12; k++) t.box('#e8e6e1', x + 0.6, 0, z0 + 0.6 + k * (EAST_Z - z0 - 1.2) / 11, 1.2, 0.35, R + 0.3, 0);
   K.recWall(x + 1.2, z0, x + 1.2, EAST_Z, 0, 3);
-  const pane = (c, d, y, w, h) => { const o = [c[0] + d[1] * 0.04, c[1] - d[0] * 0.04], p = [o[0] - d[0] * w / 2, o[1] - d[1] * w / 2], q = [o[0] + d[0] * w / 2, o[1] + d[1] * w / 2]; gl.quad('#2a323a', [p[0], y, p[1]], [q[0], y, q[1]], [q[0], y + h, q[1]], [p[0], y + h, p[1]], [d[1], 0, -d[0]]); };
+  const pane = (c, d, y, w, h, n = 2) => framedGlass(K, [c[0] - d[0] * w / 2, c[1] - d[1] * w / 2], [c[0] + d[0] * w / 2, c[1] + d[1] * w / 2], y, y + h, { n });
   for (const y of [2.2, 7]) for (const z of [158.6, 163.2]) pane([x, z], [0, 1], y, 1.8, 1.8);
   // north face of the stone block: blank, with a low dark slot
-  pane([-471, 167.55], [1, -0.003], 0.05, 21, 2.5);
+  pane([-471, 167.55], [1, -0.003], 0.05, 21, 2.5, 14);
   // west and south: single windows of the same size (not photographed)
   const back = P.slice(a0 + 2).concat([P[0]]), cum = K.cumLen(back), L = cum[cum.length - 1];
   for (let s = 26; s < L - 3; s += 4.6) { const q = K.sampleAt(back, cum, s); for (const y of [2.2, 7]) pane([q.x + q.dz * 0.05, q.z - q.dx * 0.05], [q.dx, q.dz], y, 1.8, 1.8); }
