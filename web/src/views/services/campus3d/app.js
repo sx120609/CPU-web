@@ -495,7 +495,7 @@ if (BLD.some((b) => /教学楼/.test(b.name) && !LEGACY.BLD.includes(b))) layout
 const INFO = {
   ...DORM_GROUP_INFO,
   ...RESEARCH_INFO,
-  [GRADUATE_RESIDENCE.name]: {d:'文正苑 H6、H7 组团。卫星影像可辨认两栋主体及较低的连接体，与校方研究生公寓四期交付照片的高低关系相符。尚未确认南北单栋与楼号的对应。',s:'体量关系：2024-01-12影像及2024-08校方实景照片。保留近似地面轮廓；主体层数、高度、连接体分界与高度均为模型估算，屋顶侧向偏移未作为基底坐标。核对：2026-10-23。',links:GRADUATE_RESIDENCE.sources,nameConfirmed:true},
+  [GRADUATE_RESIDENCE.name]: {d:'文正苑 H6、H7 组团。卫星影像可辨认两栋主体及较低的连接体，与校方研究生公寓四期交付照片的高低关系相符。尚未确认南北单栋与楼号的对应。',s:'体量关系：2024-01-12影像及2024-08校方实景照片。两栋主体按卫星影像中的屋顶画成直板楼；主体层数、高度、连接体的进深与高度均为模型估算，屋顶侧向偏移未作为基底坐标。核对：2026-12-23。',links:GRADUATE_RESIDENCE.sources,nameConfirmed:true},
   '安评中心': {d:'新药安全评价研究中心。建筑中央是一段上方有遮盖的通道，结构依据公开地图标注。通道尺寸与当前通行条件未实测。',s:'结构依据：OSM way 970880295，covered=yes（2021-08-06版本，2026-10-23核对）。模型净空和宽度为估算，不是现场限高或通行许可。',links:[{title:'OSM：安评中心有顶通道',url:SAFETY_CENTER_PASSAGE.source},{title:'新药安全评价研究中心',url:'https://apzx.cpu.edu.cn/'}]},
   '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。二食堂东侧设有施工防护通道，公告预计留置至 2027 年 3 月。场景按这些资料显示施工围挡、结构楼板和防护通道；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡范围按附图对齐周边道路；结构轮廓、层高和通道尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
   [GRADUATE_PHASE_FIVE.name]: { d: GRADUATE_PHASE_FIVE.description, s: '施工通知附图与 OSM 步道交点配准。独立步道检查差约 2–4 米，北侧道路检查差约 13 米；不据此生成围挡或建筑碰撞。资料核对：2026-10-23。', links: GRADUATE_PHASE_FIVE.sources },
@@ -509,7 +509,7 @@ const INFO = {
   '二食堂': { d: '学生第二食堂，四层，深灰面砖墙面配白色窗下板，转角立面有竖排“二食堂”字样；楼前常停满自行车。', s: '名称与位置：OpenStreetMap；外观：实景照片' },
   '体育馆': { d: '校园南部的综合体育馆，银灰色金属拱形屋面，正立面为带菱形桁架的玻璃幕墙。', s: '位置：OpenStreetMap；外观：实景照片' },
   '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：2025-04-06 影像；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
-  '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓仍为旧泳池位置上的近似重建。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
+  '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓按卫星影像近似重建，屋面参照开馆后的航拍照片。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
   '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；简介：去哪儿网游记' },
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。2025影像尚不能消除屋顶侧向偏移，不据此调整地面边界。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
   '综合研发楼': { d: '位于实训楼南侧，沿精业路布置的科研楼。', s: '位置：OpenStreetMap' },
@@ -1440,10 +1440,11 @@ function paintGround() {
   correct('top');
   {
     const ao = mkCanvas(W, H), ag = ao.getContext('2d');
-    ag.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s); ag.filter = `blur(${Math.round(s * 3.2)}px)`; ag.fillStyle = 'rgba(0,0,0,.6)';
+    // blurred once as a whole: a filter on the context would blur the full canvas again for every part
+    ag.setTransform(s, 0, 0, s, -REG.x0 * s, -REG.z0 * s); ag.fillStyle = 'rgba(0,0,0,.6)';
     for (const b of BLD) { if (b.extra?.special === 'xueyuan') continue; for (const p of b.parts || [b.p]) { ag.beginPath(); tracePoly(ag, p); ag.fill(); } }
     for (const pod of XY_PODS) { ag.beginPath(); tracePoly(ag, pod.p); ag.fill(); }
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.55; g.drawImage(ao, 0, 0); g.restore();
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = `blur(${Math.round(s * 3.2)}px)`; g.globalAlpha = 0.55; g.drawImage(ao, 0, 0); g.restore();
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   const n1 = noiseCanvas(256, 4, 4, 77, 70, 190); const p1 = g.createPattern(n1, 'repeat'); p1.setTransform(new DOMMatrix().scale(s * 90 / 256));
@@ -4644,6 +4645,7 @@ function raiseBuilding(b, idx) {
   else if (sp === 'natatorium') buildNatatorium(b);
   else if (sp === 'admin') buildAdmin(b);
   else if (sp === 'graduate') buildGraduate(b);
+  else if (sp === 'hdorm') return; // met by the first tree planting only; corrections/east.js raises these
   else if (sp === 'construction') buildConstruction(b);
   else if (sp === 'activityConstruction') buildActivityCenter(b);
   else if (sp === 'researchCenter') buildResearchCenter(b);
