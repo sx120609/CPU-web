@@ -499,8 +499,8 @@ const INFO = {
   '安评中心': {d:'新药安全评价研究中心。建筑中央是一段上方有遮盖的通道，结构依据公开地图标注。通道尺寸与当前通行条件未实测。',s:'结构依据：OSM way 970880295，covered=yes（2021-08-06版本，2026-10-23核对）。模型净空和宽度为估算，不是现场限高或通行许可。',links:[{title:'OSM：安评中心有顶通道',url:SAFETY_CENTER_PASSAGE.source},{title:'新药安全评价研究中心',url:'https://apzx.cpu.edu.cn/'}]},
   '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。二食堂东侧设有施工防护通道，公告预计留置至 2027 年 3 月。场景按这些资料显示施工围挡、结构楼板和防护通道；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡范围按附图对齐周边道路；结构轮廓、层高和通道尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
   [GRADUATE_PHASE_FIVE.name]: { d: GRADUATE_PHASE_FIVE.description, s: '施工通知附图与 OSM 步道交点配准。独立步道检查差约 2–4 米，北侧道路检查差约 13 米；不据此生成围挡或建筑碰撞。资料核对：2026-10-23。', links: GRADUATE_PHASE_FIVE.sources },
-  '图书馆': { d: '江宁校区的中心建筑，正对中心广场与镜湖。主楼地上 7 层，前部为两层白色柱廊裙房与宽阔台阶，立面为灰色石材配白色边框与横向带窗。江宁校区馆面积约 2.3 万平方米，二层设借阅室与学术报告厅。', s: '层数：OpenStreetMap；面积与楼层功能：百度百科“中国药科大学图书馆”；立面：公开照片' },
-  '药学博物馆': { d: '紧邻图书馆西侧的三层展馆，一面深灰石墙竖向镌刻馆名，主体为玻璃幕墙与悬挑灰色框架。馆内陈列药材标本、制药器具与药学史料。', s: '层数：OpenStreetMap；外观：百度百科配图' },
+  '图书馆': { d: '江宁校区的中心建筑，正对中心广场与镜湖。主楼地上 7 层，前部为两层白色柱廊裙房与宽阔台阶，立面为灰色石材配白色边框与横向带窗，屋顶中部有深色采光天窗。江宁校区馆面积约 2.3 万平方米，二层设借阅室与学术报告厅。', s: '层数：OpenStreetMap；面积与楼层功能：百度百科“中国药科大学图书馆”；立面：公开照片；轮廓与屋顶：卫星影像（2026-12），高度为估算' },
+  '药学博物馆': { d: '紧邻图书馆西侧的三层展馆，一面深灰石墙竖向镌刻馆名，主体为玻璃幕墙与悬挑灰色框架。馆内陈列药材标本、制药器具与药学史料。', s: '层数：OpenStreetMap；外观：百度百科配图；轮廓：卫星影像（2026-12），高度为估算' },
   '行政楼': { d: '位于正门内西侧，镜湖西岸。深炭灰墙板、端墙和檐口配蓝色窗带，南侧连接大礼堂与学术报告厅。', s: '位置：OpenStreetMap；外观：校园航拍与公开实景照片' },
   '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。中部高起的方形浅色体量是大礼堂观众厅；西南两层楼沿一道大弧线展开，底层退进为玻璃，上方挑出白色檐口；东侧朝广场是一排锯齿形玻璃门厅，东南角伸出三角形入口雨棚。体量与位置按卫星影像建模。', s: '位置：OpenStreetMap；外观：校园全景照片' },
   '学院实验楼': { d: '位于校园西北角，东临明湖，北依药用植物园西区，因两翼平面呈“A”形，常被称作“双 A 楼”。由美国 HDR 公司方案设计、南京大学建筑设计研究院完成施工图；建筑面积约 36991 平方米，地上 5 层、地下 1 层。东侧科研办公室呈弧形面向明湖，白色水平遮阳带与玻璃幕墙层层叠退；中庭有螺旋原木雕塑与竖琴形天窗。二期大楼于 2021 年 2 月通过竣工验收。', s: '搜狐《匠心独具｜探秘中国药科大学江宁校区学院实验楼》；学校基建处“已建项目”；外观：学校官网航拍' },
@@ -1350,10 +1350,10 @@ function paintGround() {
   { const lib = BLD.find((b) => b.name === '图书馆'), sq = lib && D.sq.reduce((best, q) => { const c = pCentroid(q.p), bc = best && pCentroid(best.p); return !best || Math.hypot(c[0] - lib.c[0], c[1] - lib.c[1]) < Math.hypot(bc[0] - lib.c[0], bc[1] - lib.c[1]) ? q : best; }, null);
     if (sq) {
       const A = (a, d) => [-228.2 + 0.849 * a - 0.528 * d, -50.1 + 0.528 * a + 0.849 * d];
-      for (const poly of [sq.p, [A(-3, 0), A(110, 0), A(110, 15), A(-3, 15)]]) {
+      for (const poly of [sq.p, [A(-3, 0), A(110, 0), A(110, 15), A(84, 15), A(84, 30), A(-3, 30)]]) {
         g.save(); g.beginPath(); tracePoly(g, poly); g.clip();
         g.translate(-228.2, -50.1); g.rotate(Math.atan2(0.528, 0.849));
-        for (let a = -60; a < 160; a += 6.4) for (let d = -10; d < 120; d += 6.4) { g.fillStyle = ((Math.round(a / 6.4) + Math.round(d / 6.4)) & 1) ? '#cfc6b8' : '#d9d2c6'; g.fillRect(a, d, 6.4, 6.4); }
+        for (let a = -60; a < 160; a += 6.4) for (let d = -10; d < 120; d += 6.4) { g.fillStyle = ((Math.round(a / 6.4) + Math.round(d / 6.4)) & 1) ? '#cac6bc' : '#d4d0c6'; g.fillRect(a, d, 6.4, 6.4); }
         g.strokeStyle = 'rgba(120,108,92,.55)'; g.lineWidth = 0.28;
         for (let a = -60; a < 160; a += 6.4) { g.beginPath(); g.moveTo(a, -10); g.lineTo(a, 120); g.stroke(); }
         for (let d = -10; d < 120; d += 6.4) { g.beginPath(); g.moveTo(-60, d); g.lineTo(160, d); g.stroke(); }
@@ -2033,91 +2033,12 @@ function framedUpper(p, bottom, top, rows, wallKey = 'stoneFacade', glassKey = '
     for (const y of [bottom, top - 1.7]) addBox(frameKey, e.mx + e.nx * 0.35, y, e.mz + e.nz * 0.35, e.len + 0.6, 0.9, 1.7, ang);
   }
 }
+// Only the first tree planting still asks for this version's tree pits; see corrections/library.js for the building.
 function buildLibrary(b) {
-  const P = b.p, c = b.c, plazaQ = D.sq.reduce((best, q) => { const qc = pCentroid(q.p); return !best || Math.hypot(qc[0] - c[0], qc[1] - c[1]) < Math.hypot(pCentroid(best.p)[0] - c[0], pCentroid(best.p)[1] - c[1]) ? q : best; }, null), plaza = pCentroid(plazaQ.p);
-  const fe = edgeFacing(P, plaza[0], plaza[1], 15) || edgeFacing(P, plaza[0], plaza[1], 1);
-  const west = fe.b[0] < fe.a[0], o = west ? fe.b : fe.a, dx = west ? -fe.dx : fe.dx, dz = west ? -fe.dz : fe.dz, nx = fe.nx, nz = fe.nz, L = fe.len, fang = Math.atan2(dz, dx);
-  const at = (a, d) => [o[0] + dx * a - nx * d, o[1] + dz * a - nz * d];
-  const rect = (a0, a1, d0, d1) => [at(a0, d0), at(a1, d0), at(a1, d1), at(a0, d1)];
-  const box = (key, a0, a1, d0, d1, y0, h, cap) => { const [x, z] = at((a0 + a1) / 2, (d0 + d1) / 2); addBox(key, x, y0, z, a1 - a0, d1 - d0, h, fang, cap); };
-  MAT.libFrame ||= baseAO(plainMat('#cbc6bd', { map: MAT.stoneWarm.map, roughness: 0.85 }));
-  MAT.libTerrace ||= plainMat('#c4a77f', { map: MAT['roof:light'].map, roughness: 0.92 });
-  const podH = 9.6, top = 33.6, aE = L, wing = (q) => { addWalls('f:libPodium', q, 0, podH); addWalls('plinth', insetPoly(q, -0.05), 0, 0.7); addCap('libTerrace', q, podH); addParapet('libFrame', q, podH, 1.1, 0.35); };
-  wing(rect(68, aE, 0, 56)); wing(rect(0, 13, 0, 58)); wing(rect(13, 40, 47, 60)); wing(rect(40, 68, 49, 58));
-  for (let a = 70.5; a < aE - 1; a += 6.2) box('libFrame', a - 0.7, a + 0.7, -1.3, 0, 0, podH);
-  for (const a of [1.8, 7, 12]) box('libFrame', a - 0.7, a + 0.7, -1.3, 0, 0, podH);
-  const tp = rect(8, 72, 10, 50);
-  framedUpper(tp, podH, top, 5, 'stoneFacade', 'f:ribbonGlass', 'libFrame');
-  addCap('stoneFacade', tp, podH, true); addCap('roof:mid', tp, top); addParapet('libFrame', tp, top, 1.0, 0.4);
-  addPrism('glass:roof', rect(32, 50, 22, 36), top - 0.1, top + 1.4);
-  roofClutter(insetPoly(tp, 4), top, 6);
-  box('libFrame', 63.5, 72.8, 9.2, 50.8, podH, top - podH + 1.0);
-  box('f:ribbonGlass', 66.6, 69.6, 9.05, 9.2, podH + 2, top - podH - 4);
-  box('f:ribbonGlass', 72.8, 72.95, 25, 35, podH + 1.6, top - podH - 3.2);
-  for (let y = podH + 6.4; y < top - 2; y += 4.8) box('libFrame', 72.8, 73.1, 25, 35, y, 0.35);
-  addWalls('museumGlass', rect(11.5, 68.5, 14, 47), 0, podH);
-  for (let a = 12; a <= 68.1; a += 8) box('libFrame', a - 0.75, a + 0.75, 10.2, 11.7, 0, podH);
-  const terH = 4.8, s0 = 18, s1 = 44, stD = 14, n = 27;
-  box('stoneWarm', 12, 68, -1, 10.2, 0, terH, 'deck');
-  box('glassClear', 12, s0, -1.05, -0.85, terH, 1.1); box('glassClear', s1, 68, -1.05, -0.85, terH, 1.1);
-  box('metal', 12, s0, -1.1, -0.8, terH + 1.1, 0.08); box('metal', s1, 68, -1.1, -0.8, terH + 1.1, 0.08);
-  box('museumGlass', 47, 66, -1.12, -1.0, 0.4, 3.4);
-  for (let k = 0; k < n; k++) { const d0 = -1 - (n - k) * stD / n; box('stone', s0, s1, d0, d0 + stD / n + 0.02, 0, terH * (k + 1) / n, 'stoneWarm'); }
-  const ramp = (x, z) => 1.05 + terH * (1 - clamp(((x - o[0]) * nx + (z - o[1]) * nz - 1) / stD, 0, 1));
-  for (const a of [s0 - 0.35, s1 + 0.35]) { const [x, z] = at(a, -1 - stD / 2); addSlopedPrism('libFrame', rectPoly(x, z, stD, 0.7, Math.atan2(nz, nx)), 0, ramp, 'libFrame'); }
-  { const [x, z] = at(24, 9.6); addSign('图 书 馆', x, podH + 3.4, z, nx, nz, 1.5, { color: '#c9a24a', fs: 120, metal: 0.6, rough: 0.45 }); }
-  {
-    const [sx, sz] = at(40, 13), y0 = top + 1.4, sw = 34;
-    for (let t = -0.5; t <= 0.5001; t += 1 / 6) addBox('metal', sx + dx * sw * t, y0, sz + dz * sw * t, 0.22, 0.22, 4.4, fang, 'metal');
-    for (const yy of [y0 + 0.3, y0 + 4.2]) addBox('metal', sx, yy, sz, sw, 0.18, 0.18, fang, 'metal');
-    addSign('中国药科大学', sx + nx * 0.25, y0 + 2.7, sz + nz * 0.25, nx, nz, 5.2, { color: '#c21c26', fs: 170, gap: 0.12, metal: 0.05, rough: 0.65, glow: '#ff3030', family: '"Noto Serif SC", "Songti SC", serif' });
-  }
-  {
-    const [x, z] = at(8, -24), h = 18;
-    addBox('stoneWarm', x, 0, z, 2.2, 2.2, 0.3, fang, 'stoneWarm'); addBox('granite', x, 0.3, z, 1.1, 1.1, 0.35, fang, 'granite');
-    addCyl('metal', x, 0.65, z, 0.14, h - 0.65, 12, 0.075); addDisc('gold', x, h, z, 0.15, 0.28, 10);
-    FLAGS.push({ x, z, top: h - 0.25, ang: fang });
-  }
-  for (const a of [-1, 5, 11, 47, 54, 61, 68, 75, 82]) { const [x, z] = at(a, -9.5); addBox('stoneWarm', x, 0, z, 1.8, 1.8, 0.18, fang, 'garden'); LIB_TREES.push([x, z]); }
-  {
-    const rock = new THREE.IcosahedronGeometry(1, 1), pp = rock.attributes.position, rn = mulberry(1936);
-    for (let i = 0; i < pp.count; i++) { const k = 0.82 + rn() * 0.36; pp.setXYZ(i, pp.getX(i) * k, pp.getY(i) * k, pp.getZ(i) * k); }
-    rock.scale(2.6, 1.3, 1.5); rock.rotateY(fang + 0.4); const [x, z] = at(20, -43); rock.translate(x, 0.9, z); addGeo('granite', rock); rock.dispose();
-  }
-  for (let k = 0; k < 3; k++) {
-    const [x, z] = at(108 - k * 1.6, -26 - k * 1.4), w = 15 - k * 3.5, d = 4 - k * 0.6;
-    addBox('stoneWarm', x, 0, z, w, d, 0.45 * (k + 1), fang, k % 2 ? 'redPlant' : 'garden');
-  }
+  const c = b.c, plazaQ = D.sq.reduce((best, q) => { const qc = pCentroid(q.p); return !best || Math.hypot(qc[0] - c[0], qc[1] - c[1]) < Math.hypot(pCentroid(best.p)[0] - c[0], pCentroid(best.p)[1] - c[1]) ? q : best; }, null), plaza = pCentroid(plazaQ.p);
+  const { b: o, dx, dz, nx, nz } = edgeFacing(b.p, plaza[0], plaza[1], 15);
+  for (const a of [-1, 5, 11, 47, 54, 61, 68, 75, 82]) LIB_TREES.push([o[0] - dx * a + nx * 9.5, o[1] - dz * a + nz * 9.5]);
   LIB_PLAZA.x = plaza[0]; LIB_PLAZA.z = plaza[1];
-  { const tq = rect(12, 68, -1, 10.2), sq = rect(s0, s1, -1 - stD, -1); STEP_SURF.push((x, z) => pip(x, z, tq) ? terH : pip(x, z, sq) ? Math.max(0.01, terH * (1 - clamp(((o[0] - x) * nx + (o[1] - z) * nz - 1) / stD, 0, 1))) : 0); }
-  { const [x, z] = at(40, -60); b.front = { x, z }; }
-  b.h = top + 7.6;
-}
-function buildMuseum(b) {
-  const P = b.p, lib = byName(/^图书馆$/);
-  const ob = obb(P), ax = [ob.ux, ob.uz];
-  const hf = (x, z) => 12.5 + 5.5 * clamp(((x - ob.cx) * ax[0] + (z - ob.cz) * ax[1]) / ob.L + 0.5, 0, 1);
-  addSlopedPrism('museumGlass', P, 0, hf, 'roof:mid');
-  addWalls('plinth', insetPoly(P, -0.05), 0, 0.7);
-  const fe = edgeFacing(P, lib ? lib.c[0] - 40 : b.c[0], lib ? lib.c[1] + 80 : b.c[1] + 50, 6);
-  const ang = Math.atan2(fe.dz, fe.dx);
-  const x = fe.a[0] + fe.nx * 1.5 + fe.dx * 3, z = fe.a[1] + fe.nz * 1.5 + fe.dz * 3;
-  addBox('f:stone', x, 0, z, 8, 2.4, 18, ang, 'granite');
-  addSign('药学博物馆', x + fe.nx * 1.25, 10, z + fe.nz * 1.25, fe.nx, fe.nz, 9, { vertical: true, color: '#e8e4da', fs: 110, metal: 0.1, glow: '#fff2d0' });
-  for (let i = 0; i < P.length; i++) {
-    const e = edgeOutward(P, i); if (e.len < 6) continue;
-    const ya = hf(e.a[0], e.a[1]), yb = hf(e.b[0], e.b[1]);
-    addBeam('stoneWarm', [e.a[0] + e.nx * 1.1, ya, e.a[1] + e.nz * 1.1], [e.b[0] + e.nx * 1.1, yb, e.b[1] + e.nz * 1.1], 2.2);
-    for (const q of [e.a, e.b]) addBox('stoneWarm', q[0], 0, q[1], 1.3, 1.3, hf(...q), 0);
-    for (let t = 2.4; t < e.len; t += 2.4) { const x = e.a[0] + e.dx * t, z = e.a[1] + e.dz * t; addBeam('metal', [x, 0.8, z], [x, hf(x, z) - 0.5, z], 0.09); }
-    for (let y = 3; y < Math.min(ya, yb) - 0.8; y += 2.8) addBeam('metal', [e.a[0], y, e.a[1]], [e.b[0], y, e.b[1]], 0.08);
-  }
-  const front = edgeFacing(P, b.c[0] - 30, b.c[1] + 120, 18), fa = Math.atan2(front.dz, front.dx);
-  const right = [front.nz, -front.nx], px = front.mx + right[0] * front.len * 0.37 + front.nx * 4, pz = front.mz + right[1] * front.len * 0.37 + front.nz * 4;
-  addBox('stoneWarm', px, 11.3, pz, 13, 8, 1.5, fa);
-  for (const s of [-1, 1]) addBox('stoneWarm', px + right[0] * s * 5.5 + front.nx * 3, 0, pz + right[1] * s * 5.5 + front.nz * 3, 1.5, 1.5, 11.3, fa);
-  addBox('stoneWarm', front.mx + front.nx * 1.2, 3.4, front.mz + front.nz * 1.2, front.len - 3, 2.5, 0.65, fa);
-  b.h = 19;
 }
 function buildConference(b) {
   const C = [-487.9, 123.2], R = 69.3, arc = [];
@@ -2404,11 +2325,15 @@ function buildGate() {
 }
 
 const STEP_SURF = [];
-// Geometry of the corrections. K.walk registers a raised surface people can stand on.
+// Tools for the geometry of the corrections, also handed to `raise(K, b)` of a building that brings its own builder.
+// K.walk registers a raised surface people can stand on, K.buf the raw buffer of a material key.
+const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, insetPoly, clamp,
+    framedUpper, roofClutter, addDisc, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
+    addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
+    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
 function buildCorrections() {
   OWNER = -1;
-  CORR.build({ addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
-    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
+  CORR.build(correctionKit());
   OWNER = -1;
 }
 function groundAt(x, z) {
@@ -4668,8 +4593,8 @@ const PICKABLE = [];
 function raiseBuilding(b, idx) {
   OWNER = idx;
   const sp = b.cls.special;
-  if (sp === 'library') buildLibrary(b);
-  else if (sp === 'museum') buildMuseum(b);
+  if (b.raise) b.raise(correctionKit(), b);
+  else if (sp === 'library') buildLibrary(b);
   else if (sp === 'conference') buildConference(b);
   else if (sp === 'gym') buildGym(b);
   else if (sp === 'greenhouse') buildGreenhouse(b);
