@@ -695,7 +695,7 @@ scene.add(hemi);
 
 const uTime = { value: 0 };
 const NIGHT_MATS = [];
-const NO_AO = [];
+const NO_AO = [], AO_NEAR = []; // left out of the ambient-occlusion pass: always, and when seen from high above
 let composer = null, gtaoPass = null, bloomPass = null, gradePass = null;
 const viewPR = Math.min(devicePixelRatio || 1, QP.pr);
 const GradeShader = {
@@ -756,7 +756,7 @@ function initComposer() {
     const out0 = gtaoPass.renderPass.bind(gtaoPass);
     gtaoPass.renderPass = (r, mat, ...a) => { if (mat !== gtaoPass.copyMaterial) out0(r, mat, ...a); };
     const r0 = gtaoPass.render.bind(gtaoPass);
-    gtaoPass.render = (r, write, read, ...a) => { const hid = []; for (const o of NO_AO) if (o.visible) { o.visible = false; hid.push(o); } r0(r, read, read, ...a); for (const o of hid) o.visible = true; };
+    gtaoPass.render = (r, write, read, ...a) => { const hid = []; for (const L of mode !== 'walk' && camera.position.y > 220 ? [NO_AO, AO_NEAR] : [NO_AO]) for (const o of L) if (o.visible) { o.visible = false; hid.push(o); } r0(r, read, read, ...a); for (const o of hid) o.visible = true; };
     composer.addPass(gtaoPass);
   }
   bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.14, 0.5, 0.96);
@@ -781,6 +781,7 @@ function trackPerf(dt) {
   if (PERF.acc > 2.5) { const avg = PERF.acc / PERF.n; if (avg > (TOUCH || REDUCED_MOTION.matches ? 0.055 : 0.036) && PERF.lvl < 3) setPerf(PERF.lvl + 1); PERF.acc = 0; PERF.n = 0; }
 }
 let shadowStamp = 0, shadowDirty = true;
+const SHADOW_AT = { x: 0, z: 0 };
 renderer.info.autoReset = false;
 function updateNear() {
   const n = mode === 'walk' ? 0.15 : clamp(camera.position.y * 0.006, 1, 5);
@@ -790,8 +791,16 @@ function renderFrame() {
   renderer.info.reset();
   updateNear();
   const now = performance.now();
-  renderer.shadowMap.needsUpdate = FILMING || shadowDirty || now - shadowStamp > 120;
-  if (renderer.shadowMap.needsUpdate) { shadowStamp = now; shadowDirty = false; }
+  // The map is redrawn on a timer for whatever moves (faster on foot and on the coaster), and at once when the sun or
+  // its frame changes. The frame itself trails the view by one refresh at most, which only shifts its far edge.
+  renderer.shadowMap.needsUpdate = FILMING || shadowDirty || now - shadowStamp > (COAST.on ? 32 : mode === 'walk' ? 64 : 120);
+  if (renderer.shadowMap.needsUpdate) { shadowStamp = now; shadowDirty = false; SHADOW_AT.x = sunLight.target.position.x; SHADOW_AT.z = sunLight.target.position.z; }
+  // one matrix pass per frame; the lake, normal and label renders used to repeat it
+  scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
+  if (waterObj && waterObj.visible) {
+    const due = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false; // the lake's camera does not see every caster
+    camera.updateMatrixWorld(); waterObj.userData.reflect(camera); renderer.shadowMap.needsUpdate = due;
+  }
   if (composer) {
     gradePass.uniforms.uT.value = (gradePass.uniforms.uT.value + 0.37) % 10;
     bloomPass.enabled = NIGHT > 0.15;
@@ -993,7 +1002,12 @@ function facadeRelief(mat, hTex, uvPerM) {
 }
 const RELIEF_U = { value: QUALITY === 'low' ? 0 : 1 };
 function plainMat(color, o = {}) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0 }, o)); }
-function baseAO(mat) {
+// Materials wrapped here were meant to darken towards the ground, but the season patch gave them all one program key and
+// the look was tuned with the shading landing where it did. SHADED keeps exactly that, now that the keys are right.
+function baseAO(mat) { return mat; }
+const SHADED = ['trim:white', 'trim:grey', 'trim:dark', 'villaRoof', 'membrane', ...(QUALITY !== 'low' ? [] : ['equip', 'museumGlass', 'gold', 'garden',
+  'redPlant', 'adminGlass', 'white', 'dark', 'poolBlue', 'cactus', 'redcol', 'terracotta', 'solar', 'siteFence', 'poolWater', 'tile', 'bridgeRoad', 'wood', 'curb', 'paint'])];
+function footShade(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 4.5, vWY));');
@@ -1588,7 +1602,32 @@ function buildMask() {
   MASK = a;
 }
 const blocked = (x, z) => { const ix = Math.floor(x - REG.x0), iz = Math.floor(z - REG.z0); if (ix < 0 || iz < 0 || ix >= REGW || iz >= REGH) return true; return MASK[iz * REGW + ix] === 1; };
-const inWater = (x, z) => { for (const w of WATERS) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; let ins = false; for (const o of w.outer) if (pip(x, z, o)) ins = true; for (const i of w.inner) if (pip(x, z, i)) ins = false; if (ins) return true; } return false; };
+const inWater = (() => {
+  const exact = (x, z) => { for (const w of WATERS) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; let ins = false; for (const o of w.outer) if (pip(x, z, o)) ins = true; for (const i of w.inner) if (pip(x, z, i)) ins = false; if (ins) return true; } return false; };
+  // Answers per 4 m cell. Cells a shoreline passes through are worked out exactly each time; the others have one answer.
+  // The corrections swap WATERS (and the legacy pass swaps it back), so every list has cells of its own.
+  const C = 4, UNKNOWN = 0, DRY = 1, WET = 2, SHORE = 3, grids = new Map(); let x0, z0, nx, nz, cell = null, of = null;
+  const build = () => {
+    const rings = WATERS.flatMap((w) => w.outer.concat(w.inner)), bb = pBox(rings.flat());
+    x0 = bb[0] - C; z0 = bb[1] - C; nx = Math.ceil((bb[2] - x0) / C) + 1; nz = Math.ceil((bb[3] - z0) / C) + 1; cell = new Uint8Array(nx * nz);
+    const lines = rings.concat(WATERS.map((w) => [[w.bb[0], w.bb[1]], [w.bb[2], w.bb[1]], [w.bb[2], w.bb[3]], [w.bb[0], w.bb[3]]]));
+    for (const p of lines) for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.5) || 1;
+      for (let k = 0; k <= n; k++) {
+        const x = a[0] + (b[0] - a[0]) * k / n - x0, z = a[1] + (b[1] - a[1]) * k / n - z0;
+        for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const u = Math.floor((x + dx) / C), v = Math.floor((z + dz) / C); if (u >= 0 && v >= 0 && u < nx && v < nz) cell[v * nx + u] = SHORE; }
+      }
+    }
+  };
+  return (x, z) => {
+    if (of !== WATERS) { const g = grids.get(of = WATERS); if (g) [x0, z0, nx, nz, cell] = g; else { build(); grids.set(of, [x0, z0, nx, nz, cell]); } }
+    const u = Math.floor((x - x0) / C), v = Math.floor((z - z0) / C);
+    if (!(u >= 0 && v >= 0 && u < nx && v < nz)) return false;
+    const k = v * nx + u;
+    if (cell[k] === UNKNOWN) cell[k] = exact(x, z) ? WET : DRY;
+    return cell[k] === SHORE ? exact(x, z) : cell[k] === WET;
+  };
+})();
 const inCampus = (x, z) => pip(x, z, CAMPUS);
 
 let XY = (() => {
@@ -2791,7 +2830,8 @@ const OMS = 0.5;
 function inZone(x, z) { for (const Z of ZONES) if (pip(x, z, Z.p)) return Z; return null; }
 function paintOuter() {
   const N = QUALITY === 'low' ? 2048 : 4096, sc = N / (OREG.x1 - OREG.x0);
-  const cv = mkCanvas(N, N), g = cv.getContext('2d');
+  // kept off the GPU: with this many shapes Chrome sometimes dropped the early ones there and the city lost its ground
+  const cv = mkCanvas(N, N), g = cv.getContext('2d', { willReadFrequently: true });
   g.setTransform(sc, 0, 0, sc, -OREG.x0 * sc, -OREG.z0 * sc); g.lineJoin = g.lineCap = 'round';
   g.fillStyle = '#8f9871'; g.fillRect(OREG.x0, OREG.z0, OREG.x1 - OREG.x0, OREG.z1 - OREG.z0);
   const rn = mulberry(4242), R = (a, b) => a + (b - a) * rn();
@@ -3396,21 +3436,36 @@ function buildTrees() {
   };
   WOOD_MAT.customProgramCacheKey = () => 'treewood';
   const stretch = new Map(); for (const items of Object.values(treesBySpecies(LEGACY.TREES))) for (const i of items) stretch.set(LEGACY.TREES[i].of, rr(0.92, 1.08));
+  const total = {}, crowns = {}; for (const t of TREES) total[t.type] = (total[t.type] || 0) + 1;
   for (const [key, items] of Object.entries(treesBySpecies(TREES))) {
     const [sp, vs] = key.split(':'), v = +vs, S = SPECIES[sp];
     const near = treeGeometry(sp, v + 1, false), far = treeGeometry(sp, v + 1, true);
     const lm = leafMaterial(LEAF_TEX[S.leaf]);
-    const fm = crownMaterial(crownAtlas(S.leaf));
-    const mkI = (geo, mat, shadow) => { if (!geo) return null; if (geo.getAttribute('aHide')) geo = geo.clone(); geo.setAttribute('aHide', new THREE.InstancedBufferAttribute(new Float32Array(items.length), 1)); const im = new THREE.InstancedMesh(geo, mat, items.length); im.count = 0; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.setColorAt(0, _c.set('#fff')); im.instanceColor.array.fill(1); scene.add(im); TREE_MESHES.push(im); return im; };
-    const g = { sp, items, lm, fm, nearLeaf: mkI(near.leaf, lm, QUALITY !== 'low'), farLeaf: mkI(crownGeometry(sp), fm, false), nearWood: mkI(near.wood, WOOD_MAT, QUALITY !== 'low'), farWood: mkI(far.wood, WOOD_MAT, false), mats: new Float32Array(items.length * 16), cols: new Float32Array(items.length * 3), fade: new Float32Array(items.length), slot: new Int32Array(items.length) };
-    items.forEach((ti, j) => { const t = TREES[ti]; _e.set(0, t.rot, 0); _q.setFromEuler(_e); _m4.compose(_v.set(t.x, 0, t.z), _q, _s.set(t.s, t.s * (stretch.get(t) ?? 0.92 + 0.16 * t.r), t.s)); _m4.toArray(g.mats, j * 16); });
-    for (const m of [g.nearLeaf, g.farLeaf]) if (m) NO_AO.push(m);
+    const mkI = (geo, mat, shadow, n = items.length) => { if (!geo) return null; if (geo.getAttribute('aHide')) geo = geo.clone(); geo.setAttribute('aHide', new THREE.InstancedBufferAttribute(new Float32Array(n), 1)); const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.setColorAt(0, _c.set('#fff')); im.instanceColor.array.fill(1); scene.add(im); TREE_MESHES.push(im); return im; };
+    // the far crowns of a species' three variants are the same two planes: one mesh, one draw call
+    const g = { sp, items, lm, nearLeaf: mkI(near.leaf, lm, QUALITY !== 'low'), farLeaf: crowns[sp] ||= mkI(crownGeometry(sp), crownMaterial(crownAtlas(S.leaf)), false, total[sp]), nearWood: mkI(near.wood, WOOD_MAT, QUALITY !== 'low'), farWood: mkI(far.wood, WOOD_MAT, false), mats: new Float32Array(items.length * 16), cols: new Float32Array(items.length * 3), fade: new Float32Array(items.length), xz: new Float32Array(items.length * 2), slot: new Int32Array(items.length) };
+    items.forEach((ti, j) => { const t = TREES[ti]; _e.set(0, t.rot, 0); _q.setFromEuler(_e); _m4.compose(_v.set(t.x, 0, t.z), _q, _s.set(t.s, t.s * (stretch.get(t) ?? 0.92 + 0.16 * t.r), t.s)); _m4.toArray(g.mats, j * 16); g.xz[j * 2] = t.x; g.xz[j * 2 + 1] = t.z; });
+    for (const m of [g.nearLeaf, g.farLeaf]) if (m && !NO_AO.includes(m)) NO_AO.push(m);
+    if (g.nearWood) AO_NEAR.push(g.nearWood);
     TREE_GROUPS.push(g);
   }
   applySeasonToTrees();
 }
 let lodKey = '', lodAt = 0;
-const treeFrustum = new THREE.Frustum(), treeProjection = new THREE.Matrix4(), treeSphere = new THREE.Sphere(new THREE.Vector3(), 26), cullCam = new THREE.PerspectiveCamera();
+const treeFrustum = new THREE.Frustum(), treeProjection = new THREE.Matrix4(), cullCam = new THREE.PerspectiveCamera(), treePlanes = new Float64Array(24);
+function treeInView(x, y, z, r) {
+  const P = treePlanes;
+  for (let k = 0; k < 24; k += 4) if (P[k] * x + P[k + 1] * y + P[k + 2] * z + P[k + 3] < -r) return false;
+  return true;
+}
+function putInstance(im, k, mats, cols, i) {
+  const M = im.instanceMatrix.array;
+  for (let a = k * 16, b = i * 16, e = a + 16; a < e; a++, b++) M[a] = mats[b];
+  if (cols && im.instanceColor) { const C = im.instanceColor.array; C[k * 3] = cols[i * 3]; C[k * 3 + 1] = cols[i * 3 + 1]; C[k * 3 + 2] = cols[i * 3 + 2]; }
+}
+// Upload only the part of a buffer that is in use (a zero-length range would mean all of it).
+function sendRange(attr, n) { if (n > 0) { attr.clearUpdateRanges(); attr.addUpdateRange(0, n); attr.needsUpdate = true; } }
+function sendInstances(im, n) { im.count = n; im.visible = n > 0; sendRange(im.instanceMatrix, n * 16); if (im.instanceColor) sendRange(im.instanceColor, n * 3); }
 function updateTreeLOD(force) {
   if (!TREE_GROUPS.length) return;
   const cx = camera.position.x, cz = camera.position.z, cy = camera.position.y;
@@ -3421,31 +3476,29 @@ function updateTreeLOD(force) {
   const R2 = R * R;
   camera.updateMatrixWorld(); cullCam.copy(camera); cullCam.fov = Math.min(150, camera.fov + 40); cullCam.updateProjectionMatrix(); cullCam.updateMatrixWorld();
   treeProjection.multiplyMatrices(cullCam.projectionMatrix, cullCam.matrixWorldInverse); treeFrustum.setFromProjectionMatrix(treeProjection);
-  const farLimit = Math.pow(QUALITY === 'low' ? 3400 : 5600, 2);
+  treeFrustum.planes.forEach((p, k) => { treePlanes[k * 4] = p.normal.x; treePlanes[k * 4 + 1] = p.normal.y; treePlanes[k * 4 + 2] = p.normal.z; treePlanes[k * 4 + 3] = p.constant; });
+  const farLimit = Math.pow(QUALITY === 'low' ? 3400 : 5600, 2), clear2 = (camera.userData.reviewClearRadius || 0) ** 2;
+  for (const g of TREE_GROUPS) g.farLeaf.count = 0;
   for (const g of TREE_GROUPS) {
-    let nn = 0, nf = 0;
-    const NL = g.nearLeaf, FL = g.farLeaf, NW = g.nearWood, FW = g.farWood;
-    for (let j = 0; j < g.items.length; j++) {
-      const t = TREES[g.items[j]], dx = t.x - cx, dz = t.z - cz;
-      if (camera.userData.reviewClearRadius && dx * dx + dz * dz < camera.userData.reviewClearRadius ** 2) continue;
-      treeSphere.center.set(t.x, 9, t.z);
-      if (dx * dx + dz * dz > farLimit || !treeFrustum.intersectsSphere(treeSphere)) continue;
-      const mo = j * 16, co = j * 3;
-      if (dx * dx + dz * dz < R2) {
-        NL.instanceMatrix.array.set(g.mats.subarray(mo, mo + 16), nn * 16); NL.instanceColor.array.set(g.cols.subarray(co, co + 3), nn * 3);
-        if (NW) NW.instanceMatrix.array.set(g.mats.subarray(mo, mo + 16), nn * 16);
-        g.slot[nn] = j; NL.geometry.attributes.aHide.array[nn] = g.fade[j]; if (NW) NW.geometry.attributes.aHide.array[nn] = g.fade[j];
+    const NL = g.nearLeaf, FL = g.farLeaf, NW = g.nearWood, FW = g.farWood, xz = g.xz, hide = NL.geometry.attributes.aHide, hideW = NW && NW.geometry.attributes.aHide;
+    let nn = 0, nf = 0, fl = FL.count;
+    for (let j = 0, N = g.items.length; j < N; j++) {
+      const x = xz[j * 2], z = xz[j * 2 + 1], dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
+      if (d2 > farLimit || d2 < clear2 || !treeInView(x, 9, z, 26)) continue;
+      if (d2 < R2) {
+        if (!g.bare) putInstance(NL, nn, g.mats, g.cols, j);
+        if (NW) putInstance(NW, nn, g.mats, null, j);
+        g.slot[nn] = j; hide.array[nn] = g.fade[j]; if (NW) hideW.array[nn] = g.fade[j];
         nn++;
-      } else {
-        FL.instanceMatrix.array.set(g.mats.subarray(mo, mo + 16), nf * 16); FL.instanceColor.array.set(g.cols.subarray(co, co + 3), nf * 3);
-        if (FW) FW.instanceMatrix.array.set(g.mats.subarray(mo, mo + 16), nf * 16);
-        nf++;
-      }
+      } else if (!g.bare) putInstance(FL, fl++, g.mats, g.cols, j);
+      else if (FW) putInstance(FW, nf++, g.mats, null, j);
     }
-    NL.count = nn; FL.count = nf; if (NW) NW.count = nn; if (FW) FW.count = nf;
-    for (const m of [NL, FL, NW, FW]) if (m) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-    NL.geometry.attributes.aHide.needsUpdate = true; if (NW) NW.geometry.attributes.aHide.needsUpdate = true;
+    sendInstances(NL, nn); if (g.bare) NL.visible = false; FL.count = fl;
+    if (NW) sendInstances(NW, nn); if (FW) sendInstances(FW, nf);
+    sendRange(hide, nn); if (NW) sendRange(hideW, nn);
   }
+  for (const g of TREE_GROUPS) sendInstances(g.farLeaf, g.farLeaf.count);
+  updateHedgeLOD(cx, cy, cz);
 }
 function updateTreeFade(dt) {
   if (!TREE_GROUPS.length) return;
@@ -3471,7 +3524,7 @@ function applySeasonToTrees() {
   for (const g of TREE_GROUPS) {
     const cs = SCOL[g.sp][season];
     const bare = cs === null, blossom = cs === 'blossom';
-    g.nearLeaf.visible = g.farLeaf.visible = !bare;
+    g.bare = bare; g.nearLeaf.visible = g.farLeaf.visible = !bare;
     if(g.farWood) g.farWood.visible=bare;
     const tex = blossom ? LEAF_TEX.blossom : LEAF_TEX[SPECIES[g.sp].leaf];
     if (g.lm.map !== tex.map) { g.lm.map = tex.map; g.lm.alphaMap = tex.alpha; g.lm.needsUpdate = true; }
@@ -3568,8 +3621,9 @@ function buildHedges() {
   const hc = mkCanvas(256, 256), hg = hc.getContext('2d'); hg.fillStyle = '#8a8a8a'; hg.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 3000; i++) { const v = Math.floor(rr(110, 250)); hg.fillStyle = `rgb(${v},${v},${v})`; hg.beginPath(); hg.ellipse(rand() * 256, rand() * 256, rr(2.5, 5), rr(1.4, 2.6), rand() * 3, 0, 7); hg.fill(); }
   const ht = canvasTex(hc);
-  const geo = new THREE.BoxGeometry(3.3, 0.88, 1.04, 16, 5, 6); geo.translate(0, 0.44, 0);
-  {
+  // the clipped, lumpy surface up close; past a few dozen metres the lumps are thinner than a pixel and a coarse box does
+  const bush = (sx, sy, sz) => {
+    const geo = new THREE.BoxGeometry(3.3, 0.88, 1.04, sx, sy, sz); geo.translate(0, 0.44, 0);
     const pa = geo.attributes.position, cols = [];
     for (let i = 0; i < pa.count; i++) {
       let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
@@ -3582,10 +3636,10 @@ function buildHedges() {
       const v = 0.62 + 0.48 * smooth(0, 0.9, y) + Math.sin(x * 7.7 + z * 5.1) * 0.06; cols.push(v, v, v);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    geo.computeVertexNormals();
-  }
+    geo.computeVertexNormals(); return geo;
+  };
   const lt = LEAF_TEX.broad ? LEAF_TEX.broad.map.clone() : ht; lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(4.6, 1.4); lt.needsUpdate = true;
-  const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 2.5, vertexColors: true, roughness: 0.9 }), segs.length);
+  const im = new THREE.InstancedMesh(bush(16, 5, 6), new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 2.5, vertexColors: true, roughness: 0.9 }), segs.length);
   const COL = { green: ['#4c7a33', '#56853a', '#45702f'], red: ['#4c7a33', '#56853a', '#7d3328'], gold: ['#56853a', '#6d8a38', '#8f8a3a'] };
   const looks = carry(segs, (q) => [rr(0.9, 1.1), pick(COL[q[3]])]);
   segs.forEach(([x, z, a], i) => {
@@ -3593,8 +3647,22 @@ function buildHedges() {
     _e.set(0, -a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, 0, z), _q, _s.set(1, sy, 1)); im.setMatrixAt(i, _m4); im.setColorAt(i, _c.set(tint));
     PROPS.push({ p: rectPoly(x, z, 3.25, 1.0, a), top: 0.85 * sy, c: [x, z], inst: true });
   });
-  im.castShadow = true; im.receiveShadow = true; im.layers.set(1); scene.add(im); HEDGES = im;
-  chunkify(im, 700, 260);
+  const far = new THREE.InstancedMesh(bush(6, 3, 2), im.material, segs.length); far.setColorAt(0, _c);
+  const speck = new THREE.InstancedMesh(bush(2, 2, 1), im.material, segs.length); speck.setColorAt(0, _c);
+  HEDGES = { near: im, far, speck, m: im.instanceMatrix.array.slice(), c: im.instanceColor.array.slice(), n: segs.length };
+  for (const h of [im, far, speck]) { h.castShadow = h.receiveShadow = true; h.frustumCulled = false; h.count = 0; h.layers.set(1); scene.add(h); }
+}
+// Packs the hedge pieces in view into the detailed and the coarse mesh; called with the tree LOD and its widened frustum.
+function updateHedgeLOD(cx, cy, cz) {
+  if (!HEDGES) return;
+  const { near, far, speck, m, c, n } = HEDGES, R2 = (QUALITY === 'low' ? 45 : 80) ** 2, D2 = (700 * (mode === 'walk' ? 1 : 1 + Math.max(0, cy - 60) / 120) + 120) ** 2;
+  let a = 0, b = 0, e = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 16, x = m[o + 12], z = m[o + 14], d = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (d > D2 || !treeInView(x, 0.5, z, 12)) continue;
+    if (d + cy * cy < R2) putInstance(near, a++, m, c, i); else if (d + cy * cy < 122500) putInstance(far, b++, m, c, i); else putInstance(speck, e++, m, c, i);
+  }
+  sendInstances(near, a); sendInstances(far, b); sendInstances(speck, e);
 }
 let LAMP_GLOW = null;
 const LAMP_POS = [];
@@ -3681,7 +3749,7 @@ function buildLamps() {
     const g = lampParts(h), pm = new THREE.InstancedMesh(g.pole, MAT.metal, list.length), hm = new THREE.InstancedMesh(g.head, MAT.lamp, list.length);
     list.forEach(([x, z, a], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, 0, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); });
     pm.castShadow = h > 5; pm.layers.set(1); hm.layers.set(1); scene.add(pm, hm);
-    chunkify(pm, h > 5 ? 900 : 380, 300); chunkify(hm, h > 5 ? 900 : 380, 300);
+    for (const c of [...chunkify(pm, h > 5 ? 900 : 380, 600), ...chunkify(hm, h > 5 ? 900 : 380, 600)]) NO_AO.push(c);
   }
   const gc = mkCanvas(64, 64), gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,230,180,1)'); gr.addColorStop(0.25, 'rgba(255,200,130,.5)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
@@ -3816,6 +3884,9 @@ function updateChunks() {
     const bs = c.boundingSphere; _cv.copy(bs.center);
     c.visible = (!c.userData.life || LIFE_ON) && _cv.distanceTo(cp) - bs.radius < c.userData.maxD * far;
   }
+  // lettering a pixel or two high at most is not drawn
+  const px = 1.4 * 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height; // not clientHeight, which forces a layout
+  for (const m of SIGNS.children) m.visible = m.position.distanceToSquared(cp) * px * px < m.geometry.parameters.height ** 2;
 }
 let PEOPLE = null;
 function pedestrianCandidates() {
@@ -3840,8 +3911,14 @@ function pedestrianParkedVehicles(a,b,radius) {
     const q=PROPS[k];if(q.inst&&q.bikeIndex!=null){const angle=BIKE_SPOTS[q.bikeIndex][2];found.push({id:'bike-'+q.bikeIndex,x:q.c[0],z:q.c[1],a:angle,halfL:.9,halfW:.375,p:q.p,base:q.base,top:q.top});}
   }
   const x0=Math.min(a[0],b[0])-radius-3,x1=Math.max(a[0],b[0])+radius+3,z0=Math.min(a[1],b[1])-radius-3,z1=Math.max(a[1],b[1])+radius+3;
-  (CARS?.parkedM||[]).forEach((m,k)=>{
-    if(k===CARS.taken)return;const e=m.elements,x=e[12],z=e[14];if(x<x0||x>x1||z<z0||z>z1)return;
+  if(!CARS)return found;
+  // parked cars by 8 m cell; a car that was driven gets a new matrix (exitCar), which drops the grid
+  const last=CARS.parkedM[CARS.parkedM.length-1];
+  if(!CARS.grid||CARS.grid.last!==last||CARS.grid.n!==CARS.parkedM.length){CARS.grid=new Grid(8);CARS.grid.last=last;CARS.grid.n=CARS.parkedM.length;CARS.parkedM.forEach((m,k)=>{const e=m.elements;CARS.grid.add(k,[e[12],e[14],e[12],e[14]]);});}
+  const near=[];
+  for(let i=Math.floor(x0/8);i<=Math.floor(x1/8);i++)for(let j=Math.floor(z0/8);j<=Math.floor(z1/8);j++){const c=CARS.grid.m.get(CARS.grid.k(i,j));if(c)near.push(...c);}
+  near.sort((u,v)=>u-v).forEach(k=>{
+    const m=CARS.parkedM[k];if(k===CARS.taken)return;const e=m.elements,x=e[12],z=e[14];if(x<x0||x>x1||z<z0||z>z1)return;
     const angle=Math.atan2(e[2],e[0]);found.push({id:'car-'+k,x,z,a:angle,halfL:2.3,halfW:.92,p:rectPoly(x,z,4.6,1.84,angle),base:e[13],top:e[13]+1.6});
   });
   return found;
@@ -4012,13 +4089,23 @@ function pedestrianParkedDodge(p,x,z,a,canDodge) {
   }
   return {nearby:true};
 }
-function updatePeople(dt, t) {
+function updatePeople(frameDt, t) {
   if (!PEOPLE || !PEOPLE.bm.visible) { PED_GRID = null; return; }
   lifeView();
   const { list, bm, hm, pants, aPh, aSt } = PEOPLE, cp = camera.position, R = mode === 'walk' ? 260 : 320 + Math.max(0, cp.y) * 1.5;
-  const V = vehicleThreat(), G = new Grid(8), step = 3.2 * dt;
+  const V = vehicleThreat(), walkers = mode === 'walk', tick = PEOPLE.tick = (PEOPLE.tick || 0) + 1, G = walkers ? new Grid(8) : null;
   let j = 0;
+  const put = (p, x, y, z, a, stride) => {
+    _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, y, z), _q, _s.setScalar(p.sc)); bm.setMatrixAt(j, _m4); hm.setMatrixAt(j, _m4);
+    bm.setColorAt(j, p.c[0]); pants.setColorAt(j, p.c[1]); hm.setColorAt(j, p.c[2]);
+    aPh.array[j] = p.ph; aSt.array[j] = stride; j++;
+  };
   list.forEach((p, i) => {
+    if (!walkers && p.cx !== undefined && (i + tick) & 3 && (p.cx - cp.x) ** 2 + (p.cz - cp.z) ** 2 + cp.y * cp.y > 14400) {
+      // from the air, far away: think every fourth frame, stay put in between (a tenth of a metre)
+      p.late = (p.late || 0) + frameDt; if (lifeSeen(p.cx, p.cy, p.cz, 1.6, 1.8)) put(p, p.cx, p.cy, p.cz, p.ca, p.cst); return;
+    }
+    const dt = frameDt + (p.late || 0), step = 3.2 * dt; p.late = 0;
     let x, z, a, y = 0;
     const previousS=p.s;
     p.wait = Math.max(0, (p.wait || 0) - dt); p.ox ||= 0; p.oz ||= 0; p.tx ||= 0; p.tz ||= 0;
@@ -4068,11 +4155,9 @@ function updatePeople(dt, t) {
     stepping=stepping&&Math.hypot(x-from[0],z-from[1])>1e-5;
     const walking = !p.stand && p.wait <= 0, stride = walking ? p.v : stepping ? 1.3 : 0;
     if (stride) y += Math.abs(Math.sin(t * 7 * stride + p.ph)) * 0.035;
-    p.cx = x; p.cz = z; p.cy = y; G.add(i, [x - 1.3, z - 1.3, x + 1.3, z + 1.3]);
+    p.cx = x; p.cz = z; p.cy = y; p.ca = a; p.cst = stride; if (G) G.add(i, [x - 1.3, z - 1.3, x + 1.3, z + 1.3]);
     if (!lifeSeen(x, y, z, 1.6, 1.8)) return;
-    _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, y, z), _q, _s.setScalar(p.sc)); bm.setMatrixAt(j, _m4); hm.setMatrixAt(j, _m4);
-    bm.setColorAt(j, p.c[0]); pants.setColorAt(j, p.c[1]); hm.setColorAt(j, p.c[2]);
-    aPh.array[j] = p.ph; aSt.array[j] = stride; j++;
+    put(p, x, y, z, a, stride);
   });
   PED_GRID = G;
   bm.count = pants.count = hm.count = j;
@@ -4206,7 +4291,8 @@ function buildTrains() {
     const cars = [];
     for (let i = 0; i < n; i++) {
       const g = new THREE.BoxGeometry(len - 0.6, h, w); g.translate(0, h / 2 + 0.5, 0);
-      const m = new THREE.Mesh(g, [plain, plain, plain, plain, side, side]); m.castShadow = true;
+      g.clearGroups(); g.addGroup(0, 24, 0); g.addGroup(24, 12, 1);
+      const m = new THREE.Mesh(g, [plain, side]); m.castShadow = true;
       if (i === 0 || i === n - 1) { const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), plain); nose.scale.set(metro ? 1.2 : 4.5, h / 2, w / 2); nose.rotation.y = i === 0 ? -Math.PI / 2 : Math.PI / 2; nose.position.set((i === 0 ? 1 : -1) * (len / 2 - 0.3), h / 2 + 0.5, 0); m.add(nose); }
       scene.add(m); cars.push(m);
     }
@@ -4286,7 +4372,9 @@ const SEASON_U = { uSnow: { value: 0 }, uGrass: { value: new THREE.Color('#4c7c3
 function seasonPatch(mat) {
   if (!mat || !mat.isMeshStandardMaterial || mat.userData.seasonPatched) return;
   mat.userData.seasonPatched = true;
-  const prev = mat.onBeforeCompile;
+  // taken before the patch: three's default key is the source of onBeforeCompile, which is this same wrapper for
+  // every material afterwards, and materials with different shaders would share whichever compiled first
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
     sh.uniforms.uSnow = SEASON_U.uSnow;
@@ -4309,8 +4397,7 @@ function seasonPatch(mat) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95), sk);
       }`);
   };
-  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
-  mat.customProgramCacheKey = () => key() + '|snow';
+  mat.customProgramCacheKey = () => key + '|snow';
 }
 let CLOUDS = null;
 function buildClouds() {
@@ -4447,6 +4534,7 @@ function applyTime() {
 let envSeason = '';
 function tuneEnv() {
   const shiny = new Set([MAT.glassClear, MAT.glassRoof, MAT.solar, MAT.metal, MAT.gold, MAT.greenhouse, MAT.poolWater]);
+  for (const m of [...SHADED.map((k) => MAT[k]), QUALITY === 'low' && waterSimple.material]) if (m && !m.userData.seasonPatched) footShade(m);
   scene.traverse((o) => {
     if (!o.material) return;
     for (const m of [].concat(o.material)) {
@@ -4580,9 +4668,30 @@ function buildWater() {
   waterObj = new Water(geo, { textureWidth: QP.water, textureHeight: QP.water, waterNormals: normals, sunDirection: SUN.clone(), sunColor: 0xffffff, waterColor: 0x26352a, distortionScale: 0.35, fog: true, alpha: 1 });
   waterObj.rotation.x = -Math.PI / 2; waterObj.position.y = 0.32; waterObj.material.uniforms.size.value = 1.2;
   const reflect = waterObj.onBeforeRender.bind(waterObj); let reflectionKey = '', reflectionStamp = 0;
-  waterObj.onBeforeRender = (...args) => {
-    const cam = args[2], now = performance.now(), key = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.aspect, hour].map(v => Math.round(v * 1000)).join(',') + season;
-    if (FILMING || key !== reflectionKey || now - reflectionStamp > 180) { reflectionKey = key; reflectionStamp = now; reflect(...args); }
+  // 40 m cells that hold water: with none of them in view there is nothing to reflect, and when they only cover a
+  // sliver of the picture 20 reflections a second are plenty
+  const cells = new Map(), put = (x, z) => { const i = Math.floor(x / 40), j = Math.floor(z / 40), k = i + ',' + j; if (!cells.has(k)) cells.set(k, new THREE.Box3(new THREE.Vector3(i * 40, 0.3, j * 40), new THREE.Vector3(i * 40 + 40, 0.34, j * 40 + 40))); };
+  for (const w of WATERS) for (const o of w.outer) {
+    const ring = o.concat([o[0]]), cum = cumLen(ring), bb = pBox(o);
+    for (let t = 0; t < cum[cum.length - 1]; t += 8) { const q = sampleAt(ring, cum, t); put(q.x, q.z); }
+    for (let x = bb[0]; x < bb[2]; x += 20) for (let z = bb[1]; z < bb[3]; z += 20) if (pip(x, z, o)) put(x, z);
+  }
+  const boxes = [...cells.values()], view = new THREE.Frustum(), vm = new THREE.Matrix4();
+  const share = (cam) => { // solid angle of the water in view, in steradians
+    view.setFromProjectionMatrix(vm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const p = cam.position; let a = 0;
+    for (const b of boxes) if (view.intersectsBox(b)) { const d = Math.max(20, Math.hypot(b.min.x + 20 - p.x, p.y, b.min.z + 20 - p.z)); a += 1600 * Math.max(1, p.y) / (d * d * d); }
+    return a;
+  };
+  // Drawn before the frame, not from inside it: a nested render has its own light state in three.js, so every material
+  // was re-derived twice a frame, about half of all rendering time on the CPU.
+  waterObj.onBeforeRender = () => { };
+  waterObj.userData.reflect = (cam) => {
+    const now = performance.now(), key = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.aspect, hour].map(v => Math.round(v * 1000)).join(',') + season;
+    if (FILMING || key !== reflectionKey || now - reflectionStamp > 180) {
+      const a = FILMING ? 1 : share(cam); if (!a || (a < 0.01 && now - reflectionStamp < 50)) return;
+      reflectionKey = key; reflectionStamp = now; reflect(renderer, scene, cam);
+    }
   };
   // Looked at from above, still water shows its own dark green, not the sky (Water.js reflects 30 % at any angle).
   waterObj.material.fragmentShader = waterObj.material.fragmentShader.replace('vec3( 0.1 ) + reflectionSample', 'vec3( 0.025 ) + reflectionSample').replace('float rf0 = 0.3;', 'float rf0 = 0.05;').replace('diffuseLight * 0.3', 'diffuseLight * 0.06');
@@ -4714,6 +4823,23 @@ function separateCoplanar() {
     });
   }
 }
+// The largest merged meshes reach across campus and city, so they were never culled. Draw them by district instead:
+// the parts share the vertex buffers and own a slice of the triangles. Picking and highlighting keep the whole mesh.
+function splitMesh(mesh) {
+  const g = mesh.geometry, P = g.attributes.position.array, X = g.index.array, bins = [];
+  for (let i = 0; i < X.length; i += 3) {
+    const x = (P[X[i] * 3] + P[X[i + 1] * 3] + P[X[i + 2] * 3]) / 3, z = (P[X[i] * 3 + 2] + P[X[i + 1] * 3 + 2] + P[X[i + 2] * 3 + 2]) / 3;
+    const u = Math.floor((x - REG.x0) / REGW * 2), v = Math.floor((z - REG.z0) / REGH * 3), k = u < 0 || u > 1 || v < 0 || v > 2 ? 6 : v * 2 + u;
+    (bins[k] ||= []).push(X[i], X[i + 1], X[i + 2]);
+  }
+  const box = new THREE.Box3(), p = new THREE.Vector3();
+  return bins.filter(Boolean).map((ix) => {
+    const part = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) part.setAttribute(k, a);
+    part.setIndex(new THREE.BufferAttribute(X.constructor.from(ix), 1));
+    box.makeEmpty(); for (const i of ix) box.expandByPoint(p.fromArray(P, i * 3)); part.boundingBox = box.clone(); part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(part, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = true; m.layers.mask = mesh.layers.mask; m.userData.owner = mesh.userData.owner; return m;
+  });
+}
 function flushBuffers() {
   separateCoplanar();
   for (const [k, B] of Object.entries(BUFS)) {
@@ -4729,12 +4855,15 @@ function flushBuffers() {
     const transparent = m.transparent;
     mesh.castShadow = !transparent; mesh.receiveShadow = true;
     mesh.userData.owner = Int32Array.from(B.o);
-    scene.add(mesh); PICKABLE.push(mesh);
+    // flat on the ground or facing the sky: never in the lake's reflection, which renders layer 0 only
+    if (k === 'curb' || k === 'paint' || k === 'seatRed' || k === 'seatBlue') mesh.layers.set(1);
+    PICKABLE.push(mesh); if (B.o.length > 30000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
   }
   // Facade textures are drawn on first use, just above. They used to spend 177856 draws of the shared stream here, in an
   // order that followed the buildings; each now has its own seed and the stream moves on by the old count.
   RAND = RAND + Math.imul(177856, 0x6D2B79F5) | 0;
-  scene.add(SIGNS);
+  for (const k of Object.keys(BUFS)) delete BUFS[k]; // the builders' number arrays, a few hundred MB
+  scene.add(SIGNS); NO_AO.push(SIGNS);
 }
 
 const LABELS = [];
@@ -5528,7 +5657,7 @@ function exitCar() {
   const D = DRIVE, c = Math.cos(D.a), sn = Math.sin(D.a);
   _e.set(0, -D.a, 0); _q.setFromEuler(_e);
   CARS.parkedM[D.k] = new THREE.Matrix4().compose(new THREE.Vector3(D.x, groundAt(D.x,D.z), D.z), _q.clone(), new THREE.Vector3(1, 1, 1));
-  CARS.taken = -1; D.on = false; D.root.visible = false; driveSound(false);
+  CARS.grid = null; CARS.taken = -1; D.on = false; D.root.visible = false; driveSound(false);
   // step out on the driver's (left) side, facing the way the car points
   const [px, pz] = walkSpot(D.x + sn * 2.1, D.z - c * 2.1);
   Object.assign(WALK, { x: px, z: pz, y: floorAt(px, pz, 5), yaw: Math.atan2(-c, -sn), pitch: -0.05, vx: 0, vz: 0, vy: 0, ground: true, swim: false });
@@ -6973,11 +7102,15 @@ function labelHidden(L) {
   }
   return false;
 }
+let labelRects = null, labelTick = 0;
 const LABEL_UI = ['#sidebar', '#info:not([hidden])', '#dock', '.mapctl', '#mini', '#scale', '#tourcap:not([hidden])', '.legal'];
 function updateLabels() {
   if (!labelsOn || COAST.on) return;
-  const sr = stage.getBoundingClientRect(), W = sr.width, H = sr.height, cp = camera.position, items = [], placed = [];
-  for (const q of LABEL_UI) for (const e of root.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) placed.push([r.left - sr.left - 6, r.right - sr.left + 6, r.top - sr.top - 6, r.bottom - sr.top + 6]); }
+  if (!labelRects || labelTick++ % 5 === 0) { // measuring forces a layout: four times a second is enough for panels
+    const sr = stage.getBoundingClientRect(); labelRects = { W: sr.width, H: sr.height, ui: [] };
+    for (const q of LABEL_UI) for (const e of root.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) labelRects.ui.push([r.left - sr.left - 6, r.right - sr.left + 6, r.top - sr.top - 6, r.bottom - sr.top + 6]); }
+  }
+  const { W, H } = labelRects, cp = camera.position, items = [], placed = labelRects.ui.slice();
   const scale = W < 760 ? 0.6 : 1;
   for (const L of LABELS) {
     const sel = L.el.classList.contains('sel'), d = cp.distanceTo(L.obj.position);
@@ -7009,7 +7142,8 @@ function updateShadowCam() {
   if(desired!==sunLight.shadow.mapSize.x){sunLight.shadow.map?.dispose();sunLight.shadow.map=null;sunLight.shadow.mapSize.set(desired,desired);shadowDirty=true;}
   if (cam.right !== r) { cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r; cam.near = 1; cam.far = 4000; cam.updateProjectionMatrix(); shadowDirty = true; }
   const texel = (2 * r) / sunLight.shadow.mapSize.x, sx = Math.round(c.x / texel) * texel, sz = Math.round(c.z / texel) * texel;
-  if (Math.abs(sunLight.target.position.x - sx) > texel || Math.abs(sunLight.target.position.z - sz) > texel) shadowDirty = true;
+  const slack = DRIVE.on || RIDE.on ? texel : r * 0.08; // your own car's or bike's shadow must not lag behind it
+  if (Math.abs(SHADOW_AT.x - sx) > slack || Math.abs(SHADOW_AT.z - sz) > slack) shadowDirty = true;
   const dir = SUN.y > 0.02 ? SUN : new THREE.Vector3(0.3, 0.6, 0.2).normalize();
   sunLight.target.position.set(sx, 0, sz); sunLight.position.set(sx + dir.x * 1500, dir.y * 1500, sz + dir.z * 1500);
 }
@@ -7093,13 +7227,18 @@ async function boot() {
       ['布置绿篱与路灯',()=>{buildHedges();buildLamps();}],['布置单车',buildBikes],
       ['布置车辆与列车',()=>{buildCars();buildTrains();}],['建造过山车',buildRollerCoaster],['准备行人与地标',()=>{initGrid();buildPeople();buildPlaces();buildPlaceList();buildMinimap();}],
       ['设置四季与光照',()=>{buildParticles();applySeason();tuneEnv();}],
-      ['准备画面效果',()=>{initComposer();updateTreeLOD(true);updateShadowCam();}],
+      ['准备画面效果',()=>{AO_NEAR.push(...LIFE,...BIKE_CHUNKS);initComposer();updateTreeLOD(true);updateShadowCam();}],
       ['上传场景贴图',uploadSceneTextures],
-      ['编译场景着色器',async()=>{if(renderer.compileAsync)await renderer.compileAsync(scene,camera);}],
+      ['编译场景着色器',async()=>{
+        // the campus is drawn into a linear, untoned target; compiling for the screen would build every program twice
+        if(!renderer.compileAsync)return;
+        const rt=new THREE.WebGLRenderTarget(1,1);renderer.setRenderTarget(rt);const ready=renderer.compileAsync(scene,camera);renderer.setRenderTarget(null);await ready;rt.dispose();
+      }],
       ['绘制首帧',()=>{updatePeople(0,0);updateCars(0);updateTrains(0);renderFrame();labelRenderer.render(scene,camera);updateLabels();drawMinimap();updateHud();}],
     ];
     LOAD_STATE.total=jobs.length;$('#loading .bar').setAttribute('aria-valuemax',String(jobs.length));
     for(const [label,work] of jobs)await loadStage(label,work);
+    for (const o of [...PICKABLE, ...CHUNKS, ...SIGNS.children, ...LABELS.map((L) => L.obj)]) { o.updateMatrix(); o.matrixAutoUpdate = false; }
     LOAD_STATE.readyAt=performance.now();$('#loadMsg').textContent=`准备就绪 · ${jobs.length}/${jobs.length}`;
     $('#loading').classList.add('done'); setTimeout(() => { $('#loading').hidden = true; }, 300);
     setSidebar(innerWidth > 760 && innerHeight > 500);
