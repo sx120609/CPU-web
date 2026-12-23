@@ -285,7 +285,7 @@ D.r=D.r.map(r=>r.n==='博爱路'&&r.p[0][1]<-500&&r.p.length>4?{...r,p:[[376.2,-
 let WATERS = D.w.map((w) => ({ name: w.n, outer: w.o, inner: w.i, bb: pBox(w.o[0]) }));
 
 const FAC = {
-  ribbonGlass: { bw: 1.45, fh: 4.3, lit: 0.25 },
+  ribbonGlass: { bw: 1.45, fh: 4.3, lit: 0.25 }, slot: { bw: 2.4, fh: 4.3, lit: 0.3, own: true }, fins: { bw: 1.35, fh: 4.3, lit: 0.45, own: true },
   cityG: { bw: 3.3, fh: 3.0, lit: 0.5 },
   adminDark: { bw: 3.9, fh: 3.9, lit: 0.25 }, libStone: { bw: 4.2, fh: 4.4, lit: 0.7 }, libPodium: { bw: 4.0, fh: 5.0, lit: 0.8 }, labDark: { bw: 3.4, fh: 4.4, lit: 0.4 },
   dormWhite: { bw: 3.6, fh: 3.2, lit: 0.6 }, dormBeige: { bw: 3.6, fh: 3.2, lit: 0.6 }, confDark: { bw: 4.2, fh: 5.0, lit: 0.6 }, stoneGrey: { bw: 4.0, fh: 4.0, lit: 0.3 },
@@ -881,6 +881,9 @@ function drawFacade(name, cx) {
   const cell = (fn) => { for (let f = 0; f < 4; f++) for (let b = 0; b < 8; b++) fn(b * 64, f * 64, b, f); };
   switch (name) {
     case 'ribbonGlass': wall(g, '#45575b', 0, 180); cell((x, y) => { win(cx, x + 1, y + 1, 62, 62, { c1: '#33474c', c2: '#72878c', mull: '#9daeb1', mn: 1, tr: 0.72 }, L); }); break;
+    // the two 学院实验楼 walls: white panels with narrow windows shifted from floor to floor, and glass behind white fins
+    case 'slot': wall(g, '#eceeec', 0, 700); cell((x, y, b, f) => { const o = f % 2 ? 6 : 34; g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(x, y + 62, 64, 2); g.fillRect(x, y, 1, 64); g.fillStyle = '#b9bfc2'; g.fillRect(x + (o + 24) % 64, y + 8, 7, 48); win(cx, x + o, y + 8, 23, 48, { c1: '#2b3a46', c2: '#5f7484', mull: '#cfd4d6', mn: 1, tr: 0.7 }, L); }); break;
+    case 'fins': wall(g, '#4d636c', 0, 200); cell((x, y) => { win(cx, x + 6, y + 6, 58, 58, { c1: '#334b56', c2: '#7793a0', mull: '#9fb0b6', mn: 1, tr: 0.55 }, L); g.fillStyle = '#c3cbcd'; g.fillRect(x, y, 64, 6); g.fillStyle = '#eef0ee'; g.fillRect(x, y, 7, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 7, 64); }); break;
     case 'lab': wall(g, '#8b8e91', 16); cell((x, y) => { g.fillStyle = '#e3e1dc'; g.fillRect(x, y + 56, 64, 8); cx.hh.fillStyle = '#f0f0f0'; cx.hh.fillRect(x, y + 56, 64, 8); win(cx, x + 4, y + 12, 56, 36, { c1: '#26333d', c2: '#4c5e6c', mull: '#9da2a6', mn: 3 }, L); }); break;
     case 'teach': wall(g, '#858789', 8, 2400); cell((x, y) => { win(cx, x + 10, y + 12, 44, 34, { c1: '#334a59', c2: '#718697', mull: '#deded6', mn: 3, fw: 2, frame: '#c9cbc7' }, L); g.fillStyle = '#aaaead'; g.fillRect(x, y + 58, 64, 2); }); break;
     case 'library': wall(g, '#6f7378', 32); cell((x, y) => { g.fillStyle = '#e8e7e2'; g.fillRect(x, y + 54, 64, 10); win(cx, x + 1, y + 12, 62, 34, { c1: '#26333e', c2: '#4a5d6c', mull: '#c9ccce', mn: 3 }, L); }); break;
@@ -1006,7 +1009,7 @@ function roofTex(base, joint, seed) {
   return canvasTex(c);
 }
 function initMaterials() {
-  for (const k of Object.keys(FAC)) Object.defineProperty(MAT,'f:'+k,{configurable:true,enumerable:true,get(){const material=facadeMat(k);Object.defineProperty(MAT,'f:'+k,{value:material,enumerable:true});return material;}});
+  for (const k of Object.keys(FAC)) Object.defineProperty(MAT,'f:'+k,{configurable:true,enumerable:true,get(){const material=FAC[k].own?seeded(k,()=>facadeMat(k)):facadeMat(k);Object.defineProperty(MAT,'f:'+k,{value:material,enumerable:true});return material;}});
   const rt = roofTex('#ffffff', 'rgba(0,0,0,.12)', 11);
   MAT['roof:light'] = plainMat('#b3b2ad', { map: rt, roughness: 0.95 });
   MAT['roof:dark'] = plainMat('#5c6064', { map: rt, roughness: 0.9 });
@@ -1620,6 +1623,7 @@ function bandedPod(poly, floors, fh) {
   addParapet('trim:white', poly, floors * fh, 0.7, 0.22);
 }
 function buildXueyuan(b) {
+  if (XY.raise) { XY.raise(b, { ...correctionKit(), buf: (k) => { const B = buf(k); B.cur = OWNER; return B; }, recWall, FAC }); return; }
   const fh = 4.3, H = 5 * fh;
   for (const L of XY.labs) {
     const h = L.fl * fh;
@@ -2405,12 +2409,9 @@ function buildGate() {
 
 const STEP_SURF = [];
 // Geometry of the corrections. K.walk registers a raised surface people can stand on.
-function buildCorrections() {
-  OWNER = -1;
-  CORR.build({ addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
-    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
-  OWNER = -1;
-}
+const correctionKit = () => ({ offsetLine, insetPoly, cumLen, sampleAt, pArea, rectPoly, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
+  walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
+function buildCorrections() { OWNER = -1; CORR.build(correctionKit()); OWNER = -1; }
 function groundAt(x, z) {
   for (const b of BRIDGES) if (pip(x, z, b.p)) return typeof b.y === 'function' ? b.y(x, z) : b.y;
   for (const f of STEP_SURF) { const y = f(x, z); if (y > 0) return y; }
@@ -3351,6 +3352,7 @@ function buildRollerCoaster() {
   const siteFree = (x, z) => {
     if (!inRegion(x, z)) return false;
     for (const r of D.r) { const w = roadW(r) / 2 + 1; for (let i = 0; i < r.p.length - 1; i++) if (segDist(x, z, [...r.p[i], ...r.p[i + 1]]) < w) return false; }
+    for (const r of D.pa) if (r.noFoot) { const w = pathW(r) / 2 + 1; for (let i = 0; i < r.p.length - 1; i++) if (segDist(x, z, [...r.p[i], ...r.p[i + 1]]) < w) return false; }
     for (const b of BLD) if (x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && z > b.bb[1] - 1.5 && z < b.bb[3] + 1.5 && (b.parts || [b.p]).some((p) => pip(x, z, p) || nearestOnPoly(x, z, p)[0] < 1.5)) return false;
     return !BRIDGES.some((b) => pip(x, z, b.p));
   };
@@ -4726,6 +4728,7 @@ function flushBuffers() {
     let m = MAT[k] || MAT[k.replace(/^f:/, 'f:')];
     if (!m) {
       if (k === 'glass:roof') m = MAT.glassRoof ||= new THREE.MeshStandardMaterial({ color: '#9fc1cc', roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.75 });
+      else if (k === 'glass:roofBlue') m = MAT[k] = new THREE.MeshStandardMaterial({ color: '#4f78a8', roughness: 0.12, metalness: 0.55 });
       else if (k === 'villaRoof') m = MAT.villaRoof ||= plainMat('#8f4b39', { roughness: 0.8, side: THREE.DoubleSide });
       else m = MAT[k] || plainMat('#bbbbbb');
     }
@@ -4760,7 +4763,7 @@ function buildPlaces() {
     if (!label || seen.has(label)) return; seen.add(label);
     const cat = b.cls.cat || 'teach';
     const major = /图书馆|行政楼|学院实验楼|体育馆|药学博物馆|食堂|教学楼|游泳馆/.test(label);
-    PLACES.push({ name: label, cat, bld: [i], x: b.c[0], z: b.c[1], h: b.h, major, inferred: /inferred/.test(b.src || ''), viewFrom:b.coveredPassage?passageApproach(b.coveredPassage):undefined, viewTarget:b.coveredPassage?.centerline[0], sub: b.cls.special === 'activityConstruction' ? '科学艺术中心 · 在建项目' : b.cls.special === 'natatorium' ? '室内恒温泳池 · 海鲸天悦运动健身中心' : undefined });
+    PLACES.push({ name: label, cat, bld: [i], x: b.c[0], z: b.c[1], h: b.h, major, inferred: /inferred/.test(b.src || ''), viewFrom:b.coveredPassage?passageApproach(b.coveredPassage):b.viewFrom, viewTarget:b.coveredPassage?.centerline[0]||b.viewTarget, sub: b.cls.special === 'activityConstruction' ? '科学艺术中心 · 在建项目' : b.cls.special === 'natatorium' ? '室内恒温泳池 · 海鲸天悦运动健身中心' : undefined });
   });
   BLD.forEach((b, i) => { if (b.extra?.nolabel && b.name) { const p = PLACES.find((q) => q.name === b.name); if (p) p.bld.push(i); } });
   for (const [g, idx] of Object.entries(dormGroups)) {
