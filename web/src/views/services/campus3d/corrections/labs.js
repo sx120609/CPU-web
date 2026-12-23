@@ -1,7 +1,7 @@
 // Lab groups north and east of the library and the research area west of 学院实验楼, from satellite imagery (December 2026).
 // Outlines and roofs are read off the picture; heights of the low sheds, canopies and wings are estimates.
 
-import { greyBrick, labRow, libPane, slotWall } from './facades-centre.js';
+import { greyBrick, labRow, libPane } from './facades-centre.js';
 import { raiseBlockB, finishResearch, researchGround, buildLabRoofs } from './research.js';
 
 const YARD = '#b1ada2', ASPHALT = '#5a5d60', PAVER = '#c9d2c6';
@@ -71,14 +71,33 @@ function raiseEconomics(K, b) {
 }
 // The curved wall rises from 5 m at the south end to 7 m; it stands on the lake side of the covered way.
 const SCREEN = [[-324, -95.5], [-318.6, -100.5], [-312.6, -110.6], [-308, -121], [-305.4, -131], [-304.3, -150], [-304.4, -160], [-306, -170]];
+const LAB_SIDE = [-330, -140]; // the wall turns its face away from the labs
+const curveThrough = (p, step) => { // Catmull-Rom
+  const out = []; for (let i = 0; i < p.length - 1; i++) { const [a, b, c, d] = [p[Math.max(0, i - 1)], p[i], p[i + 1], p[Math.min(p.length - 1, i + 2)]], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n; out.push([0, 1].map((e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t ** 3))); } }
+  out.push(p.at(-1)); return out;
+};
 function buildScreen(K) {
-  const key = slotWall(K), inner = K.offsetLine(SCREEN, 0.35), cum = K.cumLen(SCREEN), L = cum.at(-1), top = (d) => 4.9 + 2.1 * d / L, B = K.buf(key), C = K.buf('white');
-  for (let i = 0; i < SCREEN.length - 1; i++) {
-    const a = SCREEN[i], b = SCREEN[i + 1], c = inner[i], d = inner[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.sign((a[0] - c[0]) * (b[1] - a[1]) - (a[1] - c[1]) * (b[0] - a[0])) || 1, nx = (b[1] - a[1]) / l * s, nz = -(b[0] - a[0]) / l * s, u0 = cum[i] / 24, u1 = cum[i + 1] / 24, y0 = top(cum[i]), y1 = top(cum[i + 1]);
-    B.quadO([a[0], 0, a[1], u0, 0], [b[0], 0, b[1], u1, 0], [b[0], y1, b[1], u1, 1], [a[0], y0, a[1], u0, 1], nx, 0, nz); B.quadO([c[0], 0, c[1], u0, 0], [d[0], 0, d[1], u1, 0], [d[0], y1, d[1], u1, 1], [c[0], y0, c[1], u0, 1], -nx, 0, -nz);
-    C.quadO([a[0], y0, a[1], 0, 0], [b[0], y1, b[1], 1, 0], [d[0], y1, d[1], 1, 0.1], [c[0], y0, c[1], 0, 0.1], 0, 1, 0); K.recWall(...a, ...b, 0, y0);
+  const T = 0.35, B = K.buf(K.mat('screenWall', '#dcdcd7', { roughness: 0.9 })), pts = curveThrough(SCREEN, 1.4), cum = K.cumLen(pts), L = cum.at(-1), top = (d) => 4.9 + 2.1 * d / L, at = (d) => K.sampleAt(pts, cum, K.clamp(d, 0, L));
+  const far = (q, s) => Math.hypot(q.x + q.dz * s - LAB_SIDE[0], q.z - q.dx * s - LAB_SIDE[1]), flip = far(at(L / 2), 1) > far(at(L / 2), -1) ? 1 : -1;
+  // Point d metres along, t behind the face, with the direction of the curve and its outward normal.
+  const P = (d, y, t) => { const a = at(d - 1.2), b = at(d + 1.2), q = at(d), l = Math.hypot(b.x - a.x, b.z - a.z), ex = (b.x - a.x) / l, ez = (b.z - a.z) / l, n = [ez * flip, 0, -ex * flip]; return { p: [q.x - n[0] * t, y, q.z - n[2] * t], n, e: [ex, 0, ez] }; };
+  const quad = (Q, N) => { for (const t of [[0, 1, 2], [0, 2, 3]]) {
+    const [a, b, c] = t.map((k) => Q[k].p), u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]), g = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], m = N[t[0]]; if (Math.hypot(...g) < 1e-6) continue;
+    for (const k of g[0] * m[0] + g[1] * m[1] + g[2] * m[2] < 0 ? [t[0], t[2], t[1]] : t) { B.p.push(...Q[k].p); B.n.push(...N[k]); B.u.push(0, 0); } B.o.push(B.cur);
+  } };
+  const wall = (d0, d1, f0, f1) => { for (const [t, s] of [[0, 1], [T, -1]]) { const Q = [P(d0, f0(d0), t), P(d1, f0(d1), t), P(d1, f1(d1), t), P(d0, f1(d0), t)]; quad(Q, Q.map(({ n }) => n.map((v) => v * s))); } };
+  const jamb = (d, y0, y1, s) => { const Q = [P(d, y0, 0), P(d, y0, T), P(d, y1, T), P(d, y1, 0)]; quad(Q, Q.map(({ e }) => e.map((v) => v * s))); };
+  const sill = (d0, d1, f, up) => { const Q = [P(d0, f(d0), 0), P(d1, f(d1), 0), P(d1, f(d1), T), P(d0, f(d0), T)]; quad(Q, Q.map(() => [0, up, 0])); };
+  const step = K.low ? 5.7 : 2.9, along = (a, b, fn) => { const k = Math.max(1, Math.ceil((b - a) / step)); for (let i = 0; i < k; i++) fn(a + (b - a) * i / k, a + (b - a) * (i + 1) / k); }, strip = (a, b, f0, f1) => along(a, b, (p, q) => wall(p, q, f0, f1));
+  // Slots in groups of four and a long opening under the top, all of them open; both ends of the wall are solid (r16).
+  const zero = () => 0, y0 = () => 0.45, y1 = () => 2.6, lo = (d) => top(d) * 0.72, hi = (d) => top(d) * 0.85, G = 5.6, W = 0.52, n = Math.floor((L - 14) / G), s0 = (L - n * G) / 2, s1 = s0 + n * G;
+  strip(0, s0, zero, top); strip(s1, L, zero, top); jamb(s0, lo(s0), hi(s0), 1); jamb(s1, lo(s1), hi(s1), -1); along(0, L, (p, q) => sill(p, q, top, 1)); jamb(0, 0, top(0), -1); jamb(L, 0, top(L), 1);
+  for (let k = 0; k < n; k++) {
+    const a = s0 + k * G; let u0 = a; strip(a, a + G, zero, y0); strip(a, a + G, y1, lo); strip(a, a + G, hi, top); along(a, a + G, (p, q) => { sill(p, q, lo, 1); sill(p, q, hi, -1); });
+    for (const o of [0.72, 1.96, 3.2, 4.44]) { const u = a + o; wall(u0, u, y0, y1); jamb(u, 0.45, 2.6, 1); jamb(u + W, 0.45, 2.6, -1); sill(u, u + W, y0, 1); sill(u, u + W, y1, -1); if (!K.low) for (const y of [1.1, 1.8]) wall(u, u + W, () => y, () => y + 0.07); u0 = u + W; }
+    wall(u0, a + G, y0, y1); if (k) { wall(a - 0.16, a + 0.16, lo, hi); jamb(a - 0.16, lo(a), hi(a), -1); jamb(a + 0.16, lo(a), hi(a), 1); }
   }
-  for (const [i, y] of [[0, top(0)], [SCREEN.length - 1, top(L)]]) { const a = SCREEN[i], c = inner[i], q = SCREEN[i ? i - 1 : 1], l = Math.hypot(a[0] - q[0], a[1] - q[1]); C.quadO([a[0], 0, a[1], 0, 0], [c[0], 0, c[1], 0.1, 0], [c[0], y, c[1], 0.1, 1], [a[0], y, a[1], 0, 1], (a[0] - q[0]) / l, 0, (a[1] - q[1]) / l); }
+  for (let i = 0; i < pts.length - 1; i++) K.recWall(...pts[i], ...pts[i + 1], 0, top(cum[i]));
 }
 
 // Rows of parked cars: centre, length, depth, angle, surface; `row` marks a single row.

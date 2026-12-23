@@ -41,8 +41,3 @@ export const teachGrid = (K) => K.facade('teachGrid', { bw: 3.6, fh: 3.6, lit: 0
 export const labRow = (K) => K.facade('labRow', { bw: 4, fh: 4, lit: 0.32, room: 1, warm: 0.2, grain: 0.8, mottle: 0.05, at: [3, 3] }, (P) => {
   P.wall('#7a7774', 0, 2600); fleck(P); P.cell((x, y, b) => { for (const u of [0, 32]) { P.win(x + u + 4, y + 18, 27, 25, { ...GLASS, mull: '#8d979b', mn: 2, tr: 0.4 }); P.g.fillStyle = '#dededa'; P.g.fillRect(x + u, y + 17, 4, 27); P.hh.fillStyle = '#c0c0c0'; P.hh.fillRect(x + u, y + 17, 4, 27); } if (b % 4 !== 3) P.band(x, y + 14, 64, 3, '#dcdcd8'); });
 });
-// Curved wall before the labs: seven metres to the canvas height, groups of slots below and a long opening near the top (r16).
-export const slotWall = (K) => K.facade('slotWall', { bw: 3, fh: 1.75, lit: 0, relief: 0, solid: 1 }, (P) => {
-  P.wall('#dcdcd7', 0, 300); const { g } = P; g.fillStyle = 'rgba(120,122,120,.35)'; for (const y of [68, 136, 204]) g.fillRect(0, y, 512, 1);
-  for (let b = 0; b < 8; b++) { for (const u of [5, 22, 39]) { g.fillStyle = '#3c444a'; g.fillRect(b * 64 + u, 160, 9, 76); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(b * 64 + u, 236, 9, 2); } g.fillStyle = '#59646a'; g.fillRect(b * 64, 44, 64, 28); g.fillStyle = '#e3e3de'; g.fillRect(b * 64 + 30, 44, 3, 28); g.fillStyle = 'rgba(20,24,28,.35)'; g.fillRect(b * 64, 44, 64, 5); }
-});

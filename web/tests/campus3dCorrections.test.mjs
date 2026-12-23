@@ -73,3 +73,15 @@ test('no lamp post stands on a carriageway or in a building', () => {
   assert.deepEqual(plain(onRoad), []);
   assert.deepEqual(plain(poles.filter(([x, z]) => houses.some((p) => pip(x, z, p)))), []);
 });
+
+test('the stairs of the lake deck carry a walker over the water, between their two railings', () => {
+  const { run } = sceneContext({ variables: ['WSEG'] });
+  run('buildBuildings();buildBridges();buildCorrections()');
+  const at = run('(x, z) => groundAt(x, z)'), wet = run('(x, z) => inWater(x, z)');
+  assert.ok(wet(-341.7, -35.5), 'the upper steps stand over the lake');
+  let last = at(-341.7, -46.5); assert.ok(last < 0.3);
+  for (let z = -46; z <= -20; z += 0.25) { const y = at(-341.7, z); assert.ok(y >= last - 0.01 && y - last <= 0.5, `step from ${last} to ${y} at z ${z}`); last = y; }
+  assert.ok(Math.abs(last - 2.2) < 0.01);
+  const segs = run('WSEG'), blocked = (x) => segs.some((s) => Math.abs(s[0] - x) < 0.2 && Math.abs(s[2] - x) < 0.2 && Math.min(s[1], s[3]) < -38 && Math.max(s[1], s[3]) > -39);
+  assert.ok(blocked(-344.4) && blocked(-339.1), 'a railing on each side');
+});

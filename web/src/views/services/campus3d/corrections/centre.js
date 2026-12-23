@@ -10,7 +10,8 @@ import { river } from './river.js';
 
 // ---- road surfaces ----
 // Most lanes are pale concrete without a centre line; 济群路, 龙眠大道, 福英路, 格致路 and the pool loop stay asphalt.
-const CONCRETE = '#aeaaa0', PALE = '#c3c8bd', PINKISH = '#aba098', SLABS = [];
+const CONCRETE = '#aeaaa0', PALE = '#c3c8bd', PINKISH = '#aba098', SLABS = [], AVENUE = [];
+const STREET = '#8f8a84';
 const LANES = [17, 73, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 91, 93, 102, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 147, 148, 174];
 const LAKE_EAST = [[61, -445], [66.5, -430], [67, -410], [64, -392], [54, -375]];
 const JINGYE_NORTH = [[232.6, -253.9], [270.9, -332], [299.4, -389.4], [322, -440], [330, -465], [337, -490], [344, -520], [344.4, -539.2]];
@@ -58,6 +59,7 @@ export default {
     lane(74, { p: JINGYE_NORTH, w: 8.5, col: PINKISH, butt: 'end' });
     const east = T.D.r.find((r) => r.ix === 66), a = east.p.findIndex((q) => q[1] > -445), b = east.p.findIndex((q) => q[1] > -370);
     lane(66, { p: east.p.slice(0, a).concat(LAKE_EAST, east.p.slice(b)), col: '#bdbbb2' });
+    T.road(8, { col: STREET, plain: true }); AVENUE.push(T.D.r.find((q) => q.ix === 8)); // 以诚路: grey slabs, no centre line (r49)
     lane(58, { col: '#b9b6ac' }); lane(134, { w: 14 }); lane(135, { w: 14 });
 
     labs.data(T, lane); lake.data(T); river.data(T);
@@ -88,6 +90,8 @@ export default {
     { p: MUSEUM_TERRACE, fill: PAVE, tex: 'pave', edge: ['#e4e1d8', 0.5], hard: true }, { p: MUSEUM_SQUARE, fill: PAVE, tex: 'pave', edge: ['#e4e1d8', 0.5], hard: true },
     // Joints of the concrete lanes, 5 m apart.
     { at: 'road', draw(g, P) { g.lineCap = 'butt'; g.setLineDash([0.3, 4.7]); g.strokeStyle = 'rgba(84,80,70,.3)'; for (const r of SLABS) { P.traceLine(g, r.p); g.lineWidth = r.w || 4.5; g.stroke(); } } },
+    // Slab courses of 以诚路, three metres apart.
+    { at: 'road', draw(g, P) { const r = AVENUE[0]; g.lineCap = 'butt'; g.strokeStyle = 'rgba(62,56,50,.3)'; g.lineWidth = 0.3; for (let o = -9; o <= 9; o += 3) { P.traceLine(g, P.offsetLine(r.p, o)); g.stroke(); } g.setLineDash([0.3, 2.7]); P.traceLine(g, r.p); g.lineWidth = 23; g.stroke(); } },
     { at: 'road', p: GEZHI_CROSSING, fill: '#43464a', hard: true },
     { at: 'road', draw(g, P) { g.fillStyle = 'rgba(240,240,235,.8)'; for (const [a, b] of [[-4.2, 4.6], [11.6, 19.8]]) for (let o = a; o < b; o += 1.1) P.fillPoly(g, [crossing(17, o), crossing(21, o), crossing(21, o + 0.5), crossing(17, o + 0.5)], 'rgba(240,240,235,.8)'); } },
     { at: 'road', line: fromCrossing(8), w: 4.6, fill: '#5f7d42', tex: 'grass', edge: ['#c4c1b8', 0.25] },

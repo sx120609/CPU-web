@@ -5,6 +5,7 @@ export const FRAME = { x: -228.2, z: -50.1, dx: 0.849, dz: 0.528, nx: -0.528, nz
 export const at = (a, d) => [FRAME.x + FRAME.dx * a - FRAME.nx * d, FRAME.z + FRAME.dz * a - FRAME.nz * d];
 const rect = (a0, a1, d0, d1) => [at(a0, d0), at(a1, d0), at(a1, d1), at(a0, d1)];
 const ring = (...q) => q.map(([a, d]) => at(a, d));
+const WEST = -8.9; // the west colonnade runs on for one bay, up to the museum (r46 and imagery)
 export const LIBRARY = ring([0, 0], [45.5, 0], [45.5, 9], [69, 9], [69, 0], [110, 0], [110, 56], [86, 56], [86, 52], [17, 52], [17, 57], [-7, 57], [-7, 33], [17, 33], [17, 8.5], [0, 8.5]);
 // Paving round the back, up to the car park.
 export const BACK_YARD = ring([17, 57.4], [60, 60], [88, 56.4], [86, 52], [17, 52]);
@@ -37,7 +38,7 @@ export function raiseLibrary(K, b) {
   frameStone(K); const brick = greyBrick(K), pane = libPane(K), strip = libStrip(K);
   MAT.libTerrace ||= plainMat('#ffffff', { map: slabs(K), roughness: 0.92 });
   MAT.libSkylight ||= plainMat('#27364d', { roughness: 0.18, metalness: 0.35 });
-  K.mat('libStep', '#6d6a6a', { map: MAT.stone.map });
+  K.mat('libStep', '#8f8a84', { map: MAT.stone.map }); K.mat('libRiser', '#c4bfb8', { map: MAT.stone.map }); // the fronts lie in shade for most of the day
   const podH = 9.6, frame0 = 13.5, top = 33.6, lintel = 1.7, A0 = 26, A1 = 86.5, D0 = 4, D1 = 52;
 
   // ---- podium: brick set back behind free pale piers, a stone lintel under a pale slab roof ----
@@ -47,13 +48,19 @@ export function raiseLibrary(K, b) {
     for (const h of holes) { addWalls(strip, h, 0, podH, undefined, true); addParapet('libFrame', insetPoly(h, -0.35), podH, 0.9, 0.35); }
   };
   wing(ring([0, 3.4], [45.5, 3.4], [45.5, 9.5], [29, 9.5], [29, 50.4], [18, 50.4], [18, 56], [-6, 56], [-6, 34], [18, 34], [18, 7.5], [0, 7.5]),
-    ring([0, 0], [45.5, 0], [45.5, 9], [30, 9], [30, 52], [17, 52], [17, 57], [-7, 57], [-7, 33], [17, 33], [17, 8.5], [0, 8.5]));
+    ring([WEST, 0], [45.5, 0], [45.5, 9], [30, 9], [30, 52], [17, 52], [17, 57], [-7, 57], [-7, 33], [17, 33], [17, 8.5], [-6.6, 8.5], [WEST, 7.3]));
   wing(ring([69, 3.4], [110, 3.4], [110, 55], [87, 55], [87, 50.4], [82, 50.4], [82, 9.5], [69, 9.5]),
     ring([69, 0], [110, 0], [110, 56], [86, 56], [86, 52], [81, 52], [81, 9], [69, 9]), [rect(92, 101, 14, 28)]);
   addWalls(strip, rect(29, 82, 40, 50.4), 0, podH - lintel); addWalls('libFrame', rect(29.9, 81.1, 40, 52), podH - lintel, podH + 0.5); addCap('libTerrace', rect(29.9, 81.1, 9, 52), podH); addCap('libFrame', rect(29.9, 81.1, 50.4, 52), podH - lintel, true);
+  // The first bay stands before the recess of the museum: a pier next to its glass, one at the back, and brick with a glazed door between that and the wing (r46).
+  box('libFrame', WEST, WEST + 1, 0, 1.3, 0, podH - lintel); box('libFrame', -6.1, -5.1, 6.6, 7.6, 0, podH - lintel);
+  box(brick, -5.4, 0.1, 8.1, 8.4, 0, podH - lintel); box(brick, 0, 0.3, 7.3, 8.4, 0, podH - lintel); box(pane, -4.9, -2.7, 8.02, 8.1, 0.1, 4.2); for (const a of [-4.9, -3.8, -2.7]) box('metal', a - 0.05, a + 0.05, 7.98, 8.1, 0.1, 4.2); for (const y of [2.5, 4.25]) box('metal', -4.95, -2.65, 7.98, 8.1, y, 0.1);
   for (let k = 0; k < 7; k++) { const a = 0.6 + k * 7.33; box('libFrame', a - 0.5, a + 0.5, 0, 1.3, 0, podH - lintel); if (k < 6) box('libFrame', 69.6 + k * 7.2 - 0.5, 69.6 + k * 7.2 + 0.5, 0, 1.3, 0, podH - lintel); }
   // Rails on the roof edge.
-  for (const [p, q] of [[[0, 0.5], [45, 0.5]], [[69.5, 0.5], [109.5, 0.5]], [[109.5, 0.5], [109.5, 55.5]]]) for (const y of hi ? [0.75, 1.0] : [1.0]) addBeam('metal', P3(...p, podH + y), P3(...q, podH + y), 0.06);
+  for (const [p, q] of [[[WEST + 0.3, 7], [WEST + 0.3, 0.3]], [[WEST + 0.3, 0.3], [45, 0.3]], [[69.5, 0.3], [109.5, 0.3]], [[109.7, 0.3], [109.7, 55.5]]]) {
+    for (const y of hi ? [0.72, 0.9, 1.08, 1.28] : [0.9, 1.28]) addBeam('metal', P3(...p, podH + y), P3(...q, podH + y), y > 1.2 ? 0.08 : 0.045);
+    const n = Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / (hi ? 1.9 : 3.8)); for (let k = 0; k <= n; k++) { const t = k / n, a = p[0] + (q[0] - p[0]) * t, d = p[1] + (q[1] - p[1]) * t; box('metal', a - 0.035, a + 0.035, d - 0.035, d + 0.035, podH + 0.5, 0.78); }
+  }
   // Street side: a solid pale wall with two pairs of loggias, a slot, and the ramp up to the side door.
   box('libFrame', 108.8, 110.3, 0, 56.3, 0, podH - 0.02);
   for (const d of [22.4, 28.6]) for (const y of [0.5, 5]) { box(pane, 110.26, 110.36, d, d + 4.2, y, 3.6); box('metal', 110.3, 110.42, d, d + 4.2, y + 1.05, 0.07); }
@@ -122,7 +129,7 @@ export function raiseLibrary(K, b) {
   box('stoneWarm', t0, t1, -dT, HF, 0, terH, 'deck');
   for (const [p, q] of [[t0, s0], [s1, t1]]) { box('libFrame', p, q, -dT - 0.05, -dT + 0.25, terH - 1, 1.25); box('metal', p, q, -dT, -dT + 0.08, terH + 1.0, 0.07); box('glassClear', p, q, -dT, -dT + 0.06, terH + 0.25, 0.75); }
   for (const a of [t0, t1]) { box('glassClear', a - 0.06, a + 0.06, -dT, 0, terH, 1.0); box('metal', a - 0.08, a + 0.08, -dT, 0, terH + 1.0, 0.07); }
-  for (let k = 0; k < n; k++) { const d0 = -dT - (n - k) * tread - (k < n / 2 ? land : 0), deep = tread + (k === n / 2 - 1 ? land : 0); box('libStep', s0, s1, d0, d0 + deep + 0.02, 0, terH * (k + 1) / n, 'libStep'); }
+  for (let k = 0; k < n; k++) { const d0 = -dT - (n - k) * tread - (k < n / 2 ? land : 0), deep = tread + (k === n / 2 - 1 ? land : 0); const h = terH * (k + 1) / n; box('libRiser', s0, s1, d0, d0 + deep + 0.02, 0, h, 'libStep'); if (hi) box('bedWall', s0, s1, d0 - 0.015, d0 + 0.05, h - 0.045, 0.05, 'bedWall'); } // darker nosings
   const out = (x, z) => (x - at(0, 0)[0]) * nx + (z - at(0, 0)[1]) * nz, half = n / 2 * tread;
   // how far up, 0..1, at u metres in front of the terrace
   const up = (u) => u <= half ? 1 - u / half / 2 : u <= half + land ? 0.5 : clamp(0.5 - (u - half - land) / half / 2, 0, 1);
@@ -153,7 +160,9 @@ export function raiseMuseum(K, b) {
   const F = (u, o) => [west[0] + ux * u + nx * o, west[1] + uz * u + nz * o];
   const fbox = (key, u0, u1, o0, o1, y0, h, cap) => { const [x, z] = F((u0 + u1) / 2, (o0 + o1) / 2); addBox(key, x, y0, z, u1 - u0, o1 - o0, h, fa, cap); };
   frameStone(K);
-  const body = insetPoly(P, 1.6), brick = greyBrick(K), pane = paleGlass(K);
+  // The body has a deep recess between the end of the glass and the library (r46), brick on all sides.
+  const n0 = L * 0.75 + 0.3, n1 = L - 2, deep = -5.6, core = insetPoly(P, 1.6), corner = core.findIndex((q) => Math.hypot(q[0] - east[0], q[1] - east[1]) < 4), west2 = core.findIndex((q) => Math.hypot(q[0] - west[0], q[1] - west[1]) < 4);
+  const bay = [F(n1, -1.6), F(n1, deep), F(n0, deep), F(n0, -1.6)], body = (corner + 1) % core.length === west2 ? [...core.slice(0, corner + 1), ...bay, ...core.slice(corner + 1)] : [...core.slice(0, west2 + 1), ...bay.reverse(), ...core.slice(west2 + 1)], brick = greyBrick(K), pane = paleGlass(K);
   addSlopedPrism(brick, body, 0, (x, z) => hf(x, z) - 1.2, brick); addWalls('plinth', insetPoly(body, -0.05), 0, 0.7);
   // Roof slab: deep pale fascia all round, overhanging the walls.
   const slab = insetPoly(P, -0.4), B = K.buf('libFrame');
@@ -162,12 +171,12 @@ export function raiseMuseum(K, b) {
     B.quadO([e.a[0], y(e.a) - 1.9, e.a[1], 0, 0], [e.b[0], y(e.b) - 1.9, e.b[1], e.len / 4, 0], [e.b[0], y(e.b), e.b[1], e.len / 4, .5], [e.a[0], y(e.a), e.a[1], 0, .5], e.nx, 0, e.nz);
   }
   for (const [key, off, ny] of [['roof:light', 0, 1], ['libFrame', -1.9, -1]]) { const Q = K.buf(key); const p = slab.map(([x, z]) => [x, hf(x, z) + off, z, x / 8, z / 8]); for (let i = 1; i < p.length - 1; i++) Q.quadO(p[0], p[i], p[i + 1], p[i + 1], 0, ny, 0); }
-  // Glass front (r46): it ends at three quarters of the wall, a dark recess follows up to the library side.
+  // Glass front (r46): it ends at three quarters of the wall, the recess follows up to the library side.
   const g0 = L * 0.3, g1 = L * 0.75, o = -1.35, uv = 1 / (2.05 * 8), vv = 1 / (1.9 * 4), wall = (key, u0, u1, y0, drop, d) => { const a = F(u0, d), c = F(u1, d), Q = K.buf(key), ya = hf(...a) - drop, yc = hf(...c) - drop; Q.quadO([a[0], y0, a[1], u0 * uv, y0 * vv], [c[0], y0, c[1], u1 * uv, y0 * vv], [c[0], yc, c[1], u1 * uv, yc * vv], [a[0], ya, a[1], u0 * uv, ya * vv], nx, 0, nz); };
   wall(brick, 1.4, g0, 0, 1.9, o); wall(pane, g0, g1, 0.4, 1.9, o); for (const u of [g0, g1]) { const q = F(u, o), t = hf(...q) - 1.9; addBox('dark', q[0], 0.4, q[1], 0.16, 0.5, t - 0.4, fa); }
   if (!K.low) { for (let u = g0; u <= g1 + 0.01; u += (g1 - g0) / 14) { const q = F(u, o + 0.03); addBeam('metal', [q[0], 0.4, q[1]], [q[0], hf(...q) - 1.9, q[1]], 0.07); } }
   { const S = 'trim:grey'; for (const t of [0.4, 0.86]) { const u = g0 + (g1 - g0) * t, q = F(u, o); addBox(S, q[0], 0.5, q[1], 0.95, 0.06, hf(...q) - 2.6, fa); } }
-  wall('dark', g1 + 0.1, L * 0.95, 0.4, 1.9, o - 0.12);
+  K.addCap('deck', [F(n0, 0), F(n0, deep), F(n1, deep), F(n1, 0)], 0.06);
   // West end: stone fin from roof to ground; low canopy running across the wall and most of the glass.
   { const e = F(0.6, -1), y = hf(...e); addBox('libFrame', e[0], 0, e[1], 2, 2.8, y - 0.1, fa); }
   fbox('libFrame', 0.4, L * 0.62, -1.6, 1.8, 3.9, 0.95, 'libFrame'); K.addCap('libFrame', [F(0.4, -1.6), F(L * 0.62, -1.6), F(L * 0.62, 1.8), F(0.4, 1.8)], 3.9, true);

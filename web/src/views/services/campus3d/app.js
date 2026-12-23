@@ -1580,8 +1580,8 @@ function* paintGround() {
       for (const poly of [sq.p, [A(-3, 0), A(110, 0), A(110, 15), A(84, 15), A(84, 30), A(-3, 30)]]) {
         g.save(); g.beginPath(); tracePoly(g, poly); g.clip();
         g.translate(-228.2, -50.1); g.rotate(Math.atan2(0.528, 0.849));
-        for (let a = -60; a < 160; a += 6.4) for (let d = -10; d < 120; d += 6.4) { g.fillStyle = ((Math.round(a / 6.4) + Math.round(d / 6.4)) & 1) ? '#cac6bc' : '#d4d0c6'; g.fillRect(a, d, 6.4, 6.4); }
-        g.strokeStyle = 'rgba(120,108,92,.55)'; g.lineWidth = 0.28;
+        for (let a = -60; a < 160; a += 6.4) for (let d = -10; d < 120; d += 6.4) { g.fillStyle = ((Math.round(a / 6.4) + Math.round(d / 6.4)) & 1) ? '#d3c5a8' : '#dacdb3'; g.fillRect(a, d, 6.4, 6.4); }
+        g.strokeStyle = '#9d9694'; g.lineWidth = 0.95; // cream panels between grey bands (s15)
         for (let a = -60; a < 160; a += 6.4) { g.beginPath(); g.moveTo(a, -10); g.lineTo(a, 120); g.stroke(); }
         for (let d = -10; d < 120; d += 6.4) { g.beginPath(); g.moveTo(-60, d); g.lineTo(160, d); g.stroke(); }
         g.restore();
@@ -1606,7 +1606,7 @@ function* paintGround() {
   // Round caps knit the pieces of a street together; `butt` leaves one end square, where a road runs out against something.
   const lay = (r, style, w) => { traceLine(g, r.p); g.strokeStyle = g.fillStyle = style; g.lineWidth = w; g.lineCap = r.butt ? 'butt' : 'round'; g.stroke(); if (r.butt) { g.beginPath(); g.arc(...r.p.at(r.butt === 'start' ? -1 : 0), w / 2, 0, 7); g.fill(); } };
   for (const r of roads) lay(r, '#b8b5ad', roadW(r) + 1.4);
-  for (const r of roads) { lay(r, r.col ? r.col : r.wide ? '#c5c0b6' : RCOL[r.t] || '#57595b', roadW(r)); if (r.wide) lay(r, paveP, roadW(r)); }
+  for (const r of roads) { lay(r, r.col ? r.col : r.wide ? '#c5c0b6' : RCOL[r.t] || '#57595b', roadW(r)); if (r.wide && !r.col) lay(r, paveP, roadW(r)); }
   g.lineCap = 'butt';
   const marks = (r) => {
     const w = roadW(r); if (r.plain) return;
@@ -2028,7 +2028,18 @@ function addEntrance(b) {
     const box = (key, u, v, y, L, W, H, cap) => { const [x, z] = P(u, v); addBox(key, x, y, z, L, W, H, a, cap); };
     box('stone', 0, 0.08, 0.1, 9, 0.12, 4, 'stone'); box('f:ribbonGlass', 0, 0.16, 0.12, 4.2, 0.1, 2.5); box('metal', 0, 0.2, 2.62, 4.5, 0.12, 0.14, 'metal');
     box('dark', 0, 0.2, 2.95, 8.4, 0.16, 0.62, 'dark'); for (const u of [2.75, 3.95]) box('gold', u, 0.17, 2.05, 1, 0.05, 0.5, 'gold'); box('stoneWarm', 0, 1.6, 0, 9.4, 3.2, 0.14, 'stoneWarm');
-    box('glassClear', 0, 1.6, 4.35, 9.2, 3.1, 0.05, 'glassClear'); for (let k = -2; k <= 2; k++) { const f = (v, y) => { const [x, z] = P(k * 2.2, v); return [x, y, z]; }; addBeam('dark', f(0.1, 4.3), f(3.1, 4.3), 0.13); addBeam('dark', f(0.1, 3.75), f(1.9, 4.25), 0.09); }
+    // Tapered grey arms rise outwards from a wall beam, tubes across them, green glass on spider fittings above.
+    const at = (u, v, y) => { const [x, z] = P(u, v); return [x, y, z]; }, lift = (v) => 3.95 + v * 0.27, steel = 'canopySteel', low = QUALITY === 'low'; MAT[steel] ||= plainMat('#5b6a69', { roughness: 0.5, metalness: 0.15 }); MAT.canopyEdge ||= plainMat('#7fae9f', { roughness: 0.25 });
+    box(steel, 0, 0.22, 3.72, 9, 0.16, 0.34, steel);
+    for (let k = -2; k <= 2; k++) {
+      const u = k * 2.15, S = buf(steel), q = (s) => [at(u + s, 0.2, 3.72), at(u + s, 2.75, lift(2.75) - 0.16), at(u + s, 2.75, lift(2.75)), at(u + s, 0.2, lift(0.2))], l = q(-0.05), r = q(0.05); S.cur = OWNER;
+      S.quadO(...l, -e.dx, 0, -e.dz); S.quadO(...r, e.dx, 0, e.dz); S.quadO(l[0], r[0], r[1], l[1], 0, -1, 0); S.quadO(l[3], r[3], r[2], l[2], 0, 1, 0); S.quadO(l[1], r[1], r[2], l[2], e.nx, 0, e.nz);
+      if (!low) for (const v of [0.8, 1.7, 2.68]) for (const s of [-1, 1]) addBeam('metal', at(u, v, lift(v)), at(u + s * 0.24, v + 0.05, lift(v) + 0.2), 0.04);
+    }
+    for (const v of [0.75, 1.6, 2.5]) addBeam(steel, at(-4.4, v, lift(v) - 0.04), at(4.4, v, lift(v) - 0.04), 0.075);
+    const G = (v0, v1, u0, u1, o, key, up) => { const Q = buf(key); Q.cur = OWNER; Q.quadO(...[[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => at(u, v, lift(v) + o)), 0, up, 0); };
+    for (const s of [-1, 1]) G(0.2, 3.15, -4.7, 4.7, s > 0 ? 0.24 : 0.215, 'glass:roof', s);
+    for (const [a, b] of [[at(-4.7, 3.15, lift(3.15) + 0.227), at(4.7, 3.15, lift(3.15) + 0.227)], ...[-4.7, -1.57, 1.57, 4.7].map((u) => [at(u, 0.2, lift(0.2) + 0.227), at(u, 3.15, lift(3.15) + 0.227)])]) addBeam('canopyEdge', a, b, 0.035);
     NO_TREE.push(spot.clear); return;
   }
   { const [x, z] = P(0, 0.07); addBox('f:ribbonGlass', x, 0.12, z, 4.2, 0.1, 2.85, a); }
@@ -2363,7 +2374,7 @@ function pavilion(x, z, r = 3.2) {
 const BRIDGES = [];
 const BRIDGE_SPEC = [
   { x: 102.5, z: -2.5, W: 12, sw: 2.6, rail: 'baluster', fascia: 'stoneWarm', H: 0.95, lamps: 'ends' },
-  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeSlab', rail: 'panel', fascia: 'rubble', H: 2.8, ramp: 11.5, open: 9 }, // one stone arch, humped (r32, s29, r38)
+  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeSlab', rail: 'panel', fascia: 'rubble', H: 3.7, ramp: 11.5, open: 5.8 }, // one stone arch, humped (r32, s29, r38); sizes read off r32 against its rail
   { x: -83.5, z: 325.5, W: 11, sw: 1.6, rail: 'wall', fascia: 'white', H: 1.05, lamps: 'mid' },
   { x: 259, z: -241, W: 13, walk: true, flare: 3.5, rail: 'low', fascia: 'stoneWarm', H: 0.75, ramp: 6 },
   { x: -472.5, z: -334.5, W: 6, walk: true, rail: 'steel', railKey: 'metal', fascia: 'concrete', beam: true, spans: 3, H: 0.55, ramp: 3 },
@@ -2372,11 +2383,13 @@ function roadBridge(a, b, s) {
   const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, ang = Math.atan2(dz, dx);
   const ramp = s.ramp ?? 5, Lt = l + 2 * ramp, H = s.H, sw = s.walk ? 0 : s.sw, ew = s.rail === 'low' ? 0.55 : 0.32, rb = s.rail === 'steel' ? 0.3 : 0.18, kerb = sw ? 0.15 : 0;
   const P = (u, v, y) => [mx + ux * u - uz * v, y, mz + uz * u + ux * v, u / 4, v / 4];
-  const top = s.open ? (u) => 0.04 + H * (0.5 + 0.5 * Math.cos(Math.PI * clamp(u / (Lt / 2), -1, 1))) : (u) => 0.04 + H * Math.max(0, 1 - (u / (Lt / 2)) ** 2);
+  const hump = (t) => (t < 0.25 ? 1 - t * t / 0.375 : t > 0.75 ? (1 - t) ** 2 / 0.375 : 1 - (t - 0.125) / 0.75); // round at the crest and the feet, one slope between
+  const top = s.open ? (u) => 0.04 + H * hump(clamp(Math.abs(u) / (Lt / 2), 0, 1)) : (u) => 0.04 + H * Math.max(0, 1 - (u / (Lt / 2)) ** 2);
   const half = (u) => s.W / 2 + (s.flare || 0) * smooth(l / 2 - 1, Lt / 2, Math.abs(u));
   const spans = s.spans || 1, sl = l / spans;
+  const spring = 0.1, rise = H - 0.6, R = s.open ? (s.open ** 2 + rise ** 2) / (2 * rise) : 0; // part of a circle that springs just under the water
   const under = (u) => {
-    if (s.open) return Math.abs(u) >= s.open ? (Math.abs(u) < l / 2 + 1 ? -1.2 : -0.05) : -0.3 + (top(u) - 0.35) * (1 - (u / s.open) ** 2) ** 0.7;
+    if (s.open) return Math.abs(u) >= s.open ? (Math.abs(u) < l / 2 + 1 ? -1.2 : -0.05) : spring + rise - R + Math.sqrt(R * R - u * u);
     if (Math.abs(u) >= l / 2) return -0.05;
     if (s.beam) return top(u) - 0.75;
     const i = Math.min(spans - 1, Math.floor((u + l / 2) / sl)), t = ((u + l / 2) - i * sl) / sl * 2 - 1;
@@ -2385,9 +2398,12 @@ function roadBridge(a, b, s) {
   const B = (k) => { const g = buf(k); g.cur = OWNER; return g; };
   const road = B(s.walk ? 'deck' : s.road || 'bridgeRoad'), walk = B('deck'), fas = B(s.fascia), cop = B(s.rail === 'wall' || s.rail === 'panel' ? 'white' : s.rail === 'steel' ? s.fascia : 'stoneWarm'), und = B('concrete'), curb = B('stoneWarm'), cop2 = B('stoneWarm');
   const N = s.open ? 2 * Math.ceil(Lt / 1.6) : Math.ceil(Lt / 0.8), us = Array.from({ length: N + 1 }, (_, i) => -Lt / 2 + Lt * i / N);
-  if (s.open) for (const g of [-1, 1]) { const u = g * s.open; let k = 0; us.forEach((q, i) => { if (Math.abs(q - u) < Math.abs(us[k] - u)) k = i; }); us[k] = u; } // a cut exactly at each foot of the arch
-  for (let i = 0; i < N; i++) {
-    const u0 = us[i], u1 = us[i + 1], open = s.open && Math.abs((u0 + u1) / 2) < s.open, foot = (u) => (s.open && Math.abs(u) >= s.open - 1e-6 && open ? -0.3 : under(u)), t0 = top(u0), t1 = top(u1), h0 = half(u0), h1 = half(u1), c = s.W / 2 - sw;
+  if (s.open) { // cuts at each foot of the arch and at equal angles along it
+    const arc = Math.asin(s.open / R), n = QUALITY === 'low' ? 10 : 18, out = us.filter((u) => Math.abs(u) > s.open + 0.5);
+    us.length = 0; us.push(...out.filter((u) => u < 0), ...Array.from({ length: n + 1 }, (_, i) => (i === 0 ? -s.open : i === n ? s.open : R * Math.sin(arc * (2 * i / n - 1)))), ...out.filter((u) => u > 0));
+  }
+  for (let i = 0; i < us.length - 1; i++) {
+    const u0 = us[i], u1 = us[i + 1], open = s.open && Math.abs((u0 + u1) / 2) < s.open, foot = (u) => (s.open && Math.abs(u) >= s.open - 1e-6 && open ? spring : under(u)), t0 = top(u0), t1 = top(u1), h0 = half(u0), h1 = half(u1), c = s.W / 2 - sw;
     if (sw) {
       road.quadO(P(u0, -c, t0), P(u1, -c, t1), P(u1, c, t1), P(u0, c, t0), 0, 1, 0);
       for (const g of [-1, 1]) {
@@ -2401,7 +2417,7 @@ function roadBridge(a, b, s) {
       cop.quadO(P(u0, g * (h0 - ew), y0), P(u1, g * (h1 - ew), y1), P(u1, g * (h1 - ew), y1 + rb), P(u0, g * (h0 - ew), y0 + rb), -nx, 0, -nz);
       const face = (u, y) => [...P(u, g * half(u), y).slice(0, 4), y / 4];
       fas.quadO(face(u0, foot(u0)), face(u1, foot(u1)), face(u1, y1 + rb), face(u0, y0 + rb), nx, 0, nz);
-      if (open) { const o = g * 0.07, a = foot(u0), b = foot(u1); cop2.quadO(P(u0, g * h0 + o, a), P(u1, g * h1 + o, b), P(u1, g * h1 + o, b + 0.55), P(u0, g * h0 + o, a + 0.55), nx, 0, nz); }
+      if (open) { const o = g * 0.07, a = foot(u0), b = foot(u1), k = 1 + 0.55 / R, c0 = spring + rise - R, ring = (u, y) => P(u * k, g * half(u) + o, c0 + (y - c0) * k); cop2.quadO(P(u0, g * h0 + o, a), P(u1, g * h1 + o, b), ring(u1, b), ring(u0, a), nx, 0, nz); }
     }
     if (s.open ? open : Math.abs((u0 + u1) / 2) < l / 2) und.quadO(P(u0, -h0, foot(u0)), P(u1, -h1, foot(u1)), P(u1, h1, foot(u1)), P(u0, h0, foot(u0)), 0, -1, 0);
   }
@@ -2486,10 +2502,10 @@ function boardwalk(pts, w, y) {
 function buildBridges() {
   OWNER = -1;
   MAT.bridgeRoad ||= plainMat('#4f5255', { roughness: 0.93 });
-  if (!MAT.bridgeSlab) { // uneven grey-beige slabs and rubble walls of the middle bridge
+  if (!MAT.bridgeSlab) { // uneven grey-beige slabs and rubble walls of the middle bridge, grey stones in pale mortar
     const draw = (size, fn) => { const c = mkCanvas(size, size), g = c.getContext('2d'), rn = mulberry(4711); fn(g, rn); return canvasTex(c); };
     MAT.bridgeSlab = plainMat('#cfcabb', { roughness: 0.92, map: draw(256, (g, rn) => { for (let r = 0; r < 5; r++) for (let x = 0; x < 256;) { const w = Math.min(256 - x, 44 + rn() * 70), v = 205 + rn() * 46 | 0, h = 256 / 5; g.fillStyle = `rgb(${v},${v - 3 - rn() * 8 | 0},${v - 14 - rn() * 14 | 0})`; g.fillRect(x, r * h, w, h); g.fillStyle = 'rgba(70,66,56,.45)'; g.fillRect(x, r * h, w, 1.6); g.fillRect(x, r * h, 1.6, h); x += w; } }) });
-    MAT.rubble = plainMat('#ffffff', { roughness: 0.95, map: draw(256, (g, rn) => { g.fillStyle = '#5f5b54'; g.fillRect(0, 0, 256, 256); for (let r = 0; r < 14; r++) for (let k = 0; k < 13; k++) { const v = 112 + rn() * 62 | 0, x = k * 19.7 + (r % 2) * 9 + rn() * 5, y = r * 18.3 + rn() * 4; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; for (const dx of [0, -256]) { g.beginPath(); g.ellipse(x + dx + 9, y + 9, 8.5 + rn() * 2.5, 7 + rn() * 2, rn() * 3, 0, 7); g.fill(); } } }) });
+    MAT.rubble = plainMat('#ffffff', { roughness: 0.95, map: draw(256, (g, rn) => { g.fillStyle = '#ddd8cd'; g.fillRect(0, 0, 256, 256); for (let r = 0; r < 14; r++) for (let k = 0; k < 13; k++) { const v = 158 + rn() * 56 | 0, x = k * 19.7 + (r % 2) * 9 + rn() * 5, y = r * 18.3 + rn() * 4; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; for (const dx of [0, -256]) { g.beginPath(); g.ellipse(x + dx + 9, y + 9, 8.5 + rn() * 2.5, 7 + rn() * 2, rn() * 3, 0, 7); g.fill(); } } }) });
   }
   MAT.bridgeConcrete ||= plainMat('#a8a49b', { map: MAT['roof:light'].map, roughness: 0.92 });
   const items = D.r.map((r) => ({ p: r.p, w: roadW(r), path: false })).concat(D.pa.map((r) => ({ p: r.p, w: pathW(r) + 0.6, path: true })));

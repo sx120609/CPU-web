@@ -3,6 +3,7 @@
 // feeds the first tree planting now.
 import { greyBrick, libPane, teachBody, teachBand, teachSlots, teachGrid } from './facades-centre.js';
 import { hedge } from './square.js';
+import { skin, turned, leaf } from './shapes.js';
 
 // Rectangles in a building's own frame, metres: u from corner o along dir, v to the side `side` of it.
 const point = ([x, z], [ux, uz], side) => (u, v) => [x + ux * u - uz * side * v, z + uz * u + ux * side * v];
@@ -34,9 +35,11 @@ function raiseCourt(K, q, { pt, U, V, V2, letter, wide, tower }) {
   const ux = i[0] - o[0], uz = i[1] - o[1], vx = j[0] - o[0], vz = j[1] - o[1], ang = Math.atan2(uz, ux), hi = !K.low, parts = q.parts, toC = letter ? 1 : -1;
   const box = (key, u0, u1, v0, v1, y, h, cap) => { const [x, z] = pt((u0 + u1) / 2, (v0 + v1) / 2); addBox(key, x, y, z, u1 - u0, v1 - v0, h, ang, cap); };
   const P3 = (u, v, y) => { const [x, z] = pt(u, v); return [x, y, z]; };
+  const g1 = V2 * 0.8, c1 = V2 * 0.915, cut = letter && [[g1 + 0.3, 19.2], [c1, 19.2], [c1, 12.4]]; // corner cut out of the lake gable, [v, y]
   parts.forEach((p, k) => {
     addFaces(p, { long: body, top: slots }, 0, H, { topH: 4, pick(e, layer, key) {
       const f = e.nx * ux + e.nz * uz, s = e.nx * vx + e.nz * vz;
+      if (cut && k === 5 && f < 0 && Math.abs(f) > 0.8) return null; // drawn with its opening below
       if (Math.abs(f) > 0.8) return f > 0 && e.len < 16 || letter && f < 0 && k !== 3 && k !== 4 ? brick : key; // blank gables, and the lake side under its grid
       return layer === 'top' && letter && s * toC > 0.8 && e.len > 25 ? band : key;
     } });
@@ -61,9 +64,16 @@ function raiseCourt(K, q, { pt, U, V, V2, letter, wide, tower }) {
   if (!letter) return;
 
   // ---- lake side: the white grid in its brick border, a dark triangle cut out of the corner next to 求真楼 ----
-  const g0 = V2 * 0.185, g1 = V2 * 0.8, c1 = V2 * 0.915; box(teachGrid(K), -0.12, 0, g0, g1, 1, 17.8);
+  const g0 = V2 * 0.185; box(teachGrid(K), -0.12, 0, g0, g1, 1, 17.8);
   for (const v of [g0, g1]) box('trim:white', -0.3, 0, v - 0.15, v + 0.15, 1, 17.8);
-  { const B = K.buf('dark'), W = K.buf('trim:white'), t = [[g1 + 0.3, 19.2], [c1, 19.2], [c1, 12.4]].map(([v, y]) => [...P3(-0.05, v, y), 0, 0]); B.quadO(t[0], t[1], t[2], t[2], -ux, 0, -uz); const s = [[g1 + 0.3, 19.2], [c1, 12.4], [c1, 12], [g1 + 0.3, 18.8]].map(([v, y]) => [...P3(-0.08, v, y), 0, 0]); W.quadO(...s, -ux, 0, -uz); }
+  { // the gable round the opening, and the opening itself: brick on the back and the sides, a white edge down the slope
+    const B = K.buf(brick), W = K.buf('trim:white'), C = K.buf('trim:grey'), at = (u) => ([v, y]) => [...P3(u, v, y), v / 32, y / 16], [p, q, r] = cut, vs = Math.min(V, V2), ve = Math.max(V, V2), deep = 1.5, wall = (...s) => B.quadO(...s.map(at(0)), -ux, 0, -uz);
+    wall([vs, 0], [ve, 0], [ve, 12.4], [vs, 12.4]); wall([vs, 12.4], [p[0], 12.4], [p[0], H], [vs, H]); wall([c1, 12.4], [ve, 12.4], [ve, H], [c1, H]); wall([p[0], 19.2], [c1, 19.2], [c1, H], [p[0], H]); wall([p[0], 12.4], r, p, p);
+    const b3 = cut.map(at(deep)); B.quadO(b3[0], b3[1], b3[2], b3[2], -ux, 0, -uz);
+    const side = (Q, a, b, n) => { const f = at(0), g = at(deep), t = ([x, y, z, m, l], k) => [x, y, z, m + k, l]; Q.quadO(t(f(a), 0), t(f(b), 0), t(g(b), deep / 32), t(g(a), deep / 32), ...n); };
+    side(B, q, r, [-vx, 0, -vz]); side(C, p, q, [0, -1, 0]); side(B, p, r, [vx, 0.9, vz]);
+    W.quadO(...[p, r, [r[0], r[1] - 0.4], [p[0], p[1] - 0.4]].map(at(-0.08)), -ux, 0, -uz);
+  }
   { const [x, z] = pt(-0.1, V2 * 0.09); addBox(pane, x, 16, z, 0.12, 1.5, 1.5, ang); }
 
   // ---- river side ----
@@ -136,9 +146,18 @@ function raiseHall(K, q) {
 
   // ---- statue on the axis, looking at the river ----
   {
-    const [x, z] = STATUE, S = 'stoneWarm', sx = FA[1], sz = -FA[0]; addBox('granite', x, 0, z, 2.2, 2.2, 0.28, ang); addBox(S, x, 0.28, z, 1.35, 1.35, 1.35, ang, S);
-    const y = 1.63, seg = hi ? 12 : 7; addCyl(S, x, y, z, 0.5, 1.15, seg, 0.4); addCyl(S, x, y + 1.15, z, 0.44, 0.75, seg, 0.36); addCyl(S, x, y + 1.9, z, 0.36, 0.18, seg, 0.13); addCyl(S, x, y + 2.04, z, 0.17, 0.3, seg, 0.17); addCyl(S, x, y + 2.34, z, 0.18, 0.18, seg, 0.08); addCyl(S, x + nx * 0.14, y + 1.75, z + nz * 0.14, 0.09, 0.4, 6, 0.14);
-    for (const s of [-1, 1]) { const e = [x + sx * s * 0.46, y + 1.35, z + sz * s * 0.46]; K.addBeam(S, [x + sx * s * 0.34, y + 1.85, z + sz * s * 0.34], e, 0.24); K.addBeam(S, e, [x + sx * s * 0.08 + nx * 0.42, y + 1.45, z + sz * s * 0.08 + nz * 0.42], 0.22); }
+    const [x, z] = STATUE, S = 'stoneWarm', sx = FA[1], sz = -FA[0]; addBox('granite', x, 0, z, 1.75, 1.75, 0.28, ang);
+    // A bearded man in a flat cap and a long robe, hands joined before him under wide hanging sleeves; 2.8 m on a 1 m block, off r21.
+    const T = K.mat('statueStone', '#cdc1ad', { roughness: 0.9 }), y = 1.3, folds = (n, k) => (t, i) => 1 + k * Math.sin(t * n + i * 0.35), P = (s, h, f) => [x + sx * s + nx * f, y + h, z + sz * s + nz * f];
+    addBox(T, x, 0.28, z, 1.15, 1.15, 1.02, ang, T);
+    turned(K, T, [x, y, z], FA, [[0, 0.46, 0.42], [0.12, 0.48, 0.44], [0.3, 0.44, 0.4], [0.37, 0.34, 0.3], [0.8, 0.34, 0.28], [1.25, 0.36, 0.28], [1.7, 0.42, 0.29], [1.98, 0.47, 0.27], [2.12, 0.42, 0.24], [2.22, 0.25, 0.18], [2.32, 0.12, 0.12], [2.35, 0, 0]], hi ? 28 : 12, folds(9, 0.03));
+    turned(K, T, P(0, 2.24, 0.03), FA, [[0, 0.1, 0.1], [0.07, 0.13, 0.14], [0.2, 0.175, 0.185], [0.33, 0.18, 0.195], [0.35, 0.2, 0.215], [0.42, 0.2, 0.215], [0.44, 0.16, 0.175], [0.53, 0.14, 0.15], [0.56, 0, 0]], hi ? 18 : 9);
+    turned(K, T, P(0, 1.95, 0.17), FA, [[0, 0, 0], [0.12, 0.055, 0.035], [0.28, 0.105, 0.07], [0.42, 0.12, 0.075], [0.48, 0, 0]], hi ? 12 : 6);
+    for (const s of [-1, 1]) {
+      turned(K, T, P(s * 0.31, 0.74, 0.1), FA, [[0, 0.09, 0.14], [0.05, 0.16, 0.22], [0.45, 0.175, 0.24], [0.85, 0.17, 0.22], [1.15, 0.14, 0.17], [1.3, 0, 0]], hi ? 16 : 8, folds(6, 0.05));
+      const arm = [[0.4, 1.46, 0.1, 0.01, 0.01], [0.37, 1.46, 0.16, 0.1, 0.16], [0.27, 1.47, 0.28, 0.12, 0.27], [0.13, 1.52, 0.36, 0.1, 0.27], [0.03, 1.56, 0.39, 0.07, 0.12], [0, 1.56, 0.39, 0.01, 0.01]], n = hi ? 12 : 6; // side, height, forward, half width, half depth
+      skin(K, T, arm.map(([a, h, f, w, d], i) => { const p = arm[Math.max(0, i - 1)], q = arm[Math.min(arm.length - 1, i + 1)], da = q[0] - p[0], df = q[2] - p[2], l = Math.hypot(da, df) || 1; return Array.from({ length: n }, (_, j) => { const t = j / n * Math.PI * 2, c = Math.cos(t) * w; return P(s * (a + df / l * c), h + Math.sin(t) * d - Math.max(0, d - 0.1), f - da / l * c); }); }));
+    }
   }
   q.h = h + 0.5; q.signed = true;
 }
@@ -158,10 +177,10 @@ export const PLANTERS = [0, 2.6, 7.2, 10.2, 13.2, 16.2, 21, 23.6].map((t) => { c
 const BALLS = [[-28.5, 125.2], [-34.4, 135.2], [-37.3, 140], [-43, 148.6], ...[-9, -7.1, -5.2, 5.2, 7.1, 9].map((t) => [-25.5 - 0.514 * t, 145.5 + 0.857 * t])];
 
 export const teachingGround = [
-  { p: COURT, fill: PAVE, tex: 'pave', edge: ['#dedbd2', 0.3], hard: true },
+  { p: COURT, fill: '#8f8f8d', edge: ['#dedbd2', 0.3], hard: true }, { p: court(23.6, KERB, -5.2, 5.2), fill: '#a89c8a', hard: true, brick: true },
   { p: court(17.5, 21, -13.4, 13.4), fill: PAVE, tex: 'pave', hard: true },
   { draw(g, P) { // pale brick between grey bands, edged in slabs along the hedges (r38)
-    g.save(); g.beginPath(); P.tracePoly(g, court(23.6, KERB, -5.2, 5.2)); g.clip(); g.fillStyle = '#b9ab98'; g.fill(); g.strokeStyle = '#8f8c86'; g.lineWidth = 0.6;
+    g.save(); g.beginPath(); P.tracePoly(g, court(23.6, KERB, -5.2, 5.2)); g.clip(); g.fillStyle = '#a89c8a'; g.fill(); g.strokeStyle = '#7b7c7d'; g.lineWidth = 0.9;
     for (let f = 25; f < KERB; f += 3.2) { g.beginPath(); g.moveTo(...ptC(f, -6)); g.lineTo(...ptC(f, 6)); g.stroke(); } g.restore();
   } },
   { p: BED_GARDEN, fill: PAVE, tex: 'pave', edge: ['#dedbd2', 0.4], hard: true },
@@ -173,11 +192,23 @@ export const teachingGround = [
 ];
 export const teachingClear = [court(17, KERB + 1, -15, 15), BED_GARDEN, [[-92, 60], [-104, 72], [-124, 104], [-108, 112]]];
 export function buildPlanters(K) {
-  const ang = Math.atan2(20, -12.5), red = K.mat('planterRed', '#c0432a', { roughness: 0.75 }), green = hedge(K, 'green'), lime = hedge(K, 'lime'), dark = hedge(K, 'red');
-  for (const [x, z] of PLANTERS) { K.addBox(red, x, 0.08, z, 1.55, 1.55, 1.0, ang, red); K.addBox('dark', x, 0, z, 1.3, 1.3, 0.1, ang); for (const s of [-1, 1]) K.addBox(red, x + Math.cos(ang) * s * 0.72, 0.02, z + Math.sin(ang) * s * 0.72, 0.18, 1.66, 1.16, ang, red); K.addBox(lime, x, 1.08, z, 1.25, 1.25, 0.32, ang); }
+  const ang = Math.atan2(20, -12.5), red = K.mat('planterRed', '#c4461f', { roughness: 0.75 }), green = hedge(K, 'green'), lime = hedge(K, 'lime'), dark = hedge(K, 'red'), leafy = (key, col) => { K.MAT[key] ||= Object.assign(K.MAT[dark].clone(), { color: new K.THREE.Color(col) }); return key; };
+  const photinia = leafy('hedge:photinia', '#d8384a'), bloom = leafy('hedge:bloom', '#ecd23c'), stem = leafy('hedge:stem', '#6f8050'), stalk = leafy('hedge:stalk', '#9c7a8c'), rn = K.mulberry(2104), up = [Math.cos(ang), Math.sin(ang)];
+  // Red wooden boxes, 1.1 m wide, with loose tall flowers: grey-green stems and yellow tips (r21).
+  for (const [x, z] of PLANTERS) {
+    const at = (a, b, y) => [x + up[0] * a - up[1] * b, y, z + up[1] * a + up[0] * b], part = (key, a, b, y, l, w, h) => { const q = at(a, b, y); K.addBox(key, q[0], y, q[2], l, w, h, ang, key); };
+    part(red, 0, 0, 0.06, 1, 1, 0.8); part('dark', 0, 0, 0, 0.9, 0.9, 0.1); for (const s of K.low ? [] : [-1, 1]) for (const t of [-0.31, 0, 0.31]) { part(red, t, s * 0.5, 0.2, 0.17, 0.07, 0.52); part(red, s * 0.5, t, 0.2, 0.07, 0.17, 0.52); }
+    turned(K, stem, [x, 0.8, z], up, [[0, 0.47, 0.47], [0.16, 0.54, 0.54], [0.3, 0.44, 0.44], [0.38, 0, 0]], 10, (t, i) => 1 + 0.12 * Math.sin(t * 5 + i));
+    for (let k = 0, n = K.low ? 20 : 48; k < n; k++) {
+      const a = rn() * Math.PI * 2, r = Math.sqrt(rn()) * 0.46, h = 0.72 + rn() * 0.3 - r * 0.3, lean = 1.15 + rn() * 0.25, wide = K.low ? 1.5 : 1, c = Math.cos(a), s = Math.sin(a), p = [c * r, s * r], q = [c * r * lean, s * r * lean], n3 = [(up[0] * c - up[1] * s) * 0.5, 0.86, (up[1] * c + up[0] * s) * 0.5], y = 0.86;
+      const mid = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], tri = (key, b, w, t0, h0, t1, h1) => { const u = Math.cos(b) * w * wide, v = Math.sin(b) * w * wide, m = mid(t0), e = mid(t1); leaf(K, key, [at(m[0] - u, m[1] - v, y + h0), at(m[0] + u, m[1] + v, y + h0), at(e[0], e[1], y + h1)], n3); };
+      tri(green, a, 0.09, 0, 0.05, 0.6, h * 0.75); if (!K.low) tri(stalk, a + 1.5, 0.035, 0.3, h * 0.25, 1, h);
+      for (let j = 0; j < (K.low ? 1 : 2); j++) { const b = a + 0.6 + j * 1.6; tri(bloom, b, 0.055, 0.85, h * 0.8, 1, h + 0.12); tri(bloom, b, 0.055, 0.85, h * 0.8, 0.7, h * 0.6); }
+    }
+  }
   for (const [x, z] of BALLS) { const g = new K.THREE.SphereGeometry(0.34, K.low ? 8 : 16, K.low ? 5 : 10); g.translate(x, 0.42, z); K.addGeo('stoneWarm', g); g.dispose(); K.addCyl('stoneWarm', x, 0, z, 0.24, 0.12, 8); K.recWall(x - 0.3, z, x + 0.3, z, 0, 0.8); K.recWall(x, z - 0.3, x, z + 0.3, 0, 0.8); }
-  // Two broad strips of clipped dark-red hedge, cut once by a crossing path.
-  for (const s of [-1, 1]) for (const [f0, f1] of [[22.6, 37.6], [39, 54.6]]) { K.addPrism('stoneWarm', court(f0 - 0.2, f1 + 0.2, s * 7.6 - 2.2, s * 7.6 + 2.2), 0, 0.12); K.addPrism(dark, court(f0, f1, s * 7.6 - 2, s * 7.6 + 2), 0.1, 0.78); }
+  // Two broad strips of clipped photinia, bright red in its young leaves (r21), cut once by a crossing path.
+  for (const s of [-1, 1]) for (const [f0, f1] of [[22.6, 37.6], [39, 54.6]]) { K.addPrism('stoneWarm', court(f0 - 0.2, f1 + 0.2, s * 7.6 - 2.2, s * 7.6 + 2.2), 0, 0.12); K.addPrism(photinia, court(f0, f1, s * 7.6 - 2, s * 7.6 + 2), 0.1, 0.78); }
   STRIPS.forEach((p, k) => K.addPrism(k % 3 === 1 ? lime : k % 3 ? dark : green, K.insetPoly(p, 0.15), 0, 0.5)); for (const p of SIDE_BEDS) K.addPrism(green, K.insetPoly(p, 0.2), 0, 0.62);
 }
 export function plantTeaching(G) {

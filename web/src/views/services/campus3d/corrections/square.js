@@ -1,6 +1,7 @@
 // 1936广场 and the forecourt of the museum: flagpole, landscape rock, walled beds and steps along 以诚路, tree pits, hedges.
 // Positions from satellite imagery (December 2026) and a camera fit of the aerial photo s15, good to about 2 m.
 import { at, FRAME } from './library.js';
+import { skin, turned } from './shapes.js';
 
 const ANG = FRAME.ang, turn = [FRAME.dx, FRAME.dz];
 // Clipped hedges on one leaf texture, 1.1 m to the tile. addPrism, addBox, addCyl and addRibbon give everything with this
@@ -60,7 +61,7 @@ export const squareGround = [
 ];
 
 export function buildSquare(K) {
-  const { addBox, addPrism, addCyl, addDisc, addBeam, addGeo, rectPoly, insetPoly, THREE, FLAGS } = K, lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const { addBox, addPrism, addCyl, addDisc, addBeam, rectPoly, insetPoly, FLAGS } = K, lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const wall = K.mat('bedWall', '#86888a', { map: K.MAT.stone.map });
   { // National flag on the axis of the great steps, at the lake edge.
     const [x, z] = FLAG, h = 16.8, s = 2.2;
@@ -74,14 +75,16 @@ export function buildSquare(K) {
     FLAGS.push({ x, z, top: h - 0.15, ang: ANG });
   }
   { // Landscape rock: a broad block with a flat top, long side parallel to the library.
-    const rock = new THREE.IcosahedronGeometry(1, K.low ? 1 : 2), p = rock.attributes.position, seen = new Map(), rn = K.mulberry(1936);
-    for (let i = 0; i < p.count; i++) {
-      const id = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(); if (!seen.has(id)) seen.set(id, 0.9 + rn() * 0.22);
-      const k = seen.get(id), sq = (v) => Math.sign(v) * Math.abs(v) ** 0.62; p.setXYZ(i, sq(p.getX(i)) * k, sq(p.getY(i)) * k * (0.92 + 0.12 * p.getX(i)), sq(p.getZ(i)) * k);
-    }
-    rock.scale(2.05, 1.4, 1.05); rock.rotateY(-ANG); rock.translate(ROCK[0], 1.15, ROCK[1]); rock.deleteAttribute('uv'); addGeo(K.mat('rock', '#a69d90', { roughness: 0.95 }), rock); rock.dispose();
-    K.recWall?.(ROCK[0] - 2 * turn[0], ROCK[1] - 2 * turn[1], ROCK[0] + 2 * turn[0], ROCK[1] + 2 * turn[1], 0, 2.6);
-    for (const [a, o, r] of [[-2.6, 1.3, 0.5], [-0.8, 1.7, 0.6], [1.2, 1.6, 0.55], [2.7, 1.1, 0.45]]) addCyl(hedge(K, a > 0 ? 'red' : 'green'), ROCK[0] + turn[0] * a - turn[1] * o, 0, ROCK[1] + turn[1] * a + turn[0] * o, r, 0.55, 8, r * 0.6);
+    // Reddish, about 4.8 m by 2.6 m and 2.5 m high (s15), its foot below the ground; the top is paler, broken off level.
+    const n = K.low ? 26 : 48, rows = K.low ? 7 : 14, rough = (t, h) => 0.07 * Math.sin(3 * t + h * 1.1) + 0.07 * Math.abs(Math.sin(4 * t - h * 1.3 + 1)) + 0.03 * Math.sin(9 * t + h * 2.6) + 0.028 * Math.sin(h * 4.2 + t);
+    const point = (j, h, k) => { const t = j / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), r = (Math.abs(c) ** 3 + Math.abs(s) ** 3) ** (-1 / 3) * k * (0.94 + rough(t, h)), a = c * r * 2.35, o = s * r * 1.2; return [ROCK[0] + turn[0] * a - turn[1] * o, h, ROCK[1] + turn[1] * a + turn[0] * o]; };
+    const lid = (j) => 2.3 + 0.13 * Math.cos(j / n * Math.PI * 2) + 0.1 * Math.sin(j / n * 25.1 + 1);
+    const side = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: n }, (_, j) => { const f = i / rows; return point(j, -0.25 + (lid(j) + 0.25) * f, 1.1 - 0.12 * f - 0.07 * Math.max(0, f - 0.82) / 0.18); }));
+    const turnway = skin(K, K.mat('redRock', '#b28d83', { roughness: 0.95 }), side);
+    const top = [0.9, 0.55, 0].map((k, i) => side.at(-1).map((q, j) => { const c = [ROCK[0], 2.36, ROCK[1]], f = i ? k / 0.9 : 1; return [c[0] + (q[0] - c[0]) * f, i ? c[1] + (q[1] - c[1]) * f + (i === 1 ? 0.07 * Math.sin(j / n * 31.4) : 0) : q[1], c[2] + (q[2] - c[2]) * f]; }));
+    skin(K, K.mat('rockTop', '#b5a184', { roughness: 0.95 }), top, 2, turnway);
+    const foot = Array.from({ length: 10 }, (_, j) => point(j * n / 10, 0, 1)); foot.forEach((q, j) => { const w = foot[(j + 1) % 10]; K.recWall?.(q[0], q[2], w[0], w[2], 0, 2.4); });
+    for (const [a, o, r] of [[-2.9, 1.5, 0.55], [-1.1, 1.9, 0.65], [1.1, 1.85, 0.6], [2.8, 1.4, 0.5]]) turned(K, hedge(K, a > 0 ? 'red' : 'green'), [ROCK[0] + turn[0] * a - turn[1] * o, 0, ROCK[1] + turn[1] * a + turn[0] * o], turn, [[-0.05, r * 0.86, r * 0.86], [r * 0.5, r, r], [r * 0.95, r * 0.8, r * 0.8], [r * 1.25, r * 0.4, r * 0.4], [r * 1.32, 0, 0]], K.low ? 8 : 14, (t, i) => 1 + 0.06 * Math.sin(t * 5 + i * 2));
   }
   // Beds: grey walls, clipped rows stepping down to the street.
   for (const { p: [a, b, c, d], rows } of BEDS) {

@@ -41,7 +41,7 @@ function buildCourt(K) {
   // bust on a black plinth, facing the street
   const [x, z] = BUST, S = 'dark'; K.addBox('stoneWarm', x, 0, z, 2.2, 1.8, 0.14, 0, 'stoneWarm'); K.addBox('dark', x, 0.14, z, 1.15, 0.8, 1.6, 0, 'dark'); K.addBox('dark', x, 0.14, z, 1.35, 1, 0.16, 0, 'dark');
   K.addCyl(S, x, 1.74, z, 0.36, 0.34, 10, 0.3); K.addCyl(S, x, 2.08, z, 0.3, 0.1, 10, 0.12); K.addCyl(S, x, 2.16, z, 0.1, 0.12, 8); K.addCyl(S, x, 2.26, z, 0.13, 0.14, 10, 0.17); K.addCyl(S, x, 2.4, z, 0.17, 0.14, 10, 0.08);
-  const red = K.mat('planterRed', '#c0432a', { roughness: 0.75 }); K.addCyl(red, x, 2.12, z, 0.2, 0.09, 10, 0.17); K.addBox(red, x + 0.1, 1.7, z - 0.33, 0.13, 0.05, 0.45, 0);
+  const red = K.mat('planterRed', '#c4461f', { roughness: 0.75 }); K.addCyl(red, x, 2.12, z, 0.2, 0.09, 10, 0.17); K.addBox(red, x + 0.1, 1.7, z - 0.33, 0.13, 0.05, 0.45, 0);
   K.addParapet('stoneWarm', LAWN_EDGE, 0, 0.12, 0.2);
   // clipped hedges at the foot of both wings
   for (const w of [[[-225.1, -459], [-225.1, -439]], [[-182.6, -458.6], [-188.9, -440]]]) K.addRibbon(hedge(K, 'green'), w, 0.8, 0, 0.55);
