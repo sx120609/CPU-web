@@ -70,7 +70,7 @@ export type JwxtAgentActionMap = {
     output: Awaited<ReturnType<typeof jwxt.getSchedule>>;
   };
   "jwxt.grades": {
-    input: { token: string; semester?: string };
+    input: { token: string; semester?: string; refresh?: boolean };
     output: Awaited<ReturnType<typeof jwxt.getGrades>>;
   };
   "jwxt.midterm-grades": {

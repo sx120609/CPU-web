@@ -123,7 +123,15 @@ export function getSchedule(token: string, args: Parameters<typeof local.getSche
 }
 
 export function getGrades(token: string, args: Parameters<typeof local.getGrades>[1] = {}): ReturnType<typeof local.getGrades> {
-  return requestWithToken(token, "jwxt.grades", (innerToken) => ({ token: innerToken, ...args })) as ReturnType<typeof local.getGrades>;
+  const { refresh, ...rest } = args;
+  const read = (extra: { refresh?: true }) =>
+    requestWithToken(token, "jwxt.grades", (innerToken) => ({ token: innerToken, ...rest, ...extra }));
+  if (!refresh) return read({}) as ReturnType<typeof local.getGrades>;
+  // 节点按严格参数校验：还没更新的节点不认识 refresh 会整体拒绝，去掉它再读一次。
+  return read({ refresh: true }).catch((error) => {
+    if (error instanceof HttpError && error.status === 400 && /Agent 请求参数错误/.test(error.message)) return read({});
+    throw error;
+  }) as ReturnType<typeof local.getGrades>;
 }
 
 export function getMidtermGrades(token: string, args: Parameters<typeof local.getMidtermGrades>[1] = {}): ReturnType<typeof local.getMidtermGrades> {

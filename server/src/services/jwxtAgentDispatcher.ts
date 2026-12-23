@@ -68,7 +68,7 @@ export async function dispatchJwxtAgentAction(action: JwxtAgentAction, payload: 
       return jwxt.getSchedule(input.token, input);
     }
     case "jwxt.grades": {
-      const input = tokenSchema.extend({ semester: z.string().max(64).optional() }).parse(payload);
+      const input = tokenSchema.extend({ semester: z.string().max(64).optional(), refresh: z.boolean().optional() }).parse(payload);
       return jwxt.getGrades(input.token, input);
     }
     case "jwxt.midterm-grades": {

@@ -86,6 +86,7 @@ test("outbound JWXT Agent handles login, queries, dorm electricity, and crawler 
   let importDelay = 0;
   let iconDelay = 0;
   let upstreamFailure = false;
+  let gradesRejectRefresh = false;
   const client = startJwxtAgentClient({
     serverUrl: `ws://127.0.0.1:${address.port}/api/internal/jwxt-agent/connect`,
     agentId: "campus-agent-a",
@@ -138,6 +139,10 @@ test("outbound JWXT Agent handles login, queries, dorm electricity, and crawler 
       }
       if (action === "jwxt.grades") {
         const { HttpError } = await import("../src/utils/response");
+        if (gradesRejectRefresh && "refresh" in (payload as object)) {
+          // 与旧版节点一致：严格校验遇到不认识的字段就整体拒绝。
+          throw new HttpError(400, 4000, "Agent 请求参数错误");
+        }
         if (upstreamFailure) throw new HttpError(502, 5002, "school upstream unavailable");
         if (!snapshotsA.has((payload as { token: string }).token)) throw new HttpError(401, 4001, "session missing");
         return { items: [], semesters: [], source: "test-grades" };
@@ -318,6 +323,25 @@ test("outbound JWXT Agent handles login, queries, dorm electricity, and crawler 
   await Promise.all(Array.from({ length: 10 }, () => gateway.requestJwxtAgent("campus-agent-a", "jwxt.iapp-icon", { path: "test" })));
   iconDelay = 0;
   assert.equal(actions.filter(item => item.action === "session.import-snapshot").length, beforeBusy);
+
+  // Nodes validate strictly: a plain read never carries refresh, and a node that predates it still answers.
+  const gradePayloads = () => actions.filter(item => item.action === "jwxt.grades").map(item => item.payload as Record<string, unknown>);
+  gradesRejectRefresh = true;
+  assert.equal(((await transport.getGrades(login.token!, { semester: "", refresh: false })) as any).source, "test-grades");
+  assert.equal("refresh" in gradePayloads().at(-1)!, false);
+  const beforeRefresh = gradePayloads().length;
+  assert.equal(((await transport.getGrades(login.token!, { semester: "", refresh: true })) as any).source, "test-grades");
+  assert.deepEqual(gradePayloads().slice(beforeRefresh).map(item => item.refresh), [true, undefined]);
+  gradesRejectRefresh = false;
+  const beforeSupported = gradePayloads().length;
+  await transport.getGrades(login.token!, { semester: "", refresh: true });
+  assert.deepEqual(gradePayloads().slice(beforeSupported).map(item => item.refresh), [true]);
+  // The real node dispatcher accepts the flag; an unknown session then fails as unauthorized, not as bad input.
+  const { dispatchJwxtAgentAction } = await import("../src/services/jwxtAgentDispatcher");
+  await assert.rejects(
+    () => dispatchJwxtAgentAction("jwxt.grades", { token: "no-such-session", semester: "", refresh: true }),
+    (error: any) => error.name !== "ZodError" && error.status === 401,
+  );
 
   // A school 502 must propagate without copying the cookie jar to another node.
   upstreamFailure = true;
