@@ -33,7 +33,8 @@ const EAST_APPROACH = [[7.7, -649], [5.6, -640.5]];
 const EAST_BANK = [[-9.6, -683], [-6, -688], [2, -690], [18, -689.5], [24.6, -683], [27.2, -672], [27.5, -661.5], [22, -654], [14, -649.6], [0, -653.6], [-7, -655.6], [-10.6, -661.6], [-10.6, -676]];
 const WEST_POND = [[-276, -653], [-271, -656], [-234, -657], [-229, -645], [-224, -635], [-222, -625], [-222, -613], [-229, -604], [-240, -598], [-248, -602], [-256, -611], [-268, -615], [-278, -618], [-284, -621], [-283, -635], [-280, -645]];
 const PENINSULA = [[-255, -612.6], [-249, -618], [-241, -622], [-231, -618.5], [-225.4, -614], [-230.5, -608.4], [-241.5, -601.8], [-249, -605]];
-const KIOSK = [-231.5, -627], KIOSK_WALK = [[-231.5, -629.2], [-229, -633], [-220.8, -633.4]], PENINSULA_BRIDGE = [[-246.6, -606.4], [-253.6, -599.6]];
+const BOSI_END = [[-144.7, -354.4], [-138, -368.1], [-129.8, -382.6], [-126.5, -388.4]];
+const KIOSK = [-231.5, -627], KIOSK_WALK = [[-231.5, -629.2], [-229, -633], [-220.8, -633.4]], PENINSULA_BRIDGE = [[-245.2, -607.4], [-249.2, -603.6]], DECK_Y = 0.42;
 const WEST_WALK = [[-222, -590], [-236, -592], [-245, -598], [-253, -606], [-262, -611.5], [-272, -613], [-285, -616]], WEST_WALK2 = [[-239, -590], [-236, -575], [-241, -556], [-252, -541], [-262, -536.6], [-284, -540]];
 const LAB_WALK = [[-14, -712], [-17.5, -698], [-28, -677], [-37, -657], [-43.5, -643]];
 // The trodden path stops at the coaster platform on both sides; the halves meet round the south of it.
@@ -72,7 +73,8 @@ export default {
     T.addWater({ n: '', o: [T.chaikin(EAST_POND, 2)], lotus: false });
     T.addWater({ n: '', o: [T.chaikin(WEST_POND, 1)], i: [T.chaikin(PENINSULA, 1)], lotus: false });
     // 博思路 ends at the south-west corner of the meadow; from there on the lake path takes its line.
-    T.road(64, { p: T.D.r.find((r) => r.ix === 64).p.slice(0, 14) }); T.road(154, null);
+    T.road(64, { p: T.D.r.find((r) => r.ix === 64).p.slice(0, 13), col: '#aeaaa0', plain: true, butt: 'end' }); T.road(154, null);
+    T.addPath({ p: BOSI_END, w: 3, col: '#cfcbc0' });
     T.road(155, { p: [[-287.8, -472.5], [-247.2, -533.1], [-235.4, -553.2], [-227.8, -570.2], [-222.5, -586.8], [-219.6, -588.8], [-138, -589.4]], col: '#c3c0b7', w: 5, plain: 1 });
     T.addRoad({ p: [[-222, -686], [-221, -668], [-219, -648], [-218, -625], [-218, -591]], col: '#cfcdc5', w: 7, plain: 1 });
     T.addRoad({ p: [[-234, -475], [-234, -490], [-229, -507], [-221, -513]], col: '#6a6d6f', w: 5, plain: 1 });
@@ -119,10 +121,10 @@ export default {
     lakePath(K);
     // west pond: a white kiosk on piles, its boardwalk and the bridge to the wooded point
     const [kx, kz] = KIOSK, deck = K.rectPoly(kx, kz, 5, 5, -0.5);
-    K.addPrism(greyBoards(K), deck, 0.5, 0.72); K.walk(deck, 0.74);
+    K.addPrism(greyBoards(K), deck, DECK_Y - 0.22, DECK_Y); K.walk(deck, DECK_Y + 0.02);
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const c = Math.cos(-0.5), s = Math.sin(-0.5), x = kx + (u * c - v * s) * 1.85, z = kz + (u * s + v * c) * 1.85; K.addCyl('white', x, -0.6, z, 0.16, 4.2, 8); }
     K.addPrism('trim:white', K.rectPoly(kx, kz, 4.8, 4.8, -0.5), 3.5, 3.72); K.addCap('trim:white', K.rectPoly(kx, kz, 4.8, 4.8, -0.5), 3.5, true); K.addHipRoof('trim:white', K.rectPoly(kx, kz, 4.4, 4.4, -0.5), 3.75, 0.8, 1.6, 0.3);
-    K.boardwalk(KIOSK_WALK, 1.4, 0.72); K.boardwalk(PENINSULA_BRIDGE, 2, 0.72);
+    K.boardwalk(KIOSK_WALK, 1.4, DECK_Y); K.boardwalk(PENINSULA_BRIDGE, 2, DECK_Y); // one step up from the bank
     // slatted bicycle shelter south-west of the building
     const n = 14, lerp2 = (l, t) => { const c = K.cumLen(l), q = K.sampleAt(l, c, t * c[c.length - 1]); return [q.x, q.z]; };
     for (let i = 0; i <= n; i++) {

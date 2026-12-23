@@ -47,7 +47,7 @@ const WEST_S = curve([[-401, -284.5], [-385, -282.5], [-365, -279], [-345, -272]
 const WEST = [...WEST_N, ...[...WEST_S].reverse()];
 const MEDIAN = curve([[-386, -299], [-370, -298], [-345, -291], [-325, -280], [-312, -269], [-310.5, -265.5], [-313.5, -264], [-319, -265.5], [-335, -275.5], [-360, -288], [-383, -293.5], [-387, -296], [-386, -299]], 3).slice(0, -1);
 const RONDO = [-52.9, -102.4], RONDO_R = 25, ISLAND_R = 13.8;
-const EAST_N = curve([[-29.5, -104.5], [0, -86.5], [40, -62.3], [84, -35.4]]), EAST_S = curve([[-38, -86.5], [-20, -73.5], [20, -44.6], [50, -22.8], [66.5, -10.6]]);
+const EAST_N = curve([[-29.5, -104.5], [0, -86.5], [40, -62.3], [84, -35.4], [89.5, -32.1]]), EAST_S = curve([[-38, -86.5], [-20, -73.5], [20, -44.6], [50, -22.8], [66.5, -10.6], [71.8, -7.4]]);
 const EAST = [...EAST_N, ...[...EAST_S].reverse()];
 const BED = curve([[-17.5, -83], [-13, -83], [20, -61.6], [45, -46.6], [61.5, -36.2], [63, -33], [59.5, -31.4], [43, -40.8], [18, -56.6], [-15, -79.6], [-17.5, -83]], 3).slice(0, -1);
 
@@ -118,7 +118,7 @@ const SCRUB = [[284, 588], [300, 582], [318, 584], [324, 585], [304, 627], [284,
 
 function paintField(g, P) {
   // Long jump beside the back straight; three badminton courts on the volleyball platform.
-  for (const [p, c] of [[rect(268.3, 271, 520, 584.5), '#4a72b6'], [rect(267.2, 272, 509.5, 520), '#cbb98f'], [rect(268, 272, 584.5, 594.5), '#cbb98f']]) { P.fillPoly(g, p, c); g.strokeStyle = 'rgba(240,240,235,.8)'; g.lineWidth = 0.2; g.beginPath(); P.tracePoly(g, p); g.stroke(); }
+  for (const [p, c] of [[rect(268.3, 271, 520, 584.5), '#565cad'], [rect(267.2, 272, 509.5, 520), '#cbb98f'], [rect(268, 272, 584.5, 594.5), '#cbb98f']]) { P.fillPoly(g, p, c); g.strokeStyle = 'rgba(240,240,235,.8)'; g.lineWidth = 0.2; g.beginPath(); P.tracePoly(g, p); g.stroke(); }
   for (const z of [266, 281.8, 297.5]) {
     P.fillPoly(g, rect(388.6, 393.8, z - 6.4, z + 6.4), '#5a94a8'); g.strokeStyle = 'rgba(245,245,240,.95)'; g.lineWidth = 0.1;
     g.strokeRect(388.6, z - 6.4, 5.2, 12.8); for (const d of [0, -2, 2]) P.traceLine(g, [[388.6, z + d], [393.8, z + d]]), g.stroke();
@@ -148,8 +148,8 @@ function paintGym(g, P) {
 // ---- west edge: the river in its cut, the levee road, sheds and the housing across the water ----
 const RIVER = [[-292, -935], [-297, -905], [-313.5, -850], [-326, -805], [-340, -760], [-358, -700], [-374, -645], [-388, -600], [-397.5, -570], [-406, -540], [-414, -510], [-432.5, -450], [-441, -420], [-450, -390], [-459, -360], [-476, -300], [-482, -280], [-490, -245], [-536.5, -100]];
 // Two and a half metres west of the reading, which has the road under the fence line.
-const LEVEE = [[-256, -932], [-273, -896], [-280.5, -870], [-288, -845], [-303, -797], [-319, -744], [-333, -692], [-347, -641], [-357, -600], [-366, -570], [-375, -540], [-384, -510], [-409, -420], [-419, -390], [-443, -300], [-447.7, -280], [-468, -220], [-491, -136], [-505.5, -91], [-522, -19], [-545, 40]].map(([x, z]) => [x - 2.6, z - 0.7]);
-const BANKS = [[-318, -935], [-359, -790], [-405, -640], [-450, -495], [-470, -418], [-518, -256], [-570, -85], [-598, 5], [-616, 64], ...[...LEVEE].reverse()];
+const LEVEE = [[-247.5, -946], [-256, -932], [-273, -896], [-280.5, -870], [-288, -845], [-303, -797], [-319, -744], [-333, -692], [-347, -641], [-357, -600], [-366, -570], [-375, -540], [-384, -510], [-409, -420], [-419, -390], [-443, -300], [-447.7, -280], [-468, -220], [-491, -136], [-505.5, -91], [-522, -19], [-545, 40]].map(([x, z]) => [x - 2.6, z - 0.7]);
+const BANKS = [[-313.5, -951], [-318, -935], [-359, -790], [-405, -640], [-450, -495], [-470, -418], [-518, -256], [-570, -85], [-598, 5], [-616, 64], [-643, 155], [-600, 155], [-576, 112], [-560, 78], ...[...LEVEE].reverse()];
 const SHEDS = [[[-335, -617], [-325, -615], [-328, -600], [-327, -585], [-341, -583]], [[-354, -549], [-344, -546], [-352, -517], [-361, -519]], [[-361, -516], [-353, -514], [-357, -495], [-362, -486], [-370, -486], [-366, -503]], [[-371, -484], [-364, -482], [-375, -451], [-382, -453]], [[-382, -450], [-375, -448], [-382, -427], [-390, -428]], [[-390, -425], [-382, -423], [-387, -400], [-397, -400]]];
 const HOUSING = [[-620, -955], [-355, -940], [-413, -715], [-450, -600], [-508, -400], [-568, -215], [-620, -60]];
 const WEST_BELTS = [[[-438, -285], [-462, -200], [-482, -125], [-494, -95], [-515, -40], [-522, 0], [-504, -4], [-472, -92], [-461, -125], [-441, -190], [-418, -285]], [[-329, -640], [-320, -638], [-346, -545], [-371, -455], [-392, -378], [-402, -380], [-381, -455], [-356, -545]]];
@@ -221,7 +221,10 @@ export default {
     T.water(3, { o: POOLS.map(([x, z, a, b]) => T.circlePoly(x, z, 1, 22).map(([px, pz], i) => [x + (px - x) * a * (1 + 0.16 * Math.sin(i * 1.7)), z + (pz - z) * b * (1 + 0.16 * Math.cos(i * 1.3))])), lotus: false });
     // Routing keeps its lines; the paving is painted from the outlines above.
     T.road(6, { bare: true, w: 23 }); for (const i of [42, 47]) T.road(i, { bare: true, w: 10 });
-    T.road(43, { bare: true, w: 7 });
+    T.road(43, { bare: true, w: 7 }); T.road(8, { butt: 'start' });
+    // Between 精业路 and the river bridge the boulevard is pale paving.
+    T.road(128, { w: 12, col: '#c4c1b8', plain: true }); T.road(129, { p: [[89.7, -11.2], [83.3, -16.3]], w: 12, col: '#c4c1b8', plain: true, butt: 'end' });
+    T.road(97, { col: '#aeaaa0', plain: true, butt: 'end' });
     T.road(46, { bare: true, w: 10, p: [[-404, -295], [-394.2, -291.6], [-341.2, -278], [-311.1, -258], [-289.7, -244.1], [-296.5, -260.3], [-312, -277.6], [-331.4, -290], [-350.1, -297.5], [-387.6, -307.5], [-401, -312]] });
     T.road(11, { p: [[-287.7, -682.2], [-351.9, -472.8], [-368.6, -418.3], [-374, -401.2], [-383, -372], [-387, -358], [-391.5, -340], [-398, -320], [-401, -312], [-404, -295], [-406, -290], [-410.8, -280.4], [-435.4, -190.5], [-455.8, -124.3], [-465.7, -91.9], [-498.4, -2.4]] });
     T.road(160, { p: [[-441.3, -323.6], [-401, -312]] });
@@ -229,7 +232,7 @@ export default {
   },
   layout(L) {
     L.gate({ x: GATE_AT[0], z: GATE_AT[1], a0: -33, a1: 32 });
-    L.bridge([102.5, -2.5], { W: 16, sw: 2.3 });
+    L.bridge([102.5, -2.5], { W: 16, sw: 2.3, road: 'bridgeConcrete' });
     // Only the middle of the footbridge is over water now; the ends still reach across both banks.
     L.bridge([-472.5, -334.5], { x: -466, z: -332, spans: 1, ramp: 12 });
   },
@@ -243,7 +246,7 @@ export default {
     { at: 'road', draw: paintGym },
     { at: 'lawn', p: YARD, fill: '#c9c5bb', tex: 'pave', hard: true }, { at: 'lawn', line: OVAL_PATH, w: 6, fill: '#c9c5bb', tex: 'pave', hard: true },
     { at: 'lawn', p: TURF, fill: '#2f5a42', turf: 1, hard: true }, { at: 'lawn', p: YARD_BED, fill: '#6b8a4c', tex: 'grass' },
-    { at: 'lawn', p: rect(134.7, 262.5, 412.5, 451), fill: '#88a4cd', hard: true }, { at: 'lawn', p: rect(283.5, 295, 401, 524), fill: '#c98a77', hard: true },
+    { at: 'lawn', p: rect(134.7, 262.5, 412.5, 451), fill: '#8f98cc', hard: true }, { at: 'lawn', p: rect(283.5, 295, 401, 524), fill: '#c98a77', hard: true },
     ...COURT_GROUND.map((p) => ({ at: 'lawn', p, fill: '#d3ab9a', hard: true })), { at: 'lawn', p: rect(283.5, 345.5, 491, 523), fill: '#c79888', hard: true }, { at: 'lawn', p: rect(283.5, 318, 522, 585.5), fill: '#c79888', hard: true },
     { at: 'lawn', p: SAND, fill: '#cdc09a', hard: true }, { at: 'lawn', p: FOOTBALL, fill: '#1f4c2c', turf: 1, hard: true },
     { at: 'lawn', p: STADIUM_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: SCRUB, fill: '#5d7845', tex: 'grass' }, { at: 'lawn', p: GROVE, fill: '#55713f', tex: 'grass' },
@@ -254,7 +257,8 @@ export default {
     { p: rect(-541, -460, 64, 73), fill: '#aaa69d', tex: 'pave', hard: true },
     { p: FORUM, fill: '#c9bcb0', hard: true }, { draw: paintForum },
     ...FORUM_BEDS.map((p) => ({ p, fill: '#6d6048' })),
-    { p: MID_BRIDGE, fill: '#c0bdb4', tex: 'pave', hard: true },
+    { at: 'road', p: MID_BRIDGE, fill: '#c0bdb4', tex: 'pave', hard: true },
+    { at: 'road', line: [[90.3, -26.1], [76.3, -6.5]], w: 7, fill: '#54575a' }, // 精业路 across the mouth of the boulevard
     { at: 'road', line: [[-222, 267], [-245, 259.5], [-277.6, 244.8], [-307, 235]], w: 7.4, fill: '#54575a' }, { at: 'road', p: JUNCTION, fill: '#66686a', hard: true },
     { p: EAST, fill: BRICK },
     ...[WEST, EAST, disc(...RONDO, RONDO_R)].map((p, i) => ({ at: 'road', p, fill: BRICK, brick: 1, hard: true, feet: i > 1 && [disc(...RONDO, ISLAND_R - 1.5)] })), // a column may stand on the green island

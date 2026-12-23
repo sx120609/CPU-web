@@ -88,7 +88,15 @@ export function buildGarden(K) {
   // sheds in the greenhouse yard, probable
   for (const [x, z, L, W, h, roof] of [[418.5, -727.5, 15, 9, 3.4, 'trim:white'], [429, -715, 14, 11, 3, 'roof:mid']]) { const p = K.rectPoly(x, z, L, W, 0.9); K.addWalls('f:plain', p, 0, h); K.addPrism('trim:grey', K.insetPoly(p, -0.4), h, h + 0.22, roof); }
   // deck and pergola on the river
-  K.addRibbon('wood', RIVER_DECK, 4.5, -0.4, 0.45); const [d0, d1] = RIVER_DECK, a = Math.atan2(d1[1] - d0[1], d1[0] - d0[0]); K.walk(K.rectPoly((d0[0] + d1[0]) / 2, (d0[1] + d1[1]) / 2, 21.6, 4.5, a), 0.45);
+  const [d0, d1] = RIVER_DECK, a = Math.atan2(d1[1] - d0[1], d1[0] - d0[0]), dl = Math.hypot(d1[0] - d0[0], d1[1] - d0[1]), on = (u, v) => [d0[0] + Math.cos(a) * u - Math.sin(a) * v, d0[1] + Math.sin(a) * u + Math.cos(a) * v];
+  K.walk(K.rectPoly((d0[0] + d1[0]) / 2, (d0[1] + d1[1]) / 2, dl, 4.5, a), 0.44); K.addRibbon('dark', RIVER_DECK, 4.2, 0.2, 0.35);
+  for (let u = 0.15; u < dl; u += 0.3) { const [x, z] = on(u, 0); K.addBox('wood', x, 0.35, z, 0.26, 4.5, 0.08, a); }
+  for (let u = 0.4; u < dl; u += 2.55) for (const v of [-2, 2]) { const [x, z] = on(u, v); K.addCyl('wood', x, -0.8, z, 0.12, 1.12, 7); }
+  { // rail on the sides that stand over the water
+    const post = (u, v) => { const [x, z] = on(u, v); K.addBox('wood', x, 0.43, z, 0.1, 0.1, 1.02, a); }, p3 = (u, v, y) => { const [x, z] = on(u, v); return [x, y, z]; }, from = dl - 9.6;
+    for (const v of [-2.15, 2.15]) { for (let u = from; u < dl; u += 1.9) post(u, v); post(dl - 0.1, v); for (const y of [0.86, 1.42]) K.addBeam('wood', p3(from, v, y), p3(dl - 0.1, v, y), y > 1 ? 0.12 : 0.07); }
+    post(dl - 0.1, 0); for (const y of [0.86, 1.42]) K.addBeam('wood', p3(dl - 0.1, -2.15, y), p3(dl - 0.1, 2.15, y), y > 1 ? 0.12 : 0.07);
+  }
   for (const x of [303.5, 307.2, 310.9, 314.6]) for (const z of [-352.4, -345.2]) K.addBox('wood', x, 0, z, 0.22, 0.22, 2.9, 0); for (const z of [-352.4, -345.2]) K.addBox('wood', 309, 2.9, z, 13, 0.2, 0.26, 0); for (let x = 303; x < 315.5; x += K.low ? 1.4 : 0.8) K.addBox('wood', x, 3.16, -348.8, 0.12, 8.4, 0.18, 0);
   // round yard by the north-eastern stream
   const roof = K.rectPoly(540, -602, 8.5, 8.5, 0.75); for (const q of K.insetPoly(roof, 0.8)) K.addCyl('white', q[0], 0, q[1], 0.16, 3.4, 8);
