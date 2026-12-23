@@ -47,7 +47,7 @@ function raiseLab(K, b, kind) {
 // east end, a low white hall and five white portals with a rising beam over the path by the lake.
 const EC_SLAB = [[-442, -79], [-351, -79], [-351, -69], [-442, -69]], EC_FRONT = box(-441, -353, -69, -60.5);
 const EC_HALL = [[-424, -60.5], [-421, -54], [-414, -49.5], [-402, -48], [-385, -51], [-368, -56.5], [-361, -60.5]];
-const PORTALS = [[-388, -40], [-380, -45], [-368, -47], [-360, -44.6], [-352, -47.5]];
+const PORTALS = [[-389.9, -43.1], [-380, -45], [-368, -47], [-360, -44.6], [-352, -47.5]];
 function raiseEconomics(K, b) {
   const row = labRow(K), brick = greyBrick(K), pane = libPane(K), y2 = 8.4, h = 12.6, main = [[-442, -79], [-351, -79], [-351, -69], [-353, -69], [-353, -60.5], [-441, -60.5], [-441, -69], [-442, -69]], upper = box(-442, -351, -79, -65);
   K.addFaces(main, { long: row, gable: brick }, 0, y2); K.addWalls('plinth', K.insetPoly(main, -0.04), 0, 0.6); K.addCap('deck', box(-441, -353, -65, -60.5), y2); K.addBox(brick, -397, y2, -60.65, 88, 0.3, 1, 0, 'trim:white');
@@ -102,7 +102,7 @@ export const labs = {
     T.building(RD, { p: [[36, -256.5], [147, -256.5], [147, -251], [187, -251], [187, -211], [141, -211], [141, -237], [36, -237]], parts: RD_PARTS.map(([p]) => p), raise: raiseResearch });
     T.building(ECONOMICS, { p: [[-442, -79], [-351, -79], [-351, -69], [-353, -69], [-353, -60.5], [-361, -60.5], ...EC_HALL.slice(1, -1).reverse(), [-424, -60.5], [-441, -60.5], [-441, -69], [-442, -69]], parts: [EC_SLAB, EC_FRONT, EC_HALL], raise: raiseEconomics });
     T.building('新建科研楼 B', { raise: raiseBlockB }); for (const n of ['新建科研楼 A', '新建科研楼 C']) T.building(n, { finish: finishResearch });
-    { const path = T.D.pa.find((q) => q.ix === 1).p, at = (x, z) => path.findIndex((q) => Math.hypot(q[0] - x, q[1] - z) < 1.5), i = at(-348, -68), k = at(-360, -44); T.path(1, { p: [...path.slice(0, i), [-342.5, -66], [-342.5, -54], [-351, -47.4], ...path.slice(k)] }); } // round the white wall of 经管文楼, under the portals
+    { const path = T.D.pa.find((q) => q.ix === 1).p, at = (x, z) => path.findIndex((q) => Math.hypot(q[0] - x, q[1] - z) < 1.5), i = at(-348, -68), k = at(-360, -44); T.path(1, { p: [...path.slice(0, i), [-342.5, -66], [-342.5, -54], [-351, -47.4], ...path.slice(k).map((q) => (Math.hypot(q[0] + 388.1, q[1] + 39.9) < 0.5 ? [-389.9, -43.1] : q))] }); } // round the white wall of 经管文楼, under the portals
     T.building('科研区临时设施（2025影像）', null);
     for (const [p, roof, h] of [[box(55, 67, -339, -331), 'roof:terrace', 3], [box(67, 74.2, -338, -321), 'roof:metalBlue', 3], [box(-312, -296, -418, -411), 'roof:terrace', 2.8], [box(-286, -266, -418, -407), 'roof:mid', 2.8]]) T.addBuilding({ name: '', p, st: 'shed', fl: 1, h, roof, cat: 'transit', nolabel: 1 });
 

@@ -173,6 +173,7 @@ export function raiseMuseum(K, b) {
   fbox('libFrame', 0.4, L * 0.62, -1.6, 1.8, 3.9, 0.95, 'libFrame'); K.addCap('libFrame', [F(0.4, -1.6), F(L * 0.62, -1.6), F(L * 0.62, 1.8), F(0.4, 1.8)], 3.9, true);
   fbox('libFrame', 1.2, 5, -1.3, 0.6, 0, 3.9); for (const [y, h] of [[5, 2.2], [9.4, 2.2]]) fbox(pane, g0 - 2.6, g0 - 1.6, o - 0.4, o + 0.12, y, h);
   { const [x, z] = F(L * 0.17, -1.45); addSign('药学博物馆', x + nx * 0.12, 9.6, z + nz * 0.12, nx, nz, 8, { vertical: true, color: '#ffffff', fs: 110, metal: 0, weight: 900, family: '"Noto Sans SC", sans-serif', glow: '#fff2d0' }); }
+  { const [x, z] = F(L * 0.17 - 1.25, -1.45), m = addSign('Pharmaceutical Museum', x + nx * 0.12, 8, z + nz * 0.12, nx, nz, 0.8, { color: '#ffffff', fs: 90, gap: 0.03, metal: 0, weight: 700, family: '"Noto Sans SC", sans-serif', glow: '#fff2d0' }); if (m) { m.scale.setScalar(8 / m.geometry.parameters.width); m.rotation.z = -Math.PI / 2; } } // the line beside it reads downwards (r46)
   // Roof monitor near the low end.
   { const a = F(L * 0.6, -9), c = F(L * 0.88, -9), d = F(L * 0.88, -15), e = F(L * 0.6, -15), top = hf(...a) + 1.9; addSlopedPrism(brick, [a, c, d, e], hf(...c) - 1, (x, z) => { const u = (x - west[0]) * ux + (z - west[1]) * uz; return u < L * 0.72 ? hf(...a) + 0.05 + (top - hf(...a)) * clamp((u - L * 0.6) / (L * 0.12), 0, 1) + 0.4 : top + 0.4; }, 'roof:mid'); }
   b.h = 19;

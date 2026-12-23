@@ -39,6 +39,7 @@ export const lake = {
       g.beginPath(); P.tracePoly(g, TERRACE); g.clip(); g.lineWidth = 1.2;
       for (let r = 6; r < 32; r += 2.6) { g.strokeStyle = (r / 2.6 | 0) % 2 ? '#dedbd2' : '#aca79b'; g.beginPath(); g.arc(-375.5, 76.5, r, 0, Math.PI * 2); g.stroke(); }
     } },
+    { at: 'road', line: [[-210.5, 50], [-206, 53], [-201, 57]], w: 6, fill: '#c2bdb2', hard: true }, // the lake path widens here
     { p: RING, fill: flat, tex: 'pave', edge: ['#e2dfd6', 0.4], hard: true }, { draw(g, P) { P.fillPoly(g, P.circlePoly(...ROUND_BED, 40), '#5c7446'); } },
     ...CRESCENTS.map((line) => ({ line, w: 4.4, fill: flat, tex: 'pave', edge: ['#e2dfd6', 0.4], hard: true })),
     { at: 'road', draw(g, P) { P.fillPoly(g, P.circlePoly(-435, 29.5, 12.2, 40), '#8a705a'); } },

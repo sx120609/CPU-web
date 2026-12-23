@@ -9,7 +9,7 @@ const MIX = [['camphor', 5], ['willow', 2], ['maple', 1], ['shrub', 2]];
 
 // ---- east bank: a deck along the water with four lantern pillars, a pergola platform and a round walled garden ----
 const DECK = [[-46, 261.5], [-47.5, 264], [-51.5, 270], [-55, 277], [-58.5, 284], [-61.5, 292], [-62, 297]], PILLARS = [[-51.5, 266], [-55.5, 272], [-59, 277.5], [-62, 283.5]];
-const PLATFORM = [[-43.5, 239.5], [-39, 235], [-35, 240], [-39.5, 243.5]], GARDEN_C = [-52, 291], GARDEN_PATH = [[-48, 292], [-42, 299]], LINK = [[-37.5, 241.5], [-43, 252], [-46, 262]];
+const PLATFORM = [[-43.5, 239.5], [-39, 235], [-33.4, 242], [-37, 246]], GARDEN_C = [-52, 291], GARDEN_PATH = [[-48, 292], [-42, 299]], LINK = [[-35.1, 244.1], [-37, 251], [-43.4, 262]];
 const ZEBRAS = [[-25.5, 131], [-36, 149], [30, 171], [22, 185]];
 function buildBank(K) {
   const y = 0.45; timberDeck(K, DECK, 4.5, y, { rails: [], posts: 4 });
@@ -26,7 +26,7 @@ function buildBank(K) {
 }
 const HEADS = [[[-13, 142.5], [-31, 138.5], [-38, 149.5], [-25, 156.5]], [[12, 183], [17, 187], [31, 179.5], [24, 166], [15, 160.5]]]; // paved ground at both ends of the bridge
 export const river = {
-  clear: [...HEADS, [[-24, 141], [14, 159], [22, 186], [-20, 164]], ...WOODS, [[-44, 258], [-56, 280], [-64, 298], [-52, 300], [-44, 290], [-42, 270]], [[-46, 239], [-39, 232], [-32, 240], [-39, 247]]],
+  clear: [...HEADS, [[-24, 141], [14, 159], [22, 186], [-20, 164]], ...WOODS, [[-44, 258], [-56, 280], [-64, 298], [-52, 300], [-44, 290], [-42, 270]], [[-46, 239], [-39, 232], [-30.5, 242], [-37, 249.5]]],
   data(T) {
     for (const i of [15, 130, 131]) T.road(i, { bare: true, noLamps: true }); // slabs run from kerb to kerb across the bridge
     const w = T.D.w.find((q) => q.ix === 5);
