@@ -520,7 +520,7 @@ const INFO = {
   ...RESEARCH_INFO,
   [GRADUATE_RESIDENCE.name]: {d:'文正苑 H6、H7 组团。卫星影像可辨认两栋主体及较低的连接体，与校方研究生公寓四期交付照片的高低关系相符。尚未确认南北单栋与楼号的对应。',s:'体量关系：2024-01-12影像及2024-08校方实景照片。两栋主体按卫星影像中的屋顶画成直板楼；主体层数、高度、连接体的进深与高度均为模型估算，屋顶侧向偏移未作为基底坐标。核对：2026-12-23。',links:GRADUATE_RESIDENCE.sources,nameConfirmed:true},
   '安评中心': {d:'新药安全评价研究中心。建筑中央是一段上方有遮盖的通道，结构依据公开地图标注。通道尺寸与当前通行条件未实测。',s:'结构依据：OSM way 970880295，covered=yes（2021-08-06版本，2026-10-23核对）。模型净空和宽度为估算，不是现场限高或通行许可。',links:[{title:'OSM：安评中心有顶通道',url:SAFETY_CENTER_PASSAGE.source},{title:'新药安全评价研究中心',url:'https://apzx.cpu.edu.cn/'}]},
-  '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。二食堂东侧设有施工防护通道，公告预计留置至 2027 年 3 月。场景按这些资料和 2026 年 7 月的航拍附图显示施工围挡、结构楼板和食堂东侧的通道；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡按航拍附图和卫星影像摆放，南、东两侧误差约 5 米；结构轮廓、层高和通道尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
+  '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。围挡与二食堂之间留有通道，公告预计保留至 2027 年 3 月。场景按这些资料和 2026 年 7 月的航拍附图显示围挡、结构楼板和临时板房；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡范围按附图与卫星影像近似；结构轮廓、层高、脚手架和塔吊尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
   [GRADUATE_PHASE_FIVE.name]: { d: GRADUATE_PHASE_FIVE.description, s: '施工通知附图与 OSM 步道交点配准。独立步道检查差约 2–4 米，北侧道路检查差约 13 米；围挡位置改用卫星影像测量（2026-12，误差约 1.5 米）。通知资料核对：2026-10-23。', links: GRADUATE_PHASE_FIVE.sources },
   '图书馆': { d: '江宁校区的中心建筑，正对中心广场与镜湖。主楼地上 7 层，前部为两层白色柱廊裙房与宽阔台阶，立面为灰色石材配白色边框与横向带窗，屋顶中部有深色采光天窗。江宁校区馆面积约 2.3 万平方米，二层设借阅室与学术报告厅。', s: '层数：OpenStreetMap；面积与楼层功能：百度百科“中国药科大学图书馆”；立面：公开照片；轮廓与屋顶：卫星影像（2026-12），高度为估算' },
   '药学博物馆': { d: '紧邻图书馆西侧的三层展馆，一面深灰石墙竖向镌刻馆名，主体为玻璃幕墙与悬挑灰色框架。馆内陈列药材标本、制药器具与药学史料。', s: '层数：OpenStreetMap；外观：百度百科配图；轮廓：卫星影像（2026-12），高度为估算' },
@@ -528,18 +528,18 @@ const INFO = {
   '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。中部高起的方形浅色体量是大礼堂观众厅；西南两层楼沿一道大弧线展开，底层退进为玻璃，上方挑出白色檐口；东侧朝广场是一排锯齿形玻璃门厅，东南角伸出三角形入口雨棚。体量与位置按卫星影像建模。', s: '轮廓：卫星影像量测（2026-12），误差约 1.5 米；外观：校园全景照片；高度为估计' },
   '学院实验楼': { d: '位于校园西北角，东临明湖，北依药用植物园西区，因两翼平面呈“A”形，常被称作“双 A 楼”。由美国 HDR 公司方案设计、南京大学建筑设计研究院完成施工图；建筑面积约 36991 平方米，地上 5 层、地下 1 层。东侧科研办公室呈弧形面向明湖，白色水平遮阳带与玻璃幕墙层层叠退；中庭有螺旋原木雕塑与竖琴形天窗。二期大楼于 2021 年 2 月通过竣工验收。', s: '搜狐《匠心独具｜探秘中国药科大学江宁校区学院实验楼》；学校基建处“已建项目”；外观：学校官网航拍；平面、广场与水塘：卫星影像测量（2026-12，误差约 3 米），窗格、层高与屋顶设备为近似' },
   '文德苑': {d:'文德苑（G11）位于文思苑北侧。国际教育学院的公开资料使用“G11（文德苑）”这一楼名。2026年校方电梯采购资料列为7层7站、提升高度20米；提升高度是电梯行程。此处采用独立的OSM轮廓，建筑总高、屋面和立面仍为近似模型。',s:'名称与楼号：国际教育学院公开资料（2023-06-20）；轮廓：OSM way 553917100。研究生公寓四期与G11不是同一项目，四期交付照片不作为此楼外观依据。',links:[{title:'国际教育学院：G11（文德苑）',url:'https://gjc.cpu.edu.cn/79/59/c317a96601/page.htm'},{title:'OSM：文德苑独立轮廓',url:'https://www.openstreetmap.org/way/553917100'},{title:'学校2024建设检查：四期建设与G11修缮',url:'https://www.cpu.edu.cn/_t858/30/f7/c9617a209143/page.htm'},{title:'2026电梯采购资料（印刷第31页）',url:'https://cgzx.cpu.edu.cn/cms/contentwh/download.htm?attachmentid=2db5d59a73c94612be63edef668d4280'}],nameConfirmed:true},
-  '一食堂': { d: '学生第一食堂，位于学生公寓区西侧。四层，深灰面砖墙面，窗间饰白色竖向条板。', s: '名称与位置：OpenStreetMap；外观参照二食堂实景照片' },
-  '二食堂': { d: '学生第二食堂，四层，深灰面砖墙面配白色窗下板，转角立面有竖排“二食堂”字样；楼前常停满自行车。', s: '名称与位置：OpenStreetMap；外观：实景照片' },
+  '一食堂': { d: '学生第一食堂，位于学生公寓区西侧，楼内西端有一个带椭圆花坛的小天井。场景按四层、深灰面砖墙面近似表示。', s: '名称与位置：OpenStreetMap；轮廓、天井与屋面：卫星影像（2026-12）；层数和外墙没有照片可依，为近似' },
+  '二食堂': { d: '学生第二食堂，位于大学生活动中心工地西侧。浅色屋面南端有一条长天窗，东侧通道上方是混凝土花架；场景按四层、深灰面砖墙面近似表示。', s: '名称与位置：OpenStreetMap；屋面与东侧：基建后勤处航拍附图（2026-07）与卫星影像；层数和外墙没有照片可依，为近似' },
   '体育馆': { d: '校园南部的综合体育馆，由东西两片拱形金属屋面拼成，西侧较高、偏灰，东侧较低、偏白，端面为带菱形桁架的玻璃幕墙。馆前是铺装广场和两片草坪。', s: '屋面轮廓与场地：卫星影像量测（2026-12）；外观：实景照片；高度为估计' },
   '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台，两旁依次是蓝、黄、绿三色座席，主席台顶上写着“精业济群”。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：卫星影像量测（2026-12）；看台外观：2023、2025、2026 年学校活动照片，背面没有照片，按端头样式推测。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
-  '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓按卫星影像近似重建，屋面参照开馆后的航拍照片。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
+  '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。北面和西面按学校航拍照片重建，轮廓取自卫星影像；南面和东面没有照片，为近似。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
   '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；平面与屋顶分段：2026 年 12 月核对的卫星影像，高度为估算；简介：去哪儿网游记' },
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。外墙位置与屋顶分区按2026-12卫星影像量取，误差约2–3米，高度为估算。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
   '综合研发楼': { d: '位于实训楼南侧，沿精业路布置的科研楼。西段是长条主楼，东端几段较矮的楼围出一个小内院。', s: '位置：OpenStreetMap；轮廓与屋顶：卫星影像（2026-12），各段高度为估算' },
 };
 const TEACH_DESC = '教学楼 A–E（求知、求实、求真、求新、求同）沿镜湖东侧一字排开，是公共课与考试的主要场所，也是全国硕士研究生招生考试中国药科大学考点的考场所在地。居中的求真楼面朝湖边大道，白色柱廊前立着雕像、摆着红色花箱；求实楼与求新楼的长翼在两侧夹出前院，端部楼梯塔高出屋面，三层连廊把它们和求真楼连在一起。求知、求实、求新、求同四栋中间各有一段横楼，围出前后两个内院。灰色立面、白色楼层线。';
 const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，长排窗之间是白色横带，倒映在河道中。';
-const DORM_DESC = '学生公寓按“文”字组团命名：文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑。不同组团采用米白、砖色或灰色墙面，配白色窗框和生活阳台；北部文思苑为白色与深蓝相间立面。具体层数与立面仍需逐栋核实。';
+const DORM_DESC = '学生公寓按“文”字组团命名：文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑。文萃、文轩、文菁、文澜是灰褐面砖配白色阳台框，文枢、文昌的山墙是陶土色面砖，文思苑为灰褐砖墙。没有拍到的立面和层数为近似。';
 
 const stage = $('#stage');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -1607,8 +1607,6 @@ function paintGround() {
     g.strokeStyle = '#8c8877'; g.lineWidth = 2.6; g.stroke(); g.fillStyle = '#243837'; g.fill('evenodd');
   }
   for (const b of BLD) { if (b.cls.special === 'station' || b.extra?.special === 'xueyuan') continue; for (const p of groundFootprints(b)) fillPoly(g, p, '#6c6e70'); }
-  fillPoly(g, ACTIVITY_CENTER.fence, '#d2cabb'); fillPoly(g, ACTIVITY_CENTER.site, '#b5a189');
-  traceLine(g, ACTIVITY_CENTER.passage); g.lineWidth = 6.6; g.strokeStyle = '#8d5a50'; g.stroke();
   for (const pod of XY_PODS) fillPoly(g, pod.p, '#6c6e70');
   for (const l of XY_LINKS) fillPoly(g, l, '#6c6e70');
   for (const r of D.rl) {
@@ -2102,23 +2100,6 @@ function dormDetails(b, h) {
     }
   }
 }
-function buildGraduate(b) {
-  // Two high end blocks and a low link. The envelope and heights remain estimates.
-  for (const v of b.volumes) {
-    const low=v.role==='link'||v.role==='wing';
-    addWalls(low?'f:glassGrey':'f:beigeBand',v.p,0,v.roof);
-    addWalls('plinth',v.p,0,.65);
-    if(low)addWalls('hdorm:cream',insetPoly(v.p,-.55),v.roof-1.1,v.roof+.2);
-    else for(let f=1;f<=b.cls.fl;f++)addWalls('hdorm:cream',insetPoly(v.p,-.18),f*3.2-.25,f*3.2);
-    addCap('roof:light',v.p,v.roof);
-    addParapet('hdorm:cream',v.p,v.roof,v.parapet,.3);
-  }
-  // Collectors on the south half of both slabs, condensers on the hall, its entrance towards the forecourt.
-  for(const [x0,x1,z] of [[513,562,-355.5],[572,620,-296.5]])for(let x=x0+3.6;x<x1;x+=7.4)for(const dz of [-1.7,1.7])addBox('equip',x,26.1,z+dz,6.4,2.4,.14,0,'solar');
-  for(const [x,z] of [[526,-338],[530,-334],[534,-330.5],[552,-317]])addBox('equip',x,4.5,z,2.2,2,1.7,.7);
-  addBox('museumGlass',534.9,.1,-323.1,7.5,.3,3.3,.72);addBox('hdorm:cream',533.7,3.3,-321.9,10,3.6,.35,.72);
-  b.h=Math.max(...b.volumes.map(v=>v.maxY));
-}
 function buildConstruction(b) {
   const p=b.p,ring=p.concat([p[0]]),cum=cumLen(ring),L=cum[cum.length-1];
   addWalls('f:beigeBand',insetPoly(p,.35),0,28.8);
@@ -2134,32 +2115,6 @@ function buildGardenService(b){
   addWalls('f:plain',b.p,0,5.8);addCap('roof:light',b.p,5.8);addParapet('trim:white',b.p,5.8,.45,.25);
   const ob=obb(b.p),p=rectPoly(ob.cx-ob.ux*3,ob.cz-ob.uz*3,7,9,ob.ang);
   addPrism('trim:white',p,5.8,6.35);addCap('poolBlue',insetPoly(p,.4),6.36);b.h=6.5;
-}
-function buildActivityCenter(b) {
-  const site = ACTIVITY_CENTER.fence, shell = ACTIVITY_CENTER.shell;
-  const levels = ACTIVITY_CENTER.slabs, slabThickness = 0.28;
-  for (const y of levels) {
-    addPrism('concrete', shell, y, y + slabThickness);
-    addCap('concrete', shell, y, true);
-  }
-  const bb = pBox(shell);
-  for (let x = bb[0] + 2; x < bb[2] - 1; x += 7) for (let z = bb[1] + 2; z < bb[3] - 1; z += 7) {
-    if (!pip(x, z, insetPoly(shell, 1))) continue;
-    addBox('concrete', x, levels[0] + slabThickness, z, 0.5, 0.5, levels[2] - levels[0] - slabThickness);
-    addBox('metal', x, levels[2] + slabThickness, z, 0.08, 0.08, ACTIVITY_CENTER.modelHeight - levels[2] - slabThickness);
-  }
-  // Continuous panels participate in the same wall collision extraction as other geometry.
-  // No opening is invented in a boundary for which the source does not identify a site gate.
-  for (let i = 0; i < site.length; i++) {
-    const e = edgeOutward(site, i), a = Math.atan2(e.dz, e.dx);
-    addBox('siteFence', e.mx, 0, e.mz, e.len, 0.18, 2.3, a);
-    for (let d = 0; d < e.len; d += 3) addBox('metal', e.a[0] + e.dx * d, 0, e.a[1] + e.dz * d, 0.12, 0.12, 2.45, a);
-  }
-  const front = edgeFacing(site, 235, -10, 8);
-  if (front) addSign('施工区域', front.mx + front.nx * 0.15, 1.3, front.mz + front.nz * 0.15, front.nx, front.nz, 0.55, { color: '#ffffff', metal: 0 });
-  // site huts inside the north-west corner, as on the drone plan
-  for (const [x, z, l] of [[300.5, -15.4, 9], [292.4, -11, 7]]) { const a = l > 8 ? 0.24 : 1.99; addBox('trim:white', x, 0, z, l, 2.9, 2.8, a, 'roof:metalBlue'); addBox('trim:dark', x - Math.sin(a) * 1.47, 0.9, z + Math.cos(a) * 1.47, l * 0.6, 0.06, 0.9, a); }
-  b.h = ACTIVITY_CENTER.modelHeight;
 }
 function buildNortheastSite(){
   if(!CORR.kept('northeastSite'))return;
@@ -2345,26 +2300,6 @@ function buildGreenhouse(b) {
     addCyl('garden', pt[0] - 0.9, 0, pt[2] + 1.1, 0.65, 0.65, 10, 0.2);
   }
   b.h = h + 2.6;
-}
-function buildNatatorium(b) {
-  // h is the roof deck; the parapet extends another 0.6 m above it.
-  const P = b.p, h = NATATORIUM.height - 0.6;
-  addWalls('f:glassGrey', P, 0, 5.5); addWalls('trim:white', P, 5.5, 7); addWalls('f:ribbonGlass', P, 7, h - 1.5);
-  addWalls('plinth', insetPoly(P, -0.05), 0, 0.7); addCap('roof:light', P, h); addParapet('trim:white', insetPoly(P, -0.6), h - 1.5, 2.1, 0.65);
-  const ob = obb(P);
-  // Collectors over the hall, towards 福英路; open white frames over the strip along 博爱路 and the south end (site photo).
-  const S = ob.uz * -1 > 0 ? 1 : -1, at = (u, v) => [ob.cx + ob.ux * u - ob.uz * v * S, ob.cz + ob.uz * u + ob.ux * v * S], n = (ob.W - 17) / 5;
-  for (let j = 0; j < 5; j++) { const [x, z] = at(ob.uz > 0 ? -4 : 4, ob.W / 2 - 3.5 - (j + 0.5) * n); addBox('solar', x, h + 0.12, z, ob.L - 16, n - 0.45, 0.12, ob.ang); }
-  for (let u = -ob.L / 2 + 5; u < ob.L / 2 - 3; u += 8) { const [x, z] = at(u, -ob.W / 2 + 6.6); addBox('dark', x, h + 0.02, z, 6.6, 8.2, 0.06, ob.ang); for (const d of [-2, 0, 2]) { const [bx, bz] = at(u + d, -ob.W / 2 + 6.6); addBox('trim:white', bx, h + 0.15, bz, 0.3, 9.4, 0.3, ob.ang); } }
-  for (let i = 0; i < P.length; i++) {
-    const e = edgeOutward(P, i), a = Math.atan2(e.dz, e.dx); if (e.len < 20) continue;
-    for (let y = 7.5; y < h - 1.5; y += 0.48) addBox('trim:grey', e.mx + e.nx * 0.25, y, e.mz + e.nz * 0.25, e.len, 0.35, 0.12, a);
-    const q = t => [e.a[0] + e.dx * t + e.nx * 0.75, e.a[1] + e.dz * t + e.nz * 0.75];
-    for (const t of [e.len * 0.18, e.len * 0.78]) { const a = q(t), c = q(t + 7); addBeam('trim:white', [a[0], 0.3, a[1]], [c[0], h - 0.2, c[1]], 1.6); }
-  }
-  const e = edgeFacing(P, b.c[0] - 80, b.c[1], 10);
-  if (e) addSign('游泳馆', e.mx + e.nx * 0.15 + e.dx * e.len * 0.25, 9.5, e.mz + e.nz * 0.15 + e.dz * e.len * 0.25, e.nx, e.nz, 2.4, { color: '#3d4247', family: '"Noto Serif SC", serif', metal: 0.3 });
-  b.h = NATATORIUM.height;
 }
 function buildStation(b) {
   MAT.stationRoof ||= plainMat('#b5babd', { roughness: 0.6, metalness: 0.1 });
@@ -3900,6 +3835,7 @@ function buildBikes() {
     return out;
   }, (q) => clear(q) && !CORR.taken(q[0], q[1]) && !NO_BIKES.some((r) => pip(q[0], q[1], r)));
   for (const q of BIKES_SET) if (!inWater(q[0], q[1]) && !bushAt(q[0], q[1]) && !(q[0] > 200 && BLD.some((b) => pip(q[0], q[1], b.p)))) spots.push(q);
+  for (const q of ACTIVITY_CENTER.twoWheelers) if (clear(q)) spots.push([...q]);
   BIKE_SPOTS = spots;
   BIKE_PROPS=spots.map(([x,z,a],bikeIndex)=>{
     const base=groundAt(x,z),prop={p:rectPoly(x,z,1.8,.75,a),base,top:base+1.1,c:[x,z],inst:true,bikeIndex};
@@ -4828,12 +4764,9 @@ function raiseBuilding(b, idx) {
   else if (sp === 'greenhouse') buildGreenhouse(b);
   else if (sp === 'station') buildStation(b);
   else if (sp === 'xueyuan') buildXueyuan(b);
-  else if (sp === 'natatorium') buildNatatorium(b);
   else if (sp === 'admin') buildAdmin(b);
-  else if (sp === 'graduate') buildGraduate(b);
-  else if (sp === 'hdorm') return; // met by the first tree planting only; corrections/east.js raises these
+  else if (/^(hdorm|graduate|natatorium|activityConstruction)$/.test(sp)) return; // met by the first tree planting only; corrections/east.js raises these
   else if (sp === 'construction') buildConstruction(b);
-  else if (sp === 'activityConstruction') buildActivityCenter(b);
   else if (sp === 'researchCenter') buildResearchCenter(b);
   else if (sp === 'coveredLab') buildCoveredLab(b);
   else if (sp === 'gardenService') buildGardenService(b);
@@ -4980,7 +4913,7 @@ function buildPlaces() {
   const wc = (w) => pCentroid(w.outer[0]);
   if (jing) { const [x, z] = wc(jing); PLACES.push({ name: '镜湖', cat: 'scenic', x, z, h: 2, water: true, sub: '正门内的景观湖', desc: '进入正门即可看到镜湖。湖面倒映着图书馆与行政楼，岸边遍植垂柳与樱花，西岸平台铺着环形石材，散着几座圆花坛；南侧湖湾有成排的石阶座位和一道贴水的窄步道，湖中三座小岛。', src: '水体与岛屿：OpenStreetMap；岸线与铺装：卫星影像（2026-12）；景观：去哪儿网游记、校园航拍', area: Math.abs(pArea(jing.outer[0])) }); }
   if (ming) { const [x, z] = wc(ming); PLACES.push({ name: '明湖', cat: 'scenic', x, z, h: 2, water: true, sub: '学院实验楼东侧的带状湖', desc: '自西北向东南蜿蜒的带状湖泊，东临实训楼与综合研发楼，西接学院实验楼的弧形办公翼；湖中有一座林木茂密的长岛，北岸有一条蓝色健身步道。', src: '岸线、岛与步道：卫星影像测量（2026-12）', area: Math.abs(pArea(ming.outer[0])) }); }
-  PLACES.push({ name: '校内河道', cat: 'scenic', x: 60, z: -60, h: 2, sub: '贯穿校园的景观河', desc: '河道分隔教学区与学生公寓区，两岸是科研楼群与垂柳，车行桥和白色步行桥跨河而过。', src: '水体：OpenStreetMap；景观：去哪儿网实拍' });
+  PLACES.push({ name: '校内河道', cat: 'scenic', x: 58.5, z: 60, h: 2, sub: '贯穿校园的景观河', desc: '河道分隔教学区与学生公寓区，两岸是科研楼群与垂柳，车行桥和白色步行桥跨河而过。', src: '水体：OpenStreetMap；景观：去哪儿网实拍' });
   PLACES.push({ name: '正门', cat: 'gate', x: GATE.x, z: GATE.z, h: 6, major: true, sub: '龙眠大道 639 号', desc: '面向龙眠大道的主入口，门外即南京地铁 1 号线终点站“中国药科大学”站。校名石墙刻官方书法“中国药科大学”，墙后七根灯柱高低错落；两条车道夹着中轴，三座方框圆洞景墙“连中三元”沿中轴通向镜湖与图书馆。', src: '闸机与大门位置：OpenStreetMap；外观：去哪儿网实拍、“学习强国”图片' });
   const garden = D.g.filter((q) => q.k === 'grass' || q.k === 'meadow').map((q) => ({ q, c: pCentroid(q.p) })).filter(({ c }) => c[0] > 150 && c[1] < -600)[0];
   PLACES.push({ name: '药用植物园', cat: 'scenic', x: garden ? garden.c[0] : 320, z: garden ? garden.c[1] : -720, h: 4, major: true, sub: '校园北部，分东、西两区', desc: '药大最具特色的校园景观，栽培多种药用植物，东区有展示温室与管理用房，园内水塘曲径相连。', src: '位置：OpenStreetMap；简介：去哪儿网游记' });
@@ -5032,7 +4965,7 @@ function mapNames() {
   const pt = (name, cat, x, z, h, sub, extra) => PLACES.push(Object.assign({ name, cat, x, z, h, sub, src: '名称与位置：校园地图标注；三维位置按地图换算，约略示意' }, extra));
   pt('北门', 'gate', 170, -881, 8, '晚 7 点关闭', { major: true });
   pt('西门', 'gate', -440, -323, 4, '西侧围墙门');
-  pt('东门', 'gate', 515, -3, 4, '东侧围墙门，临医务室');
+  pt('东门', 'gate', 512, 6, 4, '东侧围墙门，临医务室');
   pt('东南门', 'gate', 46, 595, 4, '体育场东侧');
   pt('菜鸟驿站', 'life', 353, -257, 6, '快递收发 · 文思苑西侧');
   pt('警务室', 'life', 330, -82, 6, '校园警务室 · 文枢苑与文昌苑之间');

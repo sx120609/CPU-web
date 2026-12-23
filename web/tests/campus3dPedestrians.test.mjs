@@ -43,7 +43,7 @@ test('all prepared route lanes clear the independent walking resolver, water and
   assert.ok(bridgeSamples>100,'bridges must retain pedestrian traffic');
 });
 
-test('spawns are outside solids and the protected canteen passage remains usable',()=>{
+test('spawns are outside solids and the passage beside the canteen remains usable',()=>{
   for(const p of m.PEOPLE.list){
     let x=p.x,z=p.z;
     if(!p.stand){const q=m.sampleAt(p.r.p,p.r.cum,p.s);x=q.x-q.dz*p.lat;z=q.z+q.dx*p.lat;}

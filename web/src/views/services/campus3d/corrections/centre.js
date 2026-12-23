@@ -48,7 +48,7 @@ export default {
     // 福英路 side of 精勤路: 4.5 m past 文枢, 7.5 m from the canteen down to the middle bridge.
     const inner = T.D.r.find((r) => r.ix === 61), cut = inner.p.findIndex((q) => q[1] > 24);
     lane(61, { p: inner.p.slice(0, cut + 1) });
-    const south = { t: 'service', n: '', p: inner.p.slice(cut), w: 7.5, col: CONCRETE, plain: true }; T.addRoad(south); SLABS.push(south);
+    const south = { t: 'service', n: '', p: inner.p.slice(cut), w: 7.5, col: '#808282', plain: true }; T.addRoad(south); // asphalt from here on
     lane(74, { p: JINGYE_NORTH, w: 8.5, col: PINKISH });
     const east = T.D.r.find((r) => r.ix === 66), a = east.p.findIndex((q) => q[1] > -445), b = east.p.findIndex((q) => q[1] > -370);
     lane(66, { p: east.p.slice(0, a).concat(LAKE_EAST, east.p.slice(b)), col: '#bdbbb2' });

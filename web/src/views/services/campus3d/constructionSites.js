@@ -22,18 +22,20 @@ export const ACTIVITY_CENTER = Object.freeze({
   checked: '2026-10-23',
   progressDate: '2026-09-22',
   site: [[307, -14], [395, 8], [367, 76], [271, 60]],
-  // Where the hoarding stands: west and north sides from the drone plan of July 2026 and the December satellite tile
-  // (+-2 m; the lanes on both sides are inside it and closed), the south and east sides less certain (+-5 m).
-  fence: [[293, -22], [313, -17], [315, -22], [398.5, -8.2], [395, 8], [367, 76], [271.6, 61.4], [265, 60.4], [271, 40], [277, 22], [283, 8], [286, -5]],
+  // The hoarding as it stands: official drone plan of July 2026 and satellite 2026-12, +-2 m in the west and north. The
+  // plan puts the south line on the carriageway of 以仁路; it is kept at the kerb here, +-5 m like the east side.
+  fence: [[293, -22], [313, -17], [315, -22], [398.5, -8], [395.6, 8.5], [369.5, 76.2], [310, 66.6], [265, 59.6], [271, 40], [277, 22], [283, 8], [286, -5]],
   shell: [[314, -3], [383, 14], [360, 63], [284, 49]],
   // Only the third-floor slab operation is evidenced. These level heights and
   // the structural grid are illustrative; they must not be presented as surveyed dimensions.
   slabs: [0.3, 4.5, 8.7],
   modelHeight: 9.6,
-  // The July overhead photo shows the passage along the east face of No. 2 canteen,
-  // outside the hoarding and open to the sky. Both ends remain open.
+  // The July overhead photo shows the open passage along the east face of
+  // No. 2 canteen, outside the construction parcel. Both ends remain open.
   passage: [[265.4, 33.3], [290.9, -30.3]],
   passageWidth: 4.8,
+  // Two-wheelers stand along the hoarding on that photo; the single places are illustrative.
+  twoWheelers: Object.freeze([-3, -1.8, 0.6, 3.4, 4.6, 9, 10.2, 11.4, 18, 22.7, 23.8, 29].map((u, i) => [262.5 + 0.339 * u + 0.941 * 11.2, 24.5 - 0.941 * u + 0.339 * 11.2, 0.34 + (i % 3 - 1) * 0.12])),
   sources: [
     { title: '基建后勤处：在建工程（科学艺术中心）', url: 'https://jjc.cpu.edu.cn/507/list.htm' },
     { title: '施工区域附图（2025-05-23）', url: 'https://jjc.cpu.edu.cn/68/1e/c494a223262/page.htm' },
