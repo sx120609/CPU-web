@@ -63,7 +63,7 @@ export function xueyuanShape(K) {
 
 // K here is the kit of buildXueyuan in app.js: buffers, collision and the usual builders, with the building as owner.
 export function raiseXueyuan(K, b) {
-  const { runs, east, outline } = xueyuanShape(K), { buf, recWall, low, roofKit: R } = K, rn = K.mulberry(20261223);
+  const { runs, east, outline } = xueyuanShape(K), { buf, recWall, low, roofKit: R } = K, rn = K.mulberry(20261223), more = K.mulberry(20270103);
   const PANEL = panel(K), DARK = dark(K), ROOF = terrace(K), SLAB = R.skinKey('roof:warm'), SCREEN = screen(K), SLOT = slotFacade(K), FINS = finFacade(K);
   // Upright strip along an open line. Outside is on the left hand walking the outline, hence the default normal.
   const wall = (key, line, y0, y1, { back = false, hit = true, su = 4, sv = 4 } = {}) => {
@@ -194,6 +194,14 @@ export function raiseXueyuan(K, b) {
   // ---- plant ----
   // One wing: a round duct that jogs from side to side, tanks in pairs hung on it, a stack every 14 m, small units between.
   const tank = (x, z, tint) => R.place('tank', x, H, z, rn() * 6, [0.92, 0.95, 0.92], tint);
+  // `add` puts a part only where nothing stands yet, clear of the walls and screens; it tries a step to either side first.
+  const fill = [], WALLS = [...INNER.flatMap((q) => [q.wall, curve(K, q.screen)]), BACK, ...ROOMS.map((q) => q.concat([q[0]]))].flatMap((l) => l.slice(1).map((e, i) => [l[i], e]));
+  const plot = (kind, x, z, g, s) => { const [l, w] = R.SIZE[kind], [sx, , sz] = Array.isArray(s) ? s : [s, s, s]; return K.rectPoly(x, z, l * sx + 0.1, w * sz + 0.1, g); };
+  const apart = (A, B) => [A, B].some((Q) => Q.some((a, i) => { const e = Q[(i + 1) % Q.length], f = (p) => p.map((v) => (v[0] - a[0]) * (e[1] - a[1]) - (v[1] - a[1]) * (e[0] - a[0])), u = f(A), v = f(B); return Math.max(...u) < Math.min(...v) || Math.max(...v) < Math.min(...u); }));
+  const add = (kind, x, z, g, s, tint) => [0, 0.7, -0.7].some((d) => {
+    const px = x + Math.cos(g) * d, pz = z + Math.sin(g) * d, q = plot(kind, px, pz, g, s), near = R.LIST.filter((e) => e[0] !== 'run' && Math.abs(e[2] - H) < 1 && Math.hypot(e[1] - px, e[3] - pz) < 5);
+    return WALLS.every(([a, b]) => Math.hypot((a[0] + b[0]) / 2 - px, (a[1] + b[1]) / 2 - pz) > Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 3 || apart(q, [a, b])) && near.every((e) => apart(q, plot(e[0], e[1], e[3], e[4], [e[5], e[6], e[7]]))) && R.place(kind, px, H, pz, g, s, tint);
+  });
   const wing = (a, c, half) => {
     const u = unit(a, c), L = u[2], y = H + 3.2, P = (t, v, h = y) => { const q = on(a, u, t, v); return [q[0], h, q[1]]; }, w = typeof half === 'function' ? half : () => half, jog = (k) => (k % 2 ? 0.3 : -0.3);
     let side = 0; const trunk = [P(0.6, jog(0) * w(0))];
@@ -208,6 +216,13 @@ export function raiseXueyuan(K, b) {
       if (k % 2 === (s > 0 ? 1 : 0)) { const m = P(t + 2.3, s * (w(t) - 1.2) * (0.5 + rn() * 0.5)); if (rn() < 0.14) K.addBox('roof:metalBlue', m[0], H, m[2], 1.3, 1, 0.9, rn() * 3); else R.place('vrf', m[0], H, m[2], Math.atan2(u[1], u[0]) + (rn() < 0.5 ? 0 : 1.57), [1.1, 0.85, 1.1], 0.8 + rn() * 0.2); }
     }
     for (let t = 6; t < L - 2; t += 14) { const v = -at(t) * 0.5, q = P(t, v); if (R.place('stack', q[0], H, q[2], 0, [0.8, 1.12, 0.8], 0.98)) R.run([P(t, at(t)), [q[0], y, q[2]]], 0.8, 0, { bend: 0.3 }); }
+    // the gaps between: smaller tanks, outdoor units and vents, by a sequence of their own once everything else stands
+    fill.push(() => { for (let t = 2, i = 0; t < L - 1; t += low ? 6.4 : 2.1, i++) for (const s of [-1, 1]) {
+      const g = Math.atan2(u[1], u[0]), q = P(t, s * (w(t) - 1.4)), m = P(t + 0.6, s * (w(t) - 3.5)), z = 0.6 + more() * 0.16, r = more();
+      if (r < 0.7 && add('tank', q[0], q[2], g, [z, 0.7 + more() * 0.14, z], 0.9 + more() * 0.12)) { if (!low) R.run([[q[0], H + 2, q[2]], P(t, s * (w(t) - 2.7), H + 2), P(t, s * (w(t) - 2.7), H + 0.3)], 0.32, 0, { bend: 0.4 }); }
+      else add('vrf', q[0], q[2], g, 1, 0.95);
+      if (i % 2 === (s > 0 ? 0 : 1)) add(['vent', 'vrf', 'ahu'][Math.floor(more() * 3)], m[0], m[2], g + (more() < 0.5 ? 0 : 1.57), 0.7 + more() * 0.2, 0.85 + more() * 0.15);
+    } });
     if (!low) for (const s of [-1, 1]) R.run([P(1, s * (w(0) - 0.3), H + 0.35), P(L - 1, s * (w(L) - 0.3), H + 0.35)], 0.24, 0, {});
   };
   wing([-178.5, -656.4], [-106.5, -656.2], 8); wing([-88, -658.6], [-60, -667], (t) => 6 - t * 0.06);
@@ -230,6 +245,20 @@ export function raiseXueyuan(K, b) {
   const yard = (x, z, a, n, rows, tint = 1) => { for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) R.place('vrf', x + Math.cos(a) * i * 1.25 - Math.sin(a) * r * 2.2, H, z + Math.sin(a) * i * 1.25 + Math.cos(a) * r * 2.2, a, 1, tint); };
   yard(-66.5, -664.6, 2.7, 6, 2); yard(-83, -655, 2.86, 6, 1); yard(-142, -497, 0.4, 7, 3); yard(-133, -485, 0.6, 5, 2); yard(-103.6, -597, 0.7, 5, 3, 0.62); yard(-109, -561.6, 0.05, 6, 2, 0.7);
   R.place('stack', -96.6, H, -592.4, 0, [0.8, 1.05, 0.8]); R.place('stack', -131, H, -492.4, 0, [0.8, 1.05, 0.8]); R.run([[-131, H + 2.6, -492.4], [-139, H + 2.6, -489.6]], 0.8, 0, {});
+
+  fill.forEach((f) => f());
+  // behind the screens the plant stands close together: tanks, air handlers and outdoor units in rows, a duct above some
+  for (const [x, z, a, n, rows] of [[-72.5, -659.5, 2.72, 4, 2], [-104.5, -589.5, 0.62, 4, 3], [-108.4, -563.6, 0.03, 5, 2], [-142.5, -491.5, 0.5, 6, 4], [-126.4, -481.4, 1.2, 4, 2], [-80, -663.4, 2.8, 5, 2]]) {
+    const c = Math.cos(a), d = Math.sin(a), P = (t, v, h) => [x + c * t - d * v, H + h, z + d * t + c * v]; let k = 0;
+    for (let r = 0; r < rows; r++) for (let i = 0; i < n; i += low ? 2 : 1) { const q = P(i * 2.1, r * 2.3, 0); if (add(['tank', 'vrf', 'ahu', 'vrf'][(i + r) % 4], q[0], q[2], a, 0.72 + more() * 0.2, 0.86 + more() * 0.1) && !r) k = i; }
+    if (!low && k > 1) R.run([P(0, 0, 1.6), P(0, 0, 2.7), P(k * 2.1, 0, 2.7), P(k * 2.1, 0, 1.6)], 0.46, 0, { bend: 0.5 });
+  }
+  // pipe bundles round the two atria, on short sleepers
+  const bundle = (a, c, n, side) => {
+    const u = unit(a, c), g = Math.atan2(u[1], u[0]); for (let k = 0; k < (low ? 1 : n); k++) { const y = 0.42 + (k % 3 === 1 ? 0.12 : 0), w = [0.3, 0.2, 0.36, 0.2][k % 4]; R.run([on(a, u, k * 1.1, side * k * 0.5), on(a, u, u[2] - k * 0.7, side * k * 0.5)].map(([x, z]) => [x, H + y, z]), w, 0, {}); }
+    if (!low) for (let t = 2; t < u[2]; t += 5) { const [x, z] = on(a, u, t, side * (n - 1) * 0.25); K.addBox('trim:grey', x, H, z, 0.16, n * 0.5, 0.24, g); }
+  };
+  bundle([-199, -549.8], [-137, -550], 3, 1); bundle([-201, -535.4], [-151.5, -514.6], 3, -1); bundle([-176, -643.4], [-107, -643.2], 3, 1); bundle([-174, -635.4], [-117.4, -613.4], 2, 1); bundle([-138.8, -543.2], [-147.8, -520.6], 3, 1);
 
   // ---- glazed boxes: northern annexe on piers, link across the court, southern stair tower ----
   const box = (p0, foot, top, beam) => {
