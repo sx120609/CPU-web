@@ -2,22 +2,27 @@
 // only in colour and gloss: they are drawn together here, with both stored per vertex. One group per picture (or none),
 // side, foot shading and share of sky light (userData.facade and .leaf, see tuneEnv). The meshes that come in stay as they are for picking and highlighting; their vertex arrays become
 // views into the shared ones, so nothing is kept twice.
+// userData.fill (0 to 1, in thirds): light thrown back by the ground onto walls and soffits that never see the sun.
 const MAPS = ['normalMap', 'bumpMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap', 'lightMap', 'displacementMap'];
 
 export const isPlain = (m) => m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.transparent && !m.alphaTest && !m.vertexColors && !m.flatShading && !m.emissive.getHex() && !Object.hasOwn(m, 'onBeforeCompile') && !MAPS.some((k) => m[k]);
 
-// colour in rgb; a carries roughness and metalness in hundredths
+// colour in rgb; a carries roughness and metalness in hundredths, the top bit of each byte the two bits of the fill
 function tintMaterial(THREE, like, footShade) {
   const m = new THREE.MeshStandardMaterial({ map: like.map, side: like.side }); m.userData.facade = like.userData.facade; m.userData.leaf = like.userData.leaf;
   if (footShade) footShade(m);
   const prev = footShade ? m.onBeforeCompile : null;
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec3 vTint; varying vec2 vGloss;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = aTint.rgb; float tg = floor(aTint.a * 65535.0 + 0.5); vGloss = vec2(floor(tg / 256.0), mod(tg, 256.0)) * 0.01;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec2 vGloss;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec3 vTint; varying vec3 vGloss;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = aTint.rgb; float tg = floor(aTint.a * 65535.0 + 0.5); vec2 tb = vec2(floor(tg / 256.0), mod(tg, 256.0)), tf = step(127.5, tb); vGloss = vec3((tb - tf * 128.0) * 0.01, (tf.x * 2.0 + tf.y) / 3.0);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vGloss;')
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vTint, opacity );')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vGloss.y;');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vGloss.y;')
+      .replace('#include <lights_fragment_end>', `#if NUM_HEMI_LIGHTS > 0
+      irradiance += vGloss.z * (1.0 - max(0.0, inverseTransformDirection(normal, viewMatrix).y)) * dot(hemisphereLights[0].skyColor, vec3(0.3, 0.4, 0.3)) * vec3(2.2, 2.15, 2.0);
+      #endif
+      #include <lights_fragment_end>`);
   };
   m.customProgramCacheKey = () => (footShade ? 'tintFoot' : 'tint');
   return m;
@@ -36,12 +41,12 @@ export function mergePlain(THREE, meshes, { keep, shaded }) {
   }
   return out.map((g) => {
     if (g.isMesh) return g;
-    if (g.length === 1) return g[0];
+    if (g.length === 1 && !g[0].material.userData.fill) return g[0];
     let nv = 0, ni = 0; for (const { geometry: q } of g) { nv += q.attributes.position.count; ni += q.index.count; }
     const map = g[0].material.map, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = map && new Float32Array(nv * 2), tint = new Uint16Array(nv * 4), idx = new (nv < 65536 ? Uint16Array : Uint32Array)(ni);
     let v = 0, i = 0;
     for (const { geometry: q, material: m } of g) {
-      const n = q.attributes.position.count, X = q.index.array, c = m.color, t = [c.r, c.g, c.b].map((x) => Math.round(x * 65535)); t.push(Math.round(m.roughness * 100) * 256 + Math.round(m.metalness * 100));
+      const n = q.attributes.position.count, X = q.index.array, c = m.color, t = [c.r, c.g, c.b].map((x) => Math.round(x * 65535)); const f = Math.round((m.userData.fill || 0) * 3); t.push((Math.round(m.roughness * 100) + (f & 2) * 64) * 256 + Math.round(m.metalness * 100) + (f & 1) * 128);
       for (const [k, a, s] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) {
         if (!a) continue;
         a.set(q.attributes[k].array, v * s); q.setAttribute(k, new THREE.BufferAttribute(a.subarray(v * s, (v + n) * s), s));

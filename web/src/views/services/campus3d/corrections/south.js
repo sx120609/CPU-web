@@ -3,7 +3,7 @@
 // Positions and outlines: satellite measurement 2026-12 (about 1.5 m); heights and finishes from site photos.
 
 // The buildings themselves: southCivic.js (行政楼, 会议中心), southGym.js, southStation.js (station, viaduct), southGate.js.
-import { curve, tint } from './southKit.js';
+import { curve, tint, hedgeRow, hedgeBed, hedgeKey, solidRing } from './southKit.js';
 import { raiseAdmin, raiseConference, hallRing, southGlass } from './southCivic.js';
 import { raiseGym } from './southGym.js';
 import { raiseStation, dressMetro } from './southStation.js';
@@ -148,6 +148,10 @@ const GYM_WOODS = [[[-135, 474], [-122, 478], [-107, 480], [-100, 497], [-72, 51
   [[120, 403], [200, 401], [262, 391], [272, 388], [272, 398], [262, 404], [132, 408], [121, 408]]];
 const HUT = [[-110.5, 447.5], [-101.5, 450], [-109, 475.5], [-119.5, 472]], QUADRANT = 554190481;
 
+// Below the station the columns stand in the planted strip between the two carriageways of 龙眠大道; the western one runs beside them.
+const underStation = (u, v) => [-325.35 + 0.83 * u - 0.5577 * v, 403.2 + 0.5577 * u + 0.83 * v];
+const MEDIAN_S = [underStation(-86, -7.2), underStation(80, -7.2), underStation(80, 6.3), underStation(-86, 6.3)];
+
 function paintGym(g, P) {
   const bays = (a, b, dx, dz, step) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); g.strokeStyle = 'rgba(245,245,240,.85)'; g.lineWidth = 0.2; for (let t = 0; t <= l; t += step) { const x = a[0] + (b[0] - a[0]) * t / l, z = a[1] + (b[1] - a[1]) * t / l; P.traceLine(g, [[x, z], [x + dx, z + dz]]); g.stroke(); } };
   bays([45, 421.5], [35, 457], -5, -1.4, 2.6); bays([20, 503.5], [11, 532], -5, -1.5, 2.6); bays([-22, 406.5], [36, 419.5], -1.4, 5, 2.7); bays([69.5, 515], [65.5, 540], 5, 1.4, 2.7);
@@ -214,6 +218,7 @@ export default {
     T.building(857774704, { raise: raiseStation, p: [[-387.3, 350.2], [-322.4, 394.3], [-267.5, 430.7], [-279.4, 448.2], [-333.5, 411.2], [-399.2, 367.7]].map(([x, z]) => [x + 8, z + 4]) });
     T.path(60, { p: [[-328, 358], [-302, 373.6]] }); T.path(61, { p: [[-342, 429], [-314, 447.5]] });
     T.path(63, { p: [[-300, 371], [-302, 373.6], [-315, 394.3]] }); T.path(64, { p: [[-300, 371], [-326, 357]] }); T.path(65, { p: [[-333, 412], [-345, 431], [-354.3, 442.9]] });
+    { const r = T.D.r.find((q) => q.ix === 171); T.road(171, { p: r.p.map(([x, z]) => (x > -440 && x < -150 ? [x - 0.5577 * 2.4, z + 0.83 * 2.4] : [x, z])) }); }
     // The avenue and the gym forecourt are paved from the outlines above; the lines stay for walking and driving.
     T.road(18, { bare: true, w: 21, p: [[109.6, 398.6], [101, 430], [95, 460], [87.5, 494.3], [83.8, 510.5], [77, 545], [62, 572], [46.4, 595.1], [30.1, 622]] });
     T.road(149, { bare: true }); T.road(150, { p: [[-60.5, 411.3], [-63.7, 409.9], [-64.5, 406.2], [-48.4, 345.4]] });
@@ -280,6 +285,7 @@ export default {
     { at: 'lawn', p: SOUTH_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: VERGE, fill: '#4f6a3e', tex: 'grass' },
     { at: 'lawn', p: WEST_MARSH, fill: '#7f9a63', tex: 'grass' }, { at: 'lawn', p: EAST_MARSH, fill: '#6b5a45' },
     { p: rect(-541, -460, 64, 73), fill: '#aaa69d', tex: 'pave', hard: true },
+    { at: 'road', p: MEDIAN_S, fill: '#5f7a45', tex: 'grass', edge: ['#b9b6ac', 0.3] },
     { p: FORUM, fill: '#c9bcb0', hard: true }, { draw: paintForum },
     ...FORUM_BEDS.map((p) => ({ p, fill: '#6d6048' })),
     { at: 'road', p: MID_BRIDGE, fill: '#c0bdb4', tex: 'pave', hard: true },
@@ -291,7 +297,7 @@ export default {
   ],
   build(K) {
     buildGate(K); dressMetro(K, MAP.rl, K.rectPoly(-325.35, 403.2, 144.5, 21.2, Math.atan2(0.5577, 0.83))); stripedPath(K);
-    for (const [x, z, r] of ROUND_BEDS) { const n = 14; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * 6.2832; K.addBox('garden', x + Math.cos(a) * r, 0, z + Math.sin(a) * r, 2 * r * Math.sin(Math.PI / n) + 0.3, 0.8, 0.7, a + Math.PI / 2); } }
+    for (const [x, z, r] of ROUND_BEDS) { const n = 14, p = []; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * 6.2832; p.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); } hedgeRow(K, hedgeKey(K, 'deep'), [...p, p[0]], 0.8, 0.7); solidRing(K, p, 0, 0.7); }
     const rn = K.rnd('blocks'), pick = (a) => a[Math.floor(rn() * a.length)], roads = MAP.r.filter((r) => r.p.some(([x, z]) => x < -350 && z < 0 && x > -900));
     // Housing across the river: five and six storeys, tiled roofs.
     const c = Math.cos(0.08), s = Math.sin(0.08), clearOf = (p, x, z, L) => p.every((q) => K.pip(...q, HOUSING)) && ![...p, [x, z], [x - L / 4, z], [x + L / 4, z]].some(([qx, qz]) => roads.some((r) => r.p.some((e, i) => i && near({ x: qx, z: qz }, r.p[i - 1], e, 7))));
@@ -310,9 +316,9 @@ export default {
     for (const [a, b, c, d] of TRAIN_SHEDS) { const on = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; K.addPrism('roof:mid', [on(a, d, 0.36), on(b, c, 0.36), on(b, c, 0.67), on(a, d, 0.67)], 9, 9.25, 'roof:mid'); }
     for (const p of [LAWN_N, LAWN_S]) kerb(K, ringOf(p));
     kerb(K, AVENUE.slice(0, 13)); kerb(K, [...AVENUE.slice(17)]);
-    for (const p of STRIPS) { K.addPrism('curb', p, 0, 0.2); K.addPrism('garden', K.insetPoly(p, 0.5), 0.2, 0.9); }
+    for (const p of STRIPS) { K.addPrism('curb', p, 0, 0.2); const q = K.insetPoly(p, 0.5); hedgeBed(K, hedgeKey(K, 'deep'), q, 0.2, 0.9); solidRing(K, q, 0, 0.9); }
     const E = [0.96, 0.279], ang = Math.atan2(E[1], E[0]), at = (u, v) => [9.5 + E[0] * u - E[1] * v, 480 + E[1] * u + E[0] * v];
-    for (const u of [-3.8, 0, 3.8]) for (const v of [-3.9, 0, 3.9]) { const [x, z] = at(u, v); K.addBox('stoneWarm', x, 0, z, 2.4, 2.4, 0.45, ang, 'garden'); }
+    for (const u of [-3.8, 0, 3.8]) for (const v of [-3.9, 0, 3.9]) { const [x, z] = at(u, v); K.addBox('stoneWarm', x, 0, z, 2.4, 2.4, 0.45, ang); hedgeBed(K, hedgeKey(K, 'deep'), K.rectPoly(x, z, 1.9, 1.9, ang), 0.45, 0.78); }
     for (const [x, z] of [[27.5, 485.5], [44.5, 490]]) K.addBox('granite', x, 0, z, 13, 1.2, 0.45, ang);
     // Landing behind the stand, reached by four steps; the first surface that fits counts, so the top one goes in first.
     for (let k = 3; k >= 0; k--) { const p = rect(112.6 + k * 1.1, 128.5, 543.5, 559); K.addPrism('stoneWarm', p, k * 0.3, (k + 1) * 0.3, 'deck'); K.walk(p, (k + 1) * 0.3); }
@@ -354,6 +360,7 @@ export default {
     G.area('stand row', (A) => { for (const off of [0, 5]) A.row(curve([[143 - off, 477], [131 - off, 494], [123 - off, 512], [119 - off, 526]]), 4, 'camphor', { s: 0.7 }); });
     G.area('yard bed', (A) => { for (const [x, z] of [[263, 461.5], [269, 463], [273.5, 468], [272, 461]]) A.put('camphor', x, z, 0.55); });
     G.area('gate garden', plantGate);
+    G.area('station verge', (A) => A.row([[-150, 19.2], [150, 19.2]].map(([u, v]) => underStation(u, v)), 10, 'camphor', { s: 0.8 }));
     G.area('roundabout', (A) => { for (const [x, z] of [[-115, 305], [-116.4, 303.4], [-113.6, 303.2], [-115.4, 307.2], [-113.4, 306.4]]) A.put('shrub', x, z, 0.8); });
     G.area('junction beds', (A) => { for (const [x, z, r] of ROUND_BEDS) A.fill(disc(x, z, r - 1.6), 2.2, 'shrub', { s: 0.6 }); });
     G.area('forum', (A) => { for (const p of FORUM_BEDS) for (const dx of [2.8, 7, 11.2, 15.4]) for (const dz of [3.2, 9]) A.put('camphor', p[0][0] + dx, p[0][1] + dz, 0.62); A.fill([[-450, 192], [-433, 180], [-433, 162], [-452, 170], [-440, 180]], 4, [['camphor', 1], ['shrub', 2]], { s: 0.7 }); });

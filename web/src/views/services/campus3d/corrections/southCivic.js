@@ -1,8 +1,8 @@
 // 行政楼 and 会议中心 (大礼堂), after the aerial photographs u01 (from the north-east) and t05 (from the south).
 // Not photographed, and kept plain: the south face of 行政楼, the west side of 会议中心.
-import { tint, panels, box4 } from './southKit.js';
+import { tint, panels, slab, box4 } from './southKit.js';
 
-const FIN = '#f0ece7', SLATE = '#747885', GREY = '#a5a5aa', DARK = '#23272e';
+const FIN = '#f8f5f0', SLATE = '#a3a8ba', GREY = '#a5a5aa';
 export const southGlass = (K) => K.facade('southGlass', { bw: 1.6, fh: 4.4, lit: 0.45, warm: 0.5, fit: 1, relief: 0, at: [2, 30] }, ({ g, wall, cell, win }) => {
   wall('#4b545b', 0, 100);
   cell((x, y) => { win(x + 3, y + 1, 59, 62, { c1: '#1f272d', c2: '#46545e', tr: 0.55 }); g.fillStyle = '#66717a'; g.fillRect(x, y, 3, 64); g.fillStyle = 'rgba(120,132,140,.55)'; g.fillRect(x, y, 64, 1.5); });
@@ -11,44 +11,47 @@ export const southGlass = (K) => K.facade('southGlass', { bw: 1.6, fh: 4.4, lit:
 // ---- 行政楼: eight storeys behind a white grid of fins and floor bands, one metre deep ----
 const F = 3.65, ROOF = 8 * F, X0 = -540, X1 = -459, PITCH = (X1 - X0 - 0.45) / 10;
 export function raiseAdmin(K, b) {
-  const { t, gl } = tint(K), low = K.low, lineX = (i) => X1 - 0.225 - i * PITCH; // bay lines counted from the east
+  const { t, sh } = tint(K), low = K.low, lineX = (i) => X1 - 0.225 - i * PITCH; // bay lines counted from the east
   const win = K.facade('southOffice', { bw: 4, fh: F, lit: 0.28, room: 1, warm: 0.3, at: [40, 58] }, ({ g, wall, cell, win: pane, band }) => {
     wall('#c9c5bf', 0, 500);
     cell((x, y) => { band(x + 7, y + 44, 50, 20, '#dcd8d2'); pane(x + 7, y + 6, 50, 38, { c1: '#1b2027', c2: '#3d4752', mull: '#59616a', mn: 2, tr: 0.72 }); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x, y, 64, 6); });
   });
   const N = 88, S = 102, core = box4(X0 + 0.02, X1 - 0.02, N, S);
-  // walls: slate ends, windows or grey panels behind the grid
-  for (const x of [X0 + 0.02, X1 - 0.02]) { const e = [[x, N - (x < -500 ? 0 : 0.6)], [x, S + 0.6]]; K.recWall(...e[0], ...e[1], 0, ROOF); t.quad(SLATE, [x, 0, e[0][1]], [x, 0, e[1][1]], [x, ROOF + 0.4, e[1][1]], [x, ROOF + 0.4, e[0][1]], [x < -500 ? -1 : 1, 0, 0]); }
-  const strip = (pen, col, xa, xb, y0, y1, z = N, nz = -1) => pen.quad(col, [xa, y0, z], [xb, y0, z], [xb, y1, z], [xa, y1, z], [0, 0, nz]);
+  // walls: slate ends in slabs of about 1.1 x 0.7 m (their size is not legible in the photographs), windows or grey panels behind the grid
+  const slate = slab(K, 'south:slate', SLATE, 1);
+  for (const x of [X0 + 0.02, X1 - 0.02]) { const e = [[x, N - (x < -500 ? 0 : 0.6)], [x, S + 0.6]]; K.recWall(...e[0], ...e[1], 0, ROOF); const V = (z, y) => [x, y, z, (z - e[0][1]) / 4, y / 4]; K.buf(slate).quadO(V(e[0][1], 0), V(e[1][1], 0), V(e[1][1], ROOF + 0.4), V(e[0][1], ROOF + 0.4), x < -500 ? -1 : 1, 0, 0); }
+  const strip = (col, xa, xb, y0, y1, z = N) => sh.quad(col, [xa, y0, z], [xb, y0, z], [xb, y1, z], [xa, y1, z], [0, 0, -1]), glass = southGlass(K);
+  // the open part of a grey bay: framed glass over a pale breast wall on every floor
+  const slot = (xa, xb) => { for (let k = 0; k < 8; k++) { strip('#cfcbc5', xa, xb, k * F, k * F + 1.05); K.facadeLine(glass, [[xa, N], [xb, N]], k * F + 1.05, (k + 1) * F, { hit: false }); } };
   K.recWall(X0, N, X1, N, 0, ROOF);
   for (const [i, j] of [[3, 7], [8, 10]]) K.facadeLine(win, [[lineX(j), N], [lineX(i), N]], 0, ROOF, { hit: false });
   for (const i of [0, 1, 2, 7]) {
     const a = lineX(i), c = lineX(i + 1), cut = i === 0 ? a - 1.9 : i === 1 ? a - 4.4 : c + 1.5;
-    if (i === 0) { strip(t, GREY, cut, a, 0, ROOF); strip(gl, DARK, c, cut, 0, ROOF); } else if (i === 1) { strip(gl, DARK, cut, a, 0, ROOF); strip(t, GREY, c, cut, 0, ROOF); } else { strip(t, GREY, cut, a, 0, ROOF); strip(gl, DARK, c, cut, 0, ROOF); }
+    if (i === 1) { slot(cut, a); strip(GREY, c, cut, 0, ROOF); } else { strip(GREY, cut, a, 0, ROOF); slot(c, cut); }
   }
   K.facadeLine(win, [[lineX(0), S], [lineX(10), S]], 0, ROOF);
   // the grid
-  const fin = (x, z, y1, y0 = 0, w = 0.45) => t.box(FIN, x, y0, z, w, 1.02, y1 - y0, 0), top = ROOF + 3.7;
+  const fin = (x, z, y1, y0 = 0, w = 0.45) => sh.box(FIN, x, y0, z, w, 1.02, y1 - y0, 0), top = ROOF + 3.7;
   for (let i = 0; i <= 10; i++) { fin(lineX(i), N - 0.5, top); fin(lineX(i), S + 0.5, ROOF + 0.3); }
   for (const i of [3, 4, 5, 6, 8, 9]) fin(lineX(i) - PITCH / 2, N - 0.46, ROOF, 0, 0.4);
   for (let i = 0; i < 10; i++) fin(lineX(i) - PITCH / 2, S + 0.46, ROOF, 0, 0.4);
   for (let k = 0; k <= 8; k++) {
     const y = k ? k * F - 0.25 : 0, h = k ? 0.5 : 0.3;
-    t.slab(FIN, box4(X0, X1, S, S + 0.9), y, y + h);
+    sh.slab(FIN, box4(X0, X1, S, S + 0.9), y, y + h);
     // the two top storeys of the grey bays are one tall panel each
-    for (const [i, j] of k === 7 ? [[0, 1], [3, 7], [8, 10]] : [[0, 10]]) t.slab(FIN, box4(lineX(j), i ? lineX(i) : X1, N - 0.9, N), y, y + h);
+    for (const [i, j] of k === 7 ? [[0, 1], [3, 7], [8, 10]] : [[0, 10]]) sh.slab(FIN, box4(lineX(j), i ? lineX(i) : X1, N - 0.9, N), y, y + h);
   }
   // roof: open crown to the north, a grey screen with a white beam along the south, frames between them over the west
   K.addCap('roof:dark', core, ROOF); t.walls(GREY, core, ROOF, ROOF + 0.4);
   const zs = S - 0.3, y = top - 0.45;
-  t.box(GREY, (X0 + X1) / 2, ROOF, zs, X1 - X0 - 0.4, 0.3, 3.4, 0); t.box(FIN, (X0 + X1) / 2, top - 0.4, zs, X1 - X0, 0.6, 0.5, 0);
-  for (const [z, x1] of [[93.3, -491], [97.6, -491]]) t.box(FIN, (X0 + x1) / 2, y, z, x1 - X0, 0.4, 0.45, 0);
-  for (let i = 4; i <= 10; i++) { t.beam(FIN, [lineX(i), y + 0.2, N], [lineX(i), y + 0.2, zs], 0.4); if (i % 2 === 0) for (const z of [93.3, 97.6]) t.box(FIN, lineX(i), ROOF, z, 0.4, 0.4, 3.3, 0); }
+  t.box(GREY, (X0 + X1) / 2, ROOF, zs, X1 - X0 - 0.4, 0.3, 3.4, 0); sh.box(FIN, (X0 + X1) / 2, top - 0.4, zs, X1 - X0, 0.6, 0.5, 0);
+  for (const [z, x1] of [[93.3, -491], [97.6, -491]]) sh.box(FIN, (X0 + x1) / 2, y, z, x1 - X0, 0.4, 0.45, 0);
+  for (let i = 4; i <= 10; i++) { sh.beam(FIN, [lineX(i), y + 0.2, N], [lineX(i), y + 0.2, zs], 0.4); if (i % 2 === 0) for (const z of [93.3, 97.6]) sh.box(FIN, lineX(i), ROOF, z, 0.4, 0.4, 3.3, 0); }
   t.box('#e9e8e4', -494, ROOF, 98, 6, 7, 3.2, 0); t.box('#4c5057', -503, ROOF, 92, 5, 3.4, 2.4, 0);
   t.box('#585c63', -474.5, ROOF, 95.5, 22, 8.5, 1.5, 0); if (!low) for (const x of [-512, -518, -526]) t.box('#8f9498', x, ROOF, 95.6, 3.4, 2.2, 1.7, 0);
   // entrance on the plaza side, east of the glass court shared with 会议中心
-  const dx = -474; t.slab(FIN, box4(dx - 9, dx + 9, S + 0.9, S + 6.5), 4.2, 4.75);
-  for (const s of [-7.6, 7.6]) t.box(FIN, dx + s, 0, S + 5.7, 0.7, 0.7, 4.2, 0);
+  const dx = -474; sh.slab(FIN, box4(dx - 9, dx + 9, S + 0.9, S + 6.5), 4.2, 4.75);
+  for (const s of [-7.6, 7.6]) sh.box(FIN, dx + s, 0, S + 5.7, 0.7, 0.7, 4.2, 0);
   K.facadeLine(southGlass(K), [[dx + 6, S + 0.95], [dx - 6, S + 0.95]], 0.1, 4.2);
   b.h = top;
 }

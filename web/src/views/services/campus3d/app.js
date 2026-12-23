@@ -20,6 +20,8 @@ import { SAFETY_CENTER_PASSAGE, annotateCoveredAccess, splitCoveredGround, groun
 import { createCoaster, STATION_FOOTPRINT } from './coasterScene.js';
 import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
 import { applyCorrections, seedOf } from './corrections/index.js';
+import { withPool, calmPool, plainPool, poolSpots } from './corrections/gatePool.js';
+import { DECK } from './corrections/southStation.js';
 import { createRoofKit } from './roofKit.js';
 import { createRibbonWall } from './ribbonWall.js';
 import { mergePlain, mergeSigns } from './mergePlain.js';
@@ -1094,7 +1096,7 @@ function plainMat(color, o = {}) { return new THREE.MeshStandardMaterial(Object.
 // the look was tuned with the shading landing where it did. SHADED keeps exactly that, now that the keys are right.
 function baseAO(mat) { return mat; }
 const SHADED = ['trim:white', 'trim:grey', 'trim:dark', 'villaRoof', 'membrane', ...(QUALITY !== 'low' ? [] : ['equip', 'museumGlass', 'gold', 'garden',
-  'redPlant', 'white', 'dark', 'poolBlue', 'cactus', 'redcol', 'terracotta', 'solar', 'siteFence', 'poolWater', 'tile', 'bridgeRoad', 'wood', 'curb', 'paint'])];
+  'redPlant', 'white', 'dark', 'poolBlue', 'cactus', 'redcol', 'terracotta', 'solar', 'siteFence', 'tile', 'bridgeRoad', 'wood', 'curb', 'paint'])];
 function footShade(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
@@ -2682,14 +2684,14 @@ function clipPts(p, R = 3600) { return p.filter((q) => Math.hypot(q[0], q[1]) < 
 function buildRail() {
   const metro = D.rl.filter((r) => r.t === 'subway' && r.ly === 2);
   const turn = D.rl.filter((r) => /折返线/.test(r.n));
+  const st = byName(/^中国药科大学$/), inStation = (q) => st && pip(q.x, q.z, st.p);
   if (metro.length) {
     let a = clipPts(metro[0].p);
-    const st = byName(/^中国药科大学$/);
     if (st && Math.hypot(a[0][0] - st.c[0], a[0][1] - st.c[1]) < Math.hypot(a[a.length - 1][0] - st.c[0], a[a.length - 1][1] - st.c[1])) a = a.slice().reverse();
-    buildViaduct(a, 11.5, 10.5, { dressed: true, skip: (q) => st && pip(q.x, q.z, st.p) });
-    TRACKS.push({ kind: 'metro', p: a, y: 11.7 });
+    buildViaduct(a, DECK, 10.5, { dressed: true, skip: inStation });
+    TRACKS.push({ kind: 'metro', p: a, y: DECK + 0.2 });
   }
-  if (turn.length) buildViaduct(turn[0].p, 9.5, 10, { span: 28 });
+  if (turn.length) buildViaduct(turn[0].p, DECK, 10, { span: 28, skip: inStation }); // goes on from the end of the station at the same height
   const hsr = D.rl.filter((r) => r.t === 'rail');
   const nh = hsr.filter((r) => /宁杭/.test(r.n)), hy = hsr.filter((r) => /沿江/.test(r.n) && r.br === 'viaduct');
   if (nh.length) { const p = clipPts(nh[0].p); buildViaduct(p, 14, 13, { tracks: [-2.5, 2.5], span: 32 }); TRACKS.push({ kind: 'hsr', p, y: 14.2 }); }
@@ -4371,7 +4373,7 @@ function sunTimes() {
   const f = (t) => `${Math.floor(t)}:${String(Math.round((t % 1) * 60)).padStart(2, '0')}`;
   return [f(11.85 - H0), f(11.85 + H0)];
 }
-let groundMat = null, waterObj = null, waterSimple = null;
+let groundMat = null, waterObj = null, waterSimple = null, poolSimple = null;
 const SEASONS = {
   spring: { grass: '#7fa846', grassAmt: 0.55, snow: 0, turb: 2.4, ray: 2.7, cover: 0.38, part: 'petal', water: '#2a3c30', sunK: 1.0, haze: '#d5dfe7', expo: 0.86 },
   summer: { grass: '#4f7d33', grassAmt: 0.6, snow: 0, turb: 1.9, ray: 3.1, cover: 0.46, part: null, water: '#26352a', sunK: 1.06, haze: '#cad7e2', expo: 0.82 },
@@ -4526,6 +4528,7 @@ function applyTime() {
     waterObj.material.uniforms.sunColor.value.copy(sunLight.color).multiplyScalar(day * 0.8 * S.sunK + 0.04);
     waterObj.material.uniforms.waterColor.value.set(S.water).lerp(new THREE.Color('#071012'), NIGHT);
   }
+  poolSimple?.userData.light(sunLight, SUN, hemi, day, season);
   if (CLOUDS) {
     const u = CLOUDS.material.uniforms;
     u.uCover.value = S.cover;
@@ -4549,7 +4552,7 @@ function applyTime() {
 }
 let envSeason = '';
 function tuneEnv() {
-  const shiny = new Set([MAT.glassClear, MAT.glassRoof, MAT.solar, MAT.gold, MAT.greenhouse, MAT.poolWater]);
+  const shiny = new Set([MAT.glassClear, MAT.glassRoof, MAT.solar, MAT.gold, MAT.greenhouse]);
   for (const m of [...SHADED.map((k) => MAT[k]), QUALITY === 'low' && waterSimple.material]) if (m && !m.userData.seasonPatched) footShade(m);
   scene.traverse((o) => {
     if (!o.material) return;
@@ -4704,7 +4707,7 @@ function buildWater() {
   }
   ng.putImageData(im, 0, 0);
   const normals = new THREE.CanvasTexture(nc); normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
-  waterObj = new Water(geo, { textureWidth: QP.water, textureHeight: QP.water, waterNormals: normals, sunDirection: SUN.clone(), sunColor: 0xffffff, waterColor: 0x26352a, distortionScale: 0.35, fog: true, alpha: 1 });
+  waterObj = new Water(withPool(THREE, geo, 0.32), { textureWidth: QP.water, textureHeight: QP.water, waterNormals: normals, sunDirection: SUN.clone(), sunColor: 0xffffff, waterColor: 0x26352a, distortionScale: 0.35, fog: true, alpha: 1 });
   waterObj.rotation.x = -Math.PI / 2; waterObj.position.y = 0.32; waterObj.material.uniforms.size.value = 1.2;
   const reflect = waterObj.onBeforeRender.bind(waterObj); let reflectionKey = '', reflectionStamp = 0;
   // 40 m cells that hold water: with none of them in view there is nothing to reflect, and when they only cover a
@@ -4715,6 +4718,7 @@ function buildWater() {
     for (let t = 0; t < cum[cum.length - 1]; t += 8) { const q = sampleAt(ring, cum, t); put(q.x, q.z); }
     for (let x = bb[0]; x < bb[2]; x += 20) for (let z = bb[1]; z < bb[3]; z += 20) if (pip(x, z, o)) put(x, z);
   }
+  for (const q of poolSpots()) put(...q);
   const boxes = [...cells.values()], view = new THREE.Frustum(), vm = new THREE.Matrix4();
   const share = (cam) => { // solid angle of the water in view, in steradians
     view.setFromProjectionMatrix(vm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
@@ -4734,9 +4738,11 @@ function buildWater() {
   };
   // Looked at from above, still water shows its own dark green, not the sky (Water.js reflects 30 % at any angle).
   waterObj.material.fragmentShader = waterObj.material.fragmentShader.replace('vec3( 0.1 ) + reflectionSample', 'vec3( 0.025 ) + reflectionSample').replace('float rf0 = 0.3;', 'float rf0 = 0.05;').replace('diffuseLight * 0.3', 'diffuseLight * 0.06');
+  calmPool(waterObj.material);
   scene.add(waterObj);
   waterSimple = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#26352a', roughness: 0.06, metalness: 0 }));
   waterSimple.rotation.x = -Math.PI / 2; waterSimple.position.y = 0.32; waterSimple.visible = false; scene.add(waterSimple);
+  poolSimple = plainPool(THREE, skyU); poolSimple.visible = false; scene.add(poolSimple);
   if (QUALITY === 'low') setWaterReflect(false);
   const ic = noiseCanvas(512, 6, 5, 404, 0, 255), icg = ic.getContext('2d'), id = icg.getImageData(0, 0, 512, 512);
   for (let i = 0; i < id.data.length; i += 4) { const v = id.data[i]; const a = clamp((v - 140) * 2.2, 0, 210); id.data[i] = 235 - (255 - v) * 0.12; id.data[i + 1] = 240 - (255 - v) * 0.1; id.data[i + 2] = 245; id.data[i + 3] = a; }
@@ -4774,7 +4780,7 @@ function buildLotus() {
   LOTUS = [pm, fm]; for (const m of LOTUS) { m.visible = false; m.layers.set(1); scene.add(m); }
 }
 const _m2 = new THREE.Matrix4(), _q2 = new THREE.Quaternion(), _v2 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _e2 = new THREE.Euler(), _c3 = new THREE.Color();
-function setWaterReflect(on) { waterObj.visible = on; waterSimple.visible = !on; $('#t-water').setAttribute('aria-pressed', String(on)); }
+function setWaterReflect(on) { waterObj.visible = on; waterSimple.visible = poolSimple.visible = !on; $('#t-water').setAttribute('aria-pressed', String(on)); }
 
 const PICKABLE = [];
 function raiseBuilding(b, idx) {
@@ -4865,7 +4871,7 @@ function flushBuffers() {
     PICKABLE.push(mesh); if (k === 'bridgeRoad') DECKS = mesh.geometry; else meshes.push(mesh); // decks are drawn with the ground, see buildGround
   }
   // materials that are lit at night, reflect the sky or carry a shader of their own are drawn by themselves
-  const own = new Set([...NIGHT_MATS.map((q) => q.m), MAT.solar, MAT.gold, MAT.poolWater]), dim = new Set(SHADED.map((k) => MAT[k]));
+  const own = new Set([...NIGHT_MATS.map((q) => q.m), MAT.solar, MAT.gold]), dim = new Set(SHADED.map((k) => MAT[k]));
   for (const mesh of mergePlain(THREE, meshes, { keep: (m) => own.has(m), shaded: (m) => (dim.has(m) ? footShade : null) })) {
     if (mesh.geometry.index.count > 90000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
   }
@@ -7230,6 +7236,7 @@ function loop(now) {
     if (TOUR.t > 4.5) nextStop();
   }
   if (waterObj && waterObj.visible) waterObj.material.uniforms.time.value += dt * 0.5;
+  else if (poolSimple) poolSimple.material.uniforms.uTime.value += dt * 0.5;
   updatePeople(dt, now / 1000); updateCars(dt); updateTrains(dt); updateChunks(); updateGrass(); updateNet(dt);
   TRAINS.forEach((T) => T.cars.forEach((c) => { if (c.userData.hide) c.visible = false; }));
   updateParticles(dt); updateTreeLOD(); updateTreeFade(dt);
