@@ -11,12 +11,30 @@ export const greyBrick = (K) => K.facade('greyBrick', { bw: 4, fh: 4, lit: 0, gr
 export const libPane = (K) => K.facade('libPane', { bw: 1.45, fh: 3.3, lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 24] }, (P) => {
   P.wall('#33434f', 0, 100); P.cell((x, y) => { P.win(x + 1, y + 1, 62, 62, { ...GLASS, mn: 1, tr: 0.7 }); P.g.fillStyle = '#a9b2b6'; P.g.fillRect(x, y, 3, 64); });
 });
-export const libStrip = (K) => K.facade('libStrip', { bw: 3.55, fh: 4.1, lit: 0.5, fit: 1, grain: 0.8, mottle: 0.05, at: [3, 30] }, (P) => {
+// Half a bay between the piers, every second one mirrored: two narrow windows side by side with a dark groove between them that
+// runs on through the brick from one storey to the next (r49, s15).
+export const libStrip = (K) => K.facade('libStrip', { bw: 4.03, fh: 4.1, lit: 0.5, fit: 1, grain: 0.8, mottle: 0.05, at: [3, 30] }, (P) => {
   P.wall('#827e7a', 0, 2600);
-  P.cell((x, y, b, f) => { for (const u of [9, 37]) { P.win(x + u, f % 2 ? y : y + 6, 18, f % 2 ? 60 : 58, { ...GLASS, mull: '#8d979b', mn: 1, tr: 0.62 }); P.band(x + u, y + (f % 2 ? 58 : 62), 18, 3, '#4a4f54'); } });
+  P.cell((x, y, b, f) => {
+    const [u, w] = b % 2 ? [8, 40] : [16, 40], up = f % 2 === 0, y0 = y + (up ? 0 : 14), h = up ? 39 : 50;
+    for (const k of [0, 22.5]) { P.recess(x + u + k, y0, 17.5, h, '#5f5d5c', 0.35); P.win(x + u + k, y0, 17.5, h, { ...GLASS, mull: '#8d979b', mn: 1, tr: 0.64 }); P.g.fillStyle = '#8d979b'; P.g.fillRect(x + u + k, y0 + h * 0.3, 17.5, 1.5); }
+    P.recess(x + u + 17.5, y, 4.5, 64, '#33373b', 1);
+  });
 });
 
-// Pale glass with thin mullions: the front of 药学博物馆 (r46) and the end tower of 临床中心.
+// 药学博物馆 (r46): frameless panes held by fittings near their corners; the last bay has a round column behind it.
+export const MUSEUM_PANE = [1.777, 1.87];
+export const museumGlass = (K) => K.facade('museumGlass', { bw: MUSEUM_PANE[0], fh: MUSEUM_PANE[1], lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 20] }, (P) => {
+  P.wall('#69848a', 0, 100);
+  P.cell((x, y, b) => {
+    P.win(x, y, 64, 64, { c1: '#627d82', c2: '#738f93' });
+    if (b === 7) { const c = P.g.createLinearGradient(x, 0, x + 64, 0); for (const [t, a] of [[0, 0.1], [0.3, 0.5], [0.55, 0.62], [0.9, 0.3], [1, 0.08]]) c.addColorStop(t, `rgba(190,205,200,${a})`); P.g.fillStyle = c; P.g.fillRect(x, y, 64, 64); }
+    P.g.fillStyle = '#3a4f55'; P.g.fillRect(x, y, 64, 1.5); P.g.fillRect(x, y, 1.5, 64);
+    P.g.fillStyle = 'rgba(214,222,222,.8)'; for (const [u, v] of [[6, 6], [58, 6], [6, 58], [58, 58]]) P.g.fillRect(x + u - 1, y + v - 1, 2, 2);
+  });
+});
+
+// Pale glass with thin mullions: the end tower of 临床中心.
 export const paleGlass = (K) => K.facade('paleGlass', { bw: 1.35, fh: 4.31, lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 20] }, (P) => {
   P.wall('#7ba3a2', 0, 60); P.cell((x, y, b, f) => { P.win(x + 1, y + 1, 62, 62, { c1: '#4b6a6e', c2: '#98babb', mull: '#718687', mn: 1, tr: 0 }); if ((b * 3 + f * 5) % 7 === 0) { P.g.fillStyle = 'rgba(190,220,226,.35)'; P.g.fillRect(x + 5, y + 5, 54, 54); } });
 });
