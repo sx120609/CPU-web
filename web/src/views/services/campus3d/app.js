@@ -1008,7 +1008,8 @@ const FACADE_NIGHT = `#include <emissivemap_fragment>
 #ifdef USE_EMISSIVEMAP
   { float fj = floor(vMapUv.y * 4.0 + 0.001), fi = floor(vMapUv.x * 8.0 + 0.001), fs = fi;
     if (uLit.z > 1.5) { float fp = uLit.z * 2.0 + 1.0; fi += floor(faR(vec2(fj, 3.0)) * fp); fs = floor(fi / fp) * 2.0 + step(uLit.z, mod(fi, fp)); }
-    totalEmissiveRadiance *= step(faR(vec2(fs, fj)), uLit.x) * mix(vec3(1.0, 0.94, 0.81), vec3(1.0, 0.76, 0.46), step(faR(vec2(fs + 0.5, fj)), uLit.y)); }
+    vec2 fq = vMapUv * vec2(8.0, 4.0), fe = min(fract(fq), 1.0 - fract(fq)), fw = min(fwidth(fq), 0.04); // no light leaks over the edge into a dark room
+    fe = smoothstep(vec2(0.012), 0.022 + fw, fe); totalEmissiveRadiance *= fe.x * fe.y * step(faR(vec2(fs, fj)), uLit.x) * mix(vec3(1.0, 0.94, 0.81), vec3(1.0, 0.76, 0.46), step(faR(vec2(fs + 0.5, fj)), uLit.y)); }
 #endif`;
 const FACADE_COMMON = 'varying float vWY; uniform vec3 uLit; float faR(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
 const FOOT_SHADE = 'diffuseColor.rgb *= mix(0.82, 1.0, smoothstep(0.0, 2.0, vWY));';
