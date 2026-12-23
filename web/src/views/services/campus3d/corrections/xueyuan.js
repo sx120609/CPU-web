@@ -133,7 +133,7 @@ export function raiseXueyuan(b, K) {
   box(ANNEXE, FH - 0.2, H + 1.6); box(LINK, 0, H - 0.8); box(TOWER, 0, H + 1.2);
 
   const [p0, p1] = runs[1][1], l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), nx = (p1[1] - p0[1]) / l, nz = -(p1[0] - p0[0]) / l;
-  K.addSign('学院实验楼', (p0[0] + p1[0]) / 2 + nx * 1.15, FH + 0.95, (p0[1] + p1[1]) / 2 + nz * 1.15, nx, nz, 1.7, { color: '#f1f1ec', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0.1 });
+  K.addSign('学院实验楼', (p0[0] + p1[0]) / 2 + nx * 1.15, FH + 0.95, (p0[1] + p1[1]) / 2 + nz * 1.15, nx, nz, 2.1, { color: '#ffffff', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0 });
   b.h = H + 2.3; b.area = Math.abs(K.pArea(outline)) + [ANNEXE, TOWER, LINK].reduce((a, p) => a + Math.abs(K.pArea(p)), 0);
 }
 export const xueyuanBoxes = [ANNEXE, TOWER, LINK];
@@ -152,5 +152,5 @@ export function buildPlaza(K) {
   K.addCap(plazaMat(K), plazaRing(K), 0.04, false, Object.values(isl));
   for (const p of Object.values(isl)) K.addParapet('stoneWarm', p, 0, 0.16, 0.22);
   for (const a of ARCS) K.addRibbon('garden', curve(K, a, 3), 1.3, 0, 0.48, 'stoneWarm');
-  K.addRibbon(K.mat('brickRed', '#7d3a30'), curve(K, RED_WALL, 2.4), 0.45, 0, 1.15);
+  K.addRibbon(K.mat('roof:hutRed', '#a5615a', { roughness: 0.6, side: K.THREE.DoubleSide }), curve(K, RED_WALL, 2.4), 0.45, 0, 1.15);
 }

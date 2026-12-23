@@ -3171,5 +3171,16 @@
       "The March 2026 photograph confirms visible features then; it is not proof that the entire stadium is unchanged in October 2026.",
       "Supplier page https://jsbkmjg.com/news/4_114 was found but could not be fetched. Its indexed 3000 m² claim is not used as a measured canopy area."
     ]
+  },
+  "northZoneSatellite2026": {
+    "checkedOn": "2026-12-23",
+    "status": "plan_measured_heights_estimated",
+    "method": "Satellite measurement 2026-12: outlines read by eye off georeferenced tiles kept outside the repository. Acquisition date of the tiles is unknown.",
+    "data": ["web/src/views/services/campus3d/corrections/north.js", "web/src/views/services/campus3d/corrections/xueyuan.js", "web/src/views/services/campus3d/corrections/northSites.js", "web/src/views/services/campus3d/corrections/northGarden.js"],
+    "accuracyMeters": { "groundSurfacesAndWater": 1.5, "collegeLaboratoryBuilding": 3 },
+    "replaces": ["Minghu shoreline and island", "college laboratory building, plaza and ponds", "north wood between Yaoyuan Road and Yushu Road", "north gate road", "botanical garden pond, greenhouse plan and plots"],
+    "facades": "Slotted white walls, banded pods on columns, finned atrium fronts and roof plant of the college laboratory building follow the aerial photographs already used for this model.",
+    "estimated": ["all heights", "tower crane size and jib direction", "columns, piers and gatehouses of the north gate", "crops on the plots", "bays and planting inside the greenhouse"],
+    "deliberateOffset": "The western tower crane stands 24 m south of its place in the imagery, clear of the fictional roller coaster."
   }
 }

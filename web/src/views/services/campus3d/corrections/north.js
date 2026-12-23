@@ -15,7 +15,15 @@ const LANDING = [[-175, -180], [-172, -170.5], [-157, -168.5], [-153, -177]];
 const LAKE_PATH = [[-131, -391], [-120, -390], [-100, -393], [-80, -398], [-60, -404], [-40, -412], [-20, -425], [-10, -435], [0, -445], [8, -456], [12, -467], [14, -480], [17, -495], [21, -515], [25, -535], [28, -547], [33, -553], [45, -564], [58, -575], [66, -584], [75, -590], [84, -594], [93, -595], [110, -597], [125, -600], [133, -605], [140, -613], [150, -615], [160, -618], [172, -627], [182, -635], [192, -638], [203, -640], [210, -643], [215, -650], [222, -653]];
 
 // Offsets from the centre line: white kerbs, a pale walk, a dark line and the light blue track known from the photographs.
-const PATH_STRIPS = [[-2.5, -2.3, 'paint:lakeEdge', '#dcddd9'], [-2.3, -1.3, 'paint:lakeWalk', '#c4c7ca'], [-1.3, -0.75, 'paint:lakeLine', '#5a6a88'], [-0.75, 2.3, 'paint:lakeTrack', '#9ab3d6'], [2.3, 2.5, 'paint:lakeEdge', '#dcddd9']];
+const PATH_STRIPS = [[-2.5, -2.3, '#dcddd9'], [-2.3, -1.3, '#c4c7ca'], [-1.3, -0.75, '#5a6a88'], [-0.75, 2.3, '#9ab3d6'], [2.3, 2.5, '#dcddd9']];
+// Crisp surface over the painted path: one strip of quads, the stripes come from a small texture.
+function lakePath(K) {
+  const c = K.mkCanvas(256, 8), g = c.getContext('2d'); for (const [a, b, fill] of PATH_STRIPS) { g.fillStyle = fill; g.fillRect((a + 2.5) * 51.2, 0, (b - a) * 51.2 + 1, 8); }
+  const line = smoothLine(LAKE_PATH), l = K.offsetLine(line, -2.5), r = K.offsetLine(line, 2.5), p = [], u = [], v = (q, s) => { p.push(q[0], 0.04, q[1]); u.push(s / 0.12, 0); };
+  for (let i = 0; i < line.length - 1; i++) { v(l[i], 0.004); v(r[i + 1], 0.996); v(r[i], 0.996); v(l[i], 0.004); v(l[i + 1], 0.004); v(r[i + 1], 0.996); }
+  const G = new K.THREE.BufferGeometry(); G.setAttribute('position', new K.THREE.Float32BufferAttribute(p, 3)); G.setAttribute('uv', new K.THREE.Float32BufferAttribute(u, 2));
+  K.addGeo(K.mat('paint:lakePath', '#ffffff', { map: K.canvasTex(c), roughness: 0.92, side: K.THREE.DoubleSide }), G);
+}
 
 // ---- meadow and ponds east and west of 学院实验楼 ----
 // East pond: dark open water with a timber deck on its south shore and a white footway to the trodden path.
@@ -93,7 +101,7 @@ export default {
     { p: [[-222, -553], [-230, -532], [-257, -490], [-268, -487], [-252, -518], [-240, -540], [-227, -557]], fill: '#aeaba2', tex: 'pave', hard: true },
     { at: 'paving', draw(g, P) {
       const line = smoothLine(LAKE_PATH), at = (o) => P.offsetLine(line, o);
-      paintLine(g, P, line, 5.5, '#b9b7ad'); for (const [a, b, , fill] of PATH_STRIPS) paintLine(g, P, at((a + b) / 2), b - a, fill);
+      paintLine(g, P, line, 5.5, '#b9b7ad'); for (const [a, b, fill] of PATH_STRIPS) paintLine(g, P, at((a + b) / 2), b - a, fill);
     } },
     { at: 'road', draw(g, P) {
       P.fillPoly(g, FORE_ISLAND, '#78955a'); g.fillStyle = P.grass; g.fill();
@@ -108,7 +116,7 @@ export default {
     K.addPrism(greyBoards(K), EAST_DECK, -0.6, 0.42); K.walk(EAST_DECK, 0.44);
     K.addPrism('stoneWarm', LANDING, -0.8, 0.45); K.addPrism('stoneWarm', K.rectPoly(-33, -284, 8, 4, 1.25), 0, 0.4);
     buildPlaza(K); buildSites(K); buildGarden(K);
-    const path = smoothLine(LAKE_PATH); for (const [a, b, key, fill] of PATH_STRIPS) K.addCap(K.mat(key, fill, { roughness: 0.92 }), K.offsetLine(path, a).concat(K.offsetLine(path, b).reverse()), 0.035);
+    lakePath(K);
     // west pond: a white kiosk on piles, its boardwalk and the bridge to the wooded point
     const [kx, kz] = KIOSK, deck = K.rectPoly(kx, kz, 5, 5, -0.5);
     K.addPrism(greyBoards(K), deck, 0.5, 0.72); K.walk(deck, 0.74);

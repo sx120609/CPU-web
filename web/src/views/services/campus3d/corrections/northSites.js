@@ -69,7 +69,7 @@ function hut(K, ring, roof, h = 3.1, rise = 1.3) {
   const e = K.insetPoly(q, -0.45), m = (a, b, y) => [(a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2], v = (p, y) => [p[0], y, p[1]], y0 = h - 0.12, y1 = h + rise;
   const [a, b, c, f] = e.map((p) => v(p, y0)), r0 = m(e[0], e[3], y1), r1 = m(e[1], e[2], y1);
   mesh(K, roof, [up(a, b, r1), up(a, r1, r0), up(f, c, r1), up(f, r1, r0)]);
-  const w = q.map((p) => v(p, h)), t0 = m(q[0], q[3], y1 - 0.08), t1 = m(q[1], q[2], y1 - 0.08); mesh(K, 'hutWhite', [[w[0], w[3], t0], [w[0], t0, w[3]], [w[1], w[2], t1], [w[1], t1, w[2]]]);
+  const w = q.map((p) => v(p, h)), t0 = m(q[0], q[3], y1 - 0.08), t1 = m(q[1], q[2], y1 - 0.08); mesh(K, 'trim:white', [[w[0], w[3], t0], [w[0], t0, w[3]], [w[1], w[2], t1], [w[1], t1, w[2]]]);
 }
 // Rounded spoil heap on a 2 m grid.
 function heap(K, ring, top, key) {
@@ -104,19 +104,19 @@ function phaseFive(K) {
     K.addBox('concrete', (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, l, 0.34, 0.3, t);
     for (let d = 0; d < l; d += K.low ? 9 : 4.5) K.addBox('metal', a[0] + (b[0] - a[0]) * d / l, 0, a[1] + (b[1] - a[1]) * d / l, 0.14, 0.24, 2.62, t);
   }
-  K.addPrism('concrete', DECK, 0, 0.18); K.addPrism(K.mat('slabDark', '#5d6266', { roughness: 0.95 }), DARK_SLAB, 0, 0.45); K.addPrism('trim:white', WHITE_SLAB, 0, 0.6); K.addPrism('concrete', LIGHT_SLAB, 0, 0.3);
+  K.addPrism('concrete', DECK, 0, 0.18); K.addPrism('trim:dark', DARK_SLAB, 0, 0.45); K.addPrism('trim:white', WHITE_SLAB, 0, 0.6); K.addPrism('concrete', LIGHT_SLAB, 0, 0.3);
   const stubs = (ring, y, d, skip) => { const bb = K.pBox(ring), inn = K.insetPoly(ring, 1.6); for (let x = bb[0] + 2.5; x < bb[2]; x += d) for (let z = bb[1] + 2.5; z < bb[3]; z += d) { if (!K.pip(x, z, inn) || skip && K.pip(x, z, skip)) continue; K.addBox('concrete', x, y, z, 0.7, 0.7, 1, -0.02); if (!K.low) for (const [u, v] of [[-1, -1], [1, 1]]) K.addBeam('dark', [x + u * 0.24, y + 1, z + v * 0.24], [x + u * 0.24, y + 1.75, z + v * 0.24], 0.05); } };
   stubs(WHITE_SLAB, 0.6, 7); stubs(LIGHT_SLAB, 0.3, 7.5, K.insetPoly(HEAP, -1.5));
   // formwork on the dark slab
   for (let i = 0; i < 16; i++) { const x = 93 + rn() * 30, z = -858 + rn() * 34; if (K.pip(x, z, K.insetPoly(DARK_SLAB, 2.5))) K.addBox(rn() < 0.6 ? 'plywood' : 'metal', x, 0.45, z, 2.4 + rn() * 1.6, 1.3, 0.3 + rn() * 0.8, rn() < 0.5 ? 0 : Math.PI / 2); }
   heap(K, HEAP, 2.8, soilMat(K));
   crane(K, 12.5, -832, 33, 40, Math.PI / 2 + 0.06); crane(K, 104, -829, 37, 46, -2.75);
-  for (const p of RED_HUTS) hut(K, p, 'roof:hutRed'); for (const p of PALE_HUTS) hut(K, p, 'roof:hutPale', 2.9, 1);
+  for (const p of RED_HUTS) hut(K, p, 'roof:hutRed'); for (const p of PALE_HUTS) hut(K, p, 'roof:light', 2.9, 1);
   // material yard: timber, bricks, rebar bundles, mesh stacks
   for (let r = 0; r < 4; r++) for (let x = 53; x < 138; x += 5.4) {
     const z = -801.5 + r * 5, k = rn(); if (k < 0.24 || !K.pip(x, z, [[51, -805], [143, -802], [140, -785], [71, -785], [51, -787]])) continue;
     if (k < 0.45) for (let i = 0; i < 5; i++) K.addBeam('metal', [x - 2, 0.25 + (i % 2) * 0.18, z - 0.7 + i * 0.34], [x + 2.2, 0.25 + (i % 2) * 0.18, z - 0.7 + i * 0.34], 0.16);
-    else K.addBox(['plywood', 'brickPale', 'concrete'][Math.floor(rn() * 3)], x, 0, z, 3 + rn(), 1.5 + rn() * 0.8, 0.5 + rn() * 0.9, (rn() - 0.5) * 0.2);
+    else K.addBox(['plywood', 'stoneWarm', 'concrete'][Math.floor(rn() * 3)], x, 0, z, 3 + rn(), 1.5 + rn() * 0.8, 0.5 + rn() * 0.9, (rn() - 0.5) * 0.2);
   }
   const g = [-21.35, -816.4]; K.addSign('施工区域', g[0] - 0.4, 1.45, g[1], -0.96, 0.29, 0.6, { color: '#ffffff', metal: 0 });
 }
@@ -135,15 +135,15 @@ function northWest(K) {
   for (const o of [-4.4, 4.4]) K.addBox('granite', -240.5 + o * 0.62, 0, -896.4 + o * 0.78, 0.8, 0.8, 2.6, 0.9);
   K.addBeam('trim:white', [-243.2, 1, -899.8], [-240.2, 5.4, -896], 0.12);
   // garden building: a dark hall round a planted court, white entrance bar with a porch, pale wing beside it
-  K.addWalls('f:plain', HALL, 0, 4.5); K.addWalls('trim:white', HALL, 3.9, 4.75); K.addCap(K.mat('roof:hall', '#55554f', { roughness: 0.9, side: K.THREE.DoubleSide }), HALL, 4.5, false, [HALL_COURT]); K.addWalls('f:plain', HALL_COURT, 0, 4.5, undefined, true); K.addParapet('trim:white', K.insetPoly(HALL_COURT, -0.3), 4.4, 0.35, 0.3);
+  K.addWalls('f:plain', HALL, 0, 4.5); K.addWalls('trim:white', HALL, 3.9, 4.75); K.addCap('trim:dark', HALL, 4.5, false, [HALL_COURT]); K.addWalls('f:plain', HALL_COURT, 0, 4.5, undefined, true); K.addParapet('trim:white', K.insetPoly(HALL_COURT, -0.3), 4.4, 0.35, 0.3);
   for (let x = -110.5; x < -104; x += 3) K.addBox('glass:roof', x, 4.5, -806, 1.5, 8, 0.25, 0); for (const x of [-98, -91]) K.addBox('equip', x, 4.5, -806, 2.6, 1.6, 1.1, 0);
   K.addPrism('trim:white', HALL_BAR, 0, 4.9); for (let x = -111; x < -86; x += 3) if (Math.abs(x + 99) > 2.4) { K.addBox('trim:grey', x, 0.9, -780.97, 1.9, 0.1, 2.6, 0); K.addBox('glassTint', x, 1, -780.93, 1.7, 0.1, 2.4, 0); }
   K.addPrism('trim:white', PORCH, 3.4, 3.7); K.addCap('trim:white', PORCH, 3.4, true); for (const x of [-100.6, -97.4]) K.addCyl('white', x, 0, -777.5, 0.14, 3.4, 8); K.addBox('glassTint', -99, 0, -780.9, 2.4, 0.12, 2.6, 0);
   K.addWalls('f:plain', HALL_WING, 0, 3.5); K.addPrism('trim:white', HALL_WING, 3.3, 3.75, 'roof:light');
 }
 export function buildSites(K) {
-  K.mat('glassTint', '#4a5a66', { roughness: 0.15, metalness: 0.45 }); K.mat('hutWhite', '#e4e4df', { roughness: 0.85 }); K.mat('plywood', '#94795a'); K.mat('brickPale', '#b3917f');
-  for (const [k, c] of [['roof:hutRed', '#a5615a'], ['roof:hutPale', '#cbb3ab'], ['roof:hutBlue', '#4a5896']]) K.mat(k, c, { roughness: 0.6, side: K.THREE.DoubleSide });
+  K.mat('glassTint', '#4a5a66', { roughness: 0.15, metalness: 0.45 }); K.mat('plywood', '#94795a');
+  for (const [k, c] of [['roof:hutRed', '#a5615a'], ['roof:hutBlue', '#4a5896']]) K.mat(k, c, { roughness: 0.6, side: K.THREE.DoubleSide });
   phaseFive(K); northGate(K); northWest(K);
 }
 export function plantSites(G) {
