@@ -143,7 +143,7 @@ export default {
     LINKS.forEach(({ p, front }, i) => { T.addBuilding({ name: '', p, st: 'hallTeal', fl: 1, h: 5.6, cat: 'life', nolabel: 1, tag: 'link' + i }); T.building((b) => b.extra?.tag === 'link' + i, { raise: linkHall, plan: { front, out: 1 } }); });
     T.addRoad({ n: '', p: PERIMETER, w: 6.5, col: LANE, plain: true });
     T.addRoad({ p: [[500, -6], [506, 3], [512, 5.2], [523, 6]], w: 3.6, bare: true }); // the east gate is for people on foot
-    for (const p of [[[490.7, -161.7], [560, -164], [614, -165]], [[585, -225], [640, -225]], [[616, -225], [616, -202]], [[509, -119], [572, -119]], [[473, -64], [534, -64]], [[505, -42], [525, -42]]]) T.addRoad({ p, w: 5.5, col: LANE, plain: true });
+    for (const p of [[[490.7, -161.7], [560, -164], [614, -165]], [[585, -225], [640, -225]], [[604, -165], [613, -174], [611, -185], [614, -194.5], [625, -210], [628.5, -222.5]], [[509, -119], [572, -119]], [[473, -64], [534, -64]], [[505, -42], [525, -42]]]) T.addRoad({ p, w: 5.5, col: LANE, plain: true });
     T.building('后勤保卫楼', { p: r4(416.5, 13, 474, 22), roof: 'roof:dark', src: 'sat' }); T.building('综合门诊楼', { p: r4(408.5, 45, 461, 54), roof: 'roof:mid', src: 'sat' });
     sheds(T, [[r4(409.5, 64, 440.5, 73), { h: 4.4 }], [r4(399, 65.5, 408, 74.5), { h: 4, roof: 'roof:metalBlue' }], [r4(410, 55.6, 425, 61.5), { h: 3.4, roof: 'roof:metal' }]]);
     T.building(554190433, { p: MEDICAL, fl: 3, h: 9.6, st: 'plain', roof: 'roof:mid', hip: 0, src: 'sat', label: '' });
@@ -164,8 +164,9 @@ export default {
 
     T.building('学生第一食堂', { p: CANTEEN1, src: 'sat', raise: canteenOne }); T.building('学生第二食堂', { p: CANTEEN2, src: 'sat', raise: canteenTwo, plan: { notch: notched(CANTEEN2) } });
     // The site of the activity centre took in the lane beside it; the way along the canteen stays open and has no roof.
-    T.building('大学生活动中心', { p: ACTIVITY_CENTER.fence, raise: activitySite }); T.road(52, null); T.road(24, null);
+    T.building('大学生活动中心', { p: ACTIVITY_CENTER.fence, raise: activitySite }); T.road(52, null); T.road(24, null); T.road(72, { p: [[169.3, -2], [267, 37.4]] });
     T.road(166, { p: [[207.5, -57], [290, -28.6], [313.6, -28.2]] }); T.road(77, { p: [[371.4, -182.9], [366.1, -159.4], [365.7, -140.1], [365.4, -122.8], [330.3, -122.7], [330.3, -116.6], [330.1, -87], [315.1, -70.1], [313.6, -28.2]] }); T.path((q) => q.n === '二食堂东侧防护通道', { n: '二食堂东侧通道' });
+    for (const i of [61, 162, 163]) T.road(i, { col: '#808282', plain: true }); // the river road on the dormitory side is asphalt
     for (const i of [19, 21]) T.green(i, { k: 'wood' });
   },
   ground: [
@@ -217,6 +218,9 @@ export default {
       for (const [a, b] of [[[112, 58], [52, 135]], [[52, 135], [20, 190]], [[20, 190], [-10, 240]]]) bays(g, a, b, 2.3, 6);
       bays(g, [-10, 125], [27, 62], 2.3, 6);
     } },
+    // island at the middle bridge, the small walk on the bank south of it
+    { at: 'road', draw(g) { const q = [[30, 181], [34, 175.5], [40, 173.5], [46, 177], [49, 185], [48.6, 192], [40, 194], [32, 192.5], [28.5, 187]]; g.beginPath(); q.forEach((a, i) => { const b = q[(i + 1) % q.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (!i) { const z = q[q.length - 1]; g.moveTo((z[0] + a[0]) / 2, (z[1] + a[1]) / 2); } g.quadraticCurveTo(...a, ...m); }); g.closePath(); g.fillStyle = '#56713a'; g.fill(); g.strokeStyle = '#a08b7c'; g.lineWidth = 2.2; g.stroke(); } },
+    ...[[[-60, 314.5], [-55, 317], [-53, 321], [-53.5, 326], [-61, 331]], [[-61, 331], [-46, 325], [-45.5, 314], [-41, 306]], [[-50, 326.5], [-49.5, 316], [-54, 317]]].map((line) => ({ line, w: 1.6, fill: '#c9c3b5', hard: true })),
     { p: r4(121.6, 254, 127, 309), fill: '#cfccc2', tex: 'pave', hard: true }, // in front of the shops at 文菁苑
   ],
   build(K) {
@@ -233,7 +237,7 @@ export default {
     K.addBox('f:plain', 474.5, 0, 84.5, 4, 8.5, 3.4, 0.2, 'roof:light'); K.addBox('f:plain', 463.5, 0, 101, 4, 7, 3.4, 0.2, 'roof:light'); K.addBox('trim:white', 468.5, 3, 98.5, 4, 3, 0.3, 0.2); K.addCyl('metal', 470, 0, 99.4, 0.08, 3, 6); K.addCyl('metal', 469.9, 0, 97.8, 0.08, 3, 6);
     K.addBox('equip', 470, 0, 90.4, 0.5, 0.5, 1.1, 0.2); K.addBox('equip', 466.4, 0, 96.6, 0.5, 0.5, 1.1, 0.2); K.addBeam('trim:white', [470, 1, 90.4], [468.7, 1, 93], 0.1);
     // stone balls at the west end of the bridge of 以仁路
-    for (let i = 0; i < 8; i++) { const x = 62 + 16 * i / 7, z = -6 - 22 * i / 7; K.addCyl('stone', x, 0, z, 0.2, 0.2, 8, 0.34); K.addCyl('stone', x, 0.2, z, 0.34, 0.2, 8); K.addCyl('stone', x, 0.4, z, 0.34, 0.24, 8, 0.12); }
+    for (let i = 0; i < 8; i++) { const x = 62 + 16 * i / 7, z = -6 - 22 * i / 7; K.addCyl('stone', x, 0, z, 0.2, 0.2, K.low ? 6 : 8, 0.34); K.addCyl('stone', x, 0.2, z, 0.34, 0.2, K.low ? 6 : 8); K.addCyl('stone', x, 0.4, z, 0.34, 0.24, K.low ? 6 : 8, 0.12); }
     crane(K, 324, 61.4, 25, 30, -2.2); // seen on the satellite image; height and reach are estimates
 
     // Plant and collectors on 一食堂, the canopy along its south side.
@@ -255,6 +259,7 @@ export default {
     G.area('garden square', (A) => { A.fill(GARDEN, 6.2, [['camphor', 4], ['maple', 1], ['shrub', 3]], { s: 0.8 }); });
     G.area('wensi', (A) => { for (const [x, z] of PITS) A.put('camphor', x, z, 0.6); A.fill([[414.5, -308], [421, -312.5], [427.5, -306], [421, -299.5]], 4, 'shrub', { s: 0.7 }); });
     G.area('island', (A) => { A.fill([[58, 266], [66, 262], [74, 266], [75, 276], [66, 282], [57, 277]], 6, [['camphor', 3], ['shrub', 2]], { s: 0.8 }); });
+    G.area('bridge island', (A) => { A.fill([[33, 180], [38, 176], [44, 178], [46, 185], [45, 190.5], [35, 190.5], [31.5, 186]], 4.6, [['camphor', 3], ['shrub', 2]], { s: 0.75 }); });
     G.area('dorm woods', (A) => { for (const p of [[[-3, 388], [50, 400], [92, 408], [92, 418], [40, 421], [5, 410]], [[125, 382], [260, 380], [300, 350], [312, 330], [300, 342], [250, 372]], [[333, 145], [352, 146], [334, 225], [331, 255], [320, 255], [322, 215], [326, 175]]]) A.fill(p, 8.5, [['camphor', 5], ['metasequoia', 1], ['shrub', 1]]); });
     G.area('east edge', (A) => {
       A.row([[446, 116], [444.5, 140], [440.5, 165], [433.5, 200], [431, 235]], 6, 'camphor', { off: 3.5, s: 0.65 }); A.fill([[383, 436], [376, 452], [369, 480], [364, 500], [366, 502], [388, 452]], 6.5, [['camphor', 3], ['shrub', 2]], { s: 0.7 });

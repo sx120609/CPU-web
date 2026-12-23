@@ -35,7 +35,7 @@ export const ACTIVITY_CENTER = Object.freeze({
   passage: [[265.4, 33.3], [290.9, -30.3]],
   passageWidth: 4.8,
   // Two-wheelers stand along the hoarding on that photo; the single places are illustrative.
-  twoWheelers: Object.freeze([-3, -1.8, -0.7, 0.6, 3.4, 4.6, 5.7, 9, 10.2, 11.4, 12.5, 16.8, 18, 21.5, 22.7, 23.8, 25, 29, 30.2].map((u, i) => [262.5 + 0.339 * u + 0.941 * 11.2, 24.5 - 0.941 * u + 0.339 * 11.2, 0.34 + (i % 3 - 1) * 0.12])),
+  twoWheelers: Object.freeze([-3, -1.8, 0.6, 3.4, 4.6, 9, 10.2, 11.4, 18, 22.7, 23.8, 29].map((u, i) => [262.5 + 0.339 * u + 0.941 * 11.2, 24.5 - 0.941 * u + 0.339 * 11.2, 0.34 + (i % 3 - 1) * 0.12])),
   sources: [
     { title: '基建后勤处：在建工程（科学艺术中心）', url: 'https://jjc.cpu.edu.cn/507/list.htm' },
     { title: '施工区域附图（2025-05-23）', url: 'https://jjc.cpu.edu.cn/68/1e/c494a223262/page.htm' },

@@ -39,7 +39,7 @@ export function highDorm(K, b) {
   mats(K); const { fl } = b.cls, fh = b.cls.fh, ob = K.obb(b.p), wenhua = /文华/.test(b.name), s = ob.ux < 0 ? Math.PI : 0, F = frame(K, ob.cx, ob.cz, ob.ang + s), e = ob.L / 2, w = ob.W / 2;
   const h = bandedSlab(K, F, b.p, ob.L, ob.W, fl, fh, { long: 'highTeal', end: END, band: CREAM });
   // rail: a beam on short posts over the parapet
-  ringBeam(K, CREAM, K.insetPoly(b.p, -0.3), 0.45, h + 0.45, h + 0.5); ringBeam(K, CREAM, K.insetPoly(b.p, -0.34), 0.5, h + 0.95, h + 1.25);
+  if (!K.low) ringBeam(K, CREAM, K.insetPoly(b.p, -0.3), 0.45, h + 0.45, h + 0.5); ringBeam(K, CREAM, K.insetPoly(b.p, -0.34), 0.5, h + 0.95, h + 1.25);
   const post = (u, v) => F.box(CREAM, u - 0.2, u + 0.2, v - 0.2, v + 0.2, h + 0.45, h + 0.95, 'fblr');
   for (const v of [-w, w]) for (let i = 0, n = Math.round(ob.L / 5.5); i <= n; i++) post(-e + ob.L * i / n, v + (v > 0 ? 0.05 : -0.05)); for (const u of [-e, e]) for (let i = 1; i < 4; i++) post(u, -w + ob.W * i / 4);
   // west end: one teal window a storey, left of the middle
@@ -74,15 +74,15 @@ export function waveFront([ax, az], [bx, bz], out, n = 14) {
 // letters take the sky light of the walls they stand before
 const lit = (sign) => { if (sign) sign.material.userData.facade = true; };
 export function linkHall(K, b) {
-  mats(K); wallMat(K, 'hdorm:board', '#e2542a', { roughness: 0.6 }); wallMat(K, 'hdorm:film', '#c9803f', { roughness: 0.45 }); K.mat('hdorm:lantern', '#b3201f', { roughness: 0.6 });
+  mats(K); wallMat(K, 'hdorm:board', '#d9432a', { roughness: 0.6 }); wallMat(K, 'hdorm:film', '#c9803f', { roughness: 0.45 }); 
   const p = b.p, h = 3.9, out = K.insetPoly(p, -0.75), front = b.plan.front, low = K.low;
   K.addWalls('f:hallTeal', p, 0.3, h); K.addWalls('granite', K.insetPoly(p, -0.06), 0, 0.32);
   K.addWalls(CREAM, out, h, h + 1.6); K.addCap(CREAM, out, h, true, [K.insetPoly(p, 0.1)]); K.addCap('roof:light', out, h + 1.2);
-  const rail = K.insetPoly(out, 0.12); ringBeam(K, CREAM, rail, 0.4, h + 2.15, h + 2.45); ringBeam(K, CREAM, out, 0.4, h + 1.55, h + 1.6);
+  const rail = K.insetPoly(out, 0.12); ringBeam(K, CREAM, rail, 0.4, h + 2.15, h + 2.45); if (!low) ringBeam(K, CREAM, out, 0.4, h + 1.55, h + 1.6);
   for (let i = 0; i < rail.length; i++) { // bars and posts under the beam
     const a = rail[i], c = rail[(i + 1) % rail.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 0.05) continue;
     railLine(K, [a, c], h + 1.6, h + 2.15);
-    const n = Math.max(1, Math.round(l / 4)); if (l > 3 || i % 2 === 0) for (let k = 0; k < n; k++) K.addBox(CREAM, a[0] + (c[0] - a[0]) * k / n, h + 1.55, a[1] + (c[1] - a[1]) * k / n, 0.34, 0.34, 0.62, Math.atan2(c[1] - a[1], c[0] - a[0]));
+    const n = Math.max(1, Math.round(l / (low ? 8 : 4))); if (l > 3 || i % (low ? 4 : 2) === 0) for (let k = 0; k < n; k++) K.addBox(CREAM, a[0] + (c[0] - a[0]) * k / n, h + 1.55, a[1] + (c[1] - a[1]) * k / n, 0.34, 0.34, 0.62, Math.atan2(c[1] - a[1], c[0] - a[0]));
   }
   if (front) {
     const cum = K.cumLen(front), L = cum[cum.length - 1], S = (t) => K.sampleAt(front, cum, L * t), dir = (q) => { const a = S(Math.max(0, q - 0.02)), c = S(Math.min(1, q + 0.02)), l = Math.hypot(c.x - a.x, c.z - a.z); return [(c.x - a.x) / l, (c.z - a.z) / l]; };
@@ -91,7 +91,7 @@ export function linkHall(K, b) {
     // flat canopy over the entrance, two lanterns, steps down to the forecourt, letters on struts over the beam
     const c = S(0.74), [dx, dz] = dir(0.74), nx = -dz * b.plan.out, nz = dx * b.plan.out, ang = Math.atan2(dz, dx), at = (u, v) => [c.x + dx * u + nx * v, c.z + dz * u + nz * v], W = 15;
     { const [x, z] = at(0, 1.6); K.addBox(CREAM, x, h - 0.05, z, W, 4.6, 0.4, ang); K.addCap('white', K.rectPoly(x, z, W - 0.3, 4.4, ang), h - 0.07, true); }
-    for (const u of [-3.4, 3]) { const [x, z] = at(u, 2.7); K.addCyl('gold', x, h - 0.62, z, 0.02, 0.55, 4); K.addCyl('hdorm:lantern', x, h - 1.2, z, 0.26, 0.3, 10, 0.36); K.addCyl('hdorm:lantern', x, h - 0.9, z, 0.36, 0.28, 10, 0.24); K.addCyl('gold', x, h - 1.42, z, 0.09, 0.22, 6); }
+    for (const u of [-3.4, 3]) { const [x, z] = at(u, 2.7); K.addCyl('gold', x, h - 0.62, z, 0.02, 0.55, 4); K.addCyl('hdorm:board', x, h - 1.2, z, 0.26, 0.3, 10, 0.36); K.addCyl('hdorm:board', x, h - 0.9, z, 0.36, 0.28, 10, 0.24); K.addCyl('gold', x, h - 1.42, z, 0.09, 0.22, 6); }
     for (let i = 0; i < 4; i++) { const v = 3.4 - i * 0.38, [x, z] = at(0, v / 2 + 0.7); K.addBox('granite', x, 0, z, W - 2, v, 0.11 * (i + 1), ang); }
     for (const u of [-W / 2 + 0.7]) { const [ax, az] = at(u - 0.2, 1.2), [ex, ez] = at(u - 6.2, 1.7); for (const y of [0.55, 1]) K.addBeam('metal', [ax, y, az], [ex, y - 0.25, ez], 0.06); for (const t of [0, 0.33, 0.66, 1]) K.addCyl('metal', ax + (ex - ax) * t, 0, az + (ez - az) * t, 0.035, 1 - 0.25 * t, 5); }
     { const [x, z] = at(-W / 2 - 4.6, 3.6); K.addBox('hdorm:board', x, 0.1, z, 2.5, 0.35, 1.35, ang); ['文华苑', '匠行社区'].forEach((t, i) => lit(K.addSign(t, x + nx * 0.18, 1.08 - i * 0.44, z + nz * 0.18, nx, nz, 0.42, { color: '#ffffff', metal: 0, rough: 0.7, family: '"Noto Sans SC", sans-serif' }))); }
@@ -101,7 +101,7 @@ export function linkHall(K, b) {
 }
 
 export function graduateHouse(K, b) {
-  mats(K); K.mat('hdorm:canopy', '#7d959a', { roughness: 0.25, metalness: 0.2, side: K.THREE.DoubleSide });
+  mats(K); 
   for (const v of b.volumes) {
     const { p, roof: h, role } = v, ob = K.obb(p);
     if (role === 'north' || role === 'south') {
@@ -124,7 +124,7 @@ export function graduateHouse(K, b) {
     const E = K.edgeFacing(p, 520, -315, 9), F = frame(K, E.mx, E.mz, Math.atan2(-E.nx, E.nz)), W = 3.4;
     for (const u of [-W, W]) F.box('dorm:frame', u - 0.25, u + 0.25, 0, 0.75, 0.3, g + 0.1, 'flr'); F.box('dorm:frame', -W - 0.25, W + 0.25, 0, 0.75, g - 0.35, g + 0.1, 'fd');
     F.sheet('f:hallTeal', -W + 0.25, W - 0.25, 0.32, 0.4, g - 0.35, [0, 0.75, 0.5, 1]);
-    { const y = g + 0.35, B = K.buf('hdorm:canopy'), q = (u, v, yy) => { const [x, z] = F.at(u, v); return [x, yy, z, 0, 0]; }; B.quadO(q(-13.6, 0.4, y), q(-4.4, 0.4, y), q(-4.4, 2.5, y + 0.35), q(-13.6, 2.5, y + 0.35), 0, 1, 0); for (let u = -13.2; u <= -4.6; u += 2.1) { const a = F.at(u, 0.4), c = F.at(u, 2.5); K.addBeam('metal', [a[0], y - 0.12, a[1]], [c[0], y + 0.26, c[1]], 0.09); } }
+    { const y = g + 0.35, B = K.buf('trim:grey'), q = (u, v, yy) => { const [x, z] = F.at(u, v); return [x, yy, z, 0, 0]; }; for (const [d, k] of [[0, 1], [-0.04, -1]]) B.quadO(q(-13.6, 0.4, y + d), q(-4.4, 0.4, y + d), q(-4.4, 2.5, y + 0.35 + d), q(-13.6, 2.5, y + 0.35 + d), 0, k, 0); for (let u = -13.2; u <= -4.6; u += 2.1) { const a = F.at(u, 0.4), c = F.at(u, 2.5); K.addBeam('metal', [a[0], y - 0.12, a[1]], [c[0], y + 0.26, c[1]], 0.09); } }
     for (let i = 0; i < 3; i++) { const [x, z] = F.at(0.8, (4.4 - i * 0.5) / 2 + 0.4); K.addBox('granite', x, 0, z, 16 - i * 0.6, 4.4 - i * 0.5, 0.14 * (i + 1), F.ang); }
     for (const v of [1.4, 4.2]) { const a = F.at(5, v), c = F.at(9.6, v); K.addBeam('metal', [a[0], 1.35, a[1]], [c[0], 1.35, c[1]], 0.05); for (const q of [a, c]) K.addCyl('metal', q[0], 0.3, q[1], 0.03, 1.05, 5); }
     for (let i = 0; i < 4; i++) { const [x, z] = F.at(-5.5 + i * 3.1, -5.4); K.addBox('equip', x, h, z, 1.7, 1.1, 1.9, F.ang); }

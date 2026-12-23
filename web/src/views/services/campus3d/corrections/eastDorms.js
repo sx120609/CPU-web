@@ -20,7 +20,7 @@ export const SLABS = [
   ['文轩苑5号楼', 554190452, { bars: [[84.5, 147.5, 130, 157]], wings: [[73, 153.7, 22.5, 10, WING]], round: [[[117.5, 156.5], [121.5, 161.3], [124.1, 162.4], [126.8, 162.2], [128.9, 160.9], [130.6, 158], [133.4, 155.4], [134.6, 152.6], [134.6, 148], [129.5, 147.6]]], stair: [[91.7, 144.5, 100.5]] }],
   ['文轩苑6号楼', 554190449, { bars: [[113.5, 112, 142, 121]], wings: [[101.2, 117.5, 22.5, 10, WING]], stair: [[120.6, 108.9, 129]] }],
   ['文轩苑7号楼', 554190446, { bars: [[145, 131.3, 172, 140]], stair: [[150, 128, 158]] }],
-  ['文轩苑8号楼', 554190443, { bars: [[174, 149.6, 205, 158], [190, 157.8, 205, 167]], stair: [[179, 146.6, 187]] }],
+  ['文轩苑8号楼', 554190443, { bars: [[174, 149.6, 205, 158], [190, 157.8, 205, 167]], low: [Array.from({ length: 16 }, (_, i) => [181.2 + Math.cos(i * Math.PI / 8) * 8.2, 167.4 + Math.sin(i * Math.PI / 8) * 8.2])], stair: [[179, 146.6, 187]] }],
   ['文菁苑1号楼', 554190468, { bars: [[53, 346, 98, 355.5], [83, 355.3, 100, 365]], stair: [[60.5, 343, 69]] }],
   ['文菁苑2号楼', 554190469, { bars: [[13, 344, 41, 353.3]], stair: [[20.5, 340.9, 28]] }],
   ['文菁苑3号楼', 554190470, { bars: [[-17, 332, 12, 341]], wings: [[-16.6, 315.7, 21, 9.6, WING_B]], stair: [[-8.5, 329.2, -1]] }],
@@ -143,18 +143,18 @@ function slab(K, b, s, others, h) {
     for (let f = 0; f < fl; f++) {
       const y = f * fh, flip = k.turns && (i + f) % 2, [p0, p1, q0, q1] = flip ? [u3, u4, u1, u2] : [u1, u2, u3, u4], door = Math.min(1.9, (p1 - p0) * 0.72);
       F.window(key, k.win, (p0 + p1) / 2, w + 0.02, y + 0.12, { W: door, H: 2.3 }); F.window(key, k.win, (q0 + q1) / 2, w + 0.02, y + 0.95, { W: Math.min(1.5, (q1 - q0) * 0.8), H: 1.5 });
-      if (!f) { for (const [p, q] of [[u1, u2], [u3, u4]]) { F.box(white, p, q, o - 0.12, o - 0.02, 0, 0.5, 'ft'); F.sheet('dorm:rail', p, q, o - 0.06, 0.5, fh - 0.28, [0, 0, (q - p) / 2, 0.5]); } continue; }
+      if (!f) { for (const [p, q] of [[u1, u2], [u3, u4]]) { if (!low) F.box(white, p, q, o - 0.12, o - 0.02, 0, 0.5, 'ft'); F.sheet('dorm:rail', p, q, o - 0.06, 0.5, fh - 0.28, [0, 0, (q - p) / 2, 0.5]); } continue; }
       F.box(white, u1, u4, w, o - 0.05, y - 0.28, y + 0.02, low ? 'fd' : 'fdt');
       F.sheet('dorm:rail', p0, p1, o - 0.12, y + 0.04, y + 1.08, [0, 0.5, (p1 - p0) / 2, 1]);
       F.box(white, q0, q1, o - 0.14, o - 0.02, y, y + 1.3, low ? 'f' : 'ft');
       const r = (seed + i * 13 + f * 7) % 9;
-      if (r < 6) { // condenser on a shelf over the parapet
+      if (r < (low ? 4 : 6)) { // condenser on a shelf over the parapet
         const m = (q0 + q1) / 2 + (r % 2 ? 0.1 : -0.1), g = o - 0.42, Y = y + 1.95; F.sheet('dorm:ac', m - 0.42, m + 0.42, g + 0.3, Y, Y + 0.58, [0, 0, 1, 1]);
         if (!low) { F.box(white, m - 0.42, m + 0.42, g, g + 0.3, Y, Y + 0.58, 'lr'); F.box(white, m - 0.5, m + 0.5, g - 0.05, g + 0.36, Y - 0.07, Y, 'fd'); }
       }
       if (!low && r % 4 === 1) { const c = (seed + i * 5 + f * 3) % 4; F.sheet('dorm:cloth', p0 + 0.1, p1 - 0.1, o - 0.45, y + 1.35, y + 2.5, [c % 2 * 0.5 + 0.004, (c >> 1) * 0.5, c % 2 * 0.5 + 0.496, (c >> 1) * 0.5 + 0.496]); }
     }
-    if (i < n - 1 && free(z + k.strip)) F.box(white, z + k.strip / 2 - 0.08, z + k.strip / 2 + 0.08, w, w + 0.14, 0, h - 0.35, low ? 'f' : 'flr'); // downpipe
+    if (!low && i < n - 1 && free(z + k.strip)) F.box(white, z + k.strip / 2 - 0.08, z + k.strip / 2 + 0.08, w, w + 0.14, 0, h - 0.35, 'flr'); // downpipe
     if (k.turns && !i && !blocked(-e - 1, w)) { // white panel on the gable with two square openings (s24)
       F.box(white, a - 0.27, a - 0.27, w - 1.5, o, 0, h - fh, 'l'); if (a - 0.27 < -e - 0.01) F.box(white, a - 0.27, -e, w - 1.5, w - 1.5, 0, h - fh, 'b');
       for (const f of [fl - 2, fl - 3]) F.window(key, k.win, a - 0.3, w, f * fh + 0.9, { W: 1.5, H: 1.4, end: -1 });

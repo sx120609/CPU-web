@@ -22,8 +22,8 @@ function strip(F, key, rows, v0, v1) {
 const side = (rows) => { const [a, b, c, d] = rows[0], e = rows[1], x = e[0] - a, y = e[1] - b; return x * (d - b) - y * (c - a) > 0 ? 1 : -1; };
 
 export function natatorium(K, b) {
-  const P = b.p, H = NATATORIUM.height, h = H - 1.1, [NW, NE, SE, SW] = P, W = 'pool:white', low = K.low, glass = 'f:ribbonGlass';
-  wallMat(K, W, '#ecebe6', { roughness: 0.6 }); wallMat(K, 'pool:groove', '#3b4145', { roughness: 0.6 });
+  const P = b.p, H = NATATORIUM.height, h = H - 1.1, [NW, NE, SE, SW] = P, W = 'dorm:frame', low = K.low, glass = 'f:ribbonGlass';
+  wallMat(K, W, '#e9e6dd', { roughness: 0.8 });
   wallMat(K, 'pool:louvre', '#ffffff', { roughness: 0.55, map: canvas(K, 64, 128, (g) => { g.fillStyle = '#25282a'; g.fillRect(0, 0, 64, 128); for (let y = 0; y < 128; y += 16) { g.fillStyle = '#5b5e60'; g.fillRect(0, y, 64, 9); g.fillStyle = '#75787a'; g.fillRect(0, y, 64, 2); } g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, 2, 128); }) });
   K.mat('pool:cells', '#ffffff', { roughness: 0.35, metalness: 0.1, map: canvas(K, 128, 128, (g) => { g.fillStyle = '#4a4f57'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#31353b'; for (let i = 0; i < 128; i += 32) { g.fillRect(i, 0, 2, 128); g.fillRect(0, i * 2, 128, 3); } }) });
   for (let i = 0; i < 4; i++) { const a = P[i], c = P[(i + 1) % 4]; K.recWall(a[0], a[1], c[0], c[1], 0, H); }
@@ -38,12 +38,12 @@ export function natatorium(K, b) {
   const cut = low ? 3 : 6, portal = [[13.6, 0, 15.1, 0], [15.1, 6.1, 16.4, 5]], round = arc(37.4, 4.4, 2.4, Math.PI / 2, 0.25, cut), inner = arc(37.1, 3.4, 1.6, Math.PI / 2, 0.25, cut);
   portal.push([15.9, 6.8, 17.1, 5]); round.forEach((q, i) => portal.push([q[0], q[1], inner[i][0], inner[i][1]])); portal.push([42.4, 0, 40.6, 0]);
   strip(n, W, portal, 0, 2.2); n.line(glass, 16.4, 38.6, 0.32, 0.1, 5.1); n.box(W, 16.8, 37.5, 0.1, 2.2, 4.98, 5, 'd');
-  for (let u = 19.5; u < 38 && !low; u += 3.1) n.box('pool:groove', u - 0.06, u + 0.06, 0.32, 0.45, 0.1, 5, 'flr');
+  for (let u = 19.5; u < 38 && !low; u += 3.1) n.box('trim:dark', u - 0.06, u + 0.06, 0.32, 0.45, 0.1, 5, 'flr');
   // west: louvres on the northern part, cut on the slant; two folded ribbons run down from the fascia; bands to the south end
   w.box(W, 0, Lw, 0, 0.3, T, H, 'fd'); louvre(w, 0, 16.9, 6.6); w.box(W, 0, 13, 0, 0.3, G, B, 'fdt'); w.line(glass, 0, 13, 0.02, 0.7, G); w.line(glass, 13, Lw, 0.02, 0.7, T);
   const V = 0.75, bend = (x0, x1, x2, y, m) => Array.from({ length: m + 1 }, (_, i) => { const t = i / m, q = 1 - t, k = 0.62; return [q * q * x0 + 2 * q * t * x1 + t * t * x2, q * q * (y * k) + 2 * q * t * y + t * t * y]; });
   strip(w, W, [[10.6, 0, 19.3, 0], [18.6, T + 0.05, 27.9, T + 0.05]], 0, V); // main ribbon, two dark grooves in it
-  strip(w, 'pool:groove', [[13.2, 0.4, 13.75, 0.4], [21.6, 12.8, 22.15, 12.8]], V - 0.02, V + 0.02); w.box(W, 18.4, 28, 0.3, V, T, H, 'flrd');
+  strip(w, 'trim:dark', [[13.2, 0.4, 13.75, 0.4], [21.6, 12.8, 22.15, 12.8]], V - 0.02, V + 0.02); w.box(W, 18.4, 28, 0.3, V, T, H, 'flrd');
   const ribbon = (foot, foot1, knee, yTop, yLow, end, flare) => { // from the ground up and round into a horizontal band
     const o = bend(foot + (knee - foot) * 0.62, knee, knee + 4.2, yTop, cut), q = bend(foot1 + (knee - foot) * 0.62, knee + foot1 - foot - 0.4, knee + foot1 - foot + 3.2, yLow, cut), rows = [[foot, 0, foot1, 0]];
     o.forEach((a, i) => rows.push([a[0], a[1], q[i][0], q[i][1]])); if (flare) rows.push([end - 9, yTop, end - 9, yLow], [end, yTop + flare, end, yLow - flare * 0.4]); else rows.push([end, yTop, end, yLow]); return rows;
@@ -52,13 +52,13 @@ export function natatorium(K, b) {
   w.box(W, Lw, Lw + 0.6, 0, V + 0.35, 3.72, 7.2, 'rtd');
   for (const u of [44, 56]) strip(w, W, [[u, 0, u + 1.6, 0], [u + 2.4, 4.1, u + 4, 4.1]], 0, V);
   // south and east: plain white, a strip of windows at the ground
-  for (const [F, L] of [[s, Ls], [e, Le]]) { F.box(W, 0, L, 0, 0.3, T, H, 'fd'); F.quad(W, [0, 0.02, G, 0, 0], [L, 0.02, G, 1, 0], [L, 0.02, T, 1, 1], [0, 0.02, T, 0, 1], [0, 1, 0]); F.line(glass, 0, L, 0.02, 0.7, G); if (!low) for (let u = 0; u < L; u += 9) F.box('pool:groove', u - 0.04, u + 0.04, 0.02, 0.04, G, T, 'f'); }
+  for (const [F, L] of [[s, Ls], [e, Le]]) { F.box(W, 0, L, 0, 0.3, T, H, 'fd'); F.quad(W, [0, 0.02, G, 0, 0], [L, 0.02, G, 1, 0], [L, 0.02, T, 1, 1], [0, 0.02, T, 0, 1], [0, 1, 0]); F.line(glass, 0, L, 0.02, 0.7, G); if (!low) for (let u = 0; u < L; u += 9) F.box('trim:dark', u - 0.04, u + 0.04, 0.02, 0.04, G, T, 'f'); }
   for (const [p, c, d, q] of [[n, Ln, w, 1], [w, Lw, s, 1], [s, Ls, e, 1], [e, Le, n, 1]]) p.box(W, c, c + 0.3 * q, 0, 0.3, T, H, 'fr'); // corners of the fascia
   // roof: collectors over the hall, a lattice of white beams along the west side
   K.addCap('roof:light', P, h); K.addCap(W, K.insetPoly(P, -0.3), H, false, [K.insetPoly(P, 0.5)]); K.addWalls(W, K.insetPoly(P, 0.5), h, H, undefined, true);
   const strips = low ? 3 : 6, x0 = 13.5, wide = (Ln - 3 - x0) / strips;
   for (let j = 0; j < strips; j++) { const v = -(x0 + j * wide), y = h + 0.35; w.quad('pool:cells', [4, v, y, 0, 0], [Lw - 6, v, y, 16, 0], [Lw - 6, v - wide + 0.6, y, 16, 2], [4, v - wide + 0.6, y, 0, 2], [0, 0, 1]); if (!low) w.box('pool:cells', 4, Lw - 6, v - 0.1, v, h, y, 'f'); }
-  w.box(W, 1, Lw - 1, -11.6, -11, h, H - 0.15, 'fbt'); w.box('pool:groove', 1, Lw - 1, -10.6, -2, h + 0.02, h + 0.05, 't');
+  w.box(W, 1, Lw - 1, -11.6, -11, h, H - 0.15, 'fbt'); w.box('trim:dark', 1, Lw - 1, -10.6, -2, h + 0.02, h + 0.05, 't');
   for (let u = 6; u < Lw - 2; u += low ? 11 : 5.5) w.box(W, u - 0.25, u + 0.25, -11, -0.5, h + 0.3, H - 0.15, 'lrt');
   for (let v = -14; v > -Ln + 4; v -= low ? 12 : 6) w.box(W, Lw - 5.2, Lw - 0.6, v - 0.25, v + 0.25, h + 0.3, H - 0.15, 'fbt');
   // two bent canopies on the forecourt
@@ -105,7 +105,7 @@ export function canteenTwo(K, b) {
   });
   K.mat('canteen:roof', '#ffffff', { map: roofTex, roughness: 0.9 });
   K.mat('canteen:sky', '#ffffff', { roughness: 0.25, metalness: 0.15, map: canvas(K, 128, 128, (g) => { for (let y = 0; y < 128; y += 8) { const v = y / 128; g.fillStyle = `rgb(${169 - 42 * v | 0},${195 - 37 * v | 0},${200 - 34 * v | 0})`; g.fillRect(0, y, 128, 8); } g.fillStyle = '#e8efee'; g.fillRect(0, 0, 128, 6); g.fillRect(0, 0, 6, 128); g.fillRect(64, 0, 3, 128); }) });
-  K.mat('canteen:green', '#4ebfa6', { roughness: 0.5, map: K.MAT['roof:metal'].map }); K.mat('canteen:teal', '#2fa3a8', { roughness: 0.35 }); K.mat('canteen:rust', '#a5562f', { roughness: 0.8 });
+  K.mat('canteen:green', '#4ebfa6', { roughness: 0.5, map: K.MAT['roof:metal'].map }); K.mat('site:red', '#a4523f', { roughness: 0.8, map: K.MAT['roof:metal'].map });
   const top = (key, u0, u1, v0, v1, y) => F.quad(key, [u0, v0, y, u0 / 40, v0 / 40], [u1, v0, y, u1 / 40, v0 / 40], [u1, v1, y, u1 / 40, v1 / 40], [u0, v1, y, u0 / 40, v1 / 40], [0, 0, 1]);
   top('canteen:roof', 9.8, 45.2, -77.4, -2.8, h + 0.05); top('canteen:roof', 0.5, 9.8, -77.4, -28, h + 0.05); // the dark strip under the skylight stays bare
   top('roof:dark', 38.4, 45.2, -9, -0.5, h + 0.09); top('roof:dark', 23.2, 23.7, -30, -16.4, h + 0.09); top('roof:dark', 13.5, 37, -16.4, -16, h + 0.09);
@@ -118,9 +118,9 @@ export function canteenTwo(K, b) {
   // green sheet hut and the blue condensers beside it, rusty duct with its blue fan box
   F.box('concrete', 36.3, 45.3, -19.2, -12.3, h, h + 2.6, 'fblr'); F.quad('canteen:green', [35.8, -19.8, h + 2.6, 0, 0], [45.6, -19.8, h + 2.6, 2.4, 0], [45.6, -11.8, h + 3.2, 2.4, 1], [35.8, -11.8, h + 3.2, 0, 1], [0, 0, 1]); F.box('canteen:green', 35.8, 45.6, -11.82, -11.8, h + 2.3, h + 3.2, 'f');
   for (const u of [38.6, 41, 43.2]) { const [x, z] = F.at(u, -21.4); K.addBox('equip', x, h, z, 1.9, 1.7, 1.5, F.ang, 'roof:metalBlue'); }
-  F.box('canteen:rust', 11.9, 12.6, -17.5, -9, h + 0.4, h + 1.1, 'fblrt'); F.box('canteen:rust', 9.9, 12.6, -9, -8.2, h + 0.4, h + 1.1, 'fblrt'); F.box('roof:metalBlue', 11.5, 13, -19.4, -17.5, h, h + 1.6, 'fblrt');
+  F.box('site:red', 11.9, 12.6, -17.5, -9, h + 0.4, h + 1.1, 'fblrt'); F.box('site:red', 9.9, 12.6, -9, -8.2, h + 0.4, h + 1.1, 'fblrt'); F.box('roof:metalBlue', 11.5, 13, -19.4, -17.5, h, h + 1.6, 'fblrt');
   // concrete pergola over the east side: 2 x 18 openings on round columns
-  const P0 = 9.4, P1 = 38.3, V0 = -2.4, V1 = 3.6, y0 = h - 1.1, y1 = h - 0.4, C = 'canteen:concrete'; K.mat(C, '#aeaaa2', { roughness: 0.9 });
+  const P0 = 9.4, P1 = 38.3, V0 = -2.4, V1 = 3.6, y0 = h - 1.1, y1 = h - 0.4, C = 'concrete';
   for (let i = 0; i <= 18; i++) if (!low || i % 2 === 0) { const u = P0 + (P1 - P0) * i / 18; F.box(C, u - 0.13, u + 0.13, V0, V1, y0, y1, 'lrtd'); }
   for (const v of [V0 + 0.15, (V0 + V1) / 2, V1 - 0.15]) F.box(C, P0, P1, v - 0.15, v + 0.15, y0 - 0.1, y1 + 0.04, 'fblrtd');
   for (let i = 0; i < 5; i++) { const [x, z] = F.at(P0 + 0.4 + i * (P1 - P0 - 0.8) / 4, i % 4 ? (V0 + V1) / 2 : V1 - 0.4); K.addCyl(C, x, 0, z, 0.38, y0 - 0.1, low ? 8 : 12); }
@@ -128,7 +128,7 @@ export function canteenTwo(K, b) {
   // outside stair at the south-east corner, teal canopy beside it
   const n = low ? 8 : 16, run = 4.9 / n; for (let i = 0; i < n; i++) { const [x, z] = F.at(7.3, 3.3 - (i + 0.5) * run); K.addBox('concrete', x, 0, z, 1.9, run, 2.8 * (i + 1) / n, F.ang); }
   for (const u of [6.3, 8.3]) { const a = F.at(u, 3.3), c = F.at(u, -1.5); K.addBeam('metal', [a[0], 1, a[1]], [c[0], 3.8, c[1]], 0.06); }
-  for (let i = 0; i < 4; i++) { const t0 = i / 4, t1 = (i + 1) / 4, q = (t) => [3.9 + 1.8 * t, 2.9 + Math.sin(Math.PI * t) * 0.6], [a, c] = q(t0), [d, e] = q(t1); for (const k of [1, -1]) F.quad('canteen:teal', [a, -1.5, c, 0, 0], [a, 3.2, c, 1, 0], [d, 3.2, e, 1, 1], [d, -1.5, e, 0, 1], [0, 0, k]); }
+  for (let i = 0; i < 4; i++) { const t0 = i / 4, t1 = (i + 1) / 4, q = (t) => [3.9 + 1.8 * t, 2.9 + Math.sin(Math.PI * t) * 0.6], [a, c] = q(t0), [d, e] = q(t1); for (const k of [1, -1]) F.quad('canteen:green', [a, -1.5, c, 0, 0], [a, 3.2, c, 1, 0], [d, 3.2, e, 1, 1], [d, -1.5, e, 0, 1], [0, 0, k]); }
   for (const u of [4, 5.6]) for (const v of [3, 0.8]) { const [x, z] = F.at(u, v); K.addCyl('metal', x, 0, z, 0.05, 2.9, 5); }
   // glazed lean-to along the south side
   { const S = frame(K, 262.5, 24.5, Math.atan2(-28, -73) + Math.PI), a = -43.4, c = -6.9, d = 3.4; S.hit(a, c, 0, d, 0, 3.2); S.line('f:hallTeal', a, c, d, 0, 2.9); for (const [u, k] of [[a, -1], [c, 1]]) S.box('trim:white', u, u, 0, d, 0, 2.9, k < 0 ? 'l' : 'r'); S.quad('canteen:sky', [a, d + 0.2, 2.9, 0, 0], [c, d + 0.2, 2.9, 22, 0], [c, 0, 4, 22, 2], [a, 0, 4, 0, 2], [0, 0.3, 1]); }
@@ -141,8 +141,8 @@ export function notched(p) { // CANTEEN2 without what stands under the pergola a
 
 // ---- 大学生活动中心, under construction ----
 export function activitySite(K, b) {
-  const { shell, slabs, modelHeight, fence } = ACTIVITY_CENTER, low = K.low, C = 'site:concrete';
-  K.mat(C, '#a9a49b', { roughness: 0.95 }); wallMat(K, 'site:sheet', '#8da0af', { roughness: 0.7 }); K.mat('site:red', '#a4523f', { roughness: 0.8, map: K.MAT['roof:metal'].map }); K.mat('site:rebar', '#7c4a35', { roughness: 0.9 });
+  const { shell, slabs, modelHeight, fence } = ACTIVITY_CENTER, low = K.low, C = 'concrete';
+  wallMat(K, 'site:sheet', '#8da0af', { roughness: 0.7 }); K.mat('site:red', '#a4523f', { roughness: 0.8, map: K.MAT['roof:metal'].map }); 
   K.mat('site:net', '#ffffff', { alphaTest: 0.3, side: K.THREE.DoubleSide, roughness: 0.95, map: canvas(K, 128, 128, (g, rn) => { for (let y = 0; y < 128; y += 4) for (let x = 0; x < 128; x += 4) { if (rn() < 0.12) continue; const v = 0.8 + rn() * 0.3; g.fillStyle = `rgb(${52 * v | 0},${146 * v | 0},${126 * v | 0})`; g.fillRect(x, y, 4, 4); } g.fillStyle = '#2f7a69'; g.fillRect(0, 0, 128, 3); }) });
   K.mat('site:scaffold', '#ffffff', { alphaTest: 0.3, side: K.THREE.DoubleSide, roughness: 0.7, map: canvas(K, 128, 128, (g) => { g.fillStyle = '#6f7478'; g.strokeStyle = '#6f7478'; g.lineWidth = 3; for (const x of [0, 64]) g.fillRect(x, 0, 4, 128); for (const y of [0, 64]) g.fillRect(0, y, 128, 4); g.beginPath(); g.moveTo(0, 128); g.lineTo(128, 0); g.stroke(); g.fillStyle = '#a88a5c'; g.fillRect(0, 66, 128, 5); g.fillRect(0, 2, 128, 5); }) });
   for (const y of slabs) { K.addPrism(C, shell, y, y + 0.28); K.addCap(C, shell, y, true); }
@@ -150,7 +150,7 @@ export function activitySite(K, b) {
   for (let x = x0 + 2; x < x1 - 1; x += 7) for (let z = z0 + 2; z < z1 - 1; z += 7) { // columns, reinforcement standing out of the top
     if (!K.pip(x, z, room)) continue;
     K.addBox(C, x, slabs[0] + 0.28, z, 0.5, 0.5, slabs[2] - slabs[0] - 0.28);
-    for (const [a, c] of low ? [[0, 0]] : [[-0.17, -0.17], [0.17, -0.17], [0.17, 0.17], [-0.17, 0.17]]) K.addBeam('site:rebar', [x + a, slabs[2] + 0.28, z + c], [x + a, modelHeight, z + c], low ? 0.2 : 0.045);
+    if (!low || Math.round((x + z) / 7) % 2) for (const [a, c] of low ? [[0, 0]] : [[-0.17, -0.17], [0.17, -0.17], [0.17, 0.17], [-0.17, 0.17]]) K.addBeam('site:red', [x + a, slabs[2] + 0.28, z + c], [x + a, modelHeight, z + c], low ? 0.2 : 0.045);
   }
   const tile = (key, a, c, y, yb, s, out = 0) => { const l = Math.hypot(c[0] - a[0], c[1] - a[1]), nx = (c[1] - a[1]) / l * out, nz = -(c[0] - a[0]) / l * out; K.buf(key).quadO([a[0] + nx, y, a[1] + nz, 0, 0], [c[0] + nx, y, c[1] + nz, l / s, 0], [c[0] + nx, yb, c[1] + nz, l / s, (yb - y) / s], [a[0] + nx, yb, a[1] + nz, 0, (yb - y) / s], nx || 1, 0, nz); };
   shell.forEach((a, i) => { const c = shell[(i + 1) % 4]; for (const y of slabs.slice(1)) tile('site:net', a, c, y - 0.5, Math.min(modelHeight, y + 1.2), 3, 0.12); if (i === 0 || i === 3) for (const o of low ? [1.1] : [0.5, 1.4]) tile('site:scaffold', a, c, 0, modelHeight, 3.6, o); });
@@ -164,7 +164,7 @@ export function activitySite(K, b) {
   const g = Math.atan2(5, 20), hut = (x, z, l, w, y, key, ang) => { K.addBox('white', x, 0, z, l, w, y, ang, key); };
   hut(298.6, -15.4, 5.6, 4.6, 2.7, 'roof:metal', g); hut(304.4, -13.8, 5.4, 5, 2.7, 'site:red', g); hut(292.6, -7.4, 4.6, 3.4, 2.4, 'site:red', -1.2);
   for (const [dx, dz] of [[-2.5, -2], [2.5, -2], [2.5, 2], [-2.5, 2]]) K.addCyl('metal', 278 + dx, 0, 42 + dz, 0.06, 2.8, 5); K.addBox('site:red', 278, 2.8, 42, 6, 5, 0.12, 0.2);
-  for (const [x, z] of [[284.5, 25], [285.8, 25.5], [283, 32]]) K.addBox('site:rebar', x, 0, z, 0.8, 7.5, 0.42, 0.35);
+  for (const [x, z] of [[284.5, 25], [285.8, 25.5], [283, 32]]) K.addBox('site:red', x, 0, z, 0.8, 7.5, 0.42, 0.35);
   b.h = modelHeight;
 }
 // Ground of the site: worn paving along the canteen, soil in the pit, green sheets over it.
