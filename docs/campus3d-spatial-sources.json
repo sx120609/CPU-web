@@ -230,7 +230,7 @@
     "No photogrammetric model or surveyed footprint was obtained.",
     "Clinical total-height value comes from a project notice, not an as-built survey.",
     "Chemical model height and animal-center floor count remain estimates.",
-    "The temporary facilities shown in 2025 imagery may not remain in October 2026.",
+    "The temporary facilities shown in 2025 imagery are gone in the imagery measured in December 2026 and were removed from the scene.",
     "Published floor areas constrain scale but do not prove identical footprints on every storey."
   ],
   "roadAndDormChecks": {
@@ -3233,6 +3233,41 @@
     "deviationsForTheFictionalCoaster": [
       "The white building at (394..439, 95..113) is 5 m high instead of about 7 m while the track crosses it at a height of 8.9 m",
       "The east fence runs about 5 m further east than read for z 235..418 and joins the former line there"
+    ]
+  },
+  "centreSatelliteMeasurement": {
+    "retrievedOn": "2026-12-23",
+    "source": "Satellite measurement 2026-12: map screenshots of the campus registered to the OSM frame, about 0.54 m per pixel. The images are kept outside the repository and are not embedded.",
+    "estimatedAccuracyMeters": "1.5-3 for outlines; roof displacement not removed",
+    "code": [
+      "corrections/centre.js",
+      "corrections/library.js",
+      "corrections/teaching.js",
+      "corrections/labs.js",
+      "corrections/lake.js",
+      "corrections/river.js"
+    ],
+    "measured": [
+      "Lane surfaces and widths campus-wide, 博学路 bridge at (259,-241), two carriageways and planted median of 格致路.",
+      "Library and museum outlines, roof levels, back yard, car park and terrace.",
+      "Teaching buildings A, B, D, E with two courts each, 求真楼 as a front block and a lower rear one, forecourt paving, grove south of 求知楼.",
+      "化学楼, 分析楼, 理学楼, the covered way between them, 药学/中药/生命科学楼, 综合研发楼, 经管文楼, 实训楼, their yards and car parks.",
+      "Research area: access road, car park on the site of the former temporary facilities, yards, 库房, 同位素楼, planting.",
+      "镜湖: west terrace, south bay with its narrow walk, south island, north pier. Stream banks and riverside woods."
+    ],
+    "estimatedOnly": [
+      "All heights and storeys not named by another entry.",
+      "Rows of parked cars, planters, benches, rails and canopy posts.",
+      "Tree species and positions inside a wood."
+    ],
+    "keptFromPhotos": [
+      "求真楼 portico, statue, red planters and covered links",
+      "stair towers with glazed tops",
+      "library colonnade, steps and roof lettering",
+      "museum lettering wall"
+    ],
+    "limits": [
+      "Ground under tree canopy and in building shadow is not visible; nothing was removed only because it is hidden."
     ]
   }
 }
