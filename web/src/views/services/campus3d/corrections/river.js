@@ -28,7 +28,7 @@ const HEADS = [[[-13, 142.5], [-31, 138.5], [-38, 149.5], [-25, 156.5]], [[12, 1
 export const river = {
   clear: [...HEADS, [[-24, 141], [14, 159], [22, 186], [-20, 164]], ...WOODS, [[-44, 258], [-56, 280], [-64, 298], [-52, 300], [-44, 290], [-42, 270]], [[-46, 239], [-39, 232], [-32, 240], [-39, 247]]],
   data(T) {
-    for (const i of [15, 130, 131]) T.road(i, { bare: true }); // slabs run from kerb to kerb across the bridge
+    for (const i of [15, 130, 131]) T.road(i, { bare: true, noLamps: true }); // slabs run from kerb to kerb across the bridge
     const w = T.D.w.find((q) => q.ix === 5);
     // Both banks lie 5 m further east past 樱花苑; between there and the bridge only the west one does.
     T.water(5, { o: [w.o[0].map(([x, z], i) => [i >= 3 && i <= 6 || i >= 102 && i <= 108 ? x + 5 : x, z])] });

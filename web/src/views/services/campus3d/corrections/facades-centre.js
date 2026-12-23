@@ -16,9 +16,9 @@ export const libStrip = (K) => K.facade('libStrip', { bw: 3.55, fh: 4.1, lit: 0.
   P.cell((x, y, b, f) => { for (const u of [9, 37]) { P.win(x + u, f % 2 ? y : y + 6, 18, f % 2 ? 60 : 58, { ...GLASS, mull: '#8d979b', mn: 1, tr: 0.62 }); P.band(x + u, y + (f % 2 ? 58 : 62), 18, 3, '#4a4f54'); } });
 });
 
-// 药学博物馆: fourteen by eight pale panes, two round columns standing behind them (r46).
-export const museumPane = (K) => K.facade('museumPane', { bw: 2.05, fh: 1.9, lit: 0.5, warm: 0.5, fit: 1, relief: 0, at: [30, 20] }, (P) => {
-  P.wall('#6f8f96', 0, 60); P.cell((x, y) => P.win(x + 1, y + 1, 62, 62, { c1: '#4d6a73', c2: '#8aa9ae', mull: '#8d9a9b', mn: 1, tr: 0 }));
+// Pale glass with thin mullions: the front of 药学博物馆 (r46) and the end tower of 临床中心.
+export const paleGlass = (K) => K.facade('paleGlass', { bw: 1.35, fh: 4.31, lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 20] }, (P) => {
+  P.wall('#7ba3a2', 0, 60); P.cell((x, y, b, f) => { P.win(x + 1, y + 1, 62, 62, { c1: '#4b6a6e', c2: '#98babb', mull: '#718687', mn: 1, tr: 0 }); if ((b * 3 + f * 5) % 7 === 0) { P.g.fillStyle = 'rgba(190,220,226,.35)'; P.g.fillRect(x + 5, y + 5, 54, 54); } });
 });
 
 // 教学楼: warm grey brick. Body: a slot and a three-pane window to the bay (r38). Top storey towards 求真楼: a deep band of tall
@@ -42,7 +42,7 @@ export const labRow = (K) => K.facade('labRow', { bw: 4, fh: 4, lit: 0.32, room:
   P.wall('#7a7774', 0, 2600); fleck(P); P.cell((x, y, b) => { for (const u of [0, 32]) { P.win(x + u + 4, y + 18, 27, 25, { ...GLASS, mull: '#8d979b', mn: 2, tr: 0.4 }); P.g.fillStyle = '#dededa'; P.g.fillRect(x + u, y + 17, 4, 27); P.hh.fillStyle = '#c0c0c0'; P.hh.fillRect(x + u, y + 17, 4, 27); } if (b % 4 !== 3) P.band(x, y + 14, 64, 3, '#dcdcd8'); });
 });
 // Curved wall before the labs: seven metres to the canvas height, groups of slots below and a long opening near the top (r16).
-export const slotWall = (K) => K.facade('slotWall', { bw: 3, fh: 1.75, lit: 0, relief: 0, at: [0, 10] }, (P) => {
+export const slotWall = (K) => K.facade('slotWall', { bw: 3, fh: 1.75, lit: 0, relief: 0, solid: 1 }, (P) => {
   P.wall('#dcdcd7', 0, 300); const { g } = P; g.fillStyle = 'rgba(120,122,120,.35)'; for (const y of [68, 136, 204]) g.fillRect(0, y, 512, 1);
   for (let b = 0; b < 8; b++) { for (const u of [5, 22, 39]) { g.fillStyle = '#3c444a'; g.fillRect(b * 64 + u, 160, 9, 76); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(b * 64 + u, 236, 9, 2); } g.fillStyle = '#59646a'; g.fillRect(b * 64, 44, 64, 28); g.fillStyle = '#e3e3de'; g.fillRect(b * 64 + 30, 44, 3, 28); g.fillStyle = 'rgba(20,24,28,.35)'; g.fillRect(b * 64, 44, 64, 5); }
 });

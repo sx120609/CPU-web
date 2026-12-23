@@ -1,11 +1,11 @@
 // Timber decks with an X-braced rail, brick-footed lantern pillars and benches: 校内河道 (r20, r32, s29) and the south bay of 镜湖 (s47).
 import { greyBrick } from './facades-centre.js';
 
-export const railWood = (K) => K.mat('timberRail', '#7e4a30', { roughness: 0.85 });
+export const railWood = (K) => K.mat('timberRail', '#7a5340', { roughness: 0.85 });
 const boards = (K) => {
   if (K.MAT.deckBoards) return 'deckBoards'; const s = K.low ? 256 : 512, c = K.mkCanvas(s, s), g = c.getContext('2d'), rn = K.mulberry(2207), n = 32, h = s / n;
   for (let i = 0; i < n; i++) { const v = 214 + rn() * 41 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 12})`; g.fillRect(0, i * h, s, h); g.fillStyle = 'rgba(30,18,10,.55)'; g.fillRect(0, i * h, s, Math.max(1, s / 512 * 2)); for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(70,40,24,${rn() * 0.16})`; g.fillRect(rn() * s, i * h + rn() * h, s * 0.3, 1); } }
-  return K.mat('deckBoards', '#94664c', { map: K.canvasTex(c), roughness: 0.9 });
+  return K.mat('deckBoards', '#8f7260', { map: K.canvasTex(c), roughness: 0.9 });
 };
 export const deckRing = (K, line, w) => K.offsetLine(line, w / 2).concat(K.offsetLine(line, -w / 2).reverse());
 

@@ -136,7 +136,7 @@ function raiseHall(K, q) {
 
   // ---- statue on the axis, looking at the river ----
   {
-    const [x, z] = STATUE, S = K.mat('statue', '#cdbfa8', { roughness: 0.9 }), sx = FA[1], sz = -FA[0]; addBox('granite', x, 0, z, 2.2, 2.2, 0.28, ang); addBox(S, x, 0.28, z, 1.35, 1.35, 1.35, ang, S);
+    const [x, z] = STATUE, S = 'stoneWarm', sx = FA[1], sz = -FA[0]; addBox('granite', x, 0, z, 2.2, 2.2, 0.28, ang); addBox(S, x, 0.28, z, 1.35, 1.35, 1.35, ang, S);
     const y = 1.63, seg = hi ? 12 : 7; addCyl(S, x, y, z, 0.5, 1.15, seg, 0.4); addCyl(S, x, y + 1.15, z, 0.44, 0.75, seg, 0.36); addCyl(S, x, y + 1.9, z, 0.36, 0.18, seg, 0.13); addCyl(S, x, y + 2.04, z, 0.17, 0.3, seg, 0.17); addCyl(S, x, y + 2.34, z, 0.18, 0.18, seg, 0.08); addCyl(S, x + nx * 0.14, y + 1.75, z + nz * 0.14, 0.09, 0.4, 6, 0.14);
     for (const s of [-1, 1]) { const e = [x + sx * s * 0.46, y + 1.35, z + sz * s * 0.46]; K.addBeam(S, [x + sx * s * 0.34, y + 1.85, z + sz * s * 0.34], e, 0.24); K.addBeam(S, e, [x + sx * s * 0.08 + nx * 0.42, y + 1.45, z + sz * s * 0.08 + nz * 0.42], 0.22); }
   }

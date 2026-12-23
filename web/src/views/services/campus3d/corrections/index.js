@@ -16,7 +16,7 @@
 //                 T.road(i, patch|null)     T.addRoad({ t: 'service', n: '', p: [[x, z], ...] })     real carriageways
 //                 T.path(i, patch|null)     T.addPath({ t: 'footway', p })                           walkers use these
 //                   optional looks for both: w (width, m), col (surface colour), plain (no centre line), bare (routing
-//                   only: no surface, kerb or marks, because the zone paints its own)
+//                   only: no surface, kerb or marks, because the zone paints its own), noLamps
 //                 T.water(i, { o: [ring], i: [island rings], n, lotus: false }|null)   T.addWater({ n, o, i })
 //                 T.green(i, patch|null)    T.addGreen({ k: 'wood|scrub|meadow|grass|park', p })     colour only, see plant
 //                 T.square / T.landuse / T.pitch (same form)   T.addSquare({ p })  T.addLanduse({ k: 'parking', p })

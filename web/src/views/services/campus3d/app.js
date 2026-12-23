@@ -1948,7 +1948,7 @@ function addEntrance(b) {
   const { e, a, P } = spot;
   if (/^实训楼/.test(b.name)) { // glass canopy on raked steel arms, a display strip and two plaques on grey-green brick (photo of 2024)
     const box = (key, u, v, y, L, W, H, cap) => { const [x, z] = P(u, v); addBox(key, x, y, z, L, W, H, a, cap); };
-    MAT.trainBrick ||= plainMat('#7f8278', { roughness: 0.9 }); box('trainBrick', 0, 0.08, 0.1, 9, 0.12, 4, 'trainBrick'); box('f:ribbonGlass', 0, 0.16, 0.12, 4.2, 0.1, 2.5); box('metal', 0, 0.2, 2.62, 4.5, 0.12, 0.14, 'metal');
+    box('stone', 0, 0.08, 0.1, 9, 0.12, 4, 'stone'); box('f:ribbonGlass', 0, 0.16, 0.12, 4.2, 0.1, 2.5); box('metal', 0, 0.2, 2.62, 4.5, 0.12, 0.14, 'metal');
     box('dark', 0, 0.2, 2.95, 8.4, 0.16, 0.62, 'dark'); for (const u of [2.75, 3.95]) box('gold', u, 0.17, 2.05, 1, 0.05, 0.5, 'gold'); box('stoneWarm', 0, 1.6, 0, 9.4, 3.2, 0.14, 'stoneWarm');
     box('glassClear', 0, 1.6, 4.35, 9.2, 3.1, 0.05, 'glassClear'); for (let k = -2; k <= 2; k++) { const f = (v, y) => { const [x, z] = P(k * 2.2, v); return [x, y, z]; }; addBeam('dark', f(0.1, 4.3), f(3.1, 4.3), 0.13); addBeam('dark', f(0.1, 3.75), f(1.9, 4.25), 0.09); }
     NO_TREE.push(spot.clear); return;
@@ -2615,7 +2615,8 @@ function roadBridge(a, b, s) {
       const nx = -uz * g, nz = ux * g, y0 = t0 + kerb, y1 = t1 + kerb;
       cop.quadO(P(u0, g * (h0 - ew), y0 + rb), P(u1, g * (h1 - ew), y1 + rb), P(u1, g * h1, y1 + rb), P(u0, g * h0, y0 + rb), 0, 1, 0);
       cop.quadO(P(u0, g * (h0 - ew), y0), P(u1, g * (h1 - ew), y1), P(u1, g * (h1 - ew), y1 + rb), P(u0, g * (h0 - ew), y0 + rb), -nx, 0, -nz);
-      fas.quadO(P(u0, g * h0, foot(u0)), P(u1, g * h1, foot(u1)), P(u1, g * h1, y1 + rb), P(u0, g * h0, y0 + rb), nx, 0, nz);
+      const face = (u, y) => [...P(u, g * half(u), y).slice(0, 4), y / 4];
+      fas.quadO(face(u0, foot(u0)), face(u1, foot(u1)), face(u1, y1 + rb), face(u0, y0 + rb), nx, 0, nz);
       if (open) { const o = g * 0.07, a = foot(u0), b = foot(u1); cop2.quadO(P(u0, g * h0 + o, a), P(u1, g * h1 + o, b), P(u1, g * h1 + o, b + 0.55), P(u0, g * h0 + o, a + 0.55), nx, 0, nz); }
     }
     if (s.open ? open : Math.abs((u0 + u1) / 2) < l / 2) und.quadO(P(u0, -h0, foot(u0)), P(u1, -h1, foot(u1)), P(u1, h1, foot(u1)), P(u0, h0, foot(u0)), 0, -1, 0);
@@ -3825,7 +3826,7 @@ function buildLamps() {
   const pair = [[...gateP(0, -6), 34], [BRIDGE_SPEC[1].x, BRIDGE_SPEC[1].z, 34]], doubled = (x, z) => pair.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
   for (const r of D.r) {
     const inside = inCampus(r.p[0][0], r.p[0][1]) || inCampus(r.p[r.p.length - 1][0], r.p[r.p.length - 1][1]);
-    if (!inside && !['primary', 'secondary', 'tertiary'].includes(r.t)) continue;
+    if (r.noLamps || !inside && !['primary', 'secondary', 'tertiary'].includes(r.t)) continue;
     const w = roadW(r), line = offsetLine(r.p, w / 2 + 0.9), cum = cumLen(line), sp = inside ? 28 : 36;
     for (let s = 10; s < cum[cum.length - 1]; s += sp) { const q = sampleAt(line, cum, s); if (q.x < REG.x0 || q.x > REG.x1 || q.z < REG.z0 || q.z > REG.z1 || inWater(q.x, q.z)) continue; poles.push([q.x, q.z, Math.atan2(q.dz, -q.dx), inside ? 6.5 : 10, inside && doubled(q.x, q.z)]); } // the arm reaches over the carriageway
   }
@@ -4891,12 +4892,14 @@ function buildBuildings() {
   }
 }
 function separateCoplanar() {
+  const still = Object.keys(BUFS).map((k) => /^bridge/.test(k)); // a curved deck lies above everything; lifting one of its strips would open a slit
   const bufs = Object.values(BUFS), first = new Map(), clash = new Set();
   const keyOf = (B, o) => {
     const nx = B.n[o], ny = B.n[o + 1], nz = B.n[o + 2], d = nx * B.p[o] + ny * B.p[o + 1] + nz * B.p[o + 2];
     return ((Math.round(nx * 40) + 40) * 81 + Math.round(ny * 40) + 40) * 81 + Math.round(nz * 40) + 40 + 531441 * (Math.round(d * 40) + 400000);
   };
   bufs.forEach((B, bi) => {
+    if (still[bi]) return;
     for (let i = 0, o = 0; o < B.p.length; i++, o += 9) {
       const k = keyOf(B, o), sub = bi * 100000 + B.o[i] + 1, f = first.get(k);
       if (f === undefined) first.set(k, sub); else if (f !== sub) clash.add(k);
@@ -4907,6 +4910,7 @@ function separateCoplanar() {
     const P = B.p;
     for (let i = 0, o = 0; o < P.length; i++, o += 9) {
       if (B.n[o + 1] > 0.99 && Math.abs(P[o + 1]) < 0.05 && Math.abs(P[o + 4]) < 0.05 && Math.abs(P[o + 7]) < 0.05) { P[o + 1] += 0.05; P[o + 4] += 0.05; P[o + 7] += 0.05; continue; }
+      if (still[bi]) continue;
       const k = keyOf(B, o); if (!clash.has(k)) continue;
       let g = groups.get(k); if (!g) groups.set(k, g = new Map());
       const sub = bi * 100000 + B.o[i] + 1; let e = g.get(sub); if (!e) g.set(sub, e = { area: 0, tris: [] });
