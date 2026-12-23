@@ -295,6 +295,7 @@ function offlineShellResponse() {
         const list = document.getElementById("schedule-list");
         const LAST_CACHE_BASE = "cpu-schedule-last-cache-key-v1";
         const LAST_STATE_BASE = "cpu-schedule-last-state-v1";
+        const CALENDAR_BASE = "cpu-schedule-calendar-v2";
         const CACHE_PREFIX = "cpu-schedule-cache-v3:";
         const DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
@@ -366,6 +367,27 @@ function offlineShellResponse() {
             }
           }
           return null;
+        }
+
+        function mondayOf(ymd) {
+          const date = new Date(ymd + "T00:00:00Z");
+          date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+          return date.toISOString().slice(0, 10);
+        }
+
+        function isWeekday(ymd) {
+          return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(ymd) && new Date(ymd + "T00:00:00Z").getUTCDay() !== 0;
+        }
+
+        // 上次看的周次只在当天有效，隔天按缓存的校历显示今天所在的周。
+        function selectedWeek(candidate, state, data) {
+          const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+          const saved = Number((state && state.week) || data.currentWeek || 0);
+          if ((state && state.day === today) || !candidate.lastKey) return saved;
+          const cached = readJson(candidate.lastKey.replace(LAST_CACHE_BASE, CALENDAR_BASE) + ":" + encodeURIComponent(data.currentSemester || "current"));
+          const weeks = (cached && cached.data && cached.data.weeks) || [];
+          const current = weeks.find((item) => (item.days || []).some((day) => isWeekday(day) && mondayOf(day) === mondayOf(today)));
+          return Number(current && current.week) || saved;
         }
 
         function courseMatchesWeek(course, week) {
@@ -442,7 +464,7 @@ function offlineShellResponse() {
 
         const data = candidate.envelope.data || {};
         const state = readLastState(candidate);
-        const week = Number((state && state.week) || data.currentWeek || 0);
+        const week = selectedWeek(candidate, state, data);
         const semester = (state && state.semester) || data.currentSemester || "";
         title.textContent = semester ? semester + " · 离线课表" : "离线课表";
         summary.textContent = "第 " + (week || data.currentWeek || "--") + " 周 · 本地缓存 " + formatTime(candidate.envelope.savedAt);

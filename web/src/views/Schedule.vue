@@ -1360,6 +1360,7 @@ import { useSharedSchedules } from "@/views/schedule/useSharedSchedules";
 import {
   buildScheduleCacheKey,
   clearSemesterScheduleCache,
+  isLastStateFromToday,
   isStale,
   readCache,
   readLatestScheduleCache,
@@ -1388,6 +1389,7 @@ import {
   buildGraduateFallbackCalendar,
   dayOfWeek,
   extendScheduleWeeksToCalendar,
+  findCurrentWeekView,
   formatCacheTime,
   hydrateCalendar,
   normalizeCalendarWeekDays,
@@ -1535,6 +1537,9 @@ const sharingDialogOpen = ref(false);
 watch(() => auth.user?.id, (id) => sharing.adoptAccount(id), { immediate: true });
 const widgetCurrentWeekIntentPending = ref(false);
 let scheduleMounted = false;
+/** 隔天打开但本机校历里找不到今天，等连上教务后再回到本周。 */
+let currentWeekPending = false;
+let lastVisibleDay = todayKey();
 let widgetCurrentCalendarPromise: Promise<void> | null = null;
 
 function refreshWidgetCurrentCalendar() {
@@ -2390,13 +2395,14 @@ onMounted(() => {
   document.addEventListener("visibilitychange", tickNow);
 
   // 缓存恢复必须发生在图片、会话和网络工作之前，保证课表首帧不被任何异步步骤阻塞。
-  restoreLastState();
+  const currentWeekReady = restoreLastState();
+  document.addEventListener("visibilitychange", returnToCurrentWeekOnNewDay);
   if (widgetCurrentWeekIntentPending.value && scheduleStorageScope() !== "graduate") {
     restoreCachedCalendar("");
   } else {
     restoreCachedCalendar();
   }
-  restoreLastScheduleCache();
+  if (!currentWeekReady || !applyScheduleCache(availableScheduleCacheKey())) restoreLastScheduleCache();
   applyWidgetCurrentWeekIntent();
   loadScheduleEdits();
   void restoreScheduleBackground();
@@ -2439,6 +2445,7 @@ onMounted(() => {
         } else if (widgetCurrentWeekIntentPending.value) {
           await refreshWidgetCurrentCalendar();
         } else {
+          if (currentWeekPending) await returnToCurrentWeek();
           await Promise.all([
             loadCalendar(),
             loadSchedule(false, background),
@@ -2458,6 +2465,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   document.removeEventListener("visibilitychange", syncAgendaWhenVisible);
+  document.removeEventListener("visibilitychange", returnToCurrentWeekOnNewDay);
   couple.stop();
   if (androidWidgetSyncTimer) window.clearTimeout(androidWidgetSyncTimer);
   androidWidgetSyncTimer = 0;
@@ -4036,15 +4044,68 @@ function restoreCachedCalendar(sem = semester.value || parsed.value?.currentSeme
   return true;
 }
 
+/** 恢复上次的视图。隔天打开时改为停在本周，此时返回 true。 */
 function restoreLastState() {
   const state = readStoredLastState(lastStateCacheKey());
-  if (!state) return;
-  if (scheduleStorageScope() !== "graduate") {
+  if (!state) return false;
+  viewMode.value = (state.viewMode as string) === "month" ? "month" : resolveScheduleViewMode(state.viewMode);
+  const graduate = scheduleStorageScope() === "graduate";
+  if (!isLastStateFromToday(state)) {
+    // 研究生课表本来就按今天选周，星期保持今天即可。
+    if (graduate) return false;
+    const current = findCurrentWeekView([
+      readCache<CalendarResult>(calendarCacheKey(""))?.data,
+      readCache<CalendarResult>(calendarCacheKey(state.semester))?.data,
+    ]);
+    // 本周在另一个学期、本机又没有那份课表时，先显示上次的，连上教务后再切过去。
+    if (current && (current.semester === state.semester
+      || readCache<ScheduleResult>(availableScheduleCacheKey(current.semester, current.week)))) {
+      semester.value = current.semester || state.semester;
+      week.value = current.week;
+      return true;
+    }
+    currentWeekPending = true;
+  }
+  if (!graduate) {
     if (state.semester) semester.value = state.semester;
     if (state.week) week.value = state.week;
   }
   if (state.activeDay >= 1 && state.activeDay <= 7) activeDay.value = state.activeDay;
-  viewMode.value = (state.viewMode as string) === "month" ? "month" : resolveScheduleViewMode(state.viewMode);
+  return false;
+}
+
+/** 回到今天所在的学期、周和星期；放假时今天不在任何一周里，页面保持不动。 */
+async function returnToCurrentWeek() {
+  currentWeekPending = false;
+  const graduate = scheduleStorageScope() === "graduate";
+  let current = findCurrentWeekView(graduate
+    ? [calendar.value]
+    : [calendar.value, readCache<CalendarResult>(calendarCacheKey(""))?.data]);
+  if (!current && !graduate && !offlineMode.value) {
+    const shown = `${semester.value}:${week.value}`;
+    await loadCalendar("");
+    if (disposed) return;
+    // 等的时候自己翻了周或换了学期，就不再动。
+    if (`${semester.value}:${week.value}` === shown) current = findCurrentWeekView([calendar.value]);
+    if (!current) {
+      await loadCalendar();
+      return;
+    }
+  }
+  if (!current) return;
+  if (current.semester && calendar.value?.currentSemester !== current.semester) restoreCachedCalendar("");
+  await jumpToScheduleWeek(Number(current.week), current.semester || semester.value);
+  if (viewMode.value === "month") selectMonthDate(todayKey(), true);
+}
+
+/** 页面一直没关、隔天才切回来，也算重新打开；正在编辑时不打断。 */
+function returnToCurrentWeekOnNewDay() {
+  const today = todayKey();
+  const changed = lastVisibleDay !== today;
+  lastVisibleDay = today;
+  if (document.visibilityState !== "visible" || !changed || !parsed.value) return;
+  if (editDialogOpen.value || agendaEditorOpen.value || courseEditBusy.value) return;
+  void returnToCurrentWeek().catch(() => undefined);
 }
 
 function saveLastState() {

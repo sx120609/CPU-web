@@ -393,6 +393,7 @@ import {
 import {
   buildScheduleCacheKey,
   clearSemesterScheduleCache,
+  isLastStateFromToday,
   isStale,
   JWXT_PANE_LAST_STATE_CACHE_BASE,
   readCache,
@@ -410,6 +411,7 @@ import {
   calendarWeekForNumber,
   dayOfWeek,
   extendScheduleWeeksToCalendar,
+  findCurrentWeekView,
   formatCacheTime,
   hydrateCalendar,
   normalizeCalendarWeekDays,
@@ -576,6 +578,7 @@ const staticWeekAnimationClass = ref<"" | "week-slide-in-next" | "week-slide-in-
 let staticWeekAnimationTimer = 0;
 let scheduleLoadSeq = 0;
 let foregroundScheduleLoadSeq = 0;
+let lastVisibleDay = todayKey();
 let disposed = false;
 const activePageScrollKey = computed(() => (
   viewMode.value === "week"
@@ -635,9 +638,10 @@ onMounted(async () => {
   window.addEventListener("storage", syncScheduleTheme);
   window.visualViewport?.addEventListener("resize", updateViewportHeight);
   window.visualViewport?.addEventListener("scroll", updateViewportHeight);
-  restoreLastState();
+  document.addEventListener("visibilitychange", returnToCurrentWeekOnNewDay);
+  const currentWeekPending = restoreLastState();
   restoreCachedCalendar();
-  if (!parsed.value) restoreLastScheduleCache();
+  if (!parsed.value && !(week.value && restoreScheduleCache())) restoreLastScheduleCache();
   if (!semester.value && parsed.value?.currentSemester) semester.value = parsed.value.currentSemester;
   if (!week.value) {
     if (isGraduateSource.value) {
@@ -648,7 +652,8 @@ onMounted(async () => {
     }
   }
   loadScheduleEdits();
-  await loadCalendar();
+  if (currentWeekPending) await selectCurrentWeek();
+  else await loadCalendar();
   if (disposed) return;
   if (parsed.value && (selectedScheduleDiffers(parsed.value) || (!isGraduateSource.value && parsed.value.scope !== "semester"))) {
     await loadSchedule(false);
@@ -658,6 +663,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", returnToCurrentWeekOnNewDay);
   disposed = true;
   semesterLoader.clear();
   scheduleLoadSeq += 1;
@@ -2081,15 +2087,54 @@ function restoreCachedCalendar(sem = semester.value || parsed.value?.currentSeme
   return true;
 }
 
+/** 恢复上次的视图，隔天打开时改为停在本周。本机校历里找不到今天时返回 true，等取到校历再选周。 */
 function restoreLastState() {
   const state = readStoredLastState(lastStateCacheKey());
-  if (!state) return;
-  if (props.source !== "graduate") {
+  if (!state) return false;
+  viewMode.value = resolveScheduleViewMode(state.viewMode);
+  const graduate = props.source === "graduate";
+  const expired = !isLastStateFromToday(state);
+  if (expired) {
+    // 研究生课表本来就按今天选周，星期保持今天即可。
+    if (graduate) return false;
+    const current = findCurrentWeekView([readCache<CalendarResult>(calendarCacheKey(state.semester))?.data]);
+    if (current) {
+      semester.value = current.semester || state.semester;
+      week.value = current.week;
+      return false;
+    }
+  }
+  if (!graduate) {
     if (state.semester) semester.value = state.semester;
     if (state.week) week.value = state.week;
   }
   if (state.activeDay >= 1 && state.activeDay <= 7) activeDay.value = state.activeDay;
-  viewMode.value = resolveScheduleViewMode(state.viewMode);
+  return expired;
+}
+
+/** 页面一直没关、隔天才切回来，也算重新打开；正在编辑时不打断。 */
+function returnToCurrentWeekOnNewDay() {
+  const today = todayKey();
+  const changed = lastVisibleDay !== today;
+  lastVisibleDay = today;
+  if (document.visibilityState !== "visible" || !changed || !parsed.value || editDialogOpen.value) return;
+  if (findCurrentWeekView([calendar.value])) void jumpToCurrentWeek().catch(() => undefined);
+}
+
+/** 取当前学期的校历并选中本周；放假或期间自己翻了周时保持不动。 */
+async function selectCurrentWeek() {
+  const shown = `${semester.value}:${week.value}`;
+  await loadCalendar("");
+  if (disposed) return;
+  const current = `${semester.value}:${week.value}` === shown ? findCurrentWeekView([calendar.value]) : null;
+  if (!current) {
+    await loadCalendar();
+    return;
+  }
+  if (current.semester) semester.value = current.semester;
+  week.value = current.week;
+  activeDay.value = dayOfWeek();
+  saveLastState();
 }
 
 function saveLastState() {
