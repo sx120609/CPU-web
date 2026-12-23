@@ -10,7 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { NATATORIUM, DORM_LETTER, DORM_GROUP_INFO, dormSummary, buildingListMeta, buildingFacts, geometrySource } from './placeMetadata.js';
 import { ACTIVITY_CENTER, GRADUATE_PHASE_FIVE } from './constructionSites.js';
-import { RESEARCH_CENTERS, RESEARCH_INFO, CHEMISTRY_COURT, RESEARCH_TEMPORARY_FOOTPRINT, researchBuildings, correctResearchRoads } from './researchCenters.js';
+import { RESEARCH_CENTERS, RESEARCH_INFO, CHEMISTRY_COURT, CHEMISTRY_ROOF, RESEARCH_TEMPORARY_FOOTPRINT, researchBuildings, researchGroundTrace, correctResearchRoads } from './researchCenters.js';
 import { PEDESTRIAN_RADIUS, PEDESTRIAN_WANDER, pointSegmentDistance, segmentDistance, clearRouteSpans } from './pedestrianRoutes.js';
 import { GRADUATE_RESIDENCE, graduateVolumes } from './graduateResidences.js';
 import { sportsPitches, courtFrame, sportsPlaces, SPORTS_SOURCE } from './sportsGrounds.js';
@@ -20,6 +20,9 @@ import { SAFETY_CENTER_PASSAGE, annotateCoveredAccess, splitCoveredGround, groun
 import { createCoaster, STATION_FOOTPRINT } from './coasterScene.js';
 import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
 import { applyCorrections, seedOf } from './corrections/index.js';
+import { createRoofKit } from './roofKit.js';
+import { createRibbonWall } from './ribbonWall.js';
+import { lampParts, lampHeads } from './streetLamps.js';
 
 export function mountCampus3D(root, opts) {
 let DISPOSED = false, RAF = 0;
@@ -1012,6 +1015,16 @@ const FACADE_NIGHT = `#include <emissivemap_fragment>
     fe = smoothstep(vec2(0.012), 0.022 + fw, fe); totalEmissiveRadiance *= fe.x * fe.y * step(faR(vec2(fs, fj)), uLit.x) * mix(vec3(1.0, 0.94, 0.81), vec3(1.0, 0.76, 0.46), step(faR(vec2(fs + 0.5, fj)), uLit.y)); }
 #endif`;
 const FACADE_COMMON = 'varying float vWY; uniform vec3 uLit; float faR(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
+// The same lit rooms on a texture of `rows` storeys whose glass has no relief (ribbonWall.js).
+function roomLights(mat, lit, warm, room, rows) {
+  const uLit = { value: new THREE.Vector3(lit, warm, room) }, night = FACADE_NIGHT.replaceAll('4.0', rows.toFixed(1));
+  mat.customProgramCacheKey = () => 'rooms' + rows;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLit = uLit;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FACADE_COMMON.replace('varying float vWY; ', '')).replace('#include <emissivemap_fragment>', night);
+  };
+  return mat;
+}
 const FOOT_SHADE = 'diffuseColor.rgb *= mix(0.82, 1.0, smoothstep(0.0, 2.0, vWY));';
 function facadeLook(mat, hTex, f) {
   const N1 = String.fromCharCode(10), lit = { value: new THREE.Vector3(f.lit, f.warm ?? 0.35, f.room ?? (f.bw < 2 ? 4 : 2)) };
@@ -1199,9 +1212,14 @@ class GB {
 const BUFS = {};
 const buf = (k) => (BUFS[k] ||= new GB());
 let OWNER = -1;
-function addParapet(key, poly, y, h, t = 0.32) {
+let ROOF = null, ribbonWall = null; // roofKit.js and ribbonWall.js, set up below correctionKit
+function addParapet(key, poly, y, h, t = 0.4) {
   const inner = insetPoly(poly, t);
-  addWalls(key, poly, y, y + h); addWalls(key, inner, y, y + h, undefined, true); addCap(key, poly, y + h, false, [inner]);
+  addWalls(key, poly, y, y + h); addWalls(key, inner, y, y + h, undefined, true);
+  // a coping that stands out a little draws the edge of the roof
+  if (!ROOF || ROOF.low || OWNER < 0 || h < 0.6 || t < 0.25 || poly.length > 40) { addCap(key, poly, y + h, false, [inner]); return; }
+  const lip = insetPoly(poly, -0.07);
+  addWalls(key, lip, y + h - 0.1, y + h); addCap(key, lip, y + h - 0.1, true, [poly]); addCap(key, lip, y + h, false, [inner]);
 }
 function addHipRoof(key, poly, y, rise, inset, eave = 0.6) {
   const area = Math.abs(pArea(poly)); let inn = insetPoly(poly, inset);
@@ -1236,8 +1254,9 @@ function addSlopedPrism(key, poly, y0, hf, capKey) {
 const WSEG = [], WCAPS = [], WCYL = [];
 // Run a builder for its side effects on the random stream and the planting lists only: everything it adds is taken back.
 let DRY = false;
+const LAMPS_SET = []; // street lamps placed by hand: [x, z, yaw, height, double, foot]
 function dryRun(fn) {
-  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES], sizes = lists.map((l) => l.length);
+  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES, LAMPS_SET, ...(ROOF ? [ROOF.LIST] : [])], sizes = lists.map((l) => l.length);
   const bufs = new Map(Object.entries(BUFS).map(([k, B]) => [k, [B.p.length, B.n.length, B.u.length, B.o.length]]));
   DRY = true;
   try { return fn(); } finally {
@@ -1328,6 +1347,7 @@ function addFaces(b, keys, y0, y1, o = {}) {
   }
 }
 function addCap(key, poly, y, down = false, holes = []) {
+  let frame = null; if (ROOF && !down) [key, frame] = ROOF.skin(key, poly);
   const B = buf(key); B.cur = OWNER;
   if (!down && y <= 14 && !/^(glass:roof|paint)/.test(key)) WCAPS.push({ p: poly, h: holes, y });
   const v2 = poly.map((q) => new THREE.Vector2(q[0], q[1]));
@@ -1336,7 +1356,7 @@ function addCap(key, poly, y, down = false, holes = []) {
   const all = poly.concat(...holes);
   for (const [i, j, k] of tris) {
     const A = all[i], Bp = all[j], C = all[k];
-    const P = (q) => [q[0], y, q[1], q[0] / 8, q[1] / 8];
+    const P = frame ? (q) => [q[0], y, q[1], ...frame(q)] : (q) => [q[0], y, q[1], q[0] / 8, q[1] / 8];
     const cy = (Bp[1] - A[1]) * (C[0] - A[0]) - (Bp[0] - A[0]) * (C[1] - A[1]);
     if ((cy > 0) !== down) B.tri(P(A), P(Bp), P(C)); else B.tri(P(A), P(C), P(Bp));
   }
@@ -1860,16 +1880,8 @@ function buildXueyuan(b) {
   }
   b.h = H + 1.3; b.area = XY.labs.reduce((a, q) => a + Math.abs(pArea(q.p)), 0) + XY.pods.reduce((a, q) => a + Math.abs(pArea(q)), 0);
 }
-function roofClutter(p, y, n) {
-  const ob = obb(p); if (ob.L < 14 || ob.W < 8) return;
-  const k = Math.max(1, Math.min(Math.ceil(n / 3), Math.floor(ob.L / 16)));
-  const at = (u, v) => [ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v];
-  { const [x, z] = at(-ob.L * 0.32, 0); if (pip(x, z, p)) addBox('equip', x, y, z, 5, Math.min(5, ob.W * 0.4), 2.8, ob.ang, 'roof:mid'); }
-  for (let i = 0; i < k; i++) {
-    const [x, z] = at(-ob.L * 0.12 + (k > 1 ? ob.L * 0.38 * i / (k - 1) : ob.L * 0.15), 0);
-    if (pip(x, z, p)) addBox('equip', x, y, z, 3.4, Math.min(2.4, ob.W * 0.25), 1.5, ob.ang, 'equip');
-  }
-}
+// Plant by the kind of building that is being raised; see roofKit.js.
+function roofClutter(p, y, n, opt) { ROOF(p, y, opt); }
 function buildGeneric(b, idx) {
   if (/教学楼[A-E]/.test(b.name)) { buildAcademic(b); return; }
   if (b.parts) { b.h = Math.max(...b.parts.map((p) => { const bar = outlineBuilding({ ...b, p, parts: undefined }); buildGeneric(bar); return bar.h; })); return; }
@@ -1899,29 +1911,18 @@ function buildGeneric(b, idx) {
     for (const u of [-6.5, 6.5]) addCyl('metal', e.mx + e.dx * u + e.nx * 3.8, 0, e.mz + e.dz * u + e.nz * 3.8, 0.18, 4.6, 8);
   }
 }
+// White ribbons over a closed ground floor (t24 and the school's photographs of March 2026). Floor count and, for the
+// clinical centre, the height are published; the split into panels and glass is read off the pictures.
 function buildResearchCenter(b) {
-  const p = b.p, floors = b.cls.fl, parapet = 0.8;
-  const top = b.cls.h ? b.cls.h - parapet : floors * b.cls.fh;
-  const fh = top / floors, band = Math.min(1.1, fh * 0.24);
-  // The school photos show continuous blue glazing and broad white horizontal
-  // panels. The facade bay spacing remains an estimate, not a measured elevation.
-  addWalls('museumGlass', p, 0, top);
-  const frame = insetPoly(p, -0.12);
-  addWalls('trim:white', frame, 0, 0.85);
-  for (let floor = 1; floor <= floors; floor++) {
-    const y = floor * fh;
-    addWalls('trim:white', frame, y - band, y);
-    for (let i = 0; i < p.length; i++) {
-      const e = edgeOutward(p, i), a = Math.atan2(e.dz, e.dx);
-      for (let d = 1.2; d < e.len; d += 2.4) addBox('trim:grey', e.a[0] + e.dx*d + e.nx*0.04, y-fh, e.a[1] + e.dz*d + e.nz*0.04, 0.07, 0.12, fh-band, a);
-    }
-  }
-  addCap('roof:light', p, top); addParapet('trim:white', p, top, parapet, 0.35);
+  const clinical = b.extra.researchId === 'clinical', band = clinical ? 3.15 : 2.4, fh = b.cls.h ? (b.cls.h - band) / b.cls.fl : b.cls.fh, roof = fh * b.cls.fl;
+  const w = ribbonWall(b.p, 0, b.cls.fl, { closed: true, round: clinical ? 0 : 3.5, fh, sill: 1.15, head: clinical ? 0.85 : 1, band, finDrop: 0.32, ground: 'solid', panel: '#f6f6f3', bw: 1.1, transom: 0.3, mull: '#2f373c',
+    glass: clinical ? ['#2f5659', '#7fa9a8'] : ['#22364a', '#55788e'], lit: 0.34 });
+  addCap(ROOF.skinKey('roof:slab'), w.line, roof); ROOF(w.line, roof, clinical ? {} : { zones: CHEMISTRY_ROOF.map((q, i) => ({ p: researchGroundTrace(RESEARCH_CENTERS.chemistry, q), ...(i ? {} : { arms: 4.6, armSides: [-1], stairs: 0 }) })) });
   if (b.extra.researchId === 'chemistry') {
     NO_TREE.push(CHEMISTRY_COURT);
     addCap('garden', CHEMISTRY_COURT, 0.04);
   }
-  b.h = top + parapet;
+  b.h = w.top;
 }
 function buildCoveredLab(b) {
   const h=b.h,clearance=b.coveredPassage.modelClearance,key='f:'+b.cls.st;
@@ -2525,12 +2526,19 @@ const STEP_SURF = [];
 const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox, pArea, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, insetPoly, clamp,
     block: (b, q) => buildGeneric(outlineBuilding({ ...b, raise: undefined, parts: undefined, ...q, cls: { ...b.cls, ...q.cls } })), // one volume of a composed building
     facade, addFaces, facadeLine, framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
+    // roofs, ribbon walls and lamps: roofKit.js, ribbonWall.js, buildLamps
+    roofKit: ROOF, ribbonWall, lamp: (x, z, yaw = 0, { h = 6.5, double = false, y = 0 } = {}) => { LAMPS_SET.push([x, z, yaw, h, double, y]); },
     inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
 function buildCorrections() {
   OWNER = -1;
   CORR.build(correctionKit());
   OWNER = -1;
+}
+{
+  const tools = { THREE, MAT, low: QUALITY === 'low', plainMat, mkCanvas, canvasTex, mulberry, seedOf, obb, pip, insetPoly, pArea, addWalls, addCap, addBox, addParapet, recWall, inCoasterWay,
+    owner: () => (OWNER < 0 ? null : BLD[OWNER]), nightMats: NIGHT_MATS, roomLights, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; } };
+  ROOF = createRoofKit(tools); ribbonWall = createRibbonWall(tools);
 }
 function groundAt(x, z) {
   for (const b of BRIDGES) if (pip(x, z, b.p)) return typeof b.y === 'function' ? b.y(x, z) : b.y;
@@ -2655,12 +2663,7 @@ function roadBridge(a, b, s) {
       if (s.rail === 'wall') for (let u = u0 + 3; u < u1 - 2; u += 3) { const [x, y, z] = at(u, railY(u)); addBox('trim:grey', x - uz * g * -0.02, y + 0.12, z + ux * g * -0.02, 0.22, ew + 0.04, hgt - 0.24, ang); }
       if (s.lamps === 'mid') { const [x, y, z] = at(0, railY(0)); addCyl('metal', x, y + hgt, z, 0.08, 4.2, 8, 0.06); addBox('metal', x - uz * g * 0.6, y + hgt + 4.1, z + ux * g * 0.6, 1.3, 0.22, 0.12, ang + Math.PI / 2); addBox('lamp', x - uz * g * 1.1, y + hgt + 3.98, z + ux * g * 1.1, 0.5, 0.3, 0.12, ang + Math.PI / 2); }
     }
-    if (s.lamps === 'poles') for (const u of [-l / 4, l / 4]) {
-      const [x, y, z] = at(u, railY(u));
-      addCyl('dark', x, y, z, 0.1, 6.5, 8, 0.07);
-      addBeam('dark', [x, y + 6.4, z], [x - uz * g * 1.4, y + 6.55, z + ux * g * 1.4], 0.08);
-      addBox('lamp', x - uz * g * 1.5, y + 6.35, z + ux * g * 1.5, 0.7, 0.32, 0.14, ang);
-    }
+    if (s.lamps === 'poles') for (const u of [-l / 4, l / 4]) { const [x, y, z] = at(u, railY(u)); LAMPS_SET.push([x, z, Math.atan2(-uz * g, ux * g), 6.5, true, y]); }
   }
   const foot = rectPoly(mx, mz, Lt, s.W + 2 * (s.flare || 0), ang);
   BRIDGES.push({ p: foot, y: (x, z) => { const u = (x - mx) * ux + (z - mz) * uz, v = -(x - mx) * uz + (z - mz) * ux; return top(u) + (sw && Math.abs(v) > s.W / 2 - sw ? kerb : 0); } });
@@ -3796,48 +3799,40 @@ function buildCurbs() {
   }
 }
 function buildLamps() {
-  const poles = [], heads = [];
+  const poles = [];
+  // Lamps with a second, lower arm over the footway stand at the main gate (r08) and by the middle bridge (r38).
+  const pair = [[...gateP(0, -6), 34], [BRIDGE_SPEC[1].x, BRIDGE_SPEC[1].z, 34]], doubled = (x, z) => pair.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
   for (const r of D.r) {
     const inside = inCampus(r.p[0][0], r.p[0][1]) || inCampus(r.p[r.p.length - 1][0], r.p[r.p.length - 1][1]);
     if (!inside && !['primary', 'secondary', 'tertiary'].includes(r.t)) continue;
     const w = roadW(r), line = offsetLine(r.p, w / 2 + 0.9), cum = cumLen(line), sp = inside ? 28 : 36;
-    for (let s = 10; s < cum[cum.length - 1]; s += sp) { const q = sampleAt(line, cum, s); if (q.x < REG.x0 || q.x > REG.x1 || q.z < REG.z0 || q.z > REG.z1 || inWater(q.x, q.z)) continue; poles.push([q.x, q.z, Math.atan2(-q.dx, q.dz), inside ? 6.5 : 10]); }
+    for (let s = 10; s < cum[cum.length - 1]; s += sp) { const q = sampleAt(line, cum, s); if (q.x < REG.x0 || q.x > REG.x1 || q.z < REG.z0 || q.z > REG.z1 || inWater(q.x, q.z)) continue; poles.push([q.x, q.z, Math.atan2(q.dz, -q.dx), inside ? 6.5 : 10, inside && doubled(q.x, q.z)]); } // the arm reaches over the carriageway
   }
   for (const r of D.pa) {
     if (!inCampus(r.p[0][0], r.p[0][1])) continue;
     const line = offsetLine(r.p, 2), cum = cumLen(line);
     for (let s = 8; s < cum[cum.length - 1]; s += 24) { const q = sampleAt(line, cum, s); if (!inWater(q.x, q.z) && !blocked(q.x, q.z)) poles.push([q.x, q.z, 0, 3.4]); }
   }
-  for (let i = poles.length; i--;) if (inCoasterWay(poles[i][0], poles[i][1], poles[i][3] + 0.8, 3)) poles.splice(i, 1);
+  // At junctions the offset line of one road runs across another, and some lines pass through later buildings: no lamp there.
+  const ways = new Grid(24); D.r.forEach((r) => { for (let i = 0; i < r.p.length - 1; i++) { const q = [...r.p[i], ...r.p[i + 1]], h = roadW(r) / 2; ways.add([q, h], [Math.min(q[0], q[2]) - h, Math.min(q[1], q[3]) - h, Math.max(q[0], q[2]) + h, Math.max(q[1], q[3]) + h]); } });
+  const misplaced = ([x, z]) => ways.at(x, z).some(([q, h]) => segDist(x, z, q) < h - 0.1) || BLD.some((b) => x > b.bb[0] && x < b.bb[2] && z > b.bb[1] && z < b.bb[3] && solidFootprints(b).some((p) => pip(x, z, p)));
+  for (let i = poles.length; i--;) if (misplaced(poles[i])) poles.splice(i, 1);
+  poles.push(...LAMPS_SET);
+  for (let i = poles.length; i--;) if (inCoasterWay(poles[i][0], poles[i][1], poles[i][3] + 0.8, 3.4)) poles.splice(i, 1);
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
-  const lampParts = (h) => {
-    const pole = [], head = [], at = (g, x, y, z) => { g.translate(x, y, z); return g; };
-    if (h > 5) {
-      pole.push([at(new THREE.BoxGeometry(0.34, 0.5, 0.34), 0, 0.25, 0), 1]);
-      pole.push([at(new THREE.CylinderGeometry(0.055, 0.1, h, 8, 1, true), 0, h / 2, 0), 1]);
-      pole.push([at(new THREE.SphereGeometry(0.07, 6, 3), 0, h, 0), 1]);
-      const arm = new THREE.CylinderGeometry(0.035, 0.045, 1.25, 6, 1, true); arm.rotateX(Math.PI / 2 - 0.12); arm.translate(0, h + 0.02, 0.6); pole.push([arm, 1]);
-      pole.push([at(new THREE.BoxGeometry(0.34, 0.14, 0.8), 0, h + 0.1, 1.32), 1]);
-      head.push([at(new THREE.BoxGeometry(0.27, 0.04, 0.66), 0, h + 0.015, 1.32), 1]);
-    } else {
-      pole.push([at(new THREE.CylinderGeometry(0.14, 0.17, 0.35, 8), 0, 0.175, 0), 1]);
-      pole.push([at(new THREE.CylinderGeometry(0.045, 0.06, h, 6, 1, true), 0, h / 2, 0), 1]);
-      pole.push([at(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 8), 0, h + 0.02, 0), 1]);
-      head.push([at(new THREE.CylinderGeometry(0.15, 0.12, 0.42, 8), 0, h + 0.25, 0), 1]);
-      pole.push([at(new THREE.CylinderGeometry(0.03, 0.2, 0.14, 8, 1, true), 0, h + 0.53, 0), 1]);
-    }
-    return { pole: mergeColored(pole), head: mergeColored(head) };
-  };
-  const byH = new Map(); poles.forEach((q) => { if (!byH.has(q[3])) byH.set(q[3], []); byH.get(q[3]).push(q); });
-  for (const [h, list] of byH) {
-    const g = lampParts(h), pm = new THREE.InstancedMesh(g.pole, MAT.metal, list.length), hm = new THREE.InstancedMesh(g.head, MAT.lamp, list.length);
-    list.forEach(([x, z, a], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, 0, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); });
+  const byKind = new Map(), glow = [];
+  for (const q of poles) { const k = q[3] + (q[4] ? 'd' : ''); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(q); }
+  MAT.lampPole = plainMat('#e6e8e8', { roughness: 0.5 });
+  for (const list of byKind.values()) {
+    const h = list[0][3], double = !!list[0][4], g = lampParts(THREE, h, { double, low: QUALITY === 'low' }), at = lampHeads(h, double);
+    const pm = new THREE.InstancedMesh(mergeColored(g.pole), h > 5 ? MAT.lampPole : MAT.metal, list.length), hm = new THREE.InstancedMesh(mergeColored(g.head), MAT.lamp, list.length);
+    list.forEach(([x, z, a, , , foot = 0], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, foot, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); for (const [y, o] of at) glow.push(x + Math.sin(a) * o, foot + y, z + Math.cos(a) * o); });
     pm.castShadow = h > 5; pm.layers.set(1); hm.layers.set(1); scene.add(pm, hm);
     for (const c of [...chunkify(pm, h > 5 ? 900 : 380, 600), ...chunkify(hm, h > 5 ? 900 : 380, 600)]) NO_AO.push(c);
   }
   const gc = mkCanvas(64, 64), gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,230,180,1)'); gr.addColorStop(0.25, 'rgba(255,200,130,.5)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
-  const gp = new Float32Array(poles.length * 3); poles.forEach(([x, z, a, h], i) => { const o = h > 5 ? 1.32 : 0; gp[i * 3] = x + Math.sin(a) * o; gp[i * 3 + 1] = h > 5 ? h - 0.1 : h + 0.25; gp[i * 3 + 2] = z + Math.cos(a) * o; });
+  const gp = Float32Array.from(glow);
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3));
   LAMP_GLOW = new THREE.Points(gg, new THREE.PointsMaterial({ map: canvasTex(gc, true, false), size: 9, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: true }));
   // a glow is a halo seen from afar; walking right under a lamp it fades out instead of filling the screen
@@ -4590,7 +4585,7 @@ function applyTime() {
   stars.material.opacity = NIGHT * (season === 'winter' ? 0.25 : 0.9);
   if (LAMP_GLOW) LAMP_GLOW.material.opacity = smooth(0.35, 0.9, NIGHT);
   const rooms = 1 - smooth(-2, 9, el); // people switch their lights on well before it is dark
-  for (const { m, k } of NIGHT_MATS) {const on=m.userData.facade?rooms:NIGHT;m.emissiveIntensity = on * k;if(m.userData.nightMap){const map=on>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
+  for (const { m, k } of NIGHT_MATS) {const on=m.userData.facade||m.userData.rooms?rooms:NIGHT;m.emissiveIntensity = on * k;if(m.userData.nightMap){const map=on>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
   if (waterObj) {
     waterObj.material.uniforms.sunDirection.value.copy(SUN.y > 0 ? SUN : new THREE.Vector3(0.3, 0.4, 0.2).normalize());
     waterObj.material.uniforms.sunColor.value.copy(sunLight.color).multiplyScalar(day * 0.8 * S.sunK + 0.04);
@@ -4948,6 +4943,8 @@ function flushBuffers() {
   // Facade textures are drawn on first use, just above. They used to spend 177856 draws of the shared stream here, in an
   // order that followed the buildings; each now has its own seed and the stream moves on by the old count.
   RAND = RAND + Math.imul(177856, 0x6D2B79F5) | 0;
+  // roof plant: one mesh per district, left out of the lake's reflection and dropped when it is only specks
+  for (const m of ROOF.bake()) { m.castShadow = m.receiveShadow = true; m.layers.set(1); m.userData.maxD = QUALITY === 'low' ? 420 : 900; scene.add(m); CHUNKS.push(m); AO_NEAR.push(m); }
   for (const k of Object.keys(BUFS)) delete BUFS[k]; // the builders' number arrays, a few hundred MB
   scene.add(SIGNS); NO_AO.push(SIGNS);
 }

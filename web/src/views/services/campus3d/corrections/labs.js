@@ -21,6 +21,7 @@ const OUTLINES = {
 // 综合研发楼: a long west bar, a lower dark block at its east end and two wings round a small court.
 const RD_PARTS = [[box(36, 141, -256.5, -237), 6], [box(141, 147, -256.5, -211), 5], [box(147, 187, -251, -236), 5], [box(147, 187, -219, -211), 4], [box(175, 187, -236, -219), 4]];
 function raiseResearch(K, b) {
+  RD_PARTS.forEach(([p], i) => { if (i) K.roofKit.style(p, i === 2 ? { skin: 'roof:membrane', type: 'none' } : { type: 'light', stairs: 0 }); });
   RD_PARTS.forEach(([p, fl], i) => K.block(b, { p, h: fl * 4, name: '', cls: { fl, roof: i === 2 ? 'roof:dark' : 'roof:light', st: 'lab' } }));
   K.addCap('garden', K.insetPoly(box(147, 175, -236, -219), 0.6), 0.03);
   b.h = 24;
@@ -91,26 +92,14 @@ export const labs = {
     } },
   ],
   build(K) {
-    // Plant and lighter or darker strips on the flat roofs.
-    const slab = (key, p, y) => K.addPrism(key, p, y, y + 0.22), at = (ob, u, v) => [ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v];
-    const plant = (name, p, y, n) => {
-      const rnd = K.rnd(name), ob = K.obb(p);
-      for (let k = 0; k < n; k++) {
-        const [x, z] = at(ob, (rnd() - 0.5) * (ob.L - 12), (Math.floor(rnd() * 3) - 1) * ob.W * 0.24);
-        if (K.pip(x, z, K.insetPoly(p, 2))) K.addBox('equip', x, y, z, 1.6 + rnd() * 3.4, 1.2 + rnd() * 1.6, 0.9 + rnd() * 1.2, ob.ang, rnd() < 0.4 ? 'roof:light' : 'equip');
-      }
-    };
-    plant('chemistry', OUTLINES[553656884].p, 24, 34); plant('analysis', OUTLINES[553656885].p, 24, 20); plant('science', OUTLINES[553656886].p, 24, 14);
-    slab('roof:light', [[-413.2, -180.2], [-383, -172], [-387.6, -155.3], [-416.8, -163.5]].map(([x, z]) => [x + (x < -400 ? 1 : 0), z]), 24);
-    for (const id of [553656878, 553656879, 553656880]) {
-      const ob = K.obb(OUTLINES[id].p); for (const s of [-1, 1]) slab('roof:dark', K.rectPoly(...at(ob, s * (ob.L / 2 - 16), 0), 5, ob.W - 5, ob.ang), 24);
-      plant('roof' + id, OUTLINES[id].p, 24, 10);
-    }
-    plant('rd', RD_PARTS[0][0], 24, 26);
-    slab('roof:light', box(135, 176, -332.2, -312.3), 20); slab('roof:mid', box(204.5, 216, -332, -315), 20); plant('training', box(137, 174, -331, -313), 20.2, 16);
+    // Lighter and darker strips on the flat roofs; the plant comes with the buildings (roofKit.js).
+    const slab = (key, p, y) => K.addPrism(K.roofKit.skinKey(key), p, y, y + 0.22), at = (ob, u, v) => [ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v];
+    slab('roof:pale', [[-413.2, -180.2], [-383, -172], [-387.6, -155.3], [-416.8, -163.5]].map(([x, z]) => [x + (x < -400 ? 1 : 0), z]), 24);
+    for (const id of [553656878, 553656879, 553656880]) { const ob = K.obb(OUTLINES[id].p); for (const s of [-1, 1]) slab('roof:membrane', K.rectPoly(...at(ob, s * (ob.L / 2 - 16), 0), 5, ob.W - 5, ob.ang), 24); }
+    slab('roof:pale', box(135, 176, -332.2, -312.3), 20); slab('roof:warm', box(204.5, 216, -332, -315), 20);
     for (let z = -331; z < -317; z += 1.5) K.addBox('stoneWarm', 189.7, 20.5, z, 26, 0.5, 0.25);
-    slab('roof:light', box(-297, -287.5, -458, -425), 8);
-    for (const z of [-452, -434]) K.addBox('equip', -292, 8.2, z, 4, 3, 1.4);
+    slab('roof:pale', box(-297, -287.5, -458, -425), 8);
+    for (const z of [-452, -434]) K.roofKit.place('ahu', -292, 8.22, z);
     slab('trim:white', box(-239.3, -234.5, -324, -309.5), 16.8);
 
     // Covered way from 化学楼 past 分析楼 to 理学楼: two flat canopies, a fan-shaped roof and a curved corridor on posts.

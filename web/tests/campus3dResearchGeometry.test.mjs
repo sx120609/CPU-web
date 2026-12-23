@@ -9,6 +9,7 @@ import * as research from '../src/views/services/campus3d/researchCenters.js';
 import * as graduate from '../src/views/services/campus3d/graduateResidences.js';
 import * as access from '../src/views/services/campus3d/coveredAccess.js';
 import * as corrections from '../src/views/services/campus3d/corrections/index.js';
+import { roofTools } from './helpers/campus3dRoofs.mjs';
 
 const base = new URL('../src/views/services/campus3d/', import.meta.url);
 const app = readFileSync(new URL('app.js', base), 'utf8');
@@ -17,10 +18,11 @@ const outer = JSON.parse(readFileSync(new URL('osm-outer.json', base), 'utf8'));
 const slice = (a, b) => app.slice(app.indexOf(a), app.indexOf(b));
 const ctx = vm.createContext({
   THREE, NATATORIUM, DORM_GROUP_INFO, ACTIVITY_CENTER, GRADUATE_PHASE_FIVE, ...research, ...access,...corrections,...graduate,
-  opts: { data, outer }, root: { querySelector() {} }, matchMedia: () => ({ matches: false }), navigator: { hardwareConcurrency: 8 }, NO_TREE: [],
+  opts: { data, outer }, root: { querySelector() {} }, matchMedia: () => ({ matches: false }), navigator: { hardwareConcurrency: 8 }, NO_TREE: [], roofTools,
 });
 vm.runInContext([
   slice('const D =', 'const stage ='), slice('class GB {', 'function textCanvas('),
+  '[ROOF, ribbonWall] = roofTools({ obb, pip, insetPoly, pArea, addWalls, addCap, addBox, addParapet, recWall, buf });',
   slice('function buildResearchCenter(', '// Main entrance on the face nearest a road.'),
   'const centers = BLD.filter(b => b.extra?.researchId);',
   'for (const b of centers) if (b.cls.special === "researchCenter") buildResearchCenter(b);',
@@ -42,7 +44,7 @@ test('school evidence produces five chemical floors and six clinical floors with
   assert.equal(model.centers.length,3,'the chemical wings are one U-shaped building, not two overlapping guesses');
   assert.equal(chem.cls.fl,5);
   assert.equal(clinical.cls.fl,6);
-  assert.equal(clinical.h,29.85);
+  assert.ok(Math.abs(clinical.h-29.85)<1e-9);
   assert.deepEqual(buildingFacts({},[chem])[0],['层数（学校资料）','地上 5 层 · 地下 1 层']);
   assert.deepEqual(buildingFacts({},[clinical])[1],['建筑高度（项目公告）','29.85 m']);
 });

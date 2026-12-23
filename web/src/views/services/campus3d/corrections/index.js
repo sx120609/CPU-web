@@ -42,6 +42,11 @@
 //               (see facade() in app.js; T.facade when a building is given it as `st`). K.addFaces(b, { long, gable, ground,
 //               top }, y0, y1, { pick, groundH, topH }) gives long sides, ends, ground floor and top storey their own;
 //               K.facadeLine(key, line, y0, y1, { back, hit, abs }) runs a window grid along an open or curved line.
+//               K.ribbonWall(line, y0, floors, opt) builds panel bands and flat window strips on a ring or a curved line and returns
+//               the outline to roof over (ribbonWall.js). K.roofKit(ring, y, { type }) puts plant on a flat roof, K.roofKit.style(ring,
+//               { type, skin }) chooses both before K.block or K.addCap draws that very ring, K.roofKit.skinKey('roof:slab') is a
+//               roof surface by itself (roofKit.js). K.lamp(x, z, yaw, { h, double, y }) sets a street lamp; it leans towards +z at
+//               yaw 0.
 //               Walls, posts and tops collide by themselves. Whole buildings belong in data(): they get picking and labels.
 //   clear       Rings (or { p, only: ['camphor'] }) whose old trees go. Trees standing in changed water, roads, paths,
 //               buildings and hard ground go without being listed, as do hedges, benches, bikes and cars.
