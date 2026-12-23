@@ -3140,8 +3140,9 @@
       "oldRoof": "8 bays; straight 152 m by 29.4 m rectangle, extending toward the track and beyond the observed canopy ends.",
       "newRoof": "15 bays along a 120 m long curved outline, tapering in depth toward both ends; projected silhouette fitted to the saved image.",
       "body": "Replace rectangular base with a tapered curved envelope; retain a solid base, front glazing, central booth, red/blue seating and rear supports.",
-      "elevations": "Model rear/front canopy bases are 17/18.5 m with 1.7 m bay rise; base is 3.2 m, 24 rows use 0.35 m rise and 1.05 m depth. These are illustration parameters chosen for photo proportions, not observed dimensions.",
-      "sourceModule": "web/src/views/services/campus3d/stadiumStand.js",
+      "elevations": "Rebuilt 2026-12-23. Canopy tail/front 16/20 m at the middle, deck 3.7 m, 20 rows with 0.43 m rise and 0.85 m depth, scaled off the school photographs with the 8.07 m bay width as the ruler. Estimates good to about a metre, not observed dimensions.",
+      "rebuild2026": "stadiumScene.js draws the canopy trusses, four seat colours, aisles, doorways, booth, colonnade, goals and floodlights after the school photographs of 2023-06, 2025-11 and 2026-03. The rear of the stand has no photograph and is inferred. Turf, track and lines are drawn by a shader with standard pitch and track dimensions; the real markings were not measured.",
+      "sourceModule": "web/src/views/services/campus3d/stadiumStand.js, web/src/views/services/campus3d/stadiumScene.js",
       "frontApron": "The image shows a paved strip between stand and track; paint the estimated strip instead of leaving procedurally generated grass."
     },
     "verification": {
