@@ -1,15 +1,18 @@
 // Lab groups north and east of the library and the research area west of 学院实验楼, from satellite imagery (December 2026).
 // Outlines and roofs are read off the picture; heights of the low sheds, canopies and wings are estimates.
 
+import { greyBrick, labRow, libPane, slotWall } from './facades-centre.js';
+import { raiseBlockB, finishResearch, researchGround, buildLabRoofs } from './research.js';
+
 const YARD = '#b1ada2', ASPHALT = '#5a5d60', PAVER = '#c9d2c6';
 const box = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const RD = 553656877, TRAINING = 553656876, ECONOMICS = 553656887, STORE = 553656882;
 const SLOPE = Math.atan2(0.956, -0.294); // 博文路 past the lab blocks
 
 const OUTLINES = {
-  553656884: { p: [[-388.5, -222], [-300, -222], [-306.3, -198.5], [-388.5, -198.5]], roof: 'roof:dark' }, // 化学楼
-  553656885: { p: [[-413.3, -181], [-317.7, -155], [-322, -136], [-417.5, -163]], roof: 'roof:dark' }, // 分析楼
-  553656886: { p: [[-429, -124], [-321, -124], [-321, -103], [-433, -103]] }, // 理学楼
+  553656884: { p: [[-388.5, -222], [-300, -222], [-306.3, -198.5], [-388.5, -198.5]], roof: 'roof:dark', raise: (K, b) => raiseLab(K, b, 'chem') }, // 化学楼
+  553656885: { p: [[-413.3, -181], [-317.7, -155], [-322, -136], [-417.5, -163]], roof: 'roof:dark', raise: (K, b) => raiseLab(K, b, 'B') }, // 分析楼
+  553656886: { p: [[-429, -124], [-321, -124], [-321, -103], [-433, -103]], raise: (K, b) => raiseLab(K, b, 'A') }, // 理学楼
   553656878: { p: [[44.5, -205.5], [118, -191], [131.5, -189], [128, -169.5], [41.5, -184.5]], roof: 'roof:light' }, // 药学科学楼
   553656879: { p: [[35.4, -164], [93, -141], [104, -136], [96.6, -118], [27.9, -147]], roof: 'roof:light' }, // 中药科学楼
   553656880: { p: [[16.2, -125], [63, -94.5], [71.3, -90], [62.6, -74.5], [5.5, -111]], roof: 'roof:light' }, // 生命科学楼
@@ -26,19 +29,56 @@ function raiseResearch(K, b) {
   K.addCap('garden', K.insetPoly(box(147, 175, -236, -219), 0.6), 0.03);
   b.h = 24;
 }
-// 经管文楼: the slab, a two-storey front under white slats, and the low curved hall before it.
+// 化学楼, 分析楼, 理学楼 (r16, s15): brick gables with one slot running through the parapet, a letter beside it towards the library.
+function raiseLab(K, b, kind) {
+  K.block(b, { cls: { st: labRow(K).slice(2), trim: 'trim:dark' } }); const h = b.h, brick = greyBrick(K), pane = libPane(K), n = b.p.length;
+  for (let i = 0; i < n; i++) {
+    const e = K.edgeOutward(b.p, i); if (e.len > 30) continue;
+    const a = Math.atan2(e.dz, e.dx), at = (u, v) => [e.mx + e.dx * u + e.nx * v, e.mz + e.dz * u + e.nz * v], box = (key, u, w, y, hh, d, cap) => { const [x, z] = at(u, d / 2); K.addBox(key, x, y, z, w, d, hh, a, cap); };
+    for (const s of [-1, 1]) box(brick, s * (e.len / 4 + 0.55), e.len / 2 - 1.1, 0.4, h + 0.9, 0.1);
+    box(pane, 0, 2.2, 0.6, h - 0.2, 0.05); box('dark', 0, 2.2, h - 0.1, 1.3, 0.07); for (let f = 1; f < 6; f += 2) box('trim:grey', 0, 2.2, f * 4 + 0.6, 1.1, 0.08);
+    if (e.nx > 0.5 && kind !== 'chem') { const [x, z] = at(-e.dz * 0 + (e.dz > 0 ? -1 : 1) * e.len * 0.28, 0.13); K.addSign(kind, x, h * 0.62, z, e.nx, e.nz, 2.2, { color: '#eceae4', family: '"Noto Sans SC", sans-serif', weight: 800, metal: 0.05 }); }
+  }
+  const mast = (x, z) => { for (const [dx, dz] of [[-0.5, -0.3], [0.5, -0.3], [0, 0.55]]) K.addBeam('metal', [x + dx, h, z + dz], [x + dx * 0.3, h + 9, z + dz * 0.3], 0.1); for (let y = 1.5; y < 9; y += K.low ? 3 : 1.5) K.addBox('metal', x, h + y, z, 1.05 - y * 0.07, 0.07, 0.07, 0); K.addCyl('metal', x, h + 9, z, 0.05, 2.5, 6); for (const s of [-1, 1]) K.addBox('white', x + s * 0.55, h + 6.6, z, 0.25, 0.14, 1.6, 0, 'white'); };
+  if (kind === 'chem') { for (let x = -383; x < -306; x += 7.2) { K.addBox('trim:white', x, 3.4, -198.15, 0.5, 0.6, h - 1.1, 0, 'trim:white'); K.addBox('trim:white', x, h + 2.3, -199.4, 0.5, 3.1, 0.5, 0, 'trim:white'); K.addCap('trim:white', K.rectPoly(x, -199.4, 0.5, 3.1, 0), h + 2.3, true); } mast(-352, -210); }
+  if (kind === 'B') mast(-372, -160);
+}
+// 经管文楼 (s15, r16): two brick storeys, a third set back behind white columns under one long roof slab, a tall white wall at the
+// east end, a low white hall and five white portals with a rising beam over the path by the lake.
 const EC_SLAB = [[-442, -79], [-351, -79], [-351, -69], [-442, -69]], EC_FRONT = box(-441, -353, -69, -60.5);
 const EC_HALL = [[-424, -60.5], [-421, -54], [-414, -49.5], [-402, -48], [-385, -51], [-368, -56.5], [-361, -60.5]];
+const PORTALS = [[-388, -40], [-380, -45], [-368, -47], [-360, -44.6], [-352, -47.5]];
 function raiseEconomics(K, b) {
-  K.block(b, { p: EC_SLAB, name: '', cls: { roof: 'roof:dark' } });
-  for (const [p, h] of [[EC_FRONT, 8], [EC_HALL, 4.6]]) { K.addWalls('f:lab', p, 0, h); K.addWalls('plinth', p, 0, 0.5); K.addCap('roof:mid', p, h); K.addParapet('trim:white', p, h, 0.4, 0.3); }
-  for (let x = -439.5; x < -354; x += 2.4) K.addBox('trim:white', x, 8.9, -64.8, 0.5, 8.9, 0.3);
-  for (const z of [-68.4, -61]) K.addBox('trim:white', -397, 8.55, z, 87, 0.3, 0.35);
-  for (let i = 1; i < 26; i++) { // ribs fan out from the slab to the curved edge
-    const u = i / 26, x = -424 + 63 * u, cum = K.cumLen(EC_HALL), q = K.sampleAt(EC_HALL, cum, cum.at(-1) * u);
-    K.addBeam('trim:white', [x, 5.05, -60.4], [q.x, 5.05, q.z], 0.28);
+  const row = labRow(K), brick = greyBrick(K), pane = libPane(K), y2 = 8.4, h = 12.6, main = [[-442, -79], [-351, -79], [-351, -69], [-353, -69], [-353, -60.5], [-441, -60.5], [-441, -69], [-442, -69]], upper = box(-442, -351, -79, -65);
+  K.addFaces(main, { long: row, gable: brick }, 0, y2); K.addWalls('plinth', K.insetPoly(main, -0.04), 0, 0.6); K.addCap('deck', box(-441, -353, -65, -60.5), y2); K.addBox(brick, -397, y2, -60.65, 88, 0.3, 1, 0, 'trim:white');
+  K.addFaces(upper, { long: row, gable: brick }, y2, h); const roof = box(-443, -349.8, -79.8, -59.7); K.addPrism('trim:white', roof, h, h + 0.7, 'roof:membrane'); K.addCap('trim:white', roof, h, true); K.addParapet('trim:white', roof, h + 0.7, 0.3, 0.3); K.roofClutter(upper, h + 0.7, 5);
+  for (let x = -438; x < -372; x += 5.5) K.addCyl('white', x, y2, -61.4, 0.27, h - y2, K.low ? 8 : 14);
+  K.addBox(pane, -367.5, y2, -61.2, 9, 0.6, h - y2, 0); K.addBox(brick, -358.5, 0, -60.6, 9.5, 3, 11.2, 0, 'roof:dark'); K.addBox(pane, -358.5, 5.4, -59.08, 5, 0.08, 2, 0);
+  // white wall with a slot high up, tied to the roof slab
+  K.addBox('white', -347.3, 0, -57.4, 5.6, 0.8, h + 0.7, 0, 'white'); K.addBox('white', -344.9, 0, -60.4, 0.8, 5.4, h + 0.7, 0, 'white'); K.addBox('white', -352, h - 0.1, -57.4, 4, 0.8, 0.8, 0, 'white'); K.addCap('white', K.rectPoly(-352, -57.4, 4, 0.8, 0), h - 0.1, true);
+  for (const [x, z, L, W] of [[-347.6, -56.98, 1, 0.06], [-344.48, -60.2, 0.06, 1]]) { K.addBox('dark', x, 8.6, z, L, W, 2.8, 0); K.addBox('dark', x, 1.4, z, L * 0.6, W < 0.1 ? W : 0.6, 5, 0); }
+  // low hall: white, a strip of glass under its edge
+  K.addWalls('white', EC_HALL, 0, 5); K.addWalls('plinth', K.insetPoly(EC_HALL, -0.04), 0, 0.4); K.addCap('roof:pale' in K.MAT ? 'roof:pale' : 'roof:light', EC_HALL, 4.7); K.addWalls('white', K.insetPoly(EC_HALL, 0.3), 4.7, 5, undefined, true); K.addCap('white', EC_HALL, 5, false, [K.insetPoly(EC_HALL, 0.3)]);
+  { const cum = K.cumLen(EC_HALL), L = cum.at(-1); for (let d = 4; d < L - 4; d += 6) { const q = K.sampleAt(EC_HALL, cum, d); K.addBox(pane, q.x, 2.1, q.z, 4.6, 0.12, 1.5, Math.atan2(q.dz, q.dx)); } }
+  // portals
+  const cum = K.cumLen(PORTALS), L = cum.at(-1); let last = null;
+  for (let k = 0; k < 5; k++) {
+    const q = K.sampleAt(PORTALS, cum, L * k / 4), a = Math.atan2(q.dz, q.dx), t = 4.6 + k * 0.75, at = (v) => [q.x - q.dz * v, q.z + q.dx * v];
+    for (const v of [-2.4, 2.4]) K.addBox('white', ...[at(v)[0], 0, at(v)[1]], 0.5, 0.5, t, a); K.addBox('white', q.x, t, q.z, 0.5, 5.3, 0.55, a, 'white'); K.addCap('white', K.rectPoly(q.x, q.z, 0.5, 5.3, a), t, true);
+    const [x, z] = at(-2.4), p = [x, t - 1.1, z]; if (last) K.addBeam('white', last, p, 0.45); last = p;
   }
-  b.h = 20;
+  b.h = h + 2.5;
+}
+// The curved wall rises from 5 m at the south end to 7 m; it stands on the lake side of the covered way.
+const SCREEN = [[-324, -95.5], [-318.6, -100.5], [-312.6, -110.6], [-308, -121], [-305.4, -131], [-304.3, -150], [-304.4, -160], [-306, -170]];
+function buildScreen(K) {
+  const key = slotWall(K), inner = K.offsetLine(SCREEN, 0.35), cum = K.cumLen(SCREEN), L = cum.at(-1), top = (d) => 4.9 + 2.1 * d / L, B = K.buf(key), C = K.buf('white');
+  for (let i = 0; i < SCREEN.length - 1; i++) {
+    const a = SCREEN[i], b = SCREEN[i + 1], c = inner[i], d = inner[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.sign((a[0] - c[0]) * (b[1] - a[1]) - (a[1] - c[1]) * (b[0] - a[0])) || 1, nx = (b[1] - a[1]) / l * s, nz = -(b[0] - a[0]) / l * s, u0 = cum[i] / 24, u1 = cum[i + 1] / 24, y0 = top(cum[i]), y1 = top(cum[i + 1]);
+    B.quadO([a[0], 0, a[1], u0, 0], [b[0], 0, b[1], u1, 0], [b[0], y1, b[1], u1, 1], [a[0], y0, a[1], u0, 1], nx, 0, nz); B.quadO([c[0], 0, c[1], u0, 0], [d[0], 0, d[1], u1, 0], [d[0], y1, d[1], u1, 1], [c[0], y0, c[1], u0, 1], -nx, 0, -nz);
+    C.quadO([a[0], y0, a[1], 0, 0], [b[0], y1, b[1], 1, 0], [d[0], y1, d[1], 1, 0.1], [c[0], y0, c[1], 0, 0.1], 0, 1, 0); K.recWall(...a, ...b, 0, y0);
+  }
+  for (const [i, y] of [[0, top(0)], [SCREEN.length - 1, top(L)]]) { const a = SCREEN[i], c = inner[i], q = SCREEN[i ? i - 1 : 1], l = Math.hypot(a[0] - q[0], a[1] - q[1]); C.quadO([a[0], 0, a[1], 0, 0], [c[0], 0, c[1], 0.1, 0], [c[0], y, c[1], 0.1, 1], [a[0], y, a[1], 0, 1], (a[0] - q[0]) / l, 0, (a[1] - q[1]) / l); }
 }
 
 // Rows of parked cars: centre, length, depth, angle, surface; `row` marks a single row.
@@ -61,6 +101,8 @@ export const labs = {
     for (const [id, patch] of Object.entries(OUTLINES)) T.building(+id, patch);
     T.building(RD, { p: [[36, -256.5], [147, -256.5], [147, -251], [187, -251], [187, -211], [141, -211], [141, -237], [36, -237]], parts: RD_PARTS.map(([p]) => p), raise: raiseResearch });
     T.building(ECONOMICS, { p: [[-442, -79], [-351, -79], [-351, -69], [-353, -69], [-353, -60.5], [-361, -60.5], ...EC_HALL.slice(1, -1).reverse(), [-424, -60.5], [-441, -60.5], [-441, -69], [-442, -69]], parts: [EC_SLAB, EC_FRONT, EC_HALL], raise: raiseEconomics });
+    T.building('新建科研楼 B', { raise: raiseBlockB }); for (const n of ['新建科研楼 A', '新建科研楼 C']) T.building(n, { finish: finishResearch });
+    { const path = T.D.pa.find((q) => q.ix === 1).p, at = (x, z) => path.findIndex((q) => Math.hypot(q[0] - x, q[1] - z) < 1.5), i = at(-348, -68), k = at(-360, -44); T.path(1, { p: [...path.slice(0, i), [-342.5, -66], [-342.5, -54], [-351, -47.4], ...path.slice(k)] }); } // round the white wall of 经管文楼, under the portals
     T.building('科研区临时设施（2025影像）', null);
     for (const [p, roof, h] of [[box(55, 67, -339, -331), 'roof:terrace', 3], [box(67, 74.2, -338, -321), 'roof:metalBlue', 3], [box(-312, -296, -418, -411), 'roof:terrace', 2.8], [box(-286, -266, -418, -407), 'roof:mid', 2.8]]) T.addBuilding({ name: '', p, st: 'shed', fl: 1, h, roof, cat: 'transit', nolabel: 1 });
 
@@ -75,6 +117,7 @@ export const labs = {
     for (const [c, L, W, a, , row] of LOTS) T.addLanduse({ k: 'parking', p: T.rectPoly(...c, L, W, a), row });
   },
   ground: [
+    ...researchGround,
     yard([[-424, -222], [-418, -210], [-428, -172], [-438, -131], [-449, -92], [-456, -60], [-470, -32], [-483, -32], [-466, -90], [-456, -124], [-436, -190]], ASPHALT, 'asphalt'),
     yard([[-436, -198], [-240, -198], [-238, -171], [-262, -174], [-430, -174]]), yard([[-330, -190], [-316, -196], [-311, -178], [-318, -152], [-321, -124], [-345, -124], [-345, -176]]), yard(box(-346, -336, -103, -69)),
     yard([[150, -180], [160, -189.5], [180, -189], [190, -184], [132, -92], [114, -92]], '#a5a296'),
@@ -98,18 +141,15 @@ export const labs = {
     for (const id of [553656878, 553656879, 553656880]) { const ob = K.obb(OUTLINES[id].p); for (const s of [-1, 1]) slab('roof:membrane', K.rectPoly(...at(ob, s * (ob.L / 2 - 16), 0), 5, ob.W - 5, ob.ang), 24); }
     slab('roof:pale', box(135, 176, -332.2, -312.3), 20); slab('roof:warm', box(204.5, 216, -332, -315), 20);
     for (let z = -331; z < -317; z += 1.5) K.addBox('stoneWarm', 189.7, 20.5, z, 26, 0.5, 0.25);
-    slab('roof:pale', box(-297, -287.5, -458, -425), 8);
-    for (const z of [-452, -434]) K.roofKit.place('ahu', -292, 8.22, z);
-    slab('trim:white', box(-239.3, -234.5, -324, -309.5), 16.8);
+    slab('trim:white', box(-239.3, -234.5, -324, -309.5), 16.8); buildLabRoofs(K);
 
-    // Covered way from 化学楼 past 分析楼 to 理学楼: two flat canopies, a fan-shaped roof and a curved corridor on posts.
+    // Covered way from 化学楼 past 分析楼 to 理学楼: two flat canopies, a fan-shaped roof; the path south of it runs behind the curved wall.
     const post = (x, z, h) => K.addCyl('metal', x, 0, z, 0.13, h, 8);
     for (const q of [box(-344, -338.5, -198.4, -176), box(-344.5, -338.5, -138.6, -124.1), FAN]) {
       K.addPrism('trim:white', q, 4.1, 4.4); K.addCap('trim:white', q, 4.1, true);
       for (const [x, z] of K.insetPoly(q, 0.5)) post(x, z, 4.1);
     }
-    K.addRibbon('trim:white', CORRIDOR, 2.8, 4.02, 4.24);
-    for (const s of [-1.2, 1.2]) { const side = K.offsetLine(CORRIDOR, s), cum = K.cumLen(side); for (let d = 1; d < cum.at(-1); d += 5.5) { const q = K.sampleAt(side, cum, d); post(q.x, q.z, 4.05); } }
+    buildScreen(K);
   },
   plant(G) {
     G.area('labs', (A) => {

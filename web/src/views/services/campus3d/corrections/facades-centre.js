@@ -16,6 +16,11 @@ export const libStrip = (K) => K.facade('libStrip', { bw: 3.55, fh: 4.1, lit: 0.
   P.cell((x, y, b, f) => { for (const u of [9, 37]) { P.win(x + u, f % 2 ? y : y + 6, 18, f % 2 ? 60 : 58, { ...GLASS, mull: '#8d979b', mn: 1, tr: 0.62 }); P.band(x + u, y + (f % 2 ? 58 : 62), 18, 3, '#4a4f54'); } });
 });
 
+// 药学博物馆: fourteen by eight pale panes, two round columns standing behind them (r46).
+export const museumPane = (K) => K.facade('museumPane', { bw: 2.05, fh: 1.9, lit: 0.5, warm: 0.5, fit: 1, relief: 0, at: [30, 20] }, (P) => {
+  P.wall('#6f8f96', 0, 60); P.cell((x, y) => P.win(x + 1, y + 1, 62, 62, { c1: '#4d6a73', c2: '#8aa9ae', mull: '#8d9a9b', mn: 1, tr: 0 }));
+});
+
 // 教学楼: warm grey brick. Body: a slot and a three-pane window to the bay (r38). Top storey towards 求真楼: a deep band of tall
 // panes between pale piers. Top storey elsewhere: narrow windows in threes (r20). Lake ends: a white grid over dark glass (s02).
 const PANES = { c1: '#2b3942', c2: '#6d818b', mull: '#dcdcd6' };
@@ -30,4 +35,14 @@ export const teachSlots = (K) => K.facade('teachSlots', { bw: 4.1, fh: 4, lit: 0
 });
 export const teachGrid = (K) => K.facade('teachGrid', { bw: 3.6, fh: 3.6, lit: 0.35, room: 1, warm: 0.2, fit: 1, at: [3, 3] }, (P) => {
   P.wall('#e9e9e4', 0, 500); P.cell((x, y) => { P.recess(x + 9, y, 55, 47, '#9ea3a3', 0.7); P.win(x + 11, y + 3, 51, 42, { ...PANES, mn: 3, tr: 0.62 }); P.g.fillStyle = 'rgba(0,0,0,.12)'; P.g.fillRect(x + 9, y + 47, 55, 2); });
+});
+
+// 化学楼, 分析楼, 理学楼 and 经管文楼: rows of dark windows between short white piers under a thin shelf (s15).
+export const labRow = (K) => K.facade('labRow', { bw: 4, fh: 4, lit: 0.32, room: 1, warm: 0.2, grain: 0.8, mottle: 0.05, at: [3, 3] }, (P) => {
+  P.wall('#7a7774', 0, 2600); fleck(P); P.cell((x, y, b) => { for (const u of [0, 32]) { P.win(x + u + 4, y + 18, 27, 25, { ...GLASS, mull: '#8d979b', mn: 2, tr: 0.4 }); P.g.fillStyle = '#dededa'; P.g.fillRect(x + u, y + 17, 4, 27); P.hh.fillStyle = '#c0c0c0'; P.hh.fillRect(x + u, y + 17, 4, 27); } if (b % 4 !== 3) P.band(x, y + 14, 64, 3, '#dcdcd8'); });
+});
+// Curved wall before the labs: seven metres to the canvas height, groups of slots below and a long opening near the top (r16).
+export const slotWall = (K) => K.facade('slotWall', { bw: 3, fh: 1.75, lit: 0, relief: 0, at: [0, 10] }, (P) => {
+  P.wall('#dcdcd7', 0, 300); const { g } = P; g.fillStyle = 'rgba(120,122,120,.35)'; for (const y of [68, 136, 204]) g.fillRect(0, y, 512, 1);
+  for (let b = 0; b < 8; b++) { for (const u of [5, 22, 39]) { g.fillStyle = '#3c444a'; g.fillRect(b * 64 + u, 160, 9, 76); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(b * 64 + u, 236, 9, 2); } g.fillStyle = '#59646a'; g.fillRect(b * 64, 44, 64, 28); g.fillStyle = '#e3e3de'; g.fillRect(b * 64 + 30, 44, 3, 28); g.fillStyle = 'rgba(20,24,28,.35)'; g.fillRect(b * 64, 44, 64, 5); }
 });

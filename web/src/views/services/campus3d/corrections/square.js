@@ -93,6 +93,8 @@ export function buildSquare(K) {
   for (const [x, z] of FLIGHTS) for (let k = 0; k < 5; k++) { const u = (k - 2) * 0.62; addBox('stone', x + turn[0] * u, 0, z + turn[1] * u, 0.56, 7, 0.1 - k * 0.018, ANG, k % 2 ? 'stone' : 'stoneWarm'); }
   { const [a, b] = PLANTER, m = lerp(a, b, 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]); addBox(wall, m[0], 0, m[1], L, 1.8, 0.7, yaw); addBox(hedge(K, 'lime'), m[0], 0.7, m[1], L - 0.4, 1.35, 0.5, yaw); }
   const pot = (x, z) => { addCyl('redcol', x, 0, z, 0.42, 0.7, 8, 0.52); addCyl(hedge(K, 'lime'), x, 0.7, z, 0.5, 0.4, 7, 0.3); };
+  for (const q of [[-90, -50], [-87, -49], [-84.4, -47.3], [-81.7, -45.3]]) pot(...q);
+  K.lamp(-237, 8, 0.6); K.lamp(-244, -23, 0.6); K.lamp(-176, 69, 1, { h: 7, double: true });
   for (const q of [[-171.4, 57.7], [-170.2, 57.3], [-169.2, 55.8], [-163.5, 45.2], [-162.4, 44.4], [-161.2, 43], [-154.8, 31.3], [-153.4, 30.2]]) pot(...q);
   for (const q of [[-176.3, 55.5], [-158, 31.6], [-156, 30.2]]) palm(K, ...q, 0, 2.6);
   // Hedges at the feet of the colonnades, around the lawns and by the notice panel.

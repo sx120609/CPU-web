@@ -1,5 +1,5 @@
 // 图书馆 and 药学博物馆: massing read off satellite imagery (December 2026), faces from site photos. Heights are estimates.
-import { greyBrick, libPane, libStrip } from './facades-centre.js';
+import { greyBrick, libPane, libStrip, museumPane } from './facades-centre.js';
 export const FRAME = { x: -228.2, z: -50.1, dx: 0.849, dz: 0.528, nx: -0.528, nz: 0.849, ang: Math.atan2(0.528, 0.849) };
 // a runs east along the front, d inwards from the line of the colonnades.
 export const at = (a, d) => [FRAME.x + FRAME.dx * a - FRAME.nx * d, FRAME.z + FRAME.dz * a - FRAME.nz * d];
@@ -153,26 +153,27 @@ export function raiseMuseum(K, b) {
   const F = (u, o) => [west[0] + ux * u + nx * o, west[1] + uz * u + nz * o];
   const fbox = (key, u0, u1, o0, o1, y0, h, cap) => { const [x, z] = F((u0 + u1) / 2, (o0 + o1) / 2); addBox(key, x, y0, z, u1 - u0, o1 - o0, h, fa, cap); };
   frameStone(K);
-  const body = insetPoly(P, 1.6);
-  addSlopedPrism('stoneFacade', body, 0, (x, z) => hf(x, z) - 1.2, 'stoneFacade'); addWalls('plinth', insetPoly(body, -0.05), 0, 0.7);
+  const body = insetPoly(P, 1.6), brick = greyBrick(K), pane = museumPane(K);
+  addSlopedPrism(brick, body, 0, (x, z) => hf(x, z) - 1.2, brick); addWalls('plinth', insetPoly(body, -0.05), 0, 0.7);
   // Roof slab: deep pale fascia all round, overhanging the walls.
   const slab = insetPoly(P, -0.4), B = K.buf('libFrame');
   for (let i = 0; i < slab.length; i++) {
     const e = edgeOutward(slab, i), y = (q) => hf(q[0], q[1]);
-    B.quadO([e.a[0], y(e.a) - 1.5, e.a[1], 0, 0], [e.b[0], y(e.b) - 1.5, e.b[1], e.len / 4, 0], [e.b[0], y(e.b), e.b[1], e.len / 4, .4], [e.a[0], y(e.a), e.a[1], 0, .4], e.nx, 0, e.nz);
+    B.quadO([e.a[0], y(e.a) - 1.9, e.a[1], 0, 0], [e.b[0], y(e.b) - 1.9, e.b[1], e.len / 4, 0], [e.b[0], y(e.b), e.b[1], e.len / 4, .5], [e.a[0], y(e.a), e.a[1], 0, .5], e.nx, 0, e.nz);
   }
-  for (const [key, off, ny] of [['roof:light', 0, 1], ['libFrame', -1.5, -1]]) { const Q = K.buf(key); const p = slab.map(([x, z]) => [x, hf(x, z) + off, z, x / 8, z / 8]); for (let i = 1; i < p.length - 1; i++) Q.quadO(p[0], p[i], p[i + 1], p[i + 1], 0, ny, 0); }
-  // Glass front between the dark wall and the library side, with its mullions.
-  const g0 = L * 0.27, g1 = L * 0.93, o = -1.25, wall = (key, u0, u1, y0, drop) => { const a = F(u0, o), c = F(u1, o), Q = K.buf(key); Q.quadO([a[0], y0, a[1], 0, 0], [c[0], y0, c[1], 1, 0], [c[0], hf(...c) - drop, c[1], 1, 1], [a[0], hf(...a) - drop, a[1], 0, 1], nx, 0, nz); };
-  wall('museumGlass', g0, g1, 0.4, 1.5);
-  for (let u = g0; u <= g1 + 0.01; u += (g1 - g0) / 14) { const q = F(u, o + 0.06); addBeam('metal', [q[0], 0.4, q[1]], [q[0], hf(...q) - 1.5, q[1]], 0.09); }
-  for (let y = 2.2; y < 15.6; y += 1.8) { const end = Math.min(g1, L * (17.6 - 1.5 - y) / 6.4); if (end <= g0 + 1) break; const p = F(g0, o + 0.06), q = F(end, o + 0.06); addBeam('metal', [p[0], y, p[1]], [q[0], y, q[1]], 0.07); }
+  for (const [key, off, ny] of [['roof:light', 0, 1], ['libFrame', -1.9, -1]]) { const Q = K.buf(key); const p = slab.map(([x, z]) => [x, hf(x, z) + off, z, x / 8, z / 8]); for (let i = 1; i < p.length - 1; i++) Q.quadO(p[0], p[i], p[i + 1], p[i + 1], 0, ny, 0); }
+  // Glass front (r46): it ends at three quarters of the wall, a dark recess follows up to the library side.
+  const g0 = L * 0.3, g1 = L * 0.75, o = -1.35, uv = 1 / (2.05 * 8), vv = 1 / (1.9 * 4), wall = (key, u0, u1, y0, drop, d) => { const a = F(u0, d), c = F(u1, d), Q = K.buf(key), ya = hf(...a) - drop, yc = hf(...c) - drop; Q.quadO([a[0], y0, a[1], u0 * uv, y0 * vv], [c[0], y0, c[1], u1 * uv, y0 * vv], [c[0], yc, c[1], u1 * uv, yc * vv], [a[0], ya, a[1], u0 * uv, ya * vv], nx, 0, nz); };
+  wall(brick, 1.4, g0, 0, 1.9, o); wall(pane, g0, g1, 0.4, 1.9, o); for (const u of [g0, g1]) { const q = F(u, o), t = hf(...q) - 1.9; addBox('dark', q[0], 0.4, q[1], 0.16, 0.5, t - 0.4, fa); }
+  if (!K.low) { for (let u = g0; u <= g1 + 0.01; u += (g1 - g0) / 14) { const q = F(u, o + 0.03); addBeam('metal', [q[0], 0.4, q[1]], [q[0], hf(...q) - 1.9, q[1]], 0.07); } }
+  { const S = K.mat('museumColumn', '#a9bfc1', { roughness: 0.5 }); for (const t of [0.4, 0.86]) { const u = g0 + (g1 - g0) * t, q = F(u, o); addBox(S, q[0], 0.5, q[1], 0.95, 0.06, hf(...q) - 2.6, fa); } }
+  wall('dark', g1 + 0.1, L * 0.95, 0.4, 1.9, o - 0.12);
   // West end: stone fin from roof to ground; low canopy running across the wall and most of the glass.
   { const e = F(0.6, -1), y = hf(...e); addBox('libFrame', e[0], 0, e[1], 2, 2.8, y - 0.1, fa); }
-  fbox('libFrame', 1, L * 0.76, -1.6, 1.6, 3.6, 0.7);
-  fbox('libFrame', 1, 3.2, -1.2, 1.2, 0, 3.6); for (const y of [4.9, 10.6]) fbox('f:ribbonGlass', g0 - 3.4, g0 - 2.2, o - 0.4, o + 0.12, y, 2);
-  { const [x, z] = F(L * 0.135, -1.5); addSign('药学博物馆', x, 10.2, z, nx, nz, 7.6, { vertical: true, color: '#e8e4da', fs: 110, metal: 0.1, glow: '#fff2d0' }); }
+  fbox('libFrame', 0.4, L * 0.62, -1.6, 1.8, 3.9, 0.95, 'libFrame'); K.addCap('libFrame', [F(0.4, -1.6), F(L * 0.62, -1.6), F(L * 0.62, 1.8), F(0.4, 1.8)], 3.9, true);
+  fbox('libFrame', 1.2, 5, -1.3, 0.6, 0, 3.9); for (const [y, h] of [[5, 2.2], [9.4, 2.2]]) fbox(pane, g0 - 2.6, g0 - 1.6, o - 0.4, o + 0.12, y, h);
+  { const [x, z] = F(L * 0.17, -1.45); addSign('药学博物馆', x + nx * 0.12, 9.6, z + nz * 0.12, nx, nz, 8, { vertical: true, color: '#ffffff', fs: 110, metal: 0, weight: 900, family: '"Noto Sans SC", sans-serif', glow: '#fff2d0' }); }
   // Roof monitor near the low end.
-  { const [x, z] = F(L * 0.7, -15); addBox('stoneFacade', x, hf(x, z) - 1, z, 12, 5, 3.6, fa, 'roof:mid'); }
+  { const a = F(L * 0.6, -9), c = F(L * 0.88, -9), d = F(L * 0.88, -15), e = F(L * 0.6, -15), top = hf(...a) + 1.9; addSlopedPrism(brick, [a, c, d, e], hf(...c) - 1, (x, z) => { const u = (x - west[0]) * ux + (z - west[1]) * uz; return u < L * 0.72 ? hf(...a) + 0.05 + (top - hf(...a)) * clamp((u - L * 0.6) / (L * 0.12), 0, 1) + 0.4 : top + 0.4; }, 'roof:mid'); }
   b.h = 19;
 }

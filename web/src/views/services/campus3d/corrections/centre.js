@@ -30,12 +30,15 @@ const GEZHI_WOODS = [[[350, -905], [400, -930], [560, -935], [640, -840], [720, 
 
 // ---- library and museum ----
 const PAVE = '#c9c5bb', CAR_PARK = [[-148, -101], [-108, -98], [-107, -92], [-119, -71], [-127, -66], [-166, -90]], CAR_ROWS = [[-125.5, -86.5], 27, 17, Math.atan2(0.9, -0.42)];
+// One paved yard from both openings on 以仁路 through to the car park, with the planted bed inside it.
+const YARD_BACK = [[-212, -129], [-204, -129.5], [-200, -124], [-190, -117], [-184, -110], [-160, -100], [-150, -92], [-166, -80], [-178, -84], [-200, -92], [-226, -92], [-230, -99]], INNER_BED = [[-222, -112], [-214, -112], [-203, -101], [-203, -96], [-222, -95]], STREET_BED = [[-208, -126], [-203, -126], [-191, -116], [-194, -114]];
+const EAST_WOOD = [[-108, -102], [-78, -102], [-78, -55], [-104, -55], [-104, -64], [-95, -66], [-95, -90], [-108, -92]], CLEARING = [[-115, -88], [-97, -88], [-97, -66], [-115, -66]], ENDS = [[[-213, -134], [-201, -134], [-203, -122], [-214, -122]], [[-192, -119], [-184, -116], [-181, -107], [-189, -108]]];
 const NORTH_BED = [[-182, -115], [-152, -108], [-150, -101], [-163, -98], [-181, -107]];
 const MUSEUM_TERRACE = [[-296, -30], [-286, -34], [-273, -20], [-263, -3], [-274, -1], [-281, -16]], MUSEUM_SQUARE = [[-265, -29], [-256, -23], [-260, -15], [-270, -20]];
 
 export default {
   id: 'centre',
-  clear: [...GEZHI_WOODS, NORTH_BED, FORECOURT_CLEAR, BEDS_CLEAR, ...teachingClear, ...labs.clear, ...river.clear],
+  clear: [...GEZHI_WOODS, NORTH_BED, FORECOURT_CLEAR, BEDS_CLEAR, ...teachingClear, ...labs.clear, ...river.clear, ...lake.clear, YARD_BACK, ...ENDS],
   data(T) {
     const lane = (i, patch) => {
       const r = T.D.r.find((q) => q.ix === i); if (!r || r.col) return; // taken over by the zone it lies in
@@ -57,7 +60,9 @@ export default {
     for (const [id, patch] of Object.entries(TEACHING)) T.building(+id, patch);
     T.building(548293595, { p: LIBRARY, raise: raiseLibrary }); T.building(548473491, { p: MUSEUM, raise: raiseMuseum });
     T.addLanduse({ k: 'parking', p: T.rectPoly(...CAR_ROWS[0], ...CAR_ROWS.slice(1)) });
-    T.addRoad({ p: [[-209, -121], [-226, -96]], w: 7, col: PAVE, plain: true }); T.addRoad({ p: [[-210, -119], [-180, -102], [-168, -96]], w: 7, col: PAVE, plain: true });
+    T.addRoad({ p: [[-207.5, -127], [-222, -103], [-216, -94]], w: 6, col: PAVE, plain: true }); T.addRoad({ p: [[-188, -114], [-180, -103], [-168, -96]], w: 6, col: PAVE, plain: true });
+    T.building((b) => b.extra?.roof === 'villaRoof' && Math.abs(b.c[0] + 383) < 3, { roof: 'roof:light', hip: 0 });
+    for (const p of [[[-10, -144], [-11, -140], [-15, -135], [-20, -130], [-25, -126]], [[-3, -160], [-5.5, -153], [-5.5, -147]]]) T.addPath({ p, w: 2, col: '#c2bdb2' });
     T.addPath({ p: [[-322, -87], [-301, -76], [-295, -71.5], [-283, -65], [-278, -61]], w: 2.5, col: '#c2bdb2' });
 
     const gezhi = T.D.r.find((r) => r.ix === 169), two = { t: 'secondary', n: '格致路', ow: 1, ln: 3, w: 9.5 };
@@ -70,7 +75,7 @@ export default {
   ground: [
     ...squareGround, ...teachingGround, ...labs.ground, ...lake.ground, ...river.ground,
     ...GEZHI_WOODS.map((p) => ({ p, fill: '#4f6a3e', tex: 'grass' })),
-    ...[BACK_YARD, CAR_PARK, [[-166, -90], [-127, -66], [-127, -50], [-178, -82]]].map((p) => ({ p, fill: '#b9b6ac', hard: true })), { p: GREEN_COURT, fill: '#6f8f4c', tex: 'grass' },
+    ...[BACK_YARD, CAR_PARK, [[-166, -90], [-127, -66], [-127, -50], [-178, -82]]].map((p) => ({ p, fill: '#b9b6ac', hard: true })), { p: YARD_BACK, fill: '#b9b6ac', hard: true }, ...[INNER_BED, STREET_BED].map((p) => ({ p, fill: '#5f7d42', tex: 'grass', edge: ['#c4c1b8', 0.3] })), { p: CLEARING, fill: '#7f9455', tex: 'grass' }, { p: GREEN_COURT, fill: '#6f8f4c', tex: 'grass' },
     { at: 'road', draw(g, P) { // the car park is concrete too; bays along both sides
       const [[x, z], L, W, a] = CAR_ROWS; P.fillPoly(g, P.rectPoly(x, z, L + 0.6, W + 0.6, a), '#b9b6ac');
       g.translate(x, z); g.rotate(a); g.strokeStyle = 'rgba(245,244,238,.85)'; g.lineWidth = 0.15; g.beginPath();
@@ -82,14 +87,16 @@ export default {
     { at: 'road', line: alongGezhi(8), w: 4.6, fill: '#5f7d42', tex: 'grass', edge: ['#c4c1b8', 0.25] },
     { at: 'road', line: alongGezhi(21.5), w: 1.6, fill: '#bdb8ac', hard: true },
   ],
-  build(K) { buildSquare(K); buildPlanters(K); labs.build(K); lake.build(K); },
+  build(K) { buildSquare(K); buildPlanters(K); labs.build(K); lake.build(K); river.build(K); },
   plant(G) {
     plantTeaching(G); labs.plant(G); lake.plant(G); river.plant(G);
     G.area('square', plantSquare);
     G.area('library', (A) => {
+      A.fill([[-213.5, -78], [-210.5, -76], [-215.5, -59.5], [-218.5, -60.5]], 2.2, [['shrub', 1]], { s: 0.45 });
       A.fill(GREEN_COURT, 7, [['camphor', 1], ['maple', 1], ['shrub', 3]], { s: 0.5 });
       A.fill(NORTH_BED, 6, [['camphor', 3], ['cherry', 1], ['shrub', 2]], { s: 0.75 });
     });
+    G.area('back yard', (A) => { A.fill(INNER_BED, 4.2, [['camphor', 2], ['maple', 1], ['shrub', 3]], { s: 0.6 }); A.fill(STREET_BED, 3.6, [['shrub', 2], ['cherry', 1]], { s: 0.55 }); A.fill(EAST_WOOD, 5.4, [['camphor', 4], ['maple', 1]], { s: 0.85 }); });
     G.area('gezhi median', (A) => A.row(alongGezhi(8), 5, 'camphor', { s: 0.62 }));
     G.area('gezhi verge', (A) => { A.row(alongGezhi(25), 8, 'metasequoia', { s: 0.9 }); for (const p of GEZHI_WOODS) A.fill(p, 8.5, [['camphor', 5], ['cedar', 2], ['metasequoia', 1]], { s: 0.95 }); });
   },
