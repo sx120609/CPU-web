@@ -34,7 +34,7 @@ function eave(K, F, a, z, w, y) {
 export function tileFront(K, F, s, key, H, fh, { free, over, ends }) {
   const y = roofLine(s, H), e = s.L / 2, w = s.W / 2, o = w + D, fl = H.fl, top = (fl - 1) * fh, low = K.low, packed = s.kind !== 'main', seed = Math.abs(Math.round(s.cx * 3 + s.cz * 7)), win = WIN.tile, done = [];
   const open = (a, z) => free(a) && free((a + z) / 2) && free(z), pane = (u, Y, W, Hh) => F.window(key, win, u, w + 0.02, Y, { W, H: Hh });
-  const fin = (u, y1, W = P) => F.box(white, u, u + W, w, o, 0, y1, 'flr'), slabAt = (a, z, Y, f = 'fdt') => F.box(white, a, z, w, o - 0.03, Y - 0.28, Y + 0.04, low ? f.replace('t', '') : f);
+  const fin = (u, y1, W = P, f = 'flr') => F.box(white, u, u + W, w, o, 0, y1, f), slabAt = (a, z, Y, f = 'fdt') => F.box(white, a, z, w, o - 0.03, Y - 0.28, Y + 0.04, low ? f.replace('t', '') : f);
   const solid = (a, z, Y) => F.box(white, a, z, o - 0.14, o - 0.02, Y, Y + 1.25, low ? 'f' : 'fbt'), rail = (a, z, Y) => F.sheet('dorm:rail', a, z, o - 0.1, Y + 0.04, Y + 1.08, [0, 0.5, (z - a) / 2, 1]);
   const bars = (a, z) => { if (!low) F.box(white, a, z, o - 0.12, o - 0.02, 0, 0.5, 'ft'); F.sheet('dorm:rail', a, z, o - 0.06, low ? 0.05 : 0.5, fh - 0.28, [0, 0, (z - a) / 2, 0.5]); };
   const things = (a, z, Y, r) => { // a condenser on its shelf, washing
@@ -65,12 +65,12 @@ export function tileFront(K, F, s, key, H, fh, { free, over, ends }) {
     }
     for (let i = 0; i <= n; i++) { // balconies under the strips, a narrow piece of either neighbour included
       const a = i ? A(i - 1) + B : -e, z = i < n ? A(i) : e, u0 = i ? a - N : a, u1 = i < n ? z + N : z; if (!open(u0, u1)) continue; done.push([a, z]);
-      F.hit(u0, u1, w, o, 0, top); if (i) fin(u0, top - 0.28, 0.22); if (i < n) fin(u1 - 0.22, top - 0.28, 0.22); if (!i) fin(-e, top - 0.28, 0.2); if (i === n) fin(e - 0.2, top - 0.28, 0.2);
+      F.hit(u0, u1, w, o, 0, top); if (i) fin(u0, top - 0.28, 0.22, low ? 'fl' : 'flr'); if (i < n) fin(u1 - 0.22, top - 0.28, 0.22, low ? 'fr' : 'flr'); if (!i) fin(-e, top - 0.28, 0.2); if (i === n) fin(e - 0.2, top - 0.28, 0.2);
       pane((a + z) / 2, top + 1, 0.85, 1.25);
       for (let f = 0; f < fl; f++) {
-        const Y = f * fh, r = seed + i * 13 + f * 7; if (f) slabAt(u0, u1, Y, low ? 'fd' : 'fdtlr'); if (f === fl - 1) break;
+        const Y = f * fh, r = seed + i * 13 + f * 7; if (f) slabAt(u0, u1, Y); if (f === fl - 1) break;
         if (f) { rail(a, z, Y); things(a, z, Y, r); } else bars(a, z); pane((a + z) / 2, Y + 0.12, Math.min(1.7, (z - a) * 0.75), 2.3);
-        for (const [p, q] of [i && [u0 + 0.22, a], i < n && [z, u1 - 0.22]].filter(Boolean)) { solid(p, q, Y); pane((p + q) / 2, Y + 0.95, Math.min(0.7, (q - p) * 0.9), 1.45); }
+        for (const [p, q] of [i && [u0 + 0.22, a], i < n && [z, u1 - 0.22]].filter(Boolean)) { solid(p, q, Y); if (!low) pane((p + q) / 2, Y + 0.95, Math.min(0.7, (q - p) * 0.9), 1.45); }
       }
       for (const q of [i ? 0 : -1, i === n ? 1 : 0]) if (q && ends(q)) { // white wall closing the balconies on the gable, square openings in it (2023, dawn)
         const g = q * (e + 0.03); F.box(white, Math.min(g, q * e), Math.max(g, q * e), w - 1.5, o, 0, top + 0.04, q < 0 ? 'l' : 'r'); for (const f of [fl - 2, fl - 3]) F.window(key, win, q * (e + 0.05), w, f * fh + 0.9, { W: 1.5, H: 1.4, end: q });
