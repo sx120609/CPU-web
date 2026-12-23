@@ -1,7 +1,7 @@
 // 药学博物馆 (photos r46, s15, r26, s02, u01): a wedge falling from its tall west end to the library. Pale stone on the two
 // ends and the back runs on into the roof edge; between them stand a brick wall with the name and a wall of glass, and
 // a deep dark recess follows. Heights and widths come from two camera fits (r46 and s15) that agree within a metre.
-import { greyBrick, libPane, museumGlass, MUSEUM_PANE } from './facades-centre.js';
+import { greyBrick, libPane, teachGrid, MUSEUM_PANE } from './facades-centre.js';
 import { frameStone } from './library.js';
 import { pierced } from './openings.js';
 
@@ -15,7 +15,7 @@ export function raiseMuseum(K, b) {
   const F = (u, o) => [west[0] + ux * u + nx * o, west[1] + uz * u + nz * o];
   const fbox = (key, u0, u1, o0, o1, y0, h, cap) => { const [x, z] = F((u0 + u1) / 2, (o0 + o1) / 2); addBox(key, x, y0, z, u1 - u0, o1 - o0, h, fa, cap); };
   frameStone(K);
-  const g0 = 10, g1 = g0 + 13 * MUSEUM_PANE[0], o = -1.35, brick = greyBrick(K), pane = libPane(K), glass = museumGlass(K);
+  const g0 = 10, g1 = g0 + 13 * MUSEUM_PANE[0], o = -1.35, brick = greyBrick(K), pane = libPane(K), glass = teachGrid(K);
 
   // ---- brick core, with the recess between the end of the glass and the library ----
   const n0 = g1 + 0.3, n1 = L - 1.8, deep = -5.6, core = insetPoly(P, 1.6), corner = core.findIndex((q) => Math.hypot(q[0] - east[0], q[1] - east[1]) < 4), west2 = core.findIndex((q) => Math.hypot(q[0] - west[0], q[1] - west[1]) < 4);
@@ -56,7 +56,7 @@ export function raiseMuseum(K, b) {
   wall(brick, 0.6, g0, 0, (u, y) => [u / 32, y / 16]);
   // Panes fixed at their corners, thirteen across; the sixth and the eleventh show a round column behind them (r46). The
   // joints, the fittings and the columns are drawn: the skin has no frame.
-  const lane = [0, 1, 2, 3, 4, 7, 5, 6, 0, 1, 7, 2, 3];
+  const lane = [4, 5, 6, 4, 5, 7, 6, 4, 5, 6, 7, 5, 4]; // cells of the facade, the seventh with the column
   lane.forEach((k, i) => { const p = g0 + i * MUSEUM_PANE[0]; wall(glass, p, p + MUSEUM_PANE[0], 0.4, (u, y) => [(k + (u - p) / MUSEUM_PANE[0]) / 8, (y + 0.21) / MUSEUM_PANE[1] / 4]); });
   fbox('plinth', g0, g1, o - 0.3, o + 0.06, 0, 0.4); { const q = F(g1 + 0.05, o - 0.1); addBox('dark', q[0], 0.4, q[1], 0.1, 0.24, hf(...q) - EDGE - 0.4, fa); }
   fbox('libFrame', 0.9, 28.3, o, 1.8, 3.75, 1.05, 'libFrame'); addCap('libFrame', [F(0.9, o), F(28.3, o), F(28.3, 1.8), F(0.9, 1.8)], 3.75, true);
@@ -71,7 +71,7 @@ export function raiseMuseum(K, b) {
   // ---- brick wedge on the roof: level on top, its end towards the library full of windows (s15) ----
   {
     const s = F(17, -12.5), c = F(39, -2.6), e = F(43.6, -15.6), top = 19, [q] = [Math.hypot(e[0] - c[0], e[1] - c[1])], at = (u, d) => { const vx = (e[0] - c[0]) / q, vz = (e[1] - c[1]) / q, k = Math.sign(vx * ux + vz * uz) >= 0 ? 1 : -1; return [c[0] + vx * u - vz * d * k, c[1] + vz * u + vx * d * k]; };
-    addSlopedPrism(brick, [s, c, e], 13.5, () => top, 'roof:mid');
+    addSlopedPrism(brick, [s, c, e], 15.1, () => top, 'roof:mid');
     for (const [p, r] of [[0.06, 0.47], [0.53, 0.95]]) { const i = at(q * p, 0.05), j = at(q * r, 0.05), y = (v) => hf(...v) + 0.35, n = Math.round(q * (r - p) / 1.45) / 8, out = at(0, 1); K.buf(pane).quadO([i[0], y(i), i[1], 0, 0], [j[0], y(j), j[1], n, 0], [j[0], 18, j[1], n, 0.25], [i[0], 18, i[1], 0, 0.25], out[0] - c[0], 0, out[1] - c[1]); }
   }
   b.h = WEST + 0.6;

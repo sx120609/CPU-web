@@ -22,18 +22,6 @@ export const libStrip = (K) => K.facade('libStrip', { bw: 4.03, fh: 4.1, lit: 0.
   });
 });
 
-// 药学博物馆 (r46): frameless panes held by fittings near their corners; the last bay has a round column behind it.
-export const MUSEUM_PANE = [1.777, 1.87];
-export const museumGlass = (K) => K.facade('museumGlass', { bw: MUSEUM_PANE[0], fh: MUSEUM_PANE[1], lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 20] }, (P) => {
-  P.wall('#69848a', 0, 100);
-  P.cell((x, y, b) => {
-    P.win(x, y, 64, 64, { c1: '#627d82', c2: '#738f93' });
-    if (b === 7) { const c = P.g.createLinearGradient(x, 0, x + 64, 0); for (const [t, a] of [[0, 0.1], [0.3, 0.5], [0.55, 0.62], [0.9, 0.3], [1, 0.08]]) c.addColorStop(t, `rgba(190,205,200,${a})`); P.g.fillStyle = c; P.g.fillRect(x, y, 64, 64); }
-    P.g.fillStyle = '#3a4f55'; P.g.fillRect(x, y, 64, 1.5); P.g.fillRect(x, y, 1.5, 64);
-    P.g.fillStyle = 'rgba(214,222,222,.8)'; for (const [u, v] of [[6, 6], [58, 6], [6, 58], [58, 58]]) P.g.fillRect(x + u - 1, y + v - 1, 2, 2);
-  });
-});
-
 // Pale glass with thin mullions: the end tower of 临床中心.
 export const paleGlass = (K) => K.facade('paleGlass', { bw: 1.35, fh: 4.31, lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 20] }, (P) => {
   P.wall('#7ba3a2', 0, 60); P.cell((x, y, b, f) => { P.win(x + 1, y + 1, 62, 62, { c1: '#4b6a6e', c2: '#98babb', mull: '#718687', mn: 1, tr: 0 }); if ((b * 3 + f * 5) % 7 === 0) { P.g.fillStyle = 'rgba(190,220,226,.35)'; P.g.fillRect(x + 5, y + 5, 54, 54); } });
@@ -51,10 +39,20 @@ export const teachBand = (K) => K.facade('teachBand', { bw: 4.1, fh: 4, lit: 0.3
 export const teachSlots = (K) => K.facade('teachSlots', { bw: 4.1, fh: 4, lit: 0.3, room: 1, warm: 0.2, grain: 0.9, mottle: 0.1, at: [3, 3] }, (P) => {
   P.wall(BRICK, 0, 2600); fleck(P); P.cell((x, y) => { for (const u of [8, 27, 46]) P.win(x + u, y + 12, 10, 36, { ...PANES, frame: '#d5d5cf', fw: 1, mn: 1, tr: 0.5 }); });
 });
+// Its right half carries the skin of 药学博物馆 (r46), which spares a draw call: frameless panes held by fittings near their
+// corners, the last bay with a round column behind it. Walls that use this facade lay their own texture coordinates.
+export const MUSEUM_PANE = [1.777, 1.87];
+const museumPane = (P, x, y, b) => {
+  P.win(x, y, 64, 64, { c1: '#627d82', c2: '#738f93' });
+  if (b === 7) { const c = P.g.createLinearGradient(x, 0, x + 64, 0); for (const [t, a] of [[0, 0.1], [0.3, 0.5], [0.55, 0.62], [0.9, 0.3], [1, 0.08]]) c.addColorStop(t, `rgba(190,205,200,${a})`); P.g.fillStyle = c; P.g.fillRect(x, y, 64, 64); }
+  P.g.fillStyle = '#3a4f55'; P.g.fillRect(x, y, 64, 1.5); P.g.fillRect(x, y, 1.5, 64);
+  P.g.fillStyle = 'rgba(214,222,222,.8)'; for (const [u, v] of [[6, 6], [58, 6], [6, 58], [58, 58]]) P.g.fillRect(x + u - 1, y + v - 1, 2, 2);
+};
 export const teachGrid = (K) => K.facade('teachGrid', { bw: 2.9, fh: 3.95, lit: 0.35, room: 1, warm: 0.2, fit: 1, at: [3, 3] }, (P) => {
   // the top storey is one lattice between the columns; below it a thinner post halves the bay, two dark lights stand over a grey
   // panel, and a pale sill and an open slit close each storey (s43)
   P.wall('#8f9293', 0, 500); P.cell((x, y, b, f) => {
+    if (b > 3) return museumPane(P, x, y, b);
     if (!f) { P.win(x, y + 2, 64, 53, { ...PANES, c1: '#3a4a52', c2: '#55666c', mn: 4, tr: 0.2 }); P.g.fillStyle = '#d3d6d3'; P.g.fillRect(x, y + 39, 64, 2); P.g.fillRect(x, y, 64, 3); }
     else { P.recess(x + 6, y, 58, 44, '#6d7275', 0.8); for (const u of [8, 37]) P.win(x + u, y + 2, 25, 40, { ...PANES, c1: '#33424a', c2: '#4b5b61', mn: 2, tr: 0.18 }); P.g.fillStyle = '#d9dbd7'; P.g.fillRect(x, y, 6, 57); P.hh.fillStyle = '#c8c8c8'; P.hh.fillRect(x, y, 6, 57); }
     P.g.fillStyle = '#d9dbd7'; P.g.fillRect(x, y + 55, 64, 3); P.recess(x, y + 58, 64, 6, '#33383b', 1);

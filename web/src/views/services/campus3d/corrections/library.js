@@ -40,7 +40,6 @@ export function raiseLibrary(K, b) {
   const P3 = (a, d, y) => { const [x, z] = at(a, d); return [x, y, z]; };
   frameStone(K); const brick = greyBrick(K), pane = libPane(K), strip = libStrip(K);
   MAT.libTerrace ||= plainMat('#ffffff', { map: slabs(K), roughness: 0.92 });
-  MAT.libSkylight ||= plainMat('#27364d', { roughness: 0.18, metalness: 0.35 });
   K.mat('libStep', '#8f8a84', { map: MAT.stone.map });
   const podH = 9.6, frame0 = 13.5, top = 33.6, lintel = 1.4, A0 = 26, A1 = 86.5, D0 = 4, D1 = 52;
 
@@ -125,7 +124,7 @@ export function raiseLibrary(K, b) {
   { const [x, z] = at(56.2, D0 + 0.7); addSign('图书馆', x, 17.6, z, nx, nz, 2.9, { color: '#cf8f4c', fs: 120, gap: 1.75, metal: 0.25, rough: 0.5 }); }
 
   // Roof: dark skylight over the atrium, two lines of plant along the back and in front of it.
-  addPrism('trim:grey', rect(44.4, 65.6, 11.9, 26.1), top, top + 0.7); addPrism('libSkylight', rect(45, 65, 12.5, 25.5), top + 0.7, top + 1.5);
+  addPrism('trim:grey', rect(44.4, 65.6, 11.9, 26.1), top, top + 0.7); addPrism('solar', rect(45, 65, 12.5, 25.5), top + 0.7, top + 1.5);
   for (let d = 15.7; d < 25; d += 3.3) box('trim:grey', 45, 65, d - 0.06, d + 0.06, top + 1.5, 0.08);
   for (let a = 48.9; a < 65; a += 4) box('trim:grey', a - 0.06, a + 0.06, 12.5, 25.5, top + 1.5, 0.1);
   box(brick, 70, 77, 13, 20, top, 3.2, 'roof:mid'); box(brick, 28.5, 36, 8, 14, top, 3.2, 'roof:mid');
