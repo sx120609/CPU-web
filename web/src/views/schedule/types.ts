@@ -89,6 +89,8 @@ export interface LastState {
   week: string;
   activeDay: number;
   viewMode?: ViewMode;
+  /** 最后一次看课表的日期（北京时间）；写入时自动带上，旧记录没有。 */
+  day?: string;
 }
 
 export interface WeekCourseBlock {

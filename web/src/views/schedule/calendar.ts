@@ -258,6 +258,15 @@ export function resolveScheduleCurrentWeek(
   return fallbackWeek || Number(source?.currentWeek || fallback?.currentWeek || 0);
 }
 
+/** 今天在哪个学期的第几周；这些校历都不包含今天（放假、还没取到）时返回 null。 */
+export function findCurrentWeekView(calendars: Array<CalendarResult | null | undefined>, today = todayKey()) {
+  for (const calendar of calendars) {
+    const week = calendar?.weeks?.find((item) => normalizeCalendarWeekDays(item.days).includes(today))?.week;
+    if (week) return { semester: calendar?.currentSemester || "", week: String(week) };
+  }
+  return null;
+}
+
 export function resolveCalendarCurrentWeek(source: CalendarResult | null | undefined) {
   if (!source?.weeks?.length) return source?.currentWeek ?? 0;
   const today = todayKey();

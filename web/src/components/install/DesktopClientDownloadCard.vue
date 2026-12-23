@@ -108,12 +108,12 @@ onMounted(async () => {
 
 .desktop-client-links a {
   background: var(--cpu-primary);
-  color: #fff;
+  color: var(--cpu-on-primary);
 }
 
 .desktop-client-links a:hover {
   background: var(--cpu-primary);
-  color: #fff;
+  color: var(--cpu-on-primary);
 }
 
 @media (max-width: 420px) {

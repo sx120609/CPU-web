@@ -64,7 +64,7 @@
 | 前端 | Vue 3、Vite、TypeScript、Vue Router、Pinia、Element Plus、Axios、ECharts |
 | 后端 | Node.js、Express、TypeScript、Prisma 5、PostgreSQL |
 | 内容处理 | marked、DOMPurify、Cheerio、Turndown、iconv-lite、`@resvg/resvg-js` |
-| 文件与表格 | multer、xlsx、viewerjs、html-to-image |
+| 文件与表格 | multer、xlsx |
 | 鉴权与安全 | JWT、bcryptjs、学校统一认证会话、Zod |
 | 辅助子系统 | Filestore 文件收集、Android WebView、HarmonyOS ArkUI Web 容器 |
 | 药苑之声 | Nuxt 4、Nitro、Drizzle ORM、独立 PostgreSQL、WebSocket 音乐状态同步 |

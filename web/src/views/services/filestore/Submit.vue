@@ -315,6 +315,7 @@ import {
 import { formatBytes } from "@/views/services/fileCollectExport";
 import { openImageGallery } from "@/utils/imageViewer";
 import FileBadge from "./components/FileBadge.vue";
+import { uploadInChunks } from "./chunkedUpload";
 import {
   fileExt,
   formatDateTime,
@@ -747,27 +748,13 @@ async function submitRemote(files: File[], overwrite: boolean) {
   });
 }
 
-async function uploadFileToSession(file: File, uploadFile: FilestorePreparedRemoteFile, onProgress: (bytes: number) => void) {
-  const chunkSize = 5 * 1024 * 1024;
-  let start = 0;
-  while (start < file.size) {
-    const end = Math.min(start + chunkSize, file.size) - 1;
-    const chunk = file.slice(start, end + 1);
-    const response = await fetch(uploadFile.uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Range": `bytes ${start}-${end}/${file.size}`,
-        "Content-Type": uploadFile.mimeType || file.type || "application/octet-stream",
-      },
-      body: chunk,
-    });
-    if (![200, 201, 202].includes(response.status)) {
-      const detail = await response.text().catch(() => "");
-      throw new Error(detail ? `${uploadFile.storedName} 上传失败：${detail.slice(0, 160)}` : `${uploadFile.storedName} 上传失败`);
-    }
-    onProgress(chunk.size);
-    start = end + 1;
-  }
+function uploadFileToSession(file: File, uploadFile: FilestorePreparedRemoteFile, onProgress: (bytes: number) => void) {
+  return uploadInChunks(file, {
+    url: uploadFile.uploadUrl,
+    contentType: uploadFile.mimeType || file.type || "application/octet-stream",
+    name: uploadFile.storedName,
+    onProgress,
+  });
 }
 
 function submitMultipart(files: File[], overwrite: boolean) {
@@ -864,7 +851,7 @@ function goStatus() {
 .fs-s-form { display: flex; flex-direction: column; gap: 14px; }
 .fs-s-section { display: flex; flex-direction: column; gap: 16px; padding: 18px; }
 .fs-s-section > header { display: flex; align-items: flex-start; gap: 11px; }
-.fs-s-step { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: var(--cpu-radius-m); background: var(--cpu-primary); color: #fff; font-size: var(--cpu-fs-m); font-weight: 700; }
+.fs-s-step { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: var(--cpu-radius-m); background: var(--cpu-primary); color: var(--cpu-on-primary); font-size: var(--cpu-fs-m); font-weight: 700; }
 .fs-s-section h2 { margin: 2px 0 0; font-size: var(--cpu-fs-l); font-weight: 700; }
 .fs-s-section > header p { margin: 2px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.6; }
 .fs-s-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -915,7 +902,7 @@ function goStatus() {
   font-weight: 500;
   cursor: pointer;
 }
-.fs-s-rating button.active { border-color: var(--cpu-primary); background: var(--cpu-primary); color: #fff; }
+.fs-s-rating button.active { border-color: var(--cpu-primary); background: var(--cpu-primary); color: var(--cpu-on-primary); }
 
 .fs-s-drop {
   position: relative;

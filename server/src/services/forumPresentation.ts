@@ -63,6 +63,13 @@ function canRevealAnonymousAuthor(viewer: Viewer, authorId?: number | null) {
   return viewer.role === "admin" || viewer.role === "mod" || viewer.userId === authorId;
 }
 
+// 审核细节只给作者本人和管理人员；审核状态、原因和风险分仍对外，客户端要用来展示提示。
+function hideReviewInternals(viewer: Viewer, authorId?: number | null) {
+  return canRevealAnonymousAuthor(viewer, authorId)
+    ? {}
+    : { aiReviewDetail: undefined, aiModel: undefined, manualReviewNote: undefined };
+}
+
 function buildAnonymousAuthor(alias?: string | null) {
   return {
     id: null,
@@ -83,7 +90,14 @@ function normalizeTags(tags: any) {
 
 export function decodeTopicForViewer(topic: any, viewer?: Viewer) {
   const privacySafeTopic = sanitizeLostFoundTopicFields(topic, viewer);
-  const { submissionId: _submissionId, replies: rawPreviewReplies, ...publicTopic } = privacySafeTopic;
+  // 内部关联字段不属于对外数据，对所有查看者都不返回。
+  const {
+    submissionId: _submissionId,
+    lastReplyById: _lastReplyById,
+    manualReviewedById: _manualReviewedById,
+    replies: rawPreviewReplies,
+    ...publicTopic
+  } = privacySafeTopic;
   const rawMetadata = safeJson(privacySafeTopic.metadata);
   const baseMetadata = rawMetadata && typeof rawMetadata === "object" ? rawMetadata : {};
   const metadata = privacySafeTopic.board?.type === "question"
@@ -93,6 +107,7 @@ export function decodeTopicForViewer(topic: any, viewer?: Viewer) {
   const reveal = anonymous && canRevealAnonymousAuthor(viewer, privacySafeTopic?.authorId);
   return {
     ...publicTopic,
+    ...hideReviewInternals(viewer, privacySafeTopic.authorId),
     authorId: anonymous && !reveal ? null : privacySafeTopic.authorId,
     globalPinned: isGlobalPinnedTopic(Number(privacySafeTopic.id)),
     metadata,
@@ -108,11 +123,12 @@ export function decodeTopicForViewer(topic: any, viewer?: Viewer) {
 }
 
 export function decodeReplyForViewer(reply: any, viewer?: Viewer) {
-  const { submissionId: _submissionId, ...publicReply } = reply;
+  const { submissionId: _submissionId, manualReviewedById: _manualReviewedById, ...publicReply } = reply;
   const anonymous = Boolean(reply?.isAnonymous);
   const reveal = anonymous && canRevealAnonymousAuthor(viewer, reply?.authorId);
   return {
     ...publicReply,
+    ...hideReviewInternals(viewer, reply?.authorId),
     authorId: anonymous && !reveal ? null : reply.authorId,
     isAnonymous: anonymous,
     anonymousAlias: anonymous ? presentAnonymousAlias(reply.anonymousAlias) : null,

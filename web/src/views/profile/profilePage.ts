@@ -311,10 +311,18 @@ export function useProfilePage() {
   async function loadSponsorOptions() {
     if (commerceHidden) return;
     try {
-      Object.assign(sponsorOptions, await paymentsApi.sponsorOptions({ suppressErrorMessage: true }));
+      const nextOptions = await paymentsApi.sponsorOptions({ suppressErrorMessage: true });
+      // 缓存的选项已经可以操作：用户改过的金额和支付方式保留，没动过的跟随新的默认值。
+      const previousAmount = sponsorOptionsCached.value && sponsorOptions.amounts.length ? String(sponsorOptions.amounts[1] ?? sponsorOptions.amounts[0]) : null;
+      const previousPayType = sponsorOptionsCached.value ? sponsorOptions.payTypes[0] : null;
+      Object.assign(sponsorOptions, nextOptions);
       sponsorOptionsCached.value = true;
-      if (sponsorOptions.amounts.length) sponsorAmount.value = String(sponsorOptions.amounts[1] ?? sponsorOptions.amounts[0]);
-      if (sponsorOptions.payTypes.length) sponsorPayType.value = sponsorOptions.payTypes[0];
+      if (sponsorOptions.amounts.length && (previousAmount === null || sponsorAmount.value === previousAmount)) {
+        sponsorAmount.value = String(sponsorOptions.amounts[1] ?? sponsorOptions.amounts[0]);
+      }
+      if (sponsorOptions.payTypes.length && (previousPayType === null || sponsorPayType.value === previousPayType || !sponsorOptions.payTypes.includes(sponsorPayType.value))) {
+        sponsorPayType.value = sponsorOptions.payTypes[0];
+      }
       selectDefaultSponsorCategory();
     } catch {
       if (!sponsorOptionsCached.value) sponsorOptions.enabled = false;

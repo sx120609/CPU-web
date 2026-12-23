@@ -186,25 +186,25 @@ function categoryIcon(category?: string | null) {
   min-width: 0;
 }
 .tag-reply { background: rgba(59, 130, 246, 0.14); color: var(--cpu-text-secondary); }
-.tag-like { background: rgba(239, 68, 68, 0.14); color: #f87171; }
+.tag-like { background: rgba(239, 68, 68, 0.14); color: var(--cpu-danger); }
 .tag-system { background: rgba(124, 58, 237, 0.14); color: var(--cpu-text-secondary); }
-.tag-school { background: rgba(34, 197, 94, 0.14); color: #4ade80; }
-.tag-service-tool { background: rgba(14, 165, 233, 0.14); color: #38bdf8; }
-.tag-lost-found { background: rgba(16, 185, 129, 0.14); color: #34d399; }
-.tag-direct-message { background: rgba(20, 184, 166, 0.14); color: #2dd4bf; }
-.tag-事务 { background: rgba(239, 68, 68, 0.14); color: #f87171; }
+.tag-school { background: rgba(34, 197, 94, 0.14); color: var(--cpu-hue-green-ink); }
+.tag-service-tool { background: rgba(14, 165, 233, 0.14); color: var(--cpu-hue-blue-ink); }
+.tag-lost-found { background: rgba(16, 185, 129, 0.14); color: var(--cpu-hue-green-ink); }
+.tag-direct-message { background: rgba(20, 184, 166, 0.14); color: var(--cpu-hue-brand-ink); }
+.tag-事务 { background: rgba(239, 68, 68, 0.14); color: var(--cpu-danger); }
 .tag-通知 { background: rgba(59, 130, 246, 0.14); color: var(--cpu-text-secondary); }
-.tag-服务 { background: rgba(34, 197, 94, 0.14); color: #4ade80; }
+.tag-服务 { background: rgba(34, 197, 94, 0.14); color: var(--cpu-hue-green-ink); }
 .tag-资讯 { background: rgba(124, 58, 237, 0.14); color: var(--cpu-text-secondary); }
 .tag-strong {
   background: rgba(245, 158, 11, 0.14);
-  color: #fb923c;
+  color: var(--cpu-hue-orange-ink);
 }
 .lv-strong { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18); }
-.tag-target-ios { background: rgba(99, 102, 241, 0.14); color: #818cf8; }
-.tag-target-android { background: rgba(34, 197, 94, 0.14); color: #4ade80; }
-.tag-target-harmony { background: rgba(245, 158, 11, 0.14); color: #fb923c; }
-.tag-target-web { background: rgba(14, 165, 233, 0.14); color: #38bdf8; }
+.tag-target-ios { background: rgba(99, 102, 241, 0.14); color: var(--cpu-hue-violet-ink); }
+.tag-target-android { background: rgba(34, 197, 94, 0.14); color: var(--cpu-hue-green-ink); }
+.tag-target-harmony { background: rgba(245, 158, 11, 0.14); color: var(--cpu-hue-orange-ink); }
+.tag-target-web { background: rgba(14, 165, 233, 0.14); color: var(--cpu-hue-blue-ink); }
 .tag-target-multi { background: var(--cpu-surface-subtle); color: var(--cpu-text-secondary); }
 
 .info { flex: 1; min-width: 0; }

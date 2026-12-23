@@ -428,7 +428,7 @@ async function reloadNoticeState() {
   if (disposed) return;
   const seq = ++loadSeq;
   const [nextList, nextSettings] = await Promise.all([
-    messageApi.list(undefined, { suppressErrorMessage: true }),
+    messageApi.list(undefined, { cacheTtlMs: 0, suppressErrorMessage: true }),
     messageApi.settings({ suppressErrorMessage: true }),
   ]);
   if (disposed || seq !== loadSeq) return;

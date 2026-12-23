@@ -155,6 +155,8 @@ const loadMoreSentinelRef = ref<HTMLElement | null>(null);
 const canLoadMore = computed(() => selectedChannel.value !== "hot" && feedItems.value.length < total.value);
 let loadObserver: IntersectionObserver | null = null;
 let loadSequence = 0;
+// A background refresh rewrites the list from page 1, so loadMore() must wait for it.
+let refreshing = false;
 let disposed = false;
 let pendingRestoreState: MobileFeedRestoreState | null = null;
 
@@ -202,10 +204,12 @@ function selectChannel(channel: ChannelId) {
 
 async function loadFeed() {
   const sequence = ++loadSequence;
+  refreshing = true;
   const channel = activeChannel.value;
   page.value = Math.max(1, Number(pendingRestoreState?.page || 1));
   error.value = "";
   loadMoreError.value = "";
+  loadingMore.value = false;
   pinnedList.value = [];
   feedItems.value = [];
   total.value = 0;
@@ -225,6 +229,9 @@ async function loadFeed() {
     }
   }
   loading.value = !feedItems.value.length;
+  // Cached rows reaching the last restored page are enough to put the page back now;
+  // waiting for the refresh would pull the user back after they started scrolling.
+  if (pendingRestoreState && feedItems.value.length > (page.value - 1) * pageSize) void nextTick(restoreScrollIfNeeded);
 
   try {
     if (channel.id === "hot") {
@@ -262,6 +269,7 @@ async function loadFeed() {
   } finally {
     if (!disposed && sequence === loadSequence) {
       loading.value = false;
+      refreshing = false;
       await nextTick();
       await restoreScrollIfNeeded();
       observeLoadMore();
@@ -283,7 +291,7 @@ async function restoreScrollIfNeeded() {
 }
 
 async function loadMore() {
-  if (!canLoadMore.value || loadingMore.value || loading.value) return;
+  if (!canLoadMore.value || loadingMore.value || loading.value || refreshing) return;
   const sequence = loadSequence;
   const nextPage = page.value + 1;
   const channel = activeChannel.value;

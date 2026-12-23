@@ -175,6 +175,7 @@ const active = ref(-1);
 const meta = ref<CompoundLibraryMeta | null>(null);
 const structureFailed = ref(false);
 let suggestTimer = 0;
+let suggestSeq = 0;
 let hideTimer = 0;
 let requestSeq = 0;
 
@@ -222,12 +223,19 @@ function syncUrl(value: string) {
   void router.replace({ query: { ...route.query, q: value || undefined } });
 }
 
+/** 开始查询时连同还没发出、还没回来的联想一起作废，免得它又盖住结果。 */
+function cancelSuggest() {
+  window.clearTimeout(suggestTimer);
+  suggestSeq += 1;
+  suggestions.value = [];
+}
+
 async function submit(value = query.value) {
   const text = value.trim();
   if (!text) return;
   query.value = text;
   lastQuery.value = text;
-  suggestions.value = [];
+  cancelSuggest();
   // 手机上收起软键盘，结果不被挡住。
   if (window.matchMedia?.("(pointer: coarse)").matches) inputRef.value?.blur();
   const seq = ++requestSeq;
@@ -253,7 +261,7 @@ async function submit(value = query.value) {
 async function openCid(item: LibraryCompound) {
   query.value = item.zh;
   lastQuery.value = item.zh;
-  suggestions.value = [];
+  cancelSuggest();
   const seq = ++requestSeq;
   loading.value = true;
   error.value = "";
@@ -274,14 +282,15 @@ async function openCid(item: LibraryCompound) {
 
 function onInput() {
   window.clearTimeout(suggestTimer);
+  const seq = ++suggestSeq;
   active.value = -1;
   const text = query.value.trim();
   if (!text) { suggestions.value = []; return; }
   suggestTimer = window.setTimeout(async () => {
     try {
       const list = await compoundLookupApi.suggest(text);
-      if (query.value.trim() === text && document.activeElement === inputRef.value) suggestions.value = list;
-    } catch { suggestions.value = []; }
+      if (seq === suggestSeq && query.value.trim() === text && document.activeElement === inputRef.value) suggestions.value = list;
+    } catch { if (seq === suggestSeq) suggestions.value = []; }
   }, 160);
 }
 

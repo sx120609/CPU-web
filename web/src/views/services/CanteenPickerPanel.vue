@@ -500,6 +500,7 @@ function expectCatalogChange() {
 /* ---------- 生命周期 ---------- */
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let disposed = false;
 const onVisible = () => { if (document.visibilityState === "visible") void loadSummary(); };
 
 onMounted(async () => {
@@ -511,7 +512,9 @@ onMounted(async () => {
   window.visualViewport?.addEventListener("resize", updateKeyboardInset);
   window.visualViewport?.addEventListener("scroll", updateKeyboardInset);
   await loadCatalog();
+  if (disposed) return;
   await loadSummary();
+  if (disposed) return;
   const shared = typeof route.query.shop === "string" ? route.query.shop : "";
   if (shared && catalog.value.find(shared)) openDetail(catalog.value.find(shared)!.id);
   // 投票数也在这里更新。
@@ -523,6 +526,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   wideQuery?.removeEventListener("change", updateWide);
   window.visualViewport?.removeEventListener("resize", updateKeyboardInset);
   window.visualViewport?.removeEventListener("scroll", updateKeyboardInset);

@@ -69,6 +69,10 @@
             </button>
           </nav>
 
+          <el-alert v-if="currentTabError" type="error" :closable="false" show-icon :title="currentTabError">
+            <el-button size="small" @click="loadCurrentTab(true)">重试</el-button>
+          </el-alert>
+
           <div
             v-for="item in visibleTabs"
             v-show="tab === item.name"
@@ -80,7 +84,7 @@
           >
             <template v-if="visitedTabs.has(item.name)">
               <GradesTab v-if="item.name === 'grades'" :data="grades" :loading="tabLoading && tab === 'grades'" :active="tab === 'grades'" />
-              <ExamsPane v-else-if="item.name === 'exams'" :data="null" />
+              <ExamsPane v-else-if="item.name === 'exams'" :data="null" :active="tab === 'exams'" />
               <ProgressTab v-else-if="item.name === 'progress'" :data="progress" :loading="tabLoading && tab === 'progress'" :active="tab === 'progress'" />
               <PyfaPane v-else-if="item.name === 'pyfa'" :data="pyfa" :loading="tabLoading && tab === 'pyfa'" />
               <SelectionTab v-else-if="item.name === 'selection'" :active="tab === 'selection'" />
@@ -264,6 +268,7 @@ const {
   progress,
   pyfa,
   tabLoading,
+  currentTabError,
   captchaLoading,
   logoutBusy,
   forgetBusy,
@@ -286,6 +291,7 @@ const {
   onSubmit,
   onLogout,
   onForget,
+  loadCurrentTab,
   onTabChange,
   onManualReauthorize,
   useManualCredentials,
@@ -466,7 +472,7 @@ async function recover() {
   justify-content: center;
   border-radius: var(--cpu-radius-l);
   background: var(--cpu-primary);
-  color: #fff;
+  color: var(--cpu-on-primary);
   font-size: var(--cpu-fs-m);
   font-weight: 500;
   text-decoration: none;

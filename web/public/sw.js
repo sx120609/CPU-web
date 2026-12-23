@@ -1,5 +1,4 @@
 const SW_VERSION = "cpu-schedule-offline-20260904-v6";
-const APP_SHELL_CACHE = `${SW_VERSION}:shell`;
 const ASSET_CACHE = `${SW_VERSION}:assets`;
 const SCHEDULE_PATH = "/schedule";
 const WARMUP_MESSAGE = "cpu-schedule-offline-warmup";
@@ -7,7 +6,6 @@ const YAODA_GAME_PATH = "/services/tools/yaoda-can-fly";
 const YAODA_GAME_RELEASE = "20260904-v3";
 const STATIC_PREFIXES = ["/assets/", "/brand/", "/splash/"];
 const PRECACHE_URLS = [
-  SCHEDULE_PATH,
   "/manifest-v3.webmanifest?v=20260830",
   "/apple-touch-icon-v3.png?v=20260830",
   "/icon-192-v3.png?v=20260830",
@@ -57,23 +55,30 @@ async function putResponse(cacheName, key, response) {
   return response;
 }
 
-async function fetchAndCache(request, cacheName, key = request) {
+async function fetchAndCache(request, cacheName) {
   const response = await fetch(request);
-  await putResponse(cacheName, key, response);
+  await putResponse(cacheName, request, response);
   return response;
 }
+
+// Unversioned files are only refreshed here, once per worker lifetime.
+const refreshedUrls = new Set();
 
 async function warmupUrls(urls) {
   for (const raw of urls) {
     try {
       const url = toUrl(raw);
       if (url.origin !== self.location.origin) continue;
-      const request = new Request(url.toString(), { cache: "reload" });
-      if (isSchedulePath(url.pathname)) {
-        await fetchAndCache(request, APP_SHELL_CACHE, SCHEDULE_PATH);
-      } else if (isStaticAssetPath(url.pathname)) {
-        await fetchAndCache(request, ASSET_CACHE);
+      if (!isStaticAssetPath(url.pathname)) continue;
+      const href = url.toString();
+      if (url.pathname.startsWith("/assets/") || url.searchParams.has("v")) {
+        const cache = await caches.open(ASSET_CACHE);
+        if (await cache.match(href)) continue;
+      } else if (refreshedUrls.has(href)) {
+        continue;
       }
+      const response = await fetchAndCache(new Request(href, { cache: "reload" }), ASSET_CACHE);
+      if (response.ok) refreshedUrls.add(href);
     } catch {
       // Warmup is best effort; a later online visit can refill the cache.
     }
@@ -88,6 +93,17 @@ function offlineShellResponse() {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#168776" />
     <title>药大拾间 · 离线课表</title>
+    <script>
+      (() => {
+        let mode = "system";
+        try { mode = localStorage.getItem("cpu-appearance-mode-v1") || "system"; } catch {}
+        if (mode !== "light" && mode !== "dark") {
+          mode = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.theme = mode;
+        document.documentElement.style.colorScheme = mode;
+      })();
+    </script>
     <style>
       :root { color-scheme: light; }
       html, body {
@@ -222,6 +238,40 @@ function offlineShellResponse() {
         color: #516072;
         font-weight: 600;
       }
+      html[data-theme="dark"],
+      html[data-theme="dark"] body {
+        background: linear-gradient(180deg, #07110f 0%, #0b1715 48%, #101816 100%);
+        color: #e5f4f1;
+      }
+      html[data-theme="dark"] .card {
+        background: #14201d;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      }
+      html[data-theme="dark"] .day-group,
+      html[data-theme="dark"] .empty {
+        border-color: rgba(142, 166, 160, 0.24);
+        background: #101816;
+      }
+      html[data-theme="dark"] .course {
+        border-color: rgba(142, 166, 160, 0.20);
+        background: #1a2825;
+        box-shadow: none;
+      }
+      html[data-theme="dark"] p,
+      html[data-theme="dark"] .course .meta {
+        color: #b6c9c4;
+      }
+      html[data-theme="dark"] .hint,
+      html[data-theme="dark"] .course .note,
+      html[data-theme="dark"] .empty,
+      html[data-theme="dark"] .secondary-link {
+        color: #8ea6a0;
+      }
+      html[data-theme="dark"] .badge,
+      html[data-theme="dark"] .day-head {
+        background: rgba(54, 208, 183, 0.14);
+        color: #36d0b7;
+      }
     </style>
   </head>
   <body>
@@ -245,6 +295,7 @@ function offlineShellResponse() {
         const list = document.getElementById("schedule-list");
         const LAST_CACHE_BASE = "cpu-schedule-last-cache-key-v1";
         const LAST_STATE_BASE = "cpu-schedule-last-state-v1";
+        const CALENDAR_BASE = "cpu-schedule-calendar-v2";
         const CACHE_PREFIX = "cpu-schedule-cache-v3:";
         const DAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
@@ -316,6 +367,27 @@ function offlineShellResponse() {
             }
           }
           return null;
+        }
+
+        function mondayOf(ymd) {
+          const date = new Date(ymd + "T00:00:00Z");
+          date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+          return date.toISOString().slice(0, 10);
+        }
+
+        function isWeekday(ymd) {
+          return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(ymd) && new Date(ymd + "T00:00:00Z").getUTCDay() !== 0;
+        }
+
+        // 上次看的周次只在当天有效，隔天按缓存的校历显示今天所在的周。
+        function selectedWeek(candidate, state, data) {
+          const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+          const saved = Number((state && state.week) || data.currentWeek || 0);
+          if ((state && state.day === today) || !candidate.lastKey) return saved;
+          const cached = readJson(candidate.lastKey.replace(LAST_CACHE_BASE, CALENDAR_BASE) + ":" + encodeURIComponent(data.currentSemester || "current"));
+          const weeks = (cached && cached.data && cached.data.weeks) || [];
+          const current = weeks.find((item) => (item.days || []).some((day) => isWeekday(day) && mondayOf(day) === mondayOf(today)));
+          return Number(current && current.week) || saved;
         }
 
         function courseMatchesWeek(course, week) {
@@ -392,7 +464,7 @@ function offlineShellResponse() {
 
         const data = candidate.envelope.data || {};
         const state = readLastState(candidate);
-        const week = Number((state && state.week) || data.currentWeek || 0);
+        const week = selectedWeek(candidate, state, data);
         const semester = (state && state.semester) || data.currentSemester || "";
         title.textContent = semester ? semester + " · 离线课表" : "离线课表";
         summary.textContent = "第 " + (week || data.currentWeek || "--") + " 周 · 本地缓存 " + formatTime(candidate.envelope.savedAt);
@@ -419,7 +491,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter((key) => key.startsWith("cpu-schedule-offline-") && ![APP_SHELL_CACHE, ASSET_CACHE].includes(key))
+      .filter((key) => key.startsWith("cpu-schedule-offline-") && key !== ASSET_CACHE)
       .map((key) => caches.delete(key)));
     await self.clients.claim();
     await refreshYaodaGameClients();
@@ -434,9 +506,7 @@ self.addEventListener("message", (event) => {
 
 async function handleScheduleNavigation(request) {
   try {
-    const response = await fetch(request);
-    await putResponse(APP_SHELL_CACHE, SCHEDULE_PATH, response);
-    return response;
+    return await fetch(request);
   } catch {
     return offlineShellResponse();
   }

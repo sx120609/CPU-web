@@ -521,9 +521,9 @@ adminRouter.get("/users", userDirectoryAccess, async (req, res, next) => {
     const requestedSchool = isPlatformAdmin(req.user) && typeof req.query.schoolId === "string" ? findSchool(req.query.schoolId) : null;
     const where: any = { schoolId: requestedSchool?.id ?? adminSchoolId(req) };
     if (q) where.OR = [
-      { username: { contains: q } },
-      { nickname: { contains: q } },
-      { email: { contains: q } },
+      { username: { contains: q, mode: "insensitive" } },
+      { nickname: { contains: q, mode: "insensitive" } },
+      { email: { contains: q, mode: "insensitive" } },
     ];
     if (role === "voicehub_admin") where.voiceHubRole = "admin";
     else if (role === "voicehub_super_admin") where.voiceHubRole = "super_admin";
@@ -1043,8 +1043,8 @@ adminRouter.get("/topics", modOrAbove, async (req, res, next) => {
     const topicId = Number(topicIdMatch?.[1] || topicIdMatch?.[2]);
     if (q) where.OR = [
       ...(Number.isSafeInteger(topicId) && topicId > 0 ? [{ id: topicId }] : []),
-      { title: { contains: q } },
-      { content: { contains: q } },
+      { title: { contains: q, mode: "insensitive" } },
+      { content: { contains: q, mode: "insensitive" } },
     ];
     if (typeof hidden === "boolean") where.hidden = hidden;
     if (reviewStatus) where.aiReviewStatus = reviewStatus;

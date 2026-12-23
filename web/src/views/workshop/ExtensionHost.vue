@@ -37,11 +37,12 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import { workshopApi, type WorkshopPlacement } from "@/api/workshop";
-import WorkshopRuntime from "./WorkshopRuntime.vue";
+// 只有打开扩展时才需要运行环境，不放进入口包。
+const WorkshopRuntime = defineAsyncComponent(() => import("./WorkshopRuntime.vue"));
 const props = defineProps<{ blocked: boolean }>(),
   route = useRoute(),
   auth = useAuthStore();
@@ -172,7 +173,8 @@ watch(
 onMounted(() => {
   void refresh();
   poll = setInterval(() => {
-    if (!document.hidden) void refresh();
+    // 没有扩展在展示时不轮询；切换页面、回到前台都会重新拉取。
+    if (!document.hidden && (placements.value.length || opened.value)) void refresh();
   }, 30000);
   document.addEventListener("visibilitychange", visibility);
 });

@@ -73,7 +73,7 @@ const badgeTone = computed(() => toolBadgeTone(props.tool, Boolean(props.loginRe
   font-weight: 500;
 }
 .tool-row-m-copy em.is-open { --badge: var(--cpu-success); }
-.tool-row-m-copy em.is-login { --badge: var(--cpu-gold); }
+.tool-row-m-copy em.is-login { --badge: var(--cpu-hue-amber-ink); }
 .tool-row-m-copy em.is-info { --badge: #0284c7; }
 .tool-row-m-copy small { color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.45; }
 .tool-row-m-arrow { flex: 0 0 auto; color: var(--cpu-text-muted); font-size: var(--cpu-fs-m); }

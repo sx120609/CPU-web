@@ -439,7 +439,7 @@ defineExpose({ openDialog, requestInstall, autoPromptIfEligible, canShow, platfo
   height: 22px;
   border-radius: 50%;
   background: var(--cpu-primary);
-  color: #ffffff;
+  color: var(--cpu-on-primary);
   display: grid;
   place-items: center;
   font-size: var(--cpu-fs-xs);

@@ -1,5 +1,6 @@
 import { prisma } from "../prisma";
 import { PLATFORM_BRAND } from "../schools/registry";
+import { publicAvatarValue } from "../utils/publicAvatar";
 import { runWithDistributedLock } from "./cache";
 import { amountCentsToMoney, moneyToAmountCents } from "./epay";
 
@@ -346,7 +347,7 @@ export function formatSponsorOrder(order: any) {
       id: order.user.id,
       nickname: order.user.nickname,
       username: order.user.username,
-      avatar: order.user.avatar,
+      avatar: publicAvatarValue(order.user),
     } : undefined,
   };
 }
@@ -383,7 +384,7 @@ export function buildSponsorRanking(groups: SponsorRankingGroup[], users: Map<nu
         // 匿名条目的 key 取自订单号，不暴露用户 id
         key: anonymous ? `a${group.firstOrderId}` : `u${group.userId}`,
         anonymous,
-        user: user ? { id: user.id, nickname: user.nickname, avatar: user.avatar } : null,
+        user: user ? { id: user.id, nickname: user.nickname, avatar: publicAvatarValue(user) } : null,
         amount: amountCentsToMoney(group.amountCents),
         amountCents: group.amountCents,
         orderCount: group.orderCount,
@@ -404,7 +405,7 @@ export function formatSponsorWallOrder(order: any) {
     user: anonymous ? null : {
       id: order.user.id,
       nickname: order.user.nickname,
-      avatar: order.user.avatar,
+      avatar: publicAvatarValue(order.user),
     },
     anonymous,
   };

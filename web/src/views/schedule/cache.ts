@@ -1,4 +1,5 @@
 import { jwxtScopedStorageKey } from "@/utils/jwxtCache";
+import { todayKey } from "./calendar";
 import type { CacheEnvelope, LastState } from "./types";
 
 export const SCHEDULE_CACHE_TTL = 12 * 60 * 60 * 1000;
@@ -103,10 +104,15 @@ export function readStoredLastState(key: string): LastState | null {
 export function writeStoredLastState(key: string, state: LastState) {
   if (!key) return;
   try {
-    localStorage.setItem(key, JSON.stringify(state));
+    localStorage.setItem(key, JSON.stringify({ ...state, day: todayKey() }));
   } catch {
     /* ignore */
   }
+}
+
+/** 上次看的周次只在当天有效，隔天再打开回到本周。 */
+export function isLastStateFromToday(state: LastState, today = todayKey()) {
+  return state.day === today;
 }
 
 export function readStoredLastScheduleCacheKey(key: string, storage: ReadStorageLike | null = browserReadStorage()) {

@@ -237,7 +237,7 @@ export const topicApi = {
     category?: string;
     campus?: string;
   }, options?: RequestOptions) =>
-    request.get<{ page: number; size: number; total: number; list: Topic[] }>("/topics", params, options),
+    request.get<{ page: number; size: number; total: number; list: Topic[] }>("/topics", params, { cacheTtlMs: 0, ...options }),
   recordImpressions: (ids: number[]) =>
     request.post<{ views: Array<{ id: number; viewCount: number }> }>("/topics/impressions", { ids }, {
       preserveResponseCache: true,

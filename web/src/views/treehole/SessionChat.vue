@@ -282,7 +282,11 @@ const menuItems = computed<MenuItem[]>(() => {
   return [];
 });
 
-const lastId = computed(() => messages.value.reduce((max, message) => Math.max(max, message.id), 0));
+// 轮询用的进度：只跟着服务端给的批次走。自己刚发出的消息不算，否则夹在上次轮询和它之间的对方消息会被跳过。
+let syncedId = 0;
+function advanceSynced(list: Array<{ id: number }>) {
+  for (const message of list) if (message.id > syncedId) syncedId = message.id;
+}
 
 function authorName(sender: string) {
   if (sender === "host") return session.value?.host?.name ?? "小艾绒";
@@ -384,6 +388,8 @@ async function load() {
     const detail = await treeholeApi.session(sessionId.value);
     session.value = detail.session;
     messages.value = detail.messages;
+    syncedId = 0;
+    advanceSynced(detail.messages);
     hasMore.value = detail.hasMore;
     inviteRooms.value = detail.inviteRooms ?? [];
     loading.value = false;
@@ -399,7 +405,10 @@ async function load() {
 async function poll() {
   if (!session.value || loading.value) return;
   const settle = scroller.beforeIncoming();
-  const result = await treeholeApi.sessionMessages(sessionId.value, { after: lastId.value });
+  const id = sessionId.value;
+  const result = await treeholeApi.sessionMessages(id, { after: syncedId });
+  if (id !== sessionId.value) return;
+  advanceSynced(result.messages);
   session.value = result.session;
   await settle(mergeMessages(result.messages));
 }

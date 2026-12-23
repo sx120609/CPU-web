@@ -167,7 +167,7 @@ html[data-theme="dark"] .pk-page {
 }
 
 .pk-badge.is-open { --badge: var(--cpu-success); }
-.pk-badge.is-login { --badge: var(--cpu-gold); }
+.pk-badge.is-login { --badge: var(--cpu-hue-amber-ink); }
 .pk-badge.is-info { --badge: #0284c7; }
 .pk-badge.is-primary { --badge: var(--cpu-primary); }
 .pk-badge.is-danger { --badge: var(--cpu-danger); }

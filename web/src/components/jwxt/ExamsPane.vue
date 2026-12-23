@@ -334,7 +334,7 @@ interface ClassScheduleSummary {
 
 const AUTO_CLASS = "auto";
 
-const props = defineProps<{ data: any; loading?: boolean }>();
+const props = defineProps<{ data: any; loading?: boolean; active?: boolean }>();
 const auth = useAuthStore();
 const agenda = useAgendaStore();
 const jwxt = useJwxtStore();
@@ -345,7 +345,10 @@ const compact = computed(() => formFactor.value.compact);
 // 倒计时跟着时间走：每分钟重算一次，过了开考时间的考试会自己变成“已结束”。
 const now = ref(new Date());
 const clock = window.setInterval(() => { now.value = new Date(); }, 60_000);
-onBeforeUnmount(() => window.clearInterval(clock));
+onBeforeUnmount(() => {
+  window.clearInterval(clock);
+  window.removeEventListener("cpu-native-refresh", onNativeRefresh);
+});
 
 const plans = computed(() => planExams<StudentExam>(parsed.value?.list ?? [], now.value));
 const upcomingPlans = computed(() => plans.value.filter((plan) => plan.time && plan.urgency !== "ended"));
@@ -629,11 +632,18 @@ function onGroupChange(courseCode: string, value: string) {
 
 // 没有从外面拿到数据时自己取一次：不带学期，教务返回当前学期和学期列表。
 onMounted(() => {
+  window.addEventListener("cpu-native-refresh", onNativeRefresh);
   if (!parsed.value && !props.loading) void reload(true);
   if (agenda.attach()) void agenda.sync();
 });
 
-async function reload(initial = false) {
+function onNativeRefresh() {
+  if (!props.active) return;
+  (window as any).__cpuNativeRefreshHandled = true;
+  void reload(!semester.value, true);
+}
+
+async function reload(initial = false, refresh = false) {
   if (!semester.value && !initial) {
     loadError.value = "";
     return;
@@ -646,6 +656,7 @@ async function reload(initial = false) {
     const params = {
       ...(semester.value ? { semester: semester.value, type: type.value || undefined } : {}),
       ...choice,
+      ...(refresh ? { refresh: "1" } : {}),
     };
     const result = await jwxt.withSessionRetry(() => jwxtApi.exams(Object.keys(params).length ? params : undefined, { silent: true }));
     if (seq === loadSeq) {

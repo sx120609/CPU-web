@@ -185,6 +185,7 @@ const overview = ref<CourseOverview | null>(null);
 const reauthOpen = ref(false);
 let loadSeq = 0;
 let queryTimer: ReturnType<typeof setTimeout> | null = null;
+let disposed = false;
 
 const mineStats = computed(() => overview.value?.mine ?? null);
 const showMinePanel = computed(() => canSync() || Boolean(mineStats.value?.total));
@@ -193,15 +194,19 @@ watch(needsReauth, (value) => { if (value) reauthOpen.value = true; });
 
 onMounted(async () => {
   await Promise.all([loadOverview(), reload()]);
+  if (disposed) return;
   // 好几天没更新过就在后台悄悄更新一次，失败也不打扰。
   const syncedAt = mineStats.value?.syncedAt ? new Date(mineStats.value.syncedAt).getTime() : 0;
   if (auth.canAccessForum && canSync() && (!syncedAt || Date.now() - syncedAt > AUTO_SYNC_AFTER_MS)) {
     const result = await sync({ silent: true });
+    if (disposed) return;
     if (result) await Promise.all([loadOverview(), reload()]);
   }
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
+  loadSeq += 1;
   if (queryTimer) clearTimeout(queryTimer);
 });
 
@@ -214,10 +219,12 @@ function teacherLine(c: Course) {
 }
 
 function syncRouteQuery() {
+  // 后台更新可能在离开之后才回来，不能改到别的页面的地址上。
+  if (disposed || route.name !== "coursereview") return;
   const query: Record<string, string> = {};
   if (scope.value !== "all") query.scope = scope.value;
   if (q.value.trim()) query.q = q.value.trim();
-  void router.replace({ query });
+  void router.replace({ name: "coursereview", query });
 }
 
 function setScope(value: CourseScope) {
@@ -261,6 +268,7 @@ async function fetchPage(target: number) {
 }
 
 async function reload() {
+  if (disposed) return;
   syncRouteQuery();
   const seq = ++loadSeq;
   loading.value = true;
@@ -299,8 +307,9 @@ async function loadMore() {
 
 async function onSync(silent: boolean) {
   const result = await sync({ silent });
-  if (!result) return;
+  if (disposed || !result) return;
   await loadOverview();
+  if (disposed) return;
   if (scope.value === "all") scope.value = result.taken + result.current > 0 ? "todo" : "mine";
   await reload();
 }

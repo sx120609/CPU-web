@@ -65,7 +65,10 @@ export function useTopicAiAnswer(topicId: () => number, answerEl: Ref<HTMLElemen
         answerEl.value?.scrollIntoView({ block: "start", behavior: "smooth" });
       }
     } catch {
-      if (seq === loadSeq) view.value = null;
+      if (seq !== loadSeq) return;
+      // 生成中偶尔一次请求失败不放弃，等下一轮。
+      if (view.value?.status === "pending") schedulePoll();
+      else view.value = null;
     }
   }
 
@@ -92,8 +95,11 @@ export function useTopicAiAnswer(topicId: () => number, answerEl: Ref<HTMLElemen
 
   async function regenerate() {
     busy.value = "regenerate";
+    const seq = ++loadSeq;
     try {
-      view.value = await topicApi.regenerateAiAnswer(topicId());
+      const next = await topicApi.regenerateAiAnswer(topicId());
+      if (seq !== loadSeq) return;
+      view.value = next;
       pollCount = 0;
       schedulePoll();
     } catch (error: any) {
@@ -110,7 +116,10 @@ export function useTopicAiAnswer(topicId: () => number, answerEl: Ref<HTMLElemen
     if (topicId() > 0) void load();
   }, { immediate: true });
 
-  onBeforeUnmount(stopPolling);
+  onBeforeUnmount(() => {
+    loadSeq += 1;
+    stopPolling();
+  });
 
   return { view, busy, dismiss, regenerate };
 }

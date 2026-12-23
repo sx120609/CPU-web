@@ -360,7 +360,7 @@
       <template #header>
         <div class="builder-topbar">
           <div class="builder-titlebar">
-            <button data-cpu-button="text" type="button" class="builder-back" @click="editorOpen = false">
+            <button data-cpu-button="text" type="button" class="builder-back" aria-label="返回" @click="editorOpen = false">
               <el-icon><ArrowLeft /></el-icon>
             </button>
             <div>

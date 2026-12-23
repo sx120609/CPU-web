@@ -1,5 +1,6 @@
 import { createApp, watch } from "vue";
 import { createPinia } from "pinia";
+import { ElMessage } from "element-plus";
 import App from "./App.vue";
 import { preloadEducationViews, preloadPrimaryViews, router } from "./router";
 import { useAuthStore } from "./stores/auth";
@@ -16,6 +17,7 @@ import { installNativeExamsBridge } from "@/utils/nativeExamsBridge";
 import {
   getDesktopBridge,
   isAndroidNativeApp,
+  isDesktopAssistantSurface,
   isDesktopNativeApp,
   isFlutterNativeShell,
   isIosNativeApp,
@@ -24,6 +26,7 @@ import {
   isNativeScheduleShell,
 } from "./utils/clientInfo";
 import { scheduleJwxtDataPrewarm } from "./utils/jwxtPrewarm";
+import { installChunkLoadRecovery } from "./utils/chunkLoadRecovery";
 import { installUnifiedImageLoading } from "./utils/imageLoading";
 import { installOverlayViewport } from "./utils/overlayViewport";
 import { authApi } from "./api/auth";
@@ -45,7 +48,6 @@ import "./styles/buttons.scss";
 
 const SCHEDULE_OFFLINE_WARMUP_MESSAGE = "cpu-schedule-offline-warmup";
 const SCHEDULE_OFFLINE_STATIC_URLS = [
-  "/schedule",
   "/manifest-v3.webmanifest?v=20260830",
   "/apple-touch-icon-v3.png?v=20260830",
   "/icon-192-v3.png?v=20260830",
@@ -56,11 +58,13 @@ const SCHEDULE_OFFLINE_STATIC_URLS = [
 let serviceWorkerReady: Promise<ServiceWorkerRegistration | null> | null = null;
 const JWXT_SESSION_BOOTSTRAP_MIN_INTERVAL_MS = 5 * 60 * 1000;
 const DESKTOP_RELEASE_CHECK_MIN_INTERVAL_MS = 5 * 60 * 1000;
+const DESKTOP_RELEASE_IDLE_RELOAD_MS = 30 * 60 * 1000;
 let jwxtSessionBootstrapScheduled = false;
 let jwxtSessionBootstrapInFlight = false;
 let jwxtSessionBootstrapLastAt = 0;
 let desktopReleaseCheckInFlight = false;
 let desktopReleaseCheckLastAt = 0;
+let desktopReleasePending = false;
 
 function getEntryModuleSignature(root: ParentNode) {
   return buildEntryModuleSignature(
@@ -78,6 +82,7 @@ function isEditingText() {
 }
 
 async function checkDesktopWebRelease(options?: { force?: boolean }) {
+  if (desktopReleasePending) return;
   if (!isDesktopNativeApp() || document.visibilityState !== "visible" || desktopReleaseCheckInFlight) return;
   const now = Date.now();
   if (
@@ -101,8 +106,10 @@ async function checkDesktopWebRelease(options?: { force?: boolean }) {
     const latestDocument = new DOMParser().parseFromString(await response.text(), "text/html");
     const currentSignature = getEntryModuleSignature(document);
     const latestSignature = getEntryModuleSignature(latestDocument);
-    if (currentSignature && latestSignature && currentSignature !== latestSignature && !isEditingText()) {
-      window.location.reload();
+    if (currentSignature && latestSignature && currentSignature !== latestSignature) {
+      // 只有刚启动那次直接重载；使用中发现新版本时等下次换页再更新，免得丢掉没保存的内容。
+      if (options?.force && !isEditingText()) window.location.reload();
+      else desktopReleasePending = true;
     }
   } catch {
     // Release checks are best-effort and must never interrupt normal client use.
@@ -113,6 +120,17 @@ async function checkDesktopWebRelease(options?: { force?: boolean }) {
 
 function installDesktopWebReleaseRefresh() {
   if (!isDesktopNativeApp()) return;
+  // 桌面端会把“拾间AI”标签里去往别处的整页跳转改开到主站标签，那个标签只走下面的闲置更新。
+  const assistantSurface = isDesktopAssistantSurface();
+  router.beforeEach((to, from) => {
+    if (!desktopReleasePending || assistantSurface || !from.matched.length || to.path === from.path) return true;
+    const target = new URL(to.fullPath, window.location.origin).href;
+    // 前进、后退时地址已经变了，路由会自己回退历史，和重新打开页面冲突；留到下次点击再更新。
+    if (target === window.location.href) return true;
+    window.location.assign(target);
+    return false;
+  });
+  let hiddenAt = 0;
   globalThis.setTimeout(() => {
     void checkDesktopWebRelease({ force: true });
   }, 5000);
@@ -123,9 +141,17 @@ function installDesktopWebReleaseRefresh() {
     void checkDesktopWebRelease();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      void checkDesktopWebRelease();
+    if (document.visibilityState !== "visible") {
+      hiddenAt = Date.now();
+      return;
     }
+    // 常驻的“拾间AI”标签长时间放在后台后，再切回来时更新。
+    const idle = hiddenAt > 0 && Date.now() - hiddenAt >= DESKTOP_RELEASE_IDLE_RELOAD_MS;
+    if (desktopReleasePending && idle && window.location.pathname.startsWith("/search") && !isEditingText()) {
+      window.location.reload();
+      return;
+    }
+    void checkDesktopWebRelease();
   });
 }
 
@@ -133,9 +159,6 @@ function installTouchGuards() {
   document.addEventListener("gesturestart", (event) => event.preventDefault());
   document.addEventListener("gesturechange", (event) => event.preventDefault());
   document.addEventListener("gestureend", (event) => event.preventDefault());
-  document.addEventListener("touchmove", (event) => {
-    if (event.touches.length > 1) event.preventDefault();
-  }, { passive: false });
 }
 
 function installFeedbackLayerGuard() {
@@ -232,8 +255,7 @@ function installNativeAppMarker() {
 }
 
 function shouldWarmScheduleOfflinePath(pathname: string) {
-  return pathname === "/schedule"
-    || pathname.startsWith("/assets/")
+  return pathname.startsWith("/assets/")
     || pathname.startsWith("/brand/")
     || pathname.startsWith("/splash/")
     || pathname === "/manifest-v3.webmanifest"
@@ -255,8 +277,6 @@ function toSameOriginPath(rawUrl?: string | null) {
 
 function collectScheduleOfflineUrls() {
   const urls = new Set<string>(SCHEDULE_OFFLINE_STATIC_URLS);
-  const currentRouteUrl = toSameOriginPath(window.location.pathname + window.location.search);
-  if (currentRouteUrl) urls.add(currentRouteUrl);
 
   document.querySelectorAll<HTMLLinkElement>(
     'link[rel="manifest"], link[rel="icon"], link[rel="apple-touch-icon"], link[rel="apple-touch-startup-image"], link[rel="modulepreload"], link[rel="stylesheet"]',
@@ -383,6 +403,13 @@ function installJwxtSessionBootstrapTriggers() {
 }
 
 function scheduleEducationViewPreload() {
+  // 省流量、网速很慢，或游客只是打开一个公开链接时不预取；点到时照常加载。
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType || "")) return;
+  const routeName = String(router.currentRoute.value.name || "");
+  if (!useAuthStore().token
+    && !["home", "native-restricted-home", "services", "jwxt", "schedule", "login"].includes(routeName)) return;
+
   // 教务页组件较大；首屏路由就绪后的下一帧立即预取，避免用户点击底栏后才开始下载解析。
   // 各页面按路由单独分包，需等当前页面的 chunk 加载完成再预取，避免与首屏抢带宽。
   // App 壳里课表是原生画的，首屏出来那一刻最怕主线程被解析大块脚本占住（首次启动没有编译缓存），
@@ -508,6 +535,7 @@ if (typeof (window as any).CPUAndroid?.saveScheduleWidgetLocalDays === "function
 }
 // 站点功能开关：尽早拉一次，不阻塞挂载（导航默认乐观显示，拿到结果后自动收敛）
 useSiteStore().fetch();
+installChunkLoadRecovery(router, (message) => ElMessage.error(message));
 app.use(router);
 app.mount("#app");
 hideWechatToolbarBestEffort();

@@ -407,6 +407,9 @@
         <el-skeleton animated :rows="3" />
         <el-skeleton animated :rows="3" />
       </div>
+      <el-empty v-else-if="repliesError && !replies.length" description="回复加载失败，请稍后再试">
+        <el-button type="primary" @click="load">重试</el-button>
+      </el-empty>
       <el-empty v-else-if="!replies.length && aiAnswer?.status !== 'answered'" description="还没有回复，来聊两句吧" />
       <template v-else>
         <div
@@ -470,7 +473,6 @@
               class="reply-content topic-markdown reply-markdown"
               clickable-images
               compact-quotes
-              media-loading="eager"
             />
             <div class="reply-actions">
               <UserModerationActions
@@ -498,7 +500,7 @@
               <el-button v-if="canReportPost(entry.item)" text size="small" @click="blockPostAuthor('reply', entry.item.id)">屏蔽作者</el-button>
               <el-button v-if="canEditReply(entry.item)" text size="small" @click="editReply(entry.item)">编辑</el-button>
               <el-button v-if="canEditReply(entry.item)" text size="small" type="danger" :loading="replyActionBusyId === entry.item.id" :disabled="replyActionBusyId !== null" @click="removeReply(entry.item)">删除</el-button>
-              <el-button v-if="!entry.item.hidden" text size="small" :loading="replyLikeBusyId === entry.item.id" :disabled="replyLikeBusyId !== null" @click="onLikeReply(entry.item)"><AppIcon name="like" /> {{ entry.item.likeCount }}</el-button>
+              <el-button v-if="!entry.item.hidden" text size="small" :class="{ 'is-liked': likedReplyIds.has(entry.item.id) }" :aria-pressed="likedReplyIds.has(entry.item.id)" :aria-label="`赞，${entry.item.likeCount}`" :loading="replyLikeBusyId === entry.item.id" :disabled="replyLikeBusyId !== null" @click="onLikeReply(entry.item)"><AppIcon name="like" /> {{ entry.item.likeCount }}</el-button>
             </div>
           </div>
         </div>
@@ -872,6 +874,7 @@ const replies = ref<Reply[]>([]);
 const userRemarks = ref<Record<number, string>>({});
 const loading = ref(false);
 const repliesLoading = ref(false);
+const repliesError = ref(false);
 const loadError = ref("");
 const replying = ref(false);
 const replySubmissionProgress = ref("");
@@ -918,6 +921,19 @@ const blockedReplyInfo = reactive<{ reason: string; riskScore: number | null }>(
   riskScore: null,
 });
 const liked = ref(false);
+const likedReplyIds = ref(new Set<number>());
+// 通知链接带 #reply-<id>，但回复是进页之后才加载的，路由跳转时还没有这个元素；等它渲染出来再滚过去，只滚一次。
+let pendingReplyHash = "";
+watch(() => route.fullPath, () => {
+  pendingReplyHash = /^#reply-\d+$/.test(route.hash) ? route.hash.slice(1) : "";
+}, { immediate: true });
+watch(() => [route.fullPath, loading.value, repliesLoading.value, replies.value.length], () => {
+  if (!pendingReplyHash) return;
+  const target = document.getElementById(pendingReplyHash);
+  if (!target) return;
+  pendingReplyHash = "";
+  target.scrollIntoView({ block: "center" });
+}, { flush: "post", immediate: true });
 let loadSeq = 0;
 let remarkLoadSeq = 0;
 let shareCardRenderSeq = 0;
@@ -1324,7 +1340,9 @@ async function load() {
   userRemarks.value = {};
   const id = Number(route.params.id);
   loadError.value = "";
+  repliesError.value = false;
   liked.value = false;
+  likedReplyIds.value = new Set();
   if (!Number.isFinite(id) || id <= 0) {
     topic.value = null;
     replies.value = [];
@@ -1347,31 +1365,32 @@ async function load() {
         if ((error as { response?: { status?: number } })?.response?.status === 403) {
           router.replace({ name: "forum", query: { redirect: route.fullPath } });
         }
-        return [];
+        return null;
       });
     const [nextTopic, nextReplies] = await Promise.all([topicPromise, repliesPromise]);
     if (seq !== loadSeq) return;
     topic.value = nextTopic;
     rememberTopicViewCount(nextTopic.id, nextTopic.viewCount);
-    replies.value = nextReplies;
-    void loadVisibleUserRemarks(nextTopic, nextReplies);
+    // 回复请求失败不等于没有回复：保留缓存里的，不拿空列表覆盖。
+    const loadedReplies = nextReplies ?? replies.value;
+    repliesError.value = nextReplies === null;
+    if (nextReplies) replies.value = nextReplies;
+    void loadVisibleUserRemarks(nextTopic, loadedReplies);
     scheduleTopicReviewPoll();
     restorePendingReplySubmission();
     if (pendingReplySubmission.value) void monitorPendingReplySubmission(pendingReplySubmission.value.submissionId);
     // 我是否赞过
     if (auth.isLoggedIn) {
       try {
-        const mine = await likeApi.mine([id], nextReplies.map((r) => r.id), { suppressErrorMessage: true });
+        const mine = await likeApi.mine([id], loadedReplies.map((r) => r.id), { cacheTtlMs: 0, suppressErrorMessage: true });
         if (seq !== loadSeq) return;
         liked.value = mine.topics.includes(id);
-        // 标记每条回复 liked
-        const set = new Set(mine.replies);
-        nextReplies.forEach((r: any) => (r._liked = set.has(r.id)));
+        likedReplyIds.value = new Set(mine.replies);
       } catch {
         if (seq === loadSeq) liked.value = false;
       }
     }
-    if (topic.value) writeForumTopic(scope, id, { topic: topic.value, replies: nextReplies });
+    if (topic.value && (nextReplies || cached)) writeForumTopic(scope, id, { topic: topic.value, replies: loadedReplies });
   } catch (error) {
     if (seq !== loadSeq) return;
     if ((error as { response?: { status?: number } })?.response?.status === 403) {
@@ -1437,7 +1456,10 @@ async function onLikeReply(reply: any) {
   try {
     const r = await likeApi.toggleReply(reply.id);
     reply.likeCount = r.likeCount;
-    reply._liked = r.liked;
+    const nextLiked = new Set(likedReplyIds.value);
+    if (r.liked) nextLiked.add(reply.id);
+    else nextLiked.delete(reply.id);
+    likedReplyIds.value = nextLiked;
   } finally {
     replyLikeBusyId.value = null;
   }
@@ -1852,7 +1874,7 @@ function upsertReplySubmission(r: ReplySubmissionResponse) {
   const existingIndex = replies.value.findIndex((item) => item.id === r.id);
   const wasHidden = existingIndex >= 0 && Boolean(replies.value[existingIndex]?.hidden);
   if (existingIndex >= 0) replies.value[existingIndex] = { ...replies.value[existingIndex], ...r } as Reply;
-  else replies.value.push({ ...r, _liked: false } as Reply);
+  else replies.value.push({ ...r } as Reply);
   return { existingIndex, wasHidden };
 }
 

@@ -1672,13 +1672,13 @@ function releaseRoutePage(element: Element) {
 
 @media (hover: hover) {
   .direct-message-shortcut:hover {
-    color: #fff;
+    color: var(--cpu-on-primary);
     background: var(--cpu-primary);
   }
 }
 
 .direct-message-shortcut:active {
-  color: #fff;
+  color: var(--cpu-on-primary);
   background: var(--cpu-primary);
 }
 

@@ -819,6 +819,7 @@ jwxtRouter.get("/exams", authOptional, async (req: any, res, next) => {
     if (!t) throw Errors.unauthorized("请先登录教务系统");
     const semester = req.query.semester ? String(req.query.semester) : "";
     const type = req.query.type ? String(req.query.type) : "";
+    const refresh = req.query.refresh === "1" || req.query.refresh === "true";
     const parsed = await loadStudentExams({
       token: t,
       schoolId: requestSchoolId(req),
@@ -827,11 +828,11 @@ jwxtRouter.get("/exams", authOptional, async (req: any, res, next) => {
       type,
       classCode: queryText(req.query.classId) ?? null,
       groups: parseGroupParams(req.query.group),
-      refresh: req.query.refresh === "1" || req.query.refresh === "true",
+      refresh,
     });
     if (req.user && !semester && !type) void rememberAcademic("exams", req.user.userId, parsed);
     // 按班级的部分会随选择变化，浏览器只短暂缓存。
-    res.setHeader("Cache-Control", parsed.classSchedule ? "private, max-age=60" : "private, max-age=1800, stale-while-revalidate=604800");
+    res.setHeader("Cache-Control", refresh ? "private, no-store" : parsed.classSchedule ? "private, max-age=60" : "private, max-age=1800, stale-while-revalidate=604800");
     ok(res, { parsed, source: parsed.source });
   } catch (e) { next(e); }
 });

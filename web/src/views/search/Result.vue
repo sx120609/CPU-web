@@ -76,7 +76,7 @@
       @xiaojian="openXiaojian"
     >
       <template #result="{ text }">
-        <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
+        <SjMarkdown :text="text" />
       </template>
     </AgentTaskPanel>
 
@@ -91,7 +91,7 @@
       @settings="openSettings"
     >
       <template #result="{ text }">
-        <div class="sj-markdown sj-prose" v-html="renderAssistantMarkdown(text)"></div>
+        <SjMarkdown :text="text" />
       </template>
     </XiaojianPanel>
 
@@ -150,12 +150,7 @@
               </details>
 
               <ChemRich v-if="message.chem && message.content" class="sj-prose" :text="message.content" />
-              <div
-                v-else-if="message.content"
-                class="sj-markdown sj-prose"
-                :class="{ 'is-streaming': message.streaming }"
-                v-html="renderAssistantMarkdown(message.content)"
-              ></div>
+              <SjMarkdown v-else-if="message.content" :class="{ 'is-streaming': message.streaming }" :text="message.content" />
 
               <div v-if="message.streaming" class="sj-live" role="status">
                 <ol v-if="message.steps?.length" class="sj-live-steps">
@@ -402,6 +397,7 @@ import { useSiteStore } from "@/stores/site";
 import PersonalAgentCards from "@/views/search/PersonalAgentCards.vue";
 import AssistantToday from "@/views/search/AssistantToday.vue";
 import SjIcon from "@/views/search/SjIcon.vue";
+import SjMarkdown from "@/views/search/SjMarkdown.vue";
 import PersonalAgentDrawers from "@/views/search/PersonalAgentDrawers.vue";
 import { agentTaskApi, formatTokens, type AgentTaskOptions } from "@/api/agentTask";
 import RelayModelSheet from "@/views/search/RelayModelSheet.vue";
@@ -413,7 +409,6 @@ import { isForumDestination } from "@/utils/nativeForumVisibility";
 import { mergeAssistantHistorySessions } from "@/utils/assistantHistorySync";
 import { compressImageFile } from "@/utils/imageUpload";
 import { openImageGallery } from "@/utils/imageViewer";
-import { renderMarkdown } from "@/utils/markdown";
 import { normalizeAiTextControlEscapes } from "@/utils/markdownNormalize";
 import { recoverJwxtForToday } from "./assistantTodayJwxt";
 
@@ -2083,10 +2078,6 @@ function cloneMessages(items: unknown[]): ConversationMessage[] {
     }));
 }
 
-function renderAssistantMarkdown(content: string) {
-  return renderMarkdown(normalizeAiTextControlEscapes(content));
-}
-
 function normalizeGeneratedImages(value: unknown): CampusAssistantGeneratedImage[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const images = value
@@ -2188,6 +2179,17 @@ function restoreLocalOnlyMessageFields(merged: ConversationSession, local: Conve
   };
 }
 
+/** 这段对话在别的设备上接着聊过：换成云端较新的内容，否则下一问会把旧内容写回云端。正在回答、修改或等着接上回答时不动。 */
+function refreshActiveMessages(updatedBefore: number) {
+  const active = sessions.value.find((item) => item.id === activeSessionId.value);
+  if (!active || active.updatedAt <= updatedBefore || assistantLoading.value || editingId.value !== null) return;
+  const last = messages.value.at(-1);
+  if (last?.role === "user" && last.run) return;
+  messages.value = cloneMessages(active.messages);
+  messageSeq = messages.value.reduce((max, item) => Math.max(max, item.id), messageSeq);
+  scrollConversation(true);
+}
+
 async function hydrateCloudSessions() {
   cloudSyncState.value = "syncing";
   try {
@@ -2210,6 +2212,7 @@ async function hydrateCloudSessions() {
       .map(normalizeConversationSession)
       .filter((item): item is ConversationSession => Boolean(item));
     const localById = new Map(sessions.value.map((item) => [item.id, item]));
+    const activeBefore = localById.get(activeSessionId.value)?.updatedAt ?? 0;
     sessions.value = mergeAssistantHistorySessions(
       localSessions.map(normalizeConversationSession).filter((item): item is ConversationSession => Boolean(item)),
       liveCloudSessions,
@@ -2228,6 +2231,8 @@ async function hydrateCloudSessions() {
         rememberActiveSession(restored.id);
         scrollConversation(true);
       }
+    } else if (messages.value.length) {
+      refreshActiveMessages(activeBefore);
     }
 
     const cloudMap = new Map(

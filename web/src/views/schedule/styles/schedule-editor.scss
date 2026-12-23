@@ -135,7 +135,7 @@
 }
 
 .course-editor-nav button.primary {
-  color: #0f766e;
+  color: var(--schedule-accent-strong);
 }
 .course-editor-nav button:disabled,
 .editor-section-title button:disabled,
@@ -248,7 +248,7 @@
 .editor-section-title button {
   border: 0;
   background: transparent;
-  color: #0f766e;
+  color: var(--schedule-accent-strong);
   font: inherit;
   font-size: var(--cpu-fs-m);
   font-weight: 650;
@@ -531,7 +531,7 @@
   border: 0;
   border-radius: var(--cpu-radius-l);
   background: var(--schedule-surface-bg);
-  color: #0f766e;
+  color: var(--schedule-accent-strong);
   font: inherit;
   font-size: var(--cpu-fs-l);
   font-weight: 560;

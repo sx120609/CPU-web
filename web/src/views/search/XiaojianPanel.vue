@@ -212,6 +212,9 @@ const inputRef = ref<HTMLTextAreaElement | null>(null);
 const threadRef = ref<HTMLElement | null>(null);
 const nearBottom = ref(true);
 let follow: AbortController | null = null;
+let todayTimer = 0;
+let recovering = false;
+let disposed = false;
 
 const watching = computed(() => Boolean(thread.value?.watch.enabled));
 const levelName = computed(() => LEVEL_NAMES[thread.value?.watch.level ?? "normal"]);
@@ -282,6 +285,7 @@ const noticeGroups = computed(() => {
 // ------------------------------------------------------------------ 读取
 async function load() {
   const value = await agentTaskApi.xiaojian(quiet);
+  if (disposed) return;
   thread.value = value;
   loadError.value = "";
   if (value.watch.enabled) void loadToday();
@@ -292,7 +296,9 @@ async function loadToday(again = false) {
   today.value = await searchApi.assistantToday(quiet).catch(() => today.value);
   // 学校登录过期：在这儿静默续上，再让拾小间重查一遍
   if (await recoverJwxtForToday(today.value)) today.value = await searchApi.assistantToday(quiet, true).catch(() => today.value);
-  if (today.value?.watch.refreshing && !again) window.setTimeout(() => { void loadToday(true); }, 12_000);
+  if (disposed || again || !today.value?.watch.refreshing) return;
+  window.clearTimeout(todayTimer);
+  todayTimer = window.setTimeout(() => { void loadToday(true); }, 12_000);
 }
 
 async function reload() {
@@ -387,6 +393,7 @@ async function resumePending() {
 }
 
 function startFollow(id: string) {
+  if (disposed) return;
   follow?.abort();
   const controller = new AbortController();
   follow = controller;
@@ -419,6 +426,19 @@ function startFollow(id: string) {
   })();
 }
 
+/** 断线太久、重试用完后不会再自己接上：回到前台或恢复联网时重新读一遍。 */
+async function recoverFollow() {
+  if (document.visibilityState !== "visible" || !pendingActive.value || follow || recovering) return;
+  recovering = true;
+  try {
+    await load();
+  } catch {
+    /* 等下一次回到前台或联网 */
+  } finally {
+    recovering = false;
+  }
+}
+
 // ------------------------------------------------------------------ 页面
 function resizeInput() {
   const el = inputRef.value;
@@ -449,10 +469,16 @@ function openLink(link: string) {
 }
 
 onMounted(() => {
+  document.addEventListener("visibilitychange", recoverFollow);
+  window.addEventListener("online", recoverFollow);
   void reload();
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
+  document.removeEventListener("visibilitychange", recoverFollow);
+  window.removeEventListener("online", recoverFollow);
+  window.clearTimeout(todayTimer);
   follow?.abort();
 });
 </script>

@@ -1817,13 +1817,23 @@ do_build_agent() {
 }
 
 do_db_init() {
-  local db_url user_count
+  local db_url user_count user_table
   db_url="$(configured_database_url)"
   is_postgres_url "$db_url" || err "当前 deploy.sh 仅支持 PostgreSQL。请先运行 ./deploy.sh postgres-init 或 ./deploy.sh postgres-config"
   ensure_local_postgres_url_ready "$db_url"
   pause_main_service_for_db_migration
-  log "同步 PostgreSQL schema"
-  npm run db:migrate --prefix server
+  # 迁移链里的增量 SQL 假定基础表已存在：只有确认 User 表不存在（全新库）时才先推送 schema；
+  # 查询失败时按已有库处理，仍走原来的 db:migrate。
+  user_table="$(
+    cd server && node -e 'const { PrismaClient } = require("@prisma/client"); const p = new PrismaClient(); p.$queryRaw`SELECT to_regclass(${"\"User\""})::text AS name`.then((rows) => { console.log(rows[0].name === null ? "missing" : "present"); }).catch(() => {}).finally(() => p.$disconnect());' 2>/dev/null | tr -d '[:space:]'
+  )" || user_table=""
+  if [ "$user_table" = "missing" ]; then
+    log "检测到全新 PostgreSQL 库，先创建基础表"
+    npm run db:init --prefix server
+  else
+    log "同步 PostgreSQL schema"
+    npm run db:migrate --prefix server
+  fi
   npm run db:cleanup-retired-boards --prefix server
   user_count="$(
     cd server && node -e 'const { PrismaClient } = require("@prisma/client"); const p = new PrismaClient(); p.user.count().then((c) => { console.log(c); }).catch(() => { console.log(""); process.exitCode = 1; }).finally(() => p.$disconnect());' 2>/dev/null | tr -d '[:space:]'

@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
   padding: 0 14px;
   border-radius: 999px;
   background: var(--cpu-primary);
-  color: #fff;
+  color: var(--cpu-on-primary);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;

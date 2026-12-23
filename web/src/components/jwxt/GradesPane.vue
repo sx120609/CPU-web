@@ -128,7 +128,7 @@
           <el-button size="small" :loading="loading" @click="reload">重试</el-button>
         </template>
       </el-alert>
-      <el-empty v-if="!loading && !filteredList.length" :description="parsed?.list?.length ? '没有符合条件的成绩' : (emptyHint || '教务还没有公布课程成绩')" />
+      <el-empty v-if="!loading && parsed && !filteredList.length" :description="parsed.list?.length ? '没有符合条件的成绩' : (emptyHint || '教务还没有公布课程成绩')" />
       <div v-else>
         <div v-for="(rows, semKey) in groupedBySem" :key="semKey" class="sem-block">
           <div class="sem-head">

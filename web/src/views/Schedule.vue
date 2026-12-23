@@ -571,7 +571,10 @@
                     :key="d.day"
                     class="week-day-head"
                     :class="{ today: d.isToday }"
+                    :role="page.delta === 0 ? 'button' : undefined"
+                    :tabindex="page.delta === 0 ? 0 : -1"
                     @click="page.delta === 0 && onDayClick(d.day)"
+                    @keydown.enter.prevent="page.delta === 0 && onDayClick(d.day)"
                   >
                     <span>{{ d.label.replace("周", "") }}</span>
                     <b>{{ d.date || "--" }}</b>
@@ -622,7 +625,10 @@
                     class="week-course off-week"
                     :style="courseBlockStyle(piece, 'me', false, page)"
                     :title="courseTitle(piece.block.course)"
+                    role="button"
+                    :tabindex="page.delta === 0 ? 0 : -1"
                     @click.stop="onOffWeekCourseClick($event, piece.block, page)"
+                    @keydown.enter.self.prevent="onOffWeekCourseClick($event, piece.block, page)"
                   >
                     <i class="off-week-tag">非本周</i>
                     <strong>{{ piece.block.course.name }}</strong>
@@ -635,7 +641,10 @@
                     :class="{ 'couple-noted': isCoupleShared(page, piece.block) || coupleClashesFor(page, piece.block).length > 0 }"
                     :style="courseBlockStyle(piece, 'me', isCoupleShared(page, piece.block), page)"
                     :title="courseTitle(piece.block.course)"
+                    role="button"
+                    :tabindex="page.delta === 0 ? 0 : -1"
                     @click.stop="onWeekPageCourseClick($event, page, piece.block)"
+                    @keydown.enter.self.prevent="onWeekPageCourseClick($event, page, piece.block)"
                   >
                     <strong>{{ piece.block.course.name }}</strong>
                     <span v-if="piece.block.course.location">@{{ classroomOnly(piece.block.course.location) }}</span>
@@ -659,7 +668,10 @@
                     class="week-course couple-partner"
                     :style="courseBlockStyle(block, 'ta', false, page)"
                     :title="`TA · ${courseTitle(block.course)}`"
+                    role="button"
+                    :tabindex="page.delta === 0 ? 0 : -1"
                     @click.stop="onPartnerCourseClick($event, block)"
+                    @keydown.enter.self.prevent="onPartnerCourseClick($event, block)"
                   >
                     <i class="couple-ta-tag">TA</i>
                     <strong>{{ block.course.name }}</strong>
@@ -755,7 +767,10 @@
                       class="day-course-block"
                       :style="dayCourseBlockStyle(piece)"
                       :title="courseTitle(piece.block.course)"
+                      role="button"
+                      :tabindex="page.delta === 0 ? 0 : -1"
                       @click.stop="onCourseBlockClick($event, piece.block, page.weekValue)"
+                      @keydown.enter.self.prevent="onCourseBlockClick($event, piece.block, page.weekValue)"
                     >
                       <div class="day-course-name">{{ piece.block.course.name }}</div>
                       <div class="day-course-meta">
@@ -1336,6 +1351,7 @@ import {
   writeStoredScheduleStyle,
   type ScheduleStyleKey,
 } from "@/views/schedule/scheduleStyle";
+import { createScheduleEditsSync } from "@/views/schedule/editsSync";
 import { withOwnCourseNotes } from "@/views/schedule/ownNotes";
 import { SCHEDULE_THEME_STORAGE_KEY, scheduleSurfaceCssVars } from "@/views/schedule/pageVars";
 import { buildSharePublishBody } from "@/views/schedule/sharedSchedules";
@@ -1344,6 +1360,7 @@ import { useSharedSchedules } from "@/views/schedule/useSharedSchedules";
 import {
   buildScheduleCacheKey,
   clearSemesterScheduleCache,
+  isLastStateFromToday,
   isStale,
   readCache,
   readLatestScheduleCache,
@@ -1372,6 +1389,7 @@ import {
   buildGraduateFallbackCalendar,
   dayOfWeek,
   extendScheduleWeeksToCalendar,
+  findCurrentWeekView,
   formatCacheTime,
   hydrateCalendar,
   normalizeCalendarWeekDays,
@@ -1453,8 +1471,6 @@ const scheduleStyle = ref<ScheduleStyleKey>(DEFAULT_SCHEDULE_STYLE);
 const display = ref<ScheduleDisplaySettings>({ ...DEFAULT_SCHEDULE_DISPLAY });
 // 重叠课程的显示优先级，课程名 → 正整数，和课表编辑一起读取和保存。
 const schedulePriority = ref<SchedulePriorityMap>({});
-// 读到过服务端的优先级之后保存时才带上这个字段；没读到就不带，服务端会沿用已保存的。
-let schedulePriorityKnown = false;
 // 「现在」每隔一会儿更新一次，用来画当前时间线和上课状态。
 const nowMinutes = ref<number | null>(shanghaiMinutes());
 const todayYmd = ref(todayKey());
@@ -1492,10 +1508,23 @@ watch(() => auth.sessionVersion, () => {
 const isNativeScheduleApp = ["android", "harmony", "ios"].includes(detectClientPlatform());
 const isAndroidScheduleApp = isAndroidNativeApp() && !isFlutterNativeShell();
 const isDev = computed(() => import.meta.env.DEV);
-let scheduleEditsSaveTimer = 0;
-let scheduleEditsSaveSeq = 0;
-let scheduleEditsLoadPromise: Promise<void> | null = null;
-let pendingScheduleEditsSave: { semester: string; edits: ScheduleEditState & { priority?: SchedulePriorityMap } } | null = null;
+const scheduleEditsSync = createScheduleEditsSync<ScheduleEditState & { priority: SchedulePriorityMap }>({
+  userId: () => auth.user?.id,
+  semester: () => semester.value || parsed.value?.currentSemester || "current",
+  enabled: () => canUseScheduleEdit(),
+  load: async (sem) => {
+    const { edits } = await jwxtApi.getScheduleEdits(sem, { silent: true });
+    return { ...normalizeScheduleEditsState(edits), priority: normalizeSchedulePriority(edits.priority) ?? {} };
+  },
+  save: (sem, edits) => jwxtApi.saveScheduleEdits({ semester: sem, edits }, { silent: true }),
+  apply: (edits) => {
+    scheduleEdits.value = edits ? normalizeScheduleEditsState(edits) : emptyScheduleEdits();
+    schedulePriority.value = { ...edits?.priority };
+  },
+  onSaveError: () => showEditorMessage("error", "这次课表修改没有保存成功，请稍后重试"),
+});
+// 打开页面后才确认登录、退出或换了账号时，换成对应账号的编辑。
+watch(() => auth.user?.id, () => { void loadScheduleEdits(); });
 const editDialogOpen = ref(false);
 const customCourseForm = reactive(createCustomCourseForm(dayOfWeek()));
 const editingCourseBlock = ref<WeekCourseBlock | null>(null);
@@ -1508,6 +1537,9 @@ const sharingDialogOpen = ref(false);
 watch(() => auth.user?.id, (id) => sharing.adoptAccount(id), { immediate: true });
 const widgetCurrentWeekIntentPending = ref(false);
 let scheduleMounted = false;
+/** 隔天打开但本机校历里找不到今天，等连上教务后再回到本周。 */
+let currentWeekPending = false;
+let lastVisibleDay = todayKey();
 let widgetCurrentCalendarPromise: Promise<void> | null = null;
 
 function refreshWidgetCurrentCalendar() {
@@ -1703,6 +1735,7 @@ function syncAndroidWidgetLocalDays() {
   // 小组件永远看当前学期；翻看往年学期时别把它换掉。
   const currentSemester = data.semesters?.find((item) => item.current)?.value;
   if (currentSemester && currentSemester !== data.currentSemester) return;
+  if (!scheduleEditsReadyFor(data.currentSemester)) return;
   const complete = data.scope === "semester" || scheduleStorageScope() === "graduate";
   const weeks = complete
     ? []
@@ -1740,6 +1773,7 @@ function scheduleSyncPayload() {
   // 对方看到的永远是当前学期；翻看往年学期时不覆盖。
   const currentSemester = data.semesters?.find((item) => item.current)?.value;
   if (currentSemester && currentSemester !== data.currentSemester) return null;
+  if (!scheduleEditsReadyFor(data.currentSemester)) return null;
   const complete = data.scope === "semester" || scheduleStorageScope() === "graduate";
   return {
     userId: auth.user.id,
@@ -1945,7 +1979,6 @@ async function loadGraduateSchedule(
     }
     activeDay.value = resolveGraduateActiveDay(normalizedParsed, week.value || initialWeek, fallbackCalendar);
     scheduleSavedAt.value = Date.now();
-    scheduleEdits.value = emptyScheduleEdits();
     await loadScheduleEdits();
     saveScheduleCache();
     saveLastState();
@@ -1991,7 +2024,7 @@ async function loadGraduateDebugSchedule(
     }
     activeDay.value = resolveGraduateActiveDay(normalizedParsed, week.value || initialWeek, fallbackCalendar);
     scheduleSavedAt.value = Date.now();
-    scheduleEdits.value = emptyScheduleEdits();
+    scheduleEditsSync.clear();
     saveScheduleCache();
     saveLastState();
     if (options?.announce ?? true) {
@@ -2026,7 +2059,7 @@ async function returnToPrimarySchedule() {
   semester.value = "";
   week.value = "";
   scheduleSavedAt.value = 0;
-  scheduleEdits.value = emptyScheduleEdits();
+  scheduleEditsSync.clear();
   scheduleSource.value = prefersGraduateIdentity.value ? "graduate" : "jwxt";
   if (jwxt.isLoggedIn) {
     if (prefersGraduateIdentity.value) {
@@ -2362,13 +2395,14 @@ onMounted(() => {
   document.addEventListener("visibilitychange", tickNow);
 
   // 缓存恢复必须发生在图片、会话和网络工作之前，保证课表首帧不被任何异步步骤阻塞。
-  restoreLastState();
+  const currentWeekReady = restoreLastState();
+  document.addEventListener("visibilitychange", returnToCurrentWeekOnNewDay);
   if (widgetCurrentWeekIntentPending.value && scheduleStorageScope() !== "graduate") {
     restoreCachedCalendar("");
   } else {
     restoreCachedCalendar();
   }
-  restoreLastScheduleCache();
+  if (!currentWeekReady || !applyScheduleCache(availableScheduleCacheKey())) restoreLastScheduleCache();
   applyWidgetCurrentWeekIntent();
   loadScheduleEdits();
   void restoreScheduleBackground();
@@ -2411,6 +2445,7 @@ onMounted(() => {
         } else if (widgetCurrentWeekIntentPending.value) {
           await refreshWidgetCurrentCalendar();
         } else {
+          if (currentWeekPending) await returnToCurrentWeek();
           await Promise.all([
             loadCalendar(),
             loadSchedule(false, background),
@@ -2430,6 +2465,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   document.removeEventListener("visibilitychange", syncAgendaWhenVisible);
+  document.removeEventListener("visibilitychange", returnToCurrentWeekOnNewDay);
   couple.stop();
   if (androidWidgetSyncTimer) window.clearTimeout(androidWidgetSyncTimer);
   androidWidgetSyncTimer = 0;
@@ -2456,7 +2492,7 @@ onBeforeUnmount(() => {
   clearDragTimers();
   clearStaticWeekAnimation();
   stopWidgetInstructionCountdown();
-  flushScheduleEditsSave();
+  scheduleEditsSync.dispose();
   clearScheduleBackgroundPreview();
 });
 
@@ -2844,10 +2880,20 @@ async function onScheduleSemesterChange() {
     }
     return;
   }
-  await Promise.all([
-    loadCalendar(semester.value),
-    loadSchedule(false),
-  ]);
+  const requested = semester.value;
+  const loaded = parsed.value?.currentSemester ?? "";
+  try {
+    await Promise.all([loadCalendar(requested), loadSchedule(false)]);
+  } catch (error) {
+    if (disposed) return;
+    ElMessage.warning(scheduleRefreshFailureMessage(error));
+    // 新学期没有取到课表时退回页面上这一份的学期，学期名和课表要对得上。
+    if (loaded && semester.value === requested && parsed.value?.currentSemester !== requested) {
+      semester.value = loaded;
+      void loadScheduleEdits();
+      await loadCalendar(loaded);
+    }
+  }
 }
 
 async function refreshCurrentSchedule() {
@@ -2892,6 +2938,7 @@ function openSharedSchedule(code: string) {
 async function buildShareBody() {
   if (!parsed.value || !calendar.value) throw new Error("课表还没有加载完，请刷新课表后再试");
   await loadScheduleEdits();
+  if (!scheduleEditsReadyFor(semester.value || parsed.value.currentSemester)) throw new Error("课表修改暂时读取失败，请稍后重试");
   let source = parsed.value;
   // The normal page request is weekly for fast navigation. A share must be
   // semester-complete so the reader can move through every teaching week.
@@ -3587,7 +3634,7 @@ async function restoreHiddenCourse(key: string) {
   if (courseEditBusy.value) return;
   courseEditAction.value = "restoreHidden";
   try {
-    await loadScheduleEdits();
+    if (!(await ensureScheduleEditsLoaded())) return;
     const confirmed = await ElMessageBox.confirm("确定恢复这门已编辑课程吗？恢复后会重新出现在课表里。", "恢复已编辑课程", {
       confirmButtonText: "恢复",
       cancelButtonText: "取消",
@@ -3608,7 +3655,7 @@ async function restoreHiddenCourse(key: string) {
 async function openAddCourse(day = activeDay.value, slot = 1, targetWeek = currentWeekValue()) {
   if (courseEditBusy.value) return;
   if (!ensureScheduleEditEnabled()) return;
-  await loadScheduleEdits();
+  if (!(await ensureScheduleEditsLoaded())) return;
   editingCourseBlock.value = null;
   editingCourseKey.value = "";
   editingWeekValue.value = String(targetWeek || currentWeekValue());
@@ -3627,7 +3674,7 @@ async function openAddCourse(day = activeDay.value, slot = 1, targetWeek = curre
 async function openCourseEditor(block: WeekCourseBlock, targetWeek = currentWeekValue()) {
   if (courseEditBusy.value) return;
   if (!ensureScheduleEditEnabled()) return;
-  await loadScheduleEdits();
+  if (!(await ensureScheduleEditsLoaded())) return;
   editingCourseBlock.value = block;
   editingCourseKey.value = courseEditKey(block.day, block.bigSlot, block.course);
   editingWeekValue.value = String(targetWeek || currentWeekValue());
@@ -3685,9 +3732,7 @@ function saveCourseEdit(keepAsCustom = false) {
       primaryId: existing?.id || createCustomCourseId(),
       primarySourceKey: existing ? existing.sourceKey : editingCourseKey.value,
     });
-    const nextPriority = schedulePriorityKnown
-      ? withCoursePreferred(schedulePriority.value, name, editorPreferred.value)
-      : schedulePriority.value;
+    const nextPriority = withCoursePreferred(schedulePriority.value, name, editorPreferred.value);
     const priorityChanged = JSON.stringify(nextPriority) !== JSON.stringify(schedulePriority.value);
     const unchanged = Boolean(editingBlock) && !extras.length
       && isOriginalCourseEditUnchanged(editingBlock!, primary, weekNumberOptions.value);
@@ -3711,7 +3756,7 @@ function saveCourseEdit(keepAsCustom = false) {
       scheduleEdits.value = next;
     }
     schedulePriority.value = nextPriority;
-    persistScheduleEdits();
+    if (!persistScheduleEdits()) return;
     editDialogOpen.value = false;
     showEditorMessage("success", keepAsCustom ? "已保留为自定义课程" : editingCourseBlock.value ? "已保存课程" : "已添加到课表");
   } finally {
@@ -3723,7 +3768,7 @@ async function deleteEditingCourse() {
   if (courseEditBusy.value) return;
   courseEditAction.value = "delete";
   try {
-    await loadScheduleEdits();
+    if (!(await ensureScheduleEditsLoaded())) return;
     const block = editingCourseBlock.value;
     if (!block) return;
     const confirmed = await ElMessageBox.confirm(
@@ -3741,7 +3786,7 @@ async function deleteEditingCourse() {
       courseFamilyKey,
       courseFamilySourceKeys,
     });
-    persistScheduleEdits();
+    if (!persistScheduleEdits()) return;
     editDialogOpen.value = false;
     showEditorMessage("success", block.course.customId ? "已删除课程" : "已从课表隐藏");
   } finally {
@@ -3753,7 +3798,7 @@ async function restoreOriginalCourse() {
   if (courseEditBusy.value) return;
   courseEditAction.value = "restore";
   try {
-    await loadScheduleEdits();
+    if (!(await ensureScheduleEditsLoaded())) return;
     const block = editingCourseBlock.value;
     const sourceKey = block?.course.sourceKey;
     const customId = block?.course.customId;
@@ -3772,7 +3817,7 @@ async function restoreOriginalCourse() {
       courseFamilyKey,
       courseFamilySourceKeys,
     });
-    persistScheduleEdits();
+    if (!persistScheduleEdits()) return;
     editDialogOpen.value = false;
     showEditorMessage("success", "已移除个人编辑，使用教务安排");
   } finally {
@@ -3790,69 +3835,32 @@ function courseEditorWeekContext() {
 }
 
 function loadScheduleEdits() {
-  if (disposed) return Promise.resolve();
-  if (!canUseScheduleEdit()) {
-    scheduleEdits.value = emptyScheduleEdits();
-    schedulePriority.value = {};
-    schedulePriorityKnown = false;
-    return Promise.resolve();
-  }
-  if (scheduleEditsLoadPromise) return scheduleEditsLoadPromise;
-  const sem = semester.value || parsed.value?.currentSemester || "current";
-  scheduleEditsLoadPromise = (async () => {
-    try {
-      const r = await jwxtApi.getScheduleEdits(sem, { silent: true });
-      if (disposed) return;
-      scheduleEdits.value = normalizeScheduleEditsState(r.edits);
-      schedulePriority.value = normalizeSchedulePriority(r.edits.priority) ?? {};
-      schedulePriorityKnown = true;
-    } catch {
-      if (disposed) return;
-      scheduleEdits.value = emptyScheduleEdits();
-      schedulePriority.value = {};
-      schedulePriorityKnown = false;
-    } finally {
-      scheduleEditsLoadPromise = null;
-    }
-  })();
-  return scheduleEditsLoadPromise;
+  return scheduleEditsSync.load();
+}
+
+/** 修改前先读到云端最新的内容；读不到就不让改，否则保存时会覆盖掉其他修改。 */
+async function ensureScheduleEditsLoaded() {
+  if (await loadScheduleEdits()) return true;
+  if (!disposed) showEditorMessage("warning", "课表修改暂时读取失败，请稍后重试");
+  return false;
+}
+
+/** 情侣、宿舍快照和小组件只用读到过的编辑：读取失败时保持上一份，不同步缺了修改的课表。 */
+function scheduleEditsReadyFor(sem: string) {
+  return !canUseScheduleEdit() || scheduleEditsSync.isReady(sem);
 }
 
 function persistScheduleEdits() {
-  if (!canUseScheduleEdit()) return;
-  const sem = semester.value || parsed.value?.currentSemester || "current";
   scheduleEdits.value = normalizeScheduleEditsState(scheduleEdits.value);
-  pendingScheduleEditsSave = {
-    semester: sem,
-    edits: {
-      ...normalizeScheduleEditsState(scheduleEdits.value),
-      // 课表编辑是整份覆盖的：读到过优先级才带上它，没读到就不带，服务端沿用已保存的。
-      ...(schedulePriorityKnown ? { priority: { ...schedulePriority.value } } : {}),
-    },
-  };
-  if (scheduleEditsSaveTimer) window.clearTimeout(scheduleEditsSaveTimer);
-  scheduleEditsSaveTimer = window.setTimeout(() => {
-    flushScheduleEditsSave();
-  }, 160);
-}
-
-function flushScheduleEditsSave() {
-  if (scheduleEditsSaveTimer) {
-    window.clearTimeout(scheduleEditsSaveTimer);
-    scheduleEditsSaveTimer = 0;
-  }
-  const pending = pendingScheduleEditsSave;
-  if (!pending) return;
-  pendingScheduleEditsSave = null;
-  const seq = ++scheduleEditsSaveSeq;
-  void jwxtApi.saveScheduleEdits({ semester: pending.semester, edits: pending.edits }, { silent: true })
-    .catch(() => {
-      // 保存是整份覆盖的：后面还有一次保存在排队或在途时，由那一次的结果说了算。
-      if (pendingScheduleEditsSave || seq !== scheduleEditsSaveSeq) return;
-      showEditorMessage("error", "这次课表修改没有保存成功，请稍后重试");
-      // 界面上是先改后存的，存失败就换回云端实际保存的内容，不留一份看似已保存的修改。
-      void loadScheduleEdits();
-    });
+  const queued = scheduleEditsSync.queue({
+    ...normalizeScheduleEditsState(scheduleEdits.value),
+    priority: { ...schedulePriority.value },
+  });
+  if (queued) return true;
+  // 编辑途中换了学期或账号：这份内容不能存到现在的学期，界面换回云端的内容。
+  showEditorMessage("warning", "课表修改暂时读取失败，请稍后重试");
+  void loadScheduleEdits();
+  return false;
 }
 
 function allKnownScheduleSources() {
@@ -4036,15 +4044,68 @@ function restoreCachedCalendar(sem = semester.value || parsed.value?.currentSeme
   return true;
 }
 
+/** 恢复上次的视图。隔天打开时改为停在本周，此时返回 true。 */
 function restoreLastState() {
   const state = readStoredLastState(lastStateCacheKey());
-  if (!state) return;
-  if (scheduleStorageScope() !== "graduate") {
+  if (!state) return false;
+  viewMode.value = (state.viewMode as string) === "month" ? "month" : resolveScheduleViewMode(state.viewMode);
+  const graduate = scheduleStorageScope() === "graduate";
+  if (!isLastStateFromToday(state)) {
+    // 研究生课表本来就按今天选周，星期保持今天即可。
+    if (graduate) return false;
+    const current = findCurrentWeekView([
+      readCache<CalendarResult>(calendarCacheKey(""))?.data,
+      readCache<CalendarResult>(calendarCacheKey(state.semester))?.data,
+    ]);
+    // 本周在另一个学期、本机又没有那份课表时，先显示上次的，连上教务后再切过去。
+    if (current && (current.semester === state.semester
+      || readCache<ScheduleResult>(availableScheduleCacheKey(current.semester, current.week)))) {
+      semester.value = current.semester || state.semester;
+      week.value = current.week;
+      return true;
+    }
+    currentWeekPending = true;
+  }
+  if (!graduate) {
     if (state.semester) semester.value = state.semester;
     if (state.week) week.value = state.week;
   }
   if (state.activeDay >= 1 && state.activeDay <= 7) activeDay.value = state.activeDay;
-  viewMode.value = (state.viewMode as string) === "month" ? "month" : resolveScheduleViewMode(state.viewMode);
+  return false;
+}
+
+/** 回到今天所在的学期、周和星期；放假时今天不在任何一周里，页面保持不动。 */
+async function returnToCurrentWeek() {
+  currentWeekPending = false;
+  const graduate = scheduleStorageScope() === "graduate";
+  let current = findCurrentWeekView(graduate
+    ? [calendar.value]
+    : [calendar.value, readCache<CalendarResult>(calendarCacheKey(""))?.data]);
+  if (!current && !graduate && !offlineMode.value) {
+    const shown = `${semester.value}:${week.value}`;
+    await loadCalendar("");
+    if (disposed) return;
+    // 等的时候自己翻了周或换了学期，就不再动。
+    if (`${semester.value}:${week.value}` === shown) current = findCurrentWeekView([calendar.value]);
+    if (!current) {
+      await loadCalendar();
+      return;
+    }
+  }
+  if (!current) return;
+  if (current.semester && calendar.value?.currentSemester !== current.semester) restoreCachedCalendar("");
+  await jumpToScheduleWeek(Number(current.week), current.semester || semester.value);
+  if (viewMode.value === "month") selectMonthDate(todayKey(), true);
+}
+
+/** 页面一直没关、隔天才切回来，也算重新打开；正在编辑时不打断。 */
+function returnToCurrentWeekOnNewDay() {
+  const today = todayKey();
+  const changed = lastVisibleDay !== today;
+  lastVisibleDay = today;
+  if (document.visibilityState !== "visible" || !changed || !parsed.value) return;
+  if (editDialogOpen.value || agendaEditorOpen.value || courseEditBusy.value) return;
+  void returnToCurrentWeek().catch(() => undefined);
 }
 
 function saveLastState() {

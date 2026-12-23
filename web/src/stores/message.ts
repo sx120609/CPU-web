@@ -24,7 +24,7 @@ export const useMessageStore = defineStore("message", {
     async refresh() {
       const userId = useAuthStore().user?.id;
       try {
-        const list = await messageApi.list() as MessageNotice[];
+        const list = await messageApi.list(undefined, { cacheTtlMs: 0, suppressErrorMessage: true }) as MessageNotice[];
         if (useAuthStore().user?.id !== userId) return;
         this.setNotices(list);
       } catch { /* ignore */ }

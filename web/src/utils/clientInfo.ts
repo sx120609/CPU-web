@@ -12,8 +12,6 @@ export const ANDROID_APP_LATEST_VERSION_CODE = androidRelease.versionCode;
 export const ANDROID_APP_LATEST_VERSION_NAME = androidRelease.versionName;
 export const ANDROID_APP_DOWNLOAD_FILE_NAME = androidRelease.fileName;
 export const ANDROID_NEW_ARCH_MIN_VERSION_CODE = 21;
-export const HARMONY_APP_LATEST_VERSION_CODE = 18;
-export const HARMONY_APP_LATEST_VERSION_NAME = "2.0.9";
 export const ANDROID_APP_DOWNLOAD_URL = "/api/site/downloads/android-app";
 export const IOS_APP_STORE_URL = "https://apps.apple.com/cn/app/id6811073406";
 export const HARMONY_APP_STORE_URL = "https://appgallery.huawei.com/app/detail?id=cn.lizmt.cpuweb";
