@@ -2,6 +2,7 @@
 // decks on its east bank and the ground at both ends of the stone bridge (r20, r32, s29, r38).
 import { timberDeck, timberFloor, timberRail, lanternPillar, timberBench } from './timber.js';
 import { boulder } from './shapes.js';
+import { zebra } from './markings.js';
 
 const WEST = [[[236, -240], [242, -226], [230, -183], [221, -160], [204, -135], [187, -117], [174, -99], [144, -71], [126, -47], [106, -24], [97, -28], [129, -75], [173, -141], [202, -186]], [[80, 10], [62, 42], [40, 75], [20, 110], [4, 110], [28, 72], [46, 45], [66, 10]]];
 const EAST = [[[258, -212], [256, -197], [241, -157], [230, -126], [214, -103], [193, -83], [162, -67], [149, -57], [135, -31], [118, -6], [144, 18], [165, -3], [203, -58], [228, -101], [260, -169], [278, -214]], [[112, 8], [98, 20], [87, 36], [54, 85], [40, 114], [66, 114], [98, 80], [144, 27]]];
@@ -44,10 +45,7 @@ export const river = {
     { line: DECK, w: 6, fill: '#6b7a50', hard: true }, { p: PLATFORM, fill: '#6b7a50', hard: true },
     ...HEADS.map((p) => ({ p, fill: '#cfcabb', tex: 'pave', hard: true })),
     { line: GARDEN_PATH, w: 1.8, fill: '#c2bdb2', hard: true }, { line: LINK, w: 1.8, fill: '#c2bdb2', hard: true },
-    { at: 'road', draw(g) { // zebra crossings at the four corners of the bridge
-      const dirs = [[0.52, 0.85], [0.52, 0.85], [0.55, 0.835], [0.55, 0.835]];
-      ZEBRAS.forEach(([x, z], i) => { const [ux, uz] = dirs[i].map((v, k) => (k ? v : -v)); g.save(); g.translate(x, z); g.rotate(Math.atan2(uz, ux)); g.fillStyle = 'rgba(246,245,240,.9)'; for (let v = -3.4; v <= 3.4; v += 0.95) g.fillRect(-2, v - 0.24, 4, 0.48); g.restore(); });
-    } },
+    { marks: ZEBRAS.map(([x, z], i) => zebra(x, z, Math.atan2(i < 2 ? 0.85 : 0.835, i < 2 ? -0.52 : -0.55), 7, 4)) }, // at the four corners of the bridge
   ],
   build(K) {
     buildBank(K);

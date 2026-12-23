@@ -23,7 +23,7 @@ function materials(K) {
     const c = canvas(W * S, H * S, (g) => {
       g.scale(S, S);
       for (let j = 0; j < 11; j++) for (let i = 0; i < 5; i++) {
-        const m = j * 2.2, dark = m < 5.5, v = (rn() - 0.5) * 18, [r, a, b] = dark ? [118, 186, 190] : [214, 232, 240]; g.fillStyle = `rgb(${r + v | 0},${a + v | 0},${b + v | 0})`; g.fillRect(i * 51.2, y(m + 2.2), 51.2, 70.4);
+        const m = j * 2.2, dark = m < 5.5, v = (rn() - 0.5) * 18, [r, a, b] = dark ? [74, 118, 124] : [186, 206, 214]; g.fillStyle = `rgb(${r + v | 0},${a + v | 0},${b + v | 0})`; g.fillRect(i * 51.2, y(m + 2.2), 51.2, 70.4);
         if (rn() < 0.5) { l.fillStyle = `rgba(255,226,170,${0.35 + rn() * 0.4})`; l.fillRect(i * 51.2 + 3, y(m + 2.2) + 3, 45, 64); }
       }
       g.fillStyle = '#5d6d76'; for (let i = 0; i < 5; i++) g.fillRect(i * 51.2 - 1, 0, 2.4, H); for (let j = 0; j < 12; j++) g.fillRect(0, y(j * 2.2) - 1, W, 2.4);
@@ -70,6 +70,12 @@ export function raiseGym(K, b) {
   // ---- north end: a glass wall over a dark recessed foot with columns ----
   const FOOT = 2.2, BACK = 1.4, gl2 = (u, v, y, s) => [...P(u, v, y), s / 8, y / 24];
   const profile = (line, u) => { let s = 0; for (let i = 0; i < line.length - 1; i++) { const [va, ya] = line[i], [vb, yb] = line[i + 1], ua = u(va), ub = u(vb), d = Math.hypot(vb - va, ub - ua), low2 = (v) => (v > 35.2 ? LV : FOOT); quad('gymGlass', gl2(ua, va, Math.min(low2(va), ya), s), gl2(ub, vb, Math.min(low2(vb), yb), s + d), gl2(ub, vb, yb, s + d), gl2(ua, va, ya, s), [-A[0], 0, -A[1]]); s += d; } };
+  { // at the eastern corner the pale rim of the shell runs on to the ground and the glass begins right behind it (s19)
+    const s = [-A[0], 0, -A[1]], rim = [[38, LV], [37.8, 2], [36.8, 0]], a = e0 - 1, g = e0 + 0.01;
+    for (let i = 0; i < 2; i++) { const [v2, y2] = rim[i], [v3, y3] = rim[i + 1]; sh.quad('#d3d5d4', P(a, v3 - 0.4, y3), P(a, v3, y3), P(a, v2, y2), P(a, v2 - 0.4, y2), s); sh.quad('#a9adae', P(a, v3 - 0.4, y3), P(e0 + BACK, v3 - 0.4, y3), P(e0 + BACK, v2 - 0.4, y2), P(a, v2 - 0.4, y2), [-E[0], 0, -E[1]]); }
+    const q = (v, y) => gl2(g, v, y, v - vj); quad('gymGlass', q(34.5, FOOT), q(37.45, FOOT), q(37.65, LV + 0.1), q(34.5, LV + 0.1), s);
+    t.quad('#c9ccca', P(e0 - 0.15, 36.4, FOOT), P(e0 - 0.15, 37.42, FOOT), P(e0 - 0.15, 37.46, FOOT + 0.4), P(e0 - 0.15, 36.4, FOOT + 0.4), s); t.quad('#9fa3a4', P(e0 - 0.15, 36.4, FOOT), P(e0 - 0.15, 37.42, FOOT), P(e0 + BACK, 37.42, FOOT), P(e0 + BACK, 36.4, FOOT), [0, -1, 0]); t.quad('#c9ccca', P(e0 - 0.15, 36.4, FOOT + 0.4), P(e0 - 0.15, 37.46, FOOT + 0.4), P(e0, 37.46, FOOT + 0.4), P(e0, 36.4, FOOT + 0.4), [0, 1, 0]);
+  }
   profile(west, (v) => end(v, -1)); profile(east.filter(([v], i, l) => !i || v > l[i - 1][0]).map(([v, y]) => [v > 30 ? v - 0.07 : v, y - 0.03]), () => e0); // just inside the shell; beside the cheek of the louvres it stops at their top
   for (const [a, c, u] of [[v0, vj, (v) => end(v, -1)], [vj, 36.4, () => e0]]) {
     const n = a < 0 ? 9 : 5;
@@ -99,7 +105,7 @@ export function raiseGym(K, b) {
   // a shadow joint and a narrow strip of sheet where the shell starts
   for (const [col, y0, y1, d] of [['#5c6167', LV - 0.12, LV + 0.02, 0.03], ['#c6c8ca', LV + 0.02, LV + 0.2, 0.05]]) sh.quad(col, P(e0, 38 + d, y0), P(e1, 38 + d, y0), P(e1, 38 + d, y1), P(e0, 38 + d, y1), [E[0], 0, E[1]]);
   const cheek = (u, m) => { const s = [A[0] * m, 0, A[1] * m]; sh.quad('#b4b7b8', P(u, 35, 0), P(u, foot[0][0], 0), P(u, foot[1][0], 2), P(u, 35, 2), s); sh.quad('#b4b7b8', P(u, 35, 2), P(u, foot[1][0], 2), P(u, foot[2][0], LV), P(u, 35, LV), s); };
-  cheek(e0 - 1, -1); cheek(e1 + 1, 1);
+  cheek(e1 + 1, 1);
   for (const { u, w, roof, main } of DOORS) {
     const a = u - w / 2, c = u + w / 2, back = 36.1, B = '#b7b9ba';
     K.facadeLine(southGlass(K), [at(a, back), at(c, back)], 0, 4);

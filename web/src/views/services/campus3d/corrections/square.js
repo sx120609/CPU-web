@@ -2,6 +2,7 @@
 // Positions from satellite imagery (December 2026) and a camera fit of the aerial photo s15, good to about 2 m.
 import { at, FRAME } from './library.js';
 import { skin, turned } from './shapes.js';
+import { leafKey, tint as pens } from './southKit.js';
 
 const ANG = FRAME.ang, turn = [FRAME.dx, FRAME.dz];
 // Clipped hedges on one leaf texture, 1.1 m to the tile. addPrism, addBox, addCyl and addRibbon give everything with this
@@ -16,16 +17,23 @@ export function hedge(K, tint = 'green', color = TONES[tint] || tint) {
     for (const [n, lo, hi, l] of [[2100, 90, 150, 7.5], [2400, 135, 205, 7], [1400, 185, 255, 6]]) for (let i = 0; i < n; i++) { const v = Math.round(lo + rn() * (hi - lo)), s = l * (0.65 + rn() * 0.6); leaf(rn() * N, rn() * N, s, s * (0.42 + rn() * 0.16), rn() * 3.15, v); }
     return K.canvasTex(c);
   })();
-  return K.mat(key, color, { map: MAT.hedgeTex, roughness: 1 });
+  K.mat(key, color, { map: MAT.hedgeTex, roughness: 1 }); MAT[key].userData.fill = 1; return key; // light between the leaves
 }
 // A short fan palm, as they stand in the beds here.
 export function palm(K, x, z, y = 0, h = 2.2) {
   K.addCyl('wood', x, y, z, 0.16, h, 6, 0.13);
-  const B = K.buf(hedge(K, 'green')), rn = K.mulberry(Math.round(x * 31 + z * 17) >>> 0), n = K.low ? 7 : 12;
+  // Narrow fronds that rise and bend over, each folded along its rib and cut into leaflets towards the tip.
+  const B = K.buf(leafKey(K)), rn = K.mulberry(Math.round(x * 31 + z * 17) >>> 0), n = K.low ? 11 : 20, steps = K.low ? 3 : 4, top = y + h - 0.05;
   for (let i = 0; i < n; i++) {
-    const a = (i + rn() * 0.6) / n * Math.PI * 2, lift = 0.25 + (i % 3) * 0.38, c = Math.cos(a), s = Math.sin(a), L = 1.15 + rn() * 0.35, w = 0.42, top = y + h;
-    const m = [x + c * L * 0.6, top + lift * 0.8, z + s * L * 0.6], e = [x + c * L, top + lift * 0.35 - 0.15, z + s * L], l = [m[0] - s * w, m[1] - 0.12, m[2] + c * w], r = [m[0] + s * w, m[1] - 0.12, m[2] - c * w], o = [x, top, z];
-    for (const t of [[o, l, m], [o, m, r], [l, e, m], [m, e, r]]) { B.tri(...t.map((q) => [...q, q[0] / 2, q[2] / 2])); B.tri(...[t[0], t[2], t[1]].map((q) => [...q, q[0] / 2, q[2] / 2])); }
+    const a = (i + rn() * 0.6) / n * Math.PI * 2, lift = 0.35 + (i * 5 % n) / n * 1, c = Math.cos(a), s = Math.sin(a), L = 1.15 + rn() * 0.35, w = 0.19;
+    const rib = (t) => [x + c * L * t * (1.05 - 0.25 * lift * (1 - t)), top + lift * L * t * 1.15 - 1.15 * L * t * t * t, z + s * L * t * (1.05 - 0.25 * lift * (1 - t))];
+    for (const m of [-1, 1]) {
+      const edge = (t, cut) => { const p = rib(t), k = w * m * cut * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.6; return [p[0] - s * k, p[1] - 0.05 - Math.abs(k) * 0.5, p[2] + c * k]; };
+      for (let j = 0; j < steps; j++) { // every piece is cut in at its foot
+        const t0 = j / steps, t1 = (j + 1) / steps, p = [...rib(t0), 0.5, 0.2 + t0 * 0.6], q = [...rib(t1), 0.5, 0.2 + t1 * 0.6], d = [...edge(t0 + 0.05, 0.72), 0, 0.3 + t0 * 0.6], e = [...edge(Math.min(1, t1 + 0.04), 1), 1, 0.4 + t1 * 0.6];
+        if (m > 0) { B.tri(p, d, e); B.tri(p, e, q); } else { B.tri(p, e, d); B.tri(p, q, e); }
+      }
+    }
   }
 }
 
@@ -74,16 +82,16 @@ export function buildSquare(K) {
     });
     FLAGS.push({ x, z, top: h - 0.15, ang: ANG });
   }
-  { // Landscape rock: a broad block with a flat top, long side parallel to the library.
-    // Reddish, about 4.8 m by 2.6 m and 2.5 m high (s15), its foot below the ground; the top is paler, broken off level.
-    const n = K.low ? 26 : 48, rows = K.low ? 7 : 14, rough = (t, h) => 0.07 * Math.sin(3 * t + h * 1.1) + 0.07 * Math.abs(Math.sin(4 * t - h * 1.3 + 1)) + 0.03 * Math.sin(9 * t + h * 2.6) + 0.028 * Math.sin(h * 4.2 + t) + 0.03 * Math.sin(Math.round(t * 7) * 12.9 + Math.round(h * 5) * 4.7);
-    const point = (j, h, k) => { const t = j / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), r = (Math.abs(c) ** 3 + Math.abs(s) ** 3) ** (-1 / 3) * k * (0.94 + rough(t, h)), a = c * r * 2.35, o = s * r * 1.2; return [ROCK[0] + turn[0] * a - turn[1] * o, h, ROCK[1] + turn[1] * a + turn[0] * o]; };
-    const lid = (j) => 2.3 + 0.13 * Math.cos(j / n * Math.PI * 2) + 0.1 * Math.sin(j / n * 25.1 + 1);
-    const side = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: n }, (_, j) => { const f = i / rows; return point(j, -0.25 + (lid(j) + 0.25) * f, 1.1 - 0.12 * f - 0.07 * Math.max(0, f - 0.82) / 0.18); }));
-    const turnway = skin(K, K.mat('redRock', '#bb9a90', { roughness: 0.95 }), side, 2, 0, true);
-    const top = [0.9, 0.55, 0].map((k, i) => side.at(-1).map((q, j) => { const c = [ROCK[0], 2.36, ROCK[1]], f = i ? k / 0.9 : 1; return [c[0] + (q[0] - c[0]) * f, i ? c[1] + (q[1] - c[1]) * f + (i === 1 ? 0.07 * Math.sin(j / n * 31.4) : 0) : q[1], c[2] + (q[2] - c[2]) * f]; }));
-    skin(K, K.mat('rockTop', '#b5a184', { roughness: 0.95 }), top, 2, turnway, true);
-    const foot = Array.from({ length: 10 }, (_, j) => point(j * n / 10, 0, 1)); foot.forEach((q, j) => { const w = foot[(j + 1) % 10]; K.recWall?.(q[0], q[2], w[0], w[2], 0, 2.4); });
+  { // Landscape rock: a broad reddish boulder, wider than high, its long side parallel to the library (s15). About 4.8 m by
+    // 2.8 m and 2.3 m high, its foot below the ground. Rounded over the top, with shallow ledges and hollows.
+    const n = K.low ? 24 : 56, rows = K.low ? 8 : 18, lump = (t, f) => 0.07 * Math.sin(2 * t + 0.7 + f * 1.3) + 0.055 * Math.sin(3 * t - f * 3.1) + 0.035 * Math.sin(5 * t + f * 6.5) + 0.025 * Math.sin(9 * t + f * 11) + 0.035 * Math.sin(f * 17 + 2 * Math.sin(t * 2)) + (K.low ? 0 : 0.022 * Math.sin(t * 17 + 3 * Math.sin(f * 9)) + 0.018 * Math.sin(f * 37 + 5 * Math.sin(t * 3 + 1)) + 0.016 * Math.sin(t * 23 - f * 29));
+    const point = (j, f) => { // f: 0 at the ground, 1 at the crest, which lies off the middle
+      const t = j / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), a = Math.max(0, f) * Math.PI / 2, k = Math.max(0, Math.cos(a)) ** 0.62 * (Math.abs(c) ** 2.6 + Math.abs(s) ** 2.6) ** (-1 / 2.6) * (1 + lump(t, f)), u = c * k * 2.25 + 0.35 * f * f, o = s * k * 1.3 - 0.12 * f * f;
+      return [ROCK[0] + turn[0] * u - turn[1] * o, f < 0 ? -0.25 : 2.3 * Math.sin(a) ** 0.9 * (1 + 0.5 * lump(t, f + 2) * Math.cos(a)), ROCK[1] + turn[1] * u + turn[0] * o];
+    };
+    const side = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: n }, (_, j) => point(j, i ? (i - 1) / (rows - 1) * 0.985 : -1))), top = point(0, 1); side.push(side[0].map(() => [ROCK[0] + turn[0] * 0.35 + turn[1] * 0.12, Math.max(top[1], 2.3), ROCK[1] + turn[1] * 0.35 - turn[0] * 0.12]));
+    skin(K, K.mat('redRock', '#b8948a', { roughness: 0.95 }), side, 1.6); K.MAT.redRock.userData.fill = 0.67;
+    const foot = Array.from({ length: 10 }, (_, j) => point(j * n / 10, 0.1)); foot.forEach((q, j) => { const w = foot[(j + 1) % 10]; K.recWall?.(q[0], q[2], w[0], w[2], 0, 2.4); });
     for (const [a, o, r] of [[-2.9, 1.5, 0.55], [-1.1, 1.9, 0.65], [1.1, 1.85, 0.6], [2.8, 1.4, 0.5]]) turned(K, hedge(K, a > 0 ? 'red' : 'green'), [ROCK[0] + turn[0] * a - turn[1] * o, 0, ROCK[1] + turn[1] * a + turn[0] * o], turn, [[-0.05, r * 0.86, r * 0.86], [r * 0.5, r, r], [r * 0.95, r * 0.8, r * 0.8], [r * 1.25, r * 0.4, r * 0.4], [r * 1.32, 0, 0]], K.low ? 8 : 14, (t, i) => 1 + 0.06 * Math.sin(t * 5 + i * 2));
   }
   // Beds: grey walls, clipped rows stepping down to the street.
@@ -112,7 +120,13 @@ export function buildSquare(K) {
   run('red', [[-270, -56.6], [-253, -55.8]], 2.4, 0.5); run('green', [[-270, -53.8], [-253, -52.6]], 1.8, 0.6); run('lime', [[-268, -51], [-253, -49.6]], 1.3, 0.45);
   for (const q of [[-267, -54.8], [-261.5, -54.6], [-256, -54.2]]) palm(K, ...q, 0, 1.6);
   run('green', [[-221.7, 26.4], [-215.4, 33.3]], 0.9, 0.6);
-  { const [x, z] = [-218.5, 30.5]; addBox('metal', x, 0, z, 0.12, 0.12, 0.5, ANG); addBox('white', x, 0.5, z, 1.5, 0.12, 1.3, ANG); } // notice panel, contents not known
+  { const [x, z] = [-218.5, 30.5]; for (const u of [-0.78, 0.78]) addBox('metal', x + turn[0] * u, 0, z + turn[1] * u, 0.07, 0.07, 1.85, ANG); // notice board: two posts, a framed pane, blank sheets behind it (what they say is not known)
+    addBox('dark', x, 0.75, z, 1.5, 0.08, 1.02, ANG); const { t, gl } = pens(K), Z = 0.047;
+    for (const m of [-1, 1]) {
+      const pane = (pen, c, u0, u1, y0, y1, v) => { const q = (u, y) => [x + turn[0] * u - turn[1] * v * m, y, z + turn[1] * u + turn[0] * v * m]; pen.quad(c, q(u0, y0), q(u1, y0), q(u1, y1), q(u0, y1), [-turn[1] * m, 0, turn[0] * m]); };
+      pane(gl, '#7d8f96', -0.69, 0.69, 0.81, 1.71, Z);
+      if (!K.low) for (const [u0, u1, y0, y1, c] of [[-0.6, -0.24, 1.0, 1.58, '#e6e3da'], [-0.16, 0.2, 1.08, 1.6, '#dcdfe0'], [0.27, 0.6, 0.94, 1.44, '#e4dccb']]) pane(t, c, u0, u1, y0, y1, Z + 0.006);
+    } }
 }
 
 export function plantSquare(A) {

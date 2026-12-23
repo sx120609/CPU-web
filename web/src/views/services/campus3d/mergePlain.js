@@ -20,7 +20,7 @@ function tintMaterial(THREE, like, footShade) {
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vTint, opacity );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vGloss.y;')
       .replace('#include <lights_fragment_end>', `#if NUM_HEMI_LIGHTS > 0
-      irradiance += vGloss.z * (1.0 - max(0.0, inverseTransformDirection(normal, viewMatrix).y)) * dot(hemisphereLights[0].skyColor, vec3(0.3, 0.4, 0.3)) * vec3(2.2, 2.15, 2.0);
+      irradiance += vGloss.z * (1.0 - 0.6 * max(0.0, inverseTransformDirection(normal, viewMatrix).y)) * dot(hemisphereLights[0].skyColor, vec3(0.3, 0.4, 0.3)) * vec3(2.2, 2.15, 2.0);
       #endif
       #include <lights_fragment_end>`);
   };
@@ -65,7 +65,7 @@ export function mergePlain(THREE, meshes, { keep, shaded }) {
 }
 
 // Lettering: every sign is a picture on a plane of its own. Packed on shared pages they take one draw call a page.
-// Gloss and night glow differ from sign to sign and go into the vertices; NIGHT drives the whole page (k 1.2 as before).
+// Gloss, night glow and `own` (enamel that stays bright in the shade) differ from sign to sign and go into the vertices; NIGHT drives the whole page (k 1.2 as before).
 export function mergeSigns(THREE, group, { mkCanvas, canvasTex, nightMats }, W = 2048, maxH = 2048, pad = 6) {
   const list = group.children.filter((m) => m.isMesh), pics = [...new Set(list.map((m) => m.material.map.image))].sort((a, b) => b.height - a.height), pages = [], at = new Map();
   let page = null, x = 0, y = 0, row = 0;
@@ -77,14 +77,14 @@ export function mergeSigns(THREE, group, { mkCanvas, canvasTex, nightMats }, W =
   }
   for (const pg of pages) {
     const c = mkCanvas(W, pg.h), g = c.getContext('2d'); for (const [p, px, py] of pg.pics) g.drawImage(p, px, py);
-    const mine = list.filter((m) => at.get(m.material.map.image)[0] === pg), n = mine.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), uv = new Float32Array(n * 8), gloss = new Uint8Array(n * 8), glow = new Float32Array(n * 12), idx = [];
+    const mine = list.filter((m) => at.get(m.material.map.image)[0] === pg), n = mine.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), uv = new Float32Array(n * 8), gloss = new Uint8Array(n * 12), glow = new Float32Array(n * 12), idx = [];
     const v = new THREE.Vector3();
     mine.forEach((m, k) => {
       m.updateMatrix(); const G = m.geometry.attributes, q = m.material, [, px, py] = at.get(q.map.image), w = q.map.image.width, h = q.map.image.height, lit = (nightMats.find((e) => e.m === q)?.k || 0) / 1.2;
       for (let i = 0; i < 4; i++) {
         v.fromBufferAttribute(G.position, i).applyMatrix4(m.matrix).toArray(pos, k * 12 + i * 3); v.fromBufferAttribute(G.normal, i).transformDirection(m.matrix).toArray(nor, k * 12 + i * 3);
         uv[k * 8 + i * 2] = (px + G.uv.getX(i) * w) / W; uv[k * 8 + i * 2 + 1] = 1 - (py + (1 - G.uv.getY(i)) * h) / pg.h;
-        gloss[k * 8 + i * 2] = q.roughness * 255; gloss[k * 8 + i * 2 + 1] = q.metalness * 255; [q.emissive.r, q.emissive.g, q.emissive.b].forEach((c2, j) => { glow[k * 12 + i * 3 + j] = c2 * lit; });
+        gloss[k * 12 + i * 3] = q.roughness * 255; gloss[k * 12 + i * 3 + 1] = q.metalness * 255; gloss[k * 12 + i * 3 + 2] = (q.userData.own || 0) * 255; [q.emissive.r, q.emissive.g, q.emissive.b].forEach((c2, j) => { glow[k * 12 + i * 3 + j] = c2 * lit; });
       }
       for (const i of m.geometry.index.array) idx.push(k * 4 + i);
       const e = nightMats.findIndex((r) => r.m === q); if (e >= 0) nightMats.splice(e, 1);
@@ -92,12 +92,12 @@ export function mergeSigns(THREE, group, { mkCanvas, canvasTex, nightMats }, W =
     });
     const t = canvasTex(c, true, false), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setAttribute('aGloss', new THREE.BufferAttribute(gloss, 2, true)); geo.setAttribute('aGlow', new THREE.BufferAttribute(glow, 3)); geo.setIndex(idx); geo.computeBoundingSphere();
+    geo.setAttribute('aGloss', new THREE.BufferAttribute(gloss, 3, true)); geo.setAttribute('aGlow', new THREE.BufferAttribute(glow, 3)); geo.setIndex(idx); geo.computeBoundingSphere();
     const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aGloss; attribute vec3 aGlow; varying vec2 vGloss; varying vec3 vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGloss = aGloss; vGlow = aGlow;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGloss; varying vec3 vGlow;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vGloss.y;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGloss; attribute vec3 aGlow; varying vec3 vGloss; varying vec3 vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGloss = aGloss; vGlow = aGlow;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGloss; varying vec3 vGlow;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vGloss.y;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = totalEmissiveRadiance * vGlow + diffuseColor.rgb * vGloss.z;');
     };
     m.customProgramCacheKey = () => 'signs';
     nightMats.push({ m, k: 1.2 }); const mesh = new THREE.Mesh(geo, m); mesh.name = 'signs'; group.add(mesh);

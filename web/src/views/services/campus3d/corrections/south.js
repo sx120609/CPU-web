@@ -9,6 +9,7 @@ import { eastTowers } from './eastTowers.js';
 import { raiseGym } from './southGym.js';
 import { raiseStation, dressMetro } from './southStation.js';
 import { GATE_AT, gateAt, paintGate, buildGate, plantGate, gateGarden, foldingGate, PATHS } from './southGate.js';
+import { strokes } from './markings.js';
 
 const disc = (x, z, r, n = 48) => Array.from({ length: n }, (_, i) => [x + Math.cos(i / n * Math.PI * 2) * r, z + Math.sin(i / n * Math.PI * 2) * r]);
 const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -17,7 +18,8 @@ const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const RW = { unclassified: 7, residential: 6, service: 4.5, tertiary: 9, secondary: 10 };
 let MAP = null;
 function kerb(K, line, { h = 0.13, w = 0.16, key = 'curb', piece = 4 } = {}) {
-  const cum = K.cumLen(line), L = cum[cum.length - 1], roads = MAP.r.filter((r) => !r.bare);
+  const xs = line.map((q) => q[0]), zs = line.map((q) => q[1]), x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, z0 = Math.min(...zs) - 12, z1 = Math.max(...zs) + 12;
+  const cum = K.cumLen(line), L = cum[cum.length - 1], roads = MAP.r.filter((r) => !r.bare && r.p.some((a, i) => i && Math.min(a[0], r.p[i - 1][0]) < x1 && Math.max(a[0], r.p[i - 1][0]) > x0 && Math.min(a[1], r.p[i - 1][1]) < z1 && Math.max(a[1], r.p[i - 1][1]) > z0));
   const open = (q) => !K.inWater(q.x, q.z) && !roads.some((r) => { const half = (r.wide || r.w || RW[r.t] || 5) / 2 + 0.3; return r.p.some((a, i) => i && near(q, r.p[i - 1], a, half)); });
   let run = null;
   const flush = (end) => {
@@ -100,8 +102,10 @@ function paintMeadow(g, P) {
   P.fillPoly(g, MEADOW, '#8b9157'); g.fillStyle = P.grass; g.fill();
   g.save(); g.beginPath(); P.tracePoly(g, MEADOW); g.clip();
   // Uneven regrowth: soft greener and barer patches, always the same.
-  let s = 7; const rn = () => (s = (s * 16807) % 2147483647) / 2147483647; g.filter = 'blur(5px)';
-  for (let i = 0; i < 170; i++) { g.fillStyle = i % 3 ? 'rgba(112,142,74,.55)' : 'rgba(146,130,94,.5)'; g.beginPath(); g.ellipse(-255 + rn() * 140, 266 + rn() * 90, 4 + rn() * 11, 2 + rn() * 5, 0.35, 0, 7); g.fill(); }
+  let s = 7; const rn = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // (a soft edge by gradient: a blur filter would work through the picture 170 times)
+  const soft = ['112,142,74,.55', '146,130,94,.5'].map((c) => { const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0.4, `rgba(${c})`); f.addColorStop(1, `rgba(${c.replace(/[.\d]+$/, '0')})`); return f; });
+  for (let i = 0; i < 170; i++) { g.save(); g.translate(-255 + rn() * 140, 266 + rn() * 90); g.rotate(0.35); g.scale(6 + rn() * 11, 4 + rn() * 5); g.fillStyle = soft[i % 3 ? 0 : 1]; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }
   g.restore();
 }
 // Reed clumps: five blades each, one buffer for all of them.
@@ -153,9 +157,8 @@ const HUT = [[-110.5, 447.5], [-101.5, 450], [-109, 475.5], [-119.5, 472]], QUAD
 const underStation = (u, v) => [-325.35 + 0.83 * u - 0.5577 * v, 403.2 + 0.5577 * u + 0.83 * v];
 const MEDIAN_S = [underStation(-86, -7.2), underStation(80, -7.2), underStation(80, 6.3), underStation(-86, 6.3)];
 
+const GYM_BAYS = [strokes([45, 421.5], [35, 457], -5, -1.4, 2.6), strokes([20, 503.5], [11, 532], -5, -1.5, 2.6), strokes([-22, 406.5], [36, 419.5], -1.4, 5, 2.7), strokes([69.5, 515], [65.5, 540], 5, 1.4, 2.7)];
 function paintGym(g, P) {
-  const bays = (a, b, dx, dz, step) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); g.strokeStyle = 'rgba(245,245,240,.85)'; g.lineWidth = 0.2; for (let t = 0; t <= l; t += step) { const x = a[0] + (b[0] - a[0]) * t / l, z = a[1] + (b[1] - a[1]) * t / l; P.traceLine(g, [[x, z], [x + dx, z + dz]]); g.stroke(); } };
-  bays([45, 421.5], [35, 457], -5, -1.4, 2.6); bays([20, 503.5], [11, 532], -5, -1.5, 2.6); bays([-22, 406.5], [36, 419.5], -1.4, 5, 2.7); bays([69.5, 515], [65.5, 540], 5, 1.4, 2.7);
   // Trodden and paved lines across the lawns.
   g.lineCap = 'round'; g.strokeStyle = '#bcb3a0'; g.lineWidth = 1.2;
   for (const l of [[[57, 419.5], [54, 452]], [[34, 457.5], [83.5, 463]], [[17, 511], [40, 522], [62, 533], [67, 533.5]]]) { P.traceLine(g, l); g.stroke(); }
@@ -267,7 +270,7 @@ export default {
     { at: 'lawn', p: YARD_STRIP, fill: '#bdbab2', tex: 'pave' }, { at: 'paving', draw: paintDepot },
     ...GYM_WOODS.map((p) => ({ at: 'lawn', p, fill: '#4f6a3e', tex: 'grass' })), ...[LAWN_N, LAWN_S].map((p) => ({ at: 'lawn', p, fill: '#7f9455', tex: 'grass' })),
     ...[[NORTH_YARD, '#b9ad9b', true], [GYM_YARD, '#c3c1bd', [[[-8, 450], [12, 450], [12, 468], [-8, 466]]]], [GYM_CROSS, '#c3c1bd'], [AVENUE, '#cfcac0'], [STAND_PLAZA, '#cfcac0'], [GATE_APRON, '#c6c1b7']].map(([p, fill, feet]) => ({ at: 'road', p, fill, tex: 'pave', hard: true, feet })), // columns: the service yard, and close by the gym's south-east corner
-    { at: 'road', draw: paintGym },
+    { at: 'road', draw: paintGym }, { marks: GYM_BAYS },
     { at: 'lawn', p: YARD, fill: '#c9c5bb', tex: 'pave', hard: true }, { at: 'lawn', line: OVAL_PATH, w: 6, fill: '#c9c5bb', tex: 'pave', hard: true },
     { at: 'lawn', p: TURF, fill: '#2f5a42', turf: 1, hard: true }, { at: 'lawn', p: YARD_BED, fill: '#6b8a4c', tex: 'grass' },
     { at: 'lawn', p: rect(134.7, 262.5, 412.5, 451), fill: '#8f98cc', hard: true }, { at: 'lawn', p: rect(283.5, 295, 401, 524), fill: '#c98a77', hard: true },
@@ -276,7 +279,7 @@ export default {
     { at: 'lawn', p: STADIUM_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: SCRUB, fill: '#5d7845', tex: 'grass' }, { at: 'lawn', p: GROVE, fill: '#55713f', tex: 'grass' },
     { draw: paintField },
     { at: 'lawn', draw: paintMeadow },
-    ...[[-24.6, -13.7], [11.9, 22.6]].map(([a0, a1]) => ({ p: [gateAt(a0, -3), gateAt(a1, -3), gateAt(a1, 8.4), gateAt(a0, 8.4)], fill: '#6d7276', hard: true })), // the carriageways widen up to the pavement
+    ...[[-24.6, -13.7], [11.9, 22.6]].map(([a0, a1]) => ({ p: [gateAt(a0, -3), gateAt(a1, -3), gateAt(a1, 8.4), gateAt(a0, 8.4)], fill: '#6d7276', edge: ['#6d7276', 1.2], hard: true })), // the carriageways widen up to the pavement
     { at: 'road', p: [gateAt(-33, 8.7), gateAt(32, 8.7), gateAt(32, 33), gateAt(-33, 33)], hard: true, draw() {} }, // one surface up to 龙眠大道, no kerbs across it
     { draw: (g, P) => paintGate(g, P, { a0: -33, a1: 32 }) },
     { draw(g, P) { P.traceLine(g, STRIPED); g.strokeStyle = '#b9b7ad'; g.lineWidth = 5.3; g.stroke(); for (const [a, b, fill] of STRIPES) { P.traceLine(g, P.offsetLine(STRIPED, (a + b) / 2)); g.strokeStyle = fill; g.lineWidth = b - a; g.stroke(); } } },

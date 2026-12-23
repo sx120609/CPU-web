@@ -16,7 +16,7 @@ export function highFacades(T) {
   };
   T.facade('highTeal', { bw: 5.6, fh: 3.3, lit: 0.6, room: 1, warm: 0.6, grain: 0.3, at: [28, 20] }, long('#8a8075', '#ddcba8', '#d9c9a8', '#6b4a3a', false));
   T.facade('highDark', { bw: 5.8, fh: 3.2, lit: 0.6, room: 1, warm: 0.6, grain: 0.3, at: [28, 20] }, long('#4a4347', '#cdbd9f', '#d5d8d6', '#5a4238', true));
-  T.facade('hallTeal', { bw: 1.75, fh: 3.4, lit: 0.9, warm: 0.3, fit: 1, relief: 0.4, at: [0.5, 30] }, (P) => { P.wall('#24443f'); P.cell((x, y) => { P.win(x + 2, y + 2, 60, 14, { c1: '#223237', c2: '#53686c' }); P.win(x + 2, y + 18, 60, 45, { c1: '#1f2d31', c2: '#4b6064' }); }); });
+  T.facade('hallTeal', { bw: 1.75, fh: 3.4, lit: 0.9, warm: 0.3, fit: 1, relief: 0.4, at: [0.5, 30] }, (P) => { P.wall('#3c625b'); P.cell((x, y) => { P.win(x + 2, y + 2, 60, 14, { c1: '#33484e', c2: '#75898d' }); P.win(x + 2, y + 18, 60, 45, { c1: '#2f4349', c2: '#6d8488' }); }); });
 }
 function mats(K) {
   dormMats(K);
@@ -72,9 +72,17 @@ export function waveFront([ax, az], [bx, bz], out, n = 14) {
   return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, d = t < 0.52 ? 2.2 * Math.sin(Math.PI * t / 0.52) ** 1.2 : -1.3 * Math.sin(Math.PI * (t - 0.52) / 0.48); return [ax + (bx - ax) * t + nx * d, az + (bz - az) * t + nz * d]; });
 }
 // letters take the sky light of the walls they stand before
-const lit = (sign) => { if (sign) sign.material.userData.facade = true; };
+// `own`: enamel letters that stay white in the shade
+const lit = (sign, own = 0) => { if (!sign) return; const m = sign.material; m.userData.facade = true; m.userData.own = own; };
+// Two pairs of doors in slim frames at the head of the steps, the panes between them clear (r04). u along the front, v out of it.
+function entrance(K, at, ang) {
+  const F = frame(K, ...at(0, 0.62), ang), s = Math.sign((F.at(0, 1)[0] - F.at(0, 0)[0]) * (at(0, 1)[0] - at(0, 0)[0]) + (F.at(0, 1)[1] - F.at(0, 0)[1]) * (at(0, 1)[1] - at(0, 0)[1])), y0 = 0.44, y1 = 3.45, box = (key, u0, u1, a, b, y2, y3, f) => F.box(key, u0, u1, Math.min(a * s, b * s), Math.max(a * s, b * s), y2, y3, f);
+  F.line('f:ribbonGlass', -3.3, 3.3, 0, y0, y1, s); F.hit(-3.3, 3.3, -0.1, 0.1, 0, y1);
+  for (const u of [-3.3, 3.3]) box('hdorm:door', u - 0.09, u + 0.09, -0.6, 0.06, y0, y1 + 0.12, 'fblr'); box('hdorm:door', -3.3, 3.3, -0.6, 0.06, y1, y1 + 0.12, 'fbtd'); box('hdorm:door', -3.2, 3.2, 0, 0.05, 2.62, 2.72, 'fbtd');
+  for (const u of [-2.2, -1.1, 0, 1.1, 2.2]) box('hdorm:door', u - 0.04, u + 0.04, 0, 0.05, y0, y1, 'fblr'); for (const u of [-1.24, -0.96, 0.96, 1.24]) box('trim:grey', u - 0.02, u + 0.02, 0.05, 0.1, y0 + 0.8, y0 + 1.4, 'fblr');
+}
 export function linkHall(K, b) {
-  mats(K); wallMat(K, 'hdorm:board', '#d9432a', { roughness: 0.6 }); wallMat(K, 'hdorm:film', '#c9803f', { roughness: 0.45 }); 
+  mats(K); wallMat(K, 'hdorm:board', '#d9432a', { roughness: 0.6 }); wallMat(K, 'hdorm:film', '#c9803f', { roughness: 0.45 }); K.mat('hdorm:step', '#b4aea3', { roughness: 0.9 }); K.MAT['hdorm:step'].userData.fill = 1; wallMat(K, 'hdorm:door', '#4d736b', { roughness: 0.6 });
   const p = b.p, h = 3.9, out = K.insetPoly(p, -0.75), front = b.plan.front, low = K.low;
   K.addWalls('f:hallTeal', p, 0.3, h); K.addWalls('granite', K.insetPoly(p, -0.06), 0, 0.32);
   K.addWalls(CREAM, out, h, h + 1.6); K.addCap(CREAM, out, h, true, [K.insetPoly(p, 0.1)]); K.addCap('roof:light', out, h + 1.2);
@@ -92,9 +100,10 @@ export function linkHall(K, b) {
     const c = S(0.74), [dx, dz] = dir(0.74), nx = -dz * b.plan.out, nz = dx * b.plan.out, ang = Math.atan2(dz, dx), at = (u, v) => [c.x + dx * u + nx * v, c.z + dz * u + nz * v], W = 15;
     { const [x, z] = at(0, 1.6); K.addBox(CREAM, x, h - 0.05, z, W, 4.6, 0.4, ang); K.addCap('white', K.rectPoly(x, z, W - 0.3, 4.4, ang), h - 0.07, true); }
     for (const u of [-3.4, 3]) { const [x, z] = at(u, 2.7); K.addCyl('gold', x, h - 0.62, z, 0.02, 0.55, 4); K.addCyl('hdorm:board', x, h - 1.2, z, 0.26, 0.3, 10, 0.36); K.addCyl('hdorm:board', x, h - 0.9, z, 0.36, 0.28, 10, 0.24); K.addCyl('gold', x, h - 1.42, z, 0.09, 0.22, 6); }
-    for (let i = 0; i < 4; i++) { const v = 3.4 - i * 0.38, [x, z] = at(0, v / 2 + 0.7); K.addBox('granite', x, 0, z, W - 2, v, 0.11 * (i + 1), ang); }
+    for (let i = 0; i < 4; i++) { const v = 3.4 - i * 0.38, [x, z] = at(0, v / 2 + 0.7); K.addBox('hdorm:step', x, 0, z, W - 2, v, 0.11 * (i + 1), ang); }
+    entrance(K, at, ang);
     for (const u of [-W / 2 + 0.7]) { const [ax, az] = at(u - 0.2, 1.2), [ex, ez] = at(u - 6.2, 1.7); for (const y of [0.55, 1]) K.addBeam('metal', [ax, y, az], [ex, y - 0.25, ez], 0.06); for (const t of [0, 0.33, 0.66, 1]) K.addCyl('metal', ax + (ex - ax) * t, 0, az + (ez - az) * t, 0.035, 1 - 0.25 * t, 5); }
-    { const [x, z] = at(-W / 2 - 4.6, 3.6); K.addBox('hdorm:board', x, 0.1, z, 2.5, 0.35, 1.35, ang); ['文华苑', '匠行社区'].forEach((t, i) => lit(K.addSign(t, x + nx * 0.18, 1.08 - i * 0.44, z + nz * 0.18, nx, nz, 0.42, { color: '#ffffff', metal: 0, rough: 0.7, family: '"Noto Sans SC", sans-serif' }))); }
+    { const [x, z] = at(-W / 2 - 4.6, 3.6); K.addBox('hdorm:board', x, 0.1, z, 2.5, 0.35, 1.35, ang); ['文华苑', '匠行社区'].forEach((t, i) => lit(K.addSign(t, x + nx * 0.18, 1.08 - i * 0.44, z + nz * 0.18, nx, nz, 0.42, { color: '#ffffff', metal: 0, rough: 0.7, family: '"Noto Sans SC", sans-serif' }), 0.65)); }
     [...'文华苑'].forEach((ch, i) => { const t = 0.52 + i * 0.14, q = S(t), [ex, ez] = dir(t), mx = -ez * b.plan.out, mz = ex * b.plan.out, x = q.x + mx * 0.7, z = q.z + mz * 0.7; lit(K.addSign(ch, x, h + 3.25, z, mx, mz, 1.7, { color: '#ecc873', metal: 0.1, rough: 0.5 })); for (const u of [-0.35, 0.35]) K.addBeam('metal', [x + ex * u, h + 2.4, z + ez * u], [x + ex * u, h + 3, z + ez * u], 0.05); });
   }
   b.h = h + 2.45;

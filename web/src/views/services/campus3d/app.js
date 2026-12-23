@@ -11,7 +11,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { NATATORIUM, DORM_LETTER, DORM_GROUP_INFO, dormSummary, buildingListMeta, buildingFacts, geometrySource } from './placeMetadata.js';
 import { ACTIVITY_CENTER, GRADUATE_PHASE_FIVE } from './constructionSites.js';
 import { RESEARCH_CENTERS, RESEARCH_INFO, CHEMISTRY_COURT, CHEMISTRY_ROOF, RESEARCH_TEMPORARY_FOOTPRINT, researchBuildings, researchGroundTrace, correctResearchRoads } from './researchCenters.js';
-import { PEDESTRIAN_RADIUS, PEDESTRIAN_WANDER, pointSegmentDistance, segmentDistance, clearRouteSpans } from './pedestrianRoutes.js';
+import { PEDESTRIAN_RADIUS, PEDESTRIAN_WANDER, pointSegmentDistance, segmentsWithin, clearRouteSpans } from './pedestrianRoutes.js';
 import { GRADUATE_RESIDENCE, graduateVolumes } from './graduateResidences.js';
 import { sportsPitches, courtFrame, sportsPlaces, SPORTS_SOURCE } from './sportsGrounds.js';
 import { STADIUM_STAND, stadiumStandLayout } from './stadiumStand.js';
@@ -100,7 +100,13 @@ function pCentroid(p) {
   if (Math.abs(a) < 1e-6) { let x = 0, z = 0; p.forEach((q) => { x += q[0]; z += q[1]; }); return [x / p.length, z / p.length]; }
   return [cx / (3 * a), cz / (3 * a)];
 }
+const RING_BOX = new WeakMap();
 function pip(x, z, p) {
+  if (p.length > 9) { // long outlines: most points asked about are nowhere near them
+    let b = RING_BOX.get(p);
+    if (!b || b[4] !== p.length) RING_BOX.set(p, b = [...pBox(p), p.length]);
+    if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) return false;
+  }
   let ins = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const xi = p[i][0], zi = p[i][1], xj = p[j][0], zj = p[j][1];
@@ -750,7 +756,7 @@ const GradeShader = {
       col = clamp((col + (sn + ss + se + sw) * wgt) / (1.0 + 4.0 * wgt), 0.0, 1.0);
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(l), col, uSat);
-      col = (col - 0.5) * uCon + 0.5;
+      col = mix(col, (col - 0.5) * uCon + 0.5, smoothstep(0.0, 0.3, col)); // the contrast must not swallow the deep shade
       col = col * uGain + uLift * (1.0 - col);
       vec2 d = vUv - 0.5; col *= 1.0 - uVig * smoothstep(0.18, 0.75, dot(d, d) * 2.0);
       col += (hh(vUv * 1000.0) - 0.5) * uGrain;
@@ -782,7 +788,7 @@ function initComposer() {
     // occlusion is soft and low-frequency: work out normals, AO and denoise at half resolution, blend at full
     const sz0 = gtaoPass.setSize.bind(gtaoPass);
     gtaoPass.setSize = (w2, h2) => sz0(Math.max(1, Math.round(w2 / 2)), Math.max(1, Math.round(h2 / 2)));
-    gtaoPass.blendIntensity = 0.9;
+    gtaoPass.blendIntensity = 0.72;
     // blend the AO straight into the frame instead of copying the frame first and blending onto the copy
     gtaoPass.needsSwap = false;
     const out0 = gtaoPass.renderPass.bind(gtaoPass);
@@ -916,10 +922,14 @@ function wall(g, col, tile, n = 1800) {
 }
 function heightToNormal(hc, k) {
   const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data, oc = mkCanvas(w, h), og = oc.getContext('2d'), out = og.createImageData(w, h), d = out.data;
-  const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const nx = -(H(x + 1, y) - H(x - 1, y)) * k, ny = (H(x, y + 1) - H(x, y - 1)) * k, l = Math.hypot(nx, ny, 1), i = (y * w + x) * 4;
-    d[i] = (nx / l * 0.5 + 0.5) * 255; d[i + 1] = (ny / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  const f = k / 255;
+  for (let y = 0; y < h; y++) {
+    const row = y * w, up = (y ? y - 1 : h - 1) * w, down = (y < h - 1 ? y + 1 : 0) * w;
+    for (let x = 0; x < w; x++) {
+      const i = (row + x) * 4, nx = (src[(row + (x ? x - 1 : w - 1)) * 4] - src[(row + (x < w - 1 ? x + 1 : 0)) * 4]) * f, ny = (src[(down + x) * 4] - src[(up + x) * 4]) * f;
+      const l = 127.5 / Math.sqrt(nx * nx + ny * ny + 1);
+      d[i] = nx * l + 127.5; d[i + 1] = ny * l + 127.5; d[i + 2] = l + 127.5; d[i + 3] = 255;
+    }
   }
   og.putImageData(out, 0, 0); return oc;
 }
@@ -971,7 +981,7 @@ function drawFacade(name, cx) {
     case 'libStone': wall(g, '#a69d96', 16, 2200); cell((x, y, b) => { if (b % 4 === 3) { g.fillStyle = '#9c938c'; g.fillRect(x, y, 64, 64); win(cx, x + 24, y + 8, 16, 44, { c1: '#26323c', c2: '#55697a', mull: '#8d8f8e', mn: 1, tr: 0.6 }, L); return; } g.fillStyle = '#b3aba3'; g.fillRect(x, y, 6, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 6, 64); g.fillStyle = '#978f88'; g.fillRect(x, y + 52, 64, 12); win(cx, x + 8, y + 8, 54, 42, { c1: '#26323c', c2: '#55697a', mull: '#7f8384', mn: 3, tr: 0.62 }, L); }); break;
     case 'libPodium': wall(g, '#c6beb1', 0, 1200); cell((x, y, b) => { g.fillStyle = '#cfc8bc'; g.fillRect(x, y, 14, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 14, 64); win(cx, x + 16, y + 2, 46, 60, { c1: '#2a3843', c2: '#5a6e7d', mull: '#9a9d9e', mn: 2, tr: 0.7 }, L); }); break;
     case 'labDark': wall(g, '#666b70', 0, 1400); cell((x, y) => { g.fillStyle = '#585d62'; g.fillRect(x, y + 50, 64, 14); hh.fillStyle = '#d0d0d0'; hh.fillRect(x, y + 50, 64, 14); win(cx, x + 2, y + 6, 60, 42, { c1: '#2a3640', c2: '#5b6b78', mull: '#7c8288', mn: 3 }, L); }); break;
-    case 'dormWhite': wall(g, '#e7e4dc', 0, 1300); cell((x, y, b) => { g.fillStyle = '#d4d1c9'; g.fillRect(x, y + 58, 64, 6); win(cx, x + 16, y + 12, 32, 34, { frame: '#5d6166', fw: 3, c1: '#2c343c', c2: '#5a6772', mull: '#5d6166', mn: 2 }, L); if (b % 2 === 0) { g.fillStyle = '#ffffff'; g.fillRect(x + 12, y + 46, 40, 10); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x + 12, y + 46, 40, 10); g.fillStyle = '#9aa0a5'; for (let k = 0; k < 8; k++) g.fillRect(x + 14 + k * 5, y + 47, 1.5, 8); } }); break;
+    case 'dormWhite': wall(g, '#e7e4dc', 0, 1300); cell((x, y) => { g.fillStyle = '#d4d1c9'; g.fillRect(x, y + 58, 64, 6); win(cx, x + 16, y + 12, 32, 34, { frame: '#5d6166', fw: 3, c1: '#2c343c', c2: '#5a6772', mull: '#5d6166', mn: 2 }, L); }); break;
     case 'dormBeige': wall(g, '#d6bf9b', 0, 1600); cell((x, y, b) => { g.fillStyle = '#efe8db'; g.fillRect(x, y + 52, 64, 12); cx.hh.fillStyle = '#e8e8e8'; cx.hh.fillRect(x, y + 52, 64, 12); win(cx, x + 16, y + 10, 32, 36, { frame: '#f1ede4', fw: 3, c1: '#2d353d', c2: '#5c6974', mull: '#f1ede4', mn: 2 }, L); }); break;
     case 'confDark': wall(g, '#5a5f66', 32, 1400); cell((x, y) => { g.fillStyle = '#676c73'; g.fillRect(x, y, 12, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 12, 64); win(cx, x + 14, y + 4, 50, 56, { c1: '#203348', c2: '#4a6a8c', mull: '#70777f', mn: 2, tr: 0.7 }, L); }); break;
     case 'stoneGrey': wall(g, '#a9aaa7', 32, 1600); cell((x, y, b, f) => { if (f % 2 === 0) win(cx, x + 4, y + 20, 56, 22, { c1: '#2c3640', c2: '#5d6b77', mull: '#8c9094', mn: 3 }, L); }); break;
@@ -984,7 +994,7 @@ function drawFacade(name, cx) {
 }
 const MAT = {};
 function facadeMat(name) {
-  const low = QUALITY === 'low', S2 = low ? 1 : 2, c = mkCanvas(512 * S2, 256 * S2), m = mkCanvas(512, 256), e = mkCanvas(512, 256), hc = low ? mkCanvas(1, 1) : mkCanvas(512, 256);
+  const low = QUALITY === 'low', S2 = low ? 1 : 2, c = mkCanvas(512 * S2, 256 * S2), m = mkCanvas(512, 256), e = mkCanvas(512, 256), hc = low ? mkCanvas(1, 1) : cpuCanvas(512, 256);
   const cx = { g: c.getContext('2d'), m: m.getContext('2d'), e: e.getContext('2d'), hh: hc.getContext('2d') };
   cx.g.scale(S2,S2);
   cx.m.fillStyle = 'rgb(0,225,0)'; cx.m.fillRect(0, 0, 512, 256);
@@ -1609,6 +1619,7 @@ function* paintGround() {
   for (const r of roads) lay(r, '#b8b5ad', roadW(r) + 1.4);
   for (const r of roads) { lay(r, r.col ? r.col : r.wide ? '#c5c0b6' : RCOL[r.t] || '#57595b', roadW(r)); if (r.wide && !r.col) lay(r, paveP, roadW(r)); }
   g.lineCap = 'butt';
+  // Lane lines and crossings on land are flat shapes (buildCurbs): half a metre to the pixel would only smear them.
   const marks = (r) => {
     const w = roadW(r); if (r.plain) return;
     if (['primary', 'secondary', 'tertiary', 'motorway'].includes(r.t)) {
@@ -1621,7 +1632,6 @@ function* paintGround() {
     }
     g.setLineDash([]);
   };
-  for (const r of roads) marks(r);
   if (CORR.kept('rondoIsland')) {
     // Roundabout island: lawn inside the kerb line with a band of bedding flowers; the shrub ring and the tree in the
     // middle are planted in placeTrees. It used to be a pink paved plaza 9 m off the ring, spilling over the road.
@@ -1633,19 +1643,6 @@ function* paintGround() {
     for (let i = 0; i < 1400; i++) { const a = rn() * Math.PI * 2, d = 11.6 + rn() * 2; g.fillStyle = FLOWER[Math.floor(rn() * FLOWER.length)]; g.fillRect(x + Math.cos(a) * d - 0.18, z + Math.sin(a) * d - 0.18, 0.36, 0.36); }
     g.restore();
     g.strokeStyle = '#4e6b33'; g.lineWidth = 0.35; for (const d of [11.45, 13.75]) { g.beginPath(); g.arc(x, z, d, 0, 7); g.stroke(); }
-  }
-  for (const [k, x, z] of D.n) {
-    if (k !== 'crossing') continue;
-    let best = null, bd = 12;
-    for (const r of roads) for (let i = 0; i < r.p.length - 1; i++) {
-      const a = r.p[i], b = r.p[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
-      const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
-      if (d < bd) { bd = d; best = { ang: Math.atan2(dz, dx), w: roadW(r) }; }
-    }
-    if (!best) continue;
-    g.save(); g.translate(x, z); g.rotate(best.ang); g.fillStyle = 'rgba(240,240,235,.9)';
-    for (let v = -best.w / 2 + 0.4; v < best.w / 2 - 0.3; v += 1.0) g.fillRect(-2.5, v, 5, 0.5);
-    g.restore();
   }
   for (const l of D.lu) {
     if (l.k !== 'parking') continue;
@@ -1686,19 +1683,13 @@ function* paintGround() {
   }
   yield dry();
   g.setTransform(1, 0, 0, 1, 0, 0);
-  const n1 = noiseCanvas(256, 4, 4, 77, 70, 190); const p1 = g.createPattern(n1, 'repeat'); p1.setTransform(new DOMMatrix().scale(s * 90 / 256));
-  g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.55; g.fillStyle = p1; g.fillRect(0, 0, W, H);
-  yield dry();
-  const n2 = noiseCanvas(128, 8, 3, 91, 60, 200); const p2 = g.createPattern(n2, 'repeat'); p2.setTransform(new DOMMatrix().scale(s * 14 / 128));
-  g.globalAlpha = 0.35; g.fillStyle = p2; g.fillRect(0, 0, W, H);
-  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  yield dry();
   { // towards the edge the campus fades into the map around it
     const bw = Math.round(s * 120);
     // The fade is so soft that an eighth of the size will do; the wide blur is slow at full size.
     const k = 8, bs = bw / k, msk = cpuCanvas(Math.ceil(W / k), Math.ceil(H / k)), xg = msk.getContext('2d'); xg.filter = `blur(${Math.round(bs / 2.5)}px)`; xg.fillStyle = '#fff'; xg.fillRect(bs * 0.9, bs * 0.9, W / k - bs * 1.8, H / k - bs * 1.8);
+    const far = Math.round(bw * 2.2); g.save(); g.beginPath(); g.rect(0, 0, W, H); g.rect(far, far, W - 2 * far, H - 2 * far); g.clip('evenodd'); // further in nothing changes
     g.globalCompositeOperation = 'destination-in'; g.drawImage(msk, 0, 0, W, H);
-    g.globalCompositeOperation = 'destination-over'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
+    g.globalCompositeOperation = 'destination-over'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.restore(); }
   dry(); GROUND = { canvas: cv, s, W, H };
 }
 
@@ -2166,6 +2157,18 @@ function buildAcademic(b) {
   }
   b.h = h + 5.4;
 }
+// One piece: slab, parapet in front and its two returns, seen from outside, from below and from the windows above.
+function balcony(x, z, y, e, half = 1.4, deep = 1.25) {
+  const B = buf('trim:white'), t = 0.1, y0 = y - 0.14, y1 = y + 0.95; B.cur = OWNER;
+  const P = (u, v, h) => [x + e.dx * u + e.nx * v, h, z + e.dz * u + e.nz * v, u / 4, (v + h) / 4], q = (a, b2, c, d, n) => B.quadO(P(...a), P(...b2), P(...c), P(...d), e.dx * n[0] + e.nx * n[1], n[2], e.dz * n[0] + e.nz * n[1]);
+  q([-half, 0, y0], [half, 0, y0], [half, deep, y0], [-half, deep, y0], [0, 0, -1]); q([-half, 0, y], [half, 0, y], [half, deep, y], [-half, deep, y], [0, 0, 1]);
+  q([-half, deep, y0], [half, deep, y0], [half, deep, y1], [-half, deep, y1], [0, 1, 0]); q([-half, deep - t, y1], [half, deep - t, y1], [half, deep, y1], [-half, deep, y1], [0, 0, 1]);
+  if (QUALITY !== 'low') q([-half, deep - t, y], [half, deep - t, y], [half, deep - t, y1], [-half, deep - t, y1], [0, -1, 0]);
+  for (const s of [-1, 1]) {
+    q([s * half, 0, y0], [s * half, deep, y0], [s * half, deep, y1], [s * half, 0, y1], [s, 0, 0]); q([s * (half - t), 0, y1], [s * half, 0, y1], [s * half, deep, y1], [s * (half - t), deep, y1], [0, 0, 1]);
+    if (QUALITY !== 'low') q([s * (half - t), 0, y], [s * (half - t), deep, y], [s * (half - t), deep, y1], [s * (half - t), 0, y1], [-s, 0, 0]);
+  }
+}
 function dormDetails(b, h) {
   const modern = b.cls.st === 'dormStripe';
   for (let i = 0; i < b.p.length; i++) {
@@ -2182,11 +2185,8 @@ function dormDetails(b, h) {
         const x = e.a[0] + e.dx * t, z = e.a[1] + e.dz * t;
         for (let f = 1; f < b.cls.fl; f++) {
           const y = f * b.cls.fh;
-          addBox('trim:white', x + e.nx * 0.6, y - 0.12, z + e.nz * 0.6, 2.7, 1.3, 0.2, a);
-          addBox('trim:grey', x + e.nx * 1.2, y + 0.55, z + e.nz * 1.2, 2.7, 0.12, 0.48, a);
-          const ax = x + e.dx * bayWidth * 0.4 + e.nx * 0.32, az = z + e.dz * bayWidth * 0.4 + e.nz * 0.32;
-          addBox('equip', ax, y + 1.65, az, 0.62, 0.5, 0.52, a);
-          addBox('trim:grey', ax + e.nx * 0.27, y + 1.72, az + e.nz * 0.27, 0.38, 0.03, 0.36, a);
+          balcony(x, z, y, e);
+          const s = k % 2 ? 0.8 : -0.8; if (QUALITY !== 'low') addBox('equip', x + e.dx * s + e.nx * 0.34, y, z + e.dz * s + e.nz * 0.34, 0.8, 0.34, 0.6, a); // the condenser stands on the slab
         }
       }
       if (b.cls.st === 'dormBeige') for (const t of [1.1, e.len - 1.1]) addBox('terracotta', e.a[0] + e.dx * t + e.nx * 0.2, 0.6, e.a[1] + e.dz * t + e.nz * 0.2, 1.3, 0.5, h - 0.6, a);
@@ -2375,7 +2375,7 @@ function pavilion(x, z, r = 3.2) {
 const BRIDGES = [];
 const BRIDGE_SPEC = [
   { x: 102.5, z: -2.5, W: 12, sw: 2.6, rail: 'baluster', fascia: 'stoneWarm', H: 0.95, lamps: 'ends' },
-  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeSlab', rail: 'panel', fascia: 'rubble', H: 3.7, ramp: 11.5, open: 5.8 }, // one stone arch, humped (r32, s29, r38); sizes read off r32 against its rail
+  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeSlab', rail: 'panel', fascia: 'rubble', H: 3.7, ramp: 11.5, open: 5.1 }, // one stone arch, humped (r32, s29, r38); its opening is 0.3 as high as wide above the water (r32)
   { x: -83.5, z: 325.5, W: 11, sw: 1.6, rail: 'wall', fascia: 'white', H: 1.05, lamps: 'mid' },
   { x: 259, z: -241, W: 13, walk: true, flare: 3.5, rail: 'low', fascia: 'stoneWarm', H: 0.75, ramp: 6 },
   { x: -472.5, z: -334.5, W: 6, walk: true, rail: 'steel', railKey: 'metal', fascia: 'concrete', beam: true, spans: 3, H: 0.55, ramp: 3 },
@@ -2899,7 +2899,8 @@ function placeOuterTrees() {
 }
 function placeNorthTrees(){
   const rn=mulberry(8137),nearRoads=D.r.concat(O.roads).filter(r=>r.p.some(p=>p[0]>-250&&p[0]<1150&&p[1]<-450&&p[1]>-1300));
-  const roadFree=(x,z)=>!nearRoads.some(r=>r.p.slice(1).some((b,i)=>{const a=r.p[i],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<(r.t==='motorway'?18:r.t==='secondary'?12:6);}));
+  const pieces=nearRoads.flatMap(r=>r.p.slice(1).map((b,i)=>[...r.p[i],b[0]-r.p[i][0],b[1]-r.p[i][1],(r.t==='motorway'?18:r.t==='secondary'?12:6)**2]));
+  const roadFree=(x,z)=>!pieces.some(([ax,az,dx,dz,lim])=>{const t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1),0,1),ex=x-ax-dx*t,ez=z-az-dz*t;return ex*ex+ez*ez<lim;});
   for(const patch of NE.patches.concat(NE.reserves.map(p=>({p,kind:'wood',fill:true})))){
     const ob=obb(patch.p),spacing=patch.kind==='wood'?9:patch.kind==='nursery'?8:28;
     for(let u=-ob.L/2;u<ob.L/2;u+=spacing)for(let v=-ob.W/2;v<ob.W/2;v+=patch.kind==='nursery'?11:spacing){
@@ -3042,7 +3043,7 @@ function placeTrees() {
   for (let b = -18; b > -76; b -= 5) for (const a of [-12.5, 11.5]) { const [x, z] = gateP(a, b); addTree('ginkgo', x, z, 0.85); }
 }
 function leafAtlas(kind) {
-  const c = mkCanvas(512, 512), g = c.getContext('2d'), rn = mulberry(kind.length * 977 + 3);
+  const c = cpuCanvas(512, 512), g = c.getContext('2d'), rn = mulberry(kind.length * 977 + 3);
   const R = (a, b) => a + (b - a) * rn();
   const gray = (lo, hi) => { const v = Math.floor(R(lo, hi)); return `rgb(${v},${v},${v})`; };
   for (let qd = 0; qd < 4; qd++) {
@@ -3133,7 +3134,7 @@ function treeGeometry(sp, seed, low) {
   const quad = (P, N, U, C) => { push(Lf, [...P[0], ...P[1], ...P[2]], [...N, ...N, ...N], [U[0], U[1], U[2], U[3], U[4], U[5]], C); push(Lf, [...P[0], ...P[2], ...P[3]], [...N, ...N, ...N], [U[0], U[1], U[4], U[5], U[6], U[7]], C); };
   const base = S.base, C = S.shrub ? [0, S.ry * 0.95, 0] : [0, base + S.ry, 0];
   // The leaves fill an ellipsoid; branches end inside it, or they stand out of the crown as bare sticks.
-  const inside = (p, k) => { const l = Math.hypot(p[0] / S.rx, (p[1] - C[1]) / S.ry, p[2] / S.rx); return l > k ? [p[0] * k / l, C[1] + (p[1] - C[1]) * k / l, p[2] * k / l] : p; }, reach = S.weep ? 0.6 : S.leaf === 'ginkgo' ? 0.55 : 0.7;
+  const inside = (p, k) => { const l = Math.hypot(p[0] / S.rx, (p[1] - C[1]) / S.ry, p[2] / S.rx); return l > k ? [p[0] * k / l, C[1] + (p[1] - C[1]) * k / l, p[2] * k / l] : p; }, reach = S.weep ? 0.55 : S.leaf === 'ginkgo' ? 0.45 : 0.56;
   if (!S.shrub) {
     if (S.cone) {
       const topY = base + 2 * S.ry * 0.93;
@@ -3141,13 +3142,13 @@ function treeGeometry(sp, seed, low) {
       if (!low) for (let k = 0; k < 10; k++) { const t = 0.06 + k / 10 * 0.86, y = base + 2 * S.ry * t, len = S.rx * Math.pow(1 - t, 0.85) * R(0.75, 1.05) * 0.78; for (let j = 0; j < 4; j++) { const a = R(0, 6.28); tube([0, y, 0], [Math.cos(a) * len, y - len * 0.18, Math.sin(a) * len], Math.max(0.03, S.tr * 0.25 * (1 - t)), 0.015, 3); } }
     } else {
       const top = [R(-0.3, 0.3), base + S.ry * (S.weep ? 0.55 : 0.7), R(-0.3, 0.3)];
-      tube([0, 0, 0], top, S.tr, S.tr * 0.55, low ? 4 : 7);
+      tube([0, 0, 0], top, S.tr, S.tr * 0.3, low ? 4 : 7);
       if (!low) for (let i = 0; i < S.br; i++) {
         const a = i / S.br * Math.PI * 2 + R(-0.35, 0.35);
         const st = [top[0] * 0.8, base + R(0.1, S.ry * 0.55), top[2] * 0.8];
         const en = inside([Math.cos(a) * S.rx * R(0.5, 0.82), C[1] + S.ry * R(-0.05, 0.6) + (S.weep ? S.ry * 0.25 : 0), Math.sin(a) * S.rx * R(0.5, 0.82)], reach);
-        tube(st, en, S.tr * 0.42, S.tr * 0.07, 4);
-        for (let j = 0; j < 3; j++) { const t = R(0.35, 0.75), m = [st[0] + (en[0] - st[0]) * t, st[1] + (en[1] - st[1]) * t, st[2] + (en[2] - st[2]) * t]; const e2 = inside([en[0] + R(-1, 1) * S.rx * 0.45, en[1] + R(-0.4, 0.9), en[2] + R(-1, 1) * S.rx * 0.45], reach + 0.08); tube(m, e2, S.tr * 0.16, 0.012, 3); }
+        tube(st, en, S.tr * 0.2, S.tr * 0.05, 4);
+        for (let j = 0; j < 3; j++) { const t = R(0.35, 0.75), m = [st[0] + (en[0] - st[0]) * t, st[1] + (en[1] - st[1]) * t, st[2] + (en[2] - st[2]) * t]; const e2 = inside([en[0] + R(-1, 1) * S.rx * 0.45, en[1] + R(-0.4, 0.9), en[2] + R(-1, 1) * S.rx * 0.45], reach + 0.08); tube(m, e2, S.tr * 0.075, 0.01, 3); }
       }
     }
   }
@@ -3163,7 +3164,8 @@ function treeGeometry(sp, seed, low) {
       const l = Math.sqrt(l2); dx /= l; dy /= l; dz /= l;
       if (dy < -0.65) dy = -0.65 + (dy + 0.65) * 0.3;
       f = Math.pow(R(0.4, 1), 0.5);
-      p = [C[0] + dx * S.rx * f, C[1] + dy * S.ry * f, C[2] + dz * S.rx * f];
+      const g = S.leaf === 'ginkgo' ? f * 0.84 : f; // or the outermost clumps hang free in the air
+      p = [C[0] + dx * S.rx * g, C[1] + dy * S.ry * g, C[2] + dz * S.rx * g];
       if (S.shrub) p[1] = Math.max(0.35, p[1]);
       out = nrm([dx, dy * 1.15, dz]);
     }
@@ -3191,6 +3193,11 @@ function treeGeometry(sp, seed, low) {
   const mk = (B) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3)); g.computeBoundingSphere(); return g; };
   return { wood: W.p.length ? mk(W) : null, leaf: mk(Lf) };
 }
+// Leaves scatter light among themselves: the side away from the sun is dim, never black.
+function leafGlow(m) {
+  m.onBeforeCompile = (sh) => { sh.uniforms.uLeafAmb = LEAF_AMB; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLeafAmb;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uLeafAmb;'); };
+  m.customProgramCacheKey = () => 'leafGlow';
+}
 function leafMaterial(tex) {
   const m = new THREE.MeshStandardMaterial({ map: tex.map, alphaMap: tex.alpha, vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.22, alphaToCoverage: QUALITY !== 'low' });
   m.userData.leaf = true;
@@ -3205,7 +3212,7 @@ function leafMaterial(tex) {
         transformed.x += sin(uTime * 1.3 + ph + position.y * 0.35) * k; transformed.z += cos(uTime * 1.07 + ph * 1.3 + position.x * 0.2) * k;
         #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  diffuseColor.a = clamp((diffuseColor.a - 0.4) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);\n#ifdef USE_INSTANCING\nif (vHide > 0.001 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vHide) discard;\n#endif')
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  // a card seen from its edge is a long blade: it thins out leaf by leaf as it turns away\n  float facing = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition)));\n  diffuseColor.a = clamp((diffuseColor.a - mix(1.6, 0.4, smoothstep(0.1, 0.36, facing))) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);\n#ifdef USE_INSTANCING\nif (vHide > 0.001 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vHide) discard;\n#endif')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uLeafAmb;')
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.65 ) / 1.65 ) * directLight.color * BRDF_Lambert( material.diffuseColor );').replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', 'reflectedLight.directSpecular += min(irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ), vec3(2.0));'))
@@ -3218,7 +3225,7 @@ function leafMaterial(tex) {
 const CROWN_ATLAS = {};
 function crownAtlas(kind) {
   if (CROWN_ATLAS[kind]) return CROWN_ATLAS[kind];
-  const cv=mkCanvas(512,256),g=cv.getContext('2d'),rn=mulberry(kind.length*613+27);
+  const cv=cpuCanvas(512,256),g=cv.getContext('2d'),rn=mulberry(kind.length*613+27);
   // Left half: the crown from the side. Right half: the same crown from above, a ragged round top with tufts of leaves.
   for(let i=0;i<1800;i++){
     let x,y; do{x=rn()*2-1;y=rn()*2-1;}while(x*x+y*y>0.92);
@@ -3235,7 +3242,7 @@ function crownAtlas(kind) {
       g.beginPath();g.ellipse(tx+lx*tr,ty+ly*tr,r,r*.7,rn()*Math.PI,0,Math.PI*2);g.fill();
     }
   }
-  const alpha=mkCanvas(512,256),ag=alpha.getContext('2d');ag.drawImage(cv,0,0);
+  const alpha=cpuCanvas(512,256),ag=alpha.getContext('2d');ag.drawImage(cv,0,0);
   const pixels=ag.getImageData(0,0,512,256);for(let i=0;i<pixels.data.length;i+=4){const a=pixels.data[i+3];pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=a;pixels.data[i+3]=255;}ag.putImageData(pixels,0,0);
   return CROWN_ATLAS[kind]={map:canvasTex(cv,true,false),alpha:canvasTex(alpha,false,false)};
 }
@@ -3345,7 +3352,7 @@ function settleTrees() {
   // trees that belong to a building (library planters, teaching courts) follow it
   const own = (w) => w.LIB_TREES.map(([x, z]) => ['camphor', x, z, 0.62]).concat(w.TEACH_TREES), was = new Set(own(LEGACY).map(key)), now = own({ LIB_TREES, TEACH_TREES }), is = new Set(now.map(key));
   const gone = new Set(own(LEGACY).filter((q) => !is.has(key(q))).map((q) => q[1] + ',' + q[2])), court = new Set(now.map((q) => q[1] + ',' + q[2]));
-  const known = new Set(LEGACY.NO_TREE.map(String)), yards = NO_TREE.filter((q) => !known.has(String(q))), inYard = (x, z) => yards.some((q) => pip(x, z, q));
+  const known = new Set(LEGACY.NO_TREE.map(String)), yards = NO_TREE.filter((q) => !known.has(String(q))), inYard = (x, z) => yards.some((q) => { const b = boxOf(q); return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pip(x, z, q); });
   TREES = planted.filter((t) => { const at = t.x + ',' + t.z; return court.has(at) || (!gone.has(at) && !inYard(t.x, t.z) && CORR.keepsTree(t)); });
   for (const q of now) if (!was.has(key(q))) { const rn = mulberry(seedOf(key(q))); put({ type: q[0], x: q[1], z: q[2], s: q[3] * (0.85 + rn() * 0.25), r: rn(), rot: rn() * 6.28, v: Math.floor(rn() * 3) }); }
   const solid = (x, z) => inWater(x, z) || BLD.some((b) => x > b.bb[0] && x < b.bb[2] && z > b.bb[1] && z < b.bb[3] && solidFootprints(b).some((p) => pip(x, z, p)));
@@ -3368,7 +3375,9 @@ function buildTrees() {
   WOOD_MAT = new THREE.MeshStandardMaterial({ map: barkTex(), color: '#ffffff', roughness: 0.95, vertexColors: true });
   WOOD_MAT.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n#ifdef USE_INSTANCING\nattribute float aHide; varying float vHide;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvHide = aHide;\n#endif');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n#ifdef USE_INSTANCING\nvarying float vHide;\n#endif').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n#ifdef USE_INSTANCING\nif (vHide > 0.001 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vHide) discard;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n#ifdef USE_INSTANCING\nvarying float vHide;\n#endif').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n#ifdef USE_INSTANCING\nif (vHide > 0.001 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vHide) discard;\n#endif')
+      .replace('#include <common>', '#include <common>\nuniform float uLeafAmb;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uLeafAmb;'); // light from the leaves around
+    sh.uniforms.uLeafAmb = LEAF_AMB;
   };
   WOOD_MAT.customProgramCacheKey = () => 'treewood';
   const stretch = new Map(); for (const items of Object.values(treesBySpecies(LEGACY.TREES))) for (const i of items) stretch.set(LEGACY.TREES[i].of, rr(0.92, 1.08));
@@ -3502,7 +3511,9 @@ function buildGrass() {
         float hh = transformed.y * transformed.y;
         transformed.x += sw * hh * 3.0; transformed.z += sw * hh * 1.5;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGrass;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uGrass * 1.75;');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uGrass * 1.75;')
+      .replace('#include <common>', '#include <common>\nuniform float uShade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uShade;');
+    sh.uniforms.uShade = SHADE_AMB;
   };
   mat.customProgramCacheKey = () => 'grassTuft';
   const lowQ = QUALITY === 'low', R = lowQ ? 12 : 18, S = lowQ ? 0.5 : 0.36, cap = Math.ceil(Math.PI * R * R / (S * S) * 1.05);
@@ -3530,13 +3541,29 @@ function coverGrass() {
     }
   }
 }
+// 1: the ground picture is green here, 2: it is asphalt. Read in blocks, and only those somebody asks about.
+function groundLook() {
+  const { n, W, H } = TUFTS, B = 128, bw = Math.ceil(W / B), blocks = [], c = cpuCanvas(B, B), g = c.getContext('2d'), size = GROUND.canvas.width / W;
+  const read = (bi, bj) => {
+    g.clearRect(0, 0, B, B); g.drawImage(GROUND.canvas, bi * B * size, bj * B * size, B * size, B * size, 0, 0, B, B);
+    const d = g.getImageData(0, 0, B, B).data, a = new Uint8Array(B * B);
+    for (let o = 0, q = 0; o < d.length; o += 4, q++) a[q] = d[o + 1] > d[o] * 1.1 && d[o + 1] > d[o + 2] * 1.2 ? 1 : d[o + 1] < 124 && Math.abs(d[o] - d[o + 2]) < 16 ? 2 : 0;
+    return a;
+  };
+  return (x, z) => {
+    const i = Math.floor((x - REG.x0) * n), j = Math.floor((z - REG.z0) * n); if (i < 0 || j < 0 || i >= W || j >= H) return 0;
+    const bi = i / B | 0, bj = j / B | 0; return (blocks[bj * bw + bi] ||= read(bi, bj))[(j % B) * B + i % B];
+  };
+}
 // Is the ground picture green here? Read once in strips, to spare phones a copy of the whole campus.
 function greenMask(over) {
   const { n, W, H } = TUFTS, m = new Uint8Array(W * H + 7 >> 3), rows = 256, c = cpuCanvas(W, rows), g = c.getContext('2d'), size = GROUND.canvas.width / W;
   for (let top = 0; top < H; top += rows) {
     const k = Math.min(rows, H - top); g.clearRect(0, 0, W, rows); g.drawImage(GROUND.canvas, 0, top * size, W * size, k * size, 0, 0, W, k); if (over) g.drawImage(over, 0, -top, W, H);
     const d = g.getImageData(0, 0, W, k).data;
-    for (let o = 0, q = top * W; o < d.length; o += 4, q++) if (d[o + 1] > d[o] * 1.1 && d[o + 1] > d[o + 2] * 1.2) m[q >> 3] |= 1 << (q & 7);
+    for (let o = 0, q = top * W; o < d.length; o += 4, q++) {
+      if (d[o + 1] > d[o] * 1.1 && d[o + 1] > d[o + 2] * 1.2) m[q >> 3] |= 1 << (q & 7);
+    }
   }
   return (x, z) => { const i = Math.floor((x - REG.x0) * n), j = Math.floor((z - REG.z0) * n), q = j * W + i; return i >= 0 && j >= 0 && i < W && j < H && (m[q >> 3] >> (q & 7) & 1) === 1; };
 }
@@ -3603,7 +3630,7 @@ function buildHedges() {
     return geo;
   };
   hedge(correctionKit()); const lt = MAT.hedgeTex.clone(); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(3, 0.95); lt.needsUpdate = true; // the leaves of the clipped beds
-  const im = new THREE.InstancedMesh(bush(16, 5, 6), new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 0.8, vertexColors: true, roughness: 1 }), segs.length);
+  const im = new THREE.InstancedMesh(bush(16, 5, 6), new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 0.8, vertexColors: true, roughness: 1 }), segs.length); leafGlow(im.material);
   const COL = { green: ['#4c7a33', '#56853a', '#45702f'], red: ['#4c7a33', '#56853a', '#7d3328'], gold: ['#56853a', '#6d8a38', '#8f8a3a'] };
   const looks = carry(segs, (q) => [rr(0.9, 1.1), pick(COL[q[3]])]);
   segs.forEach(([x, z, a], i) => {
@@ -3646,40 +3673,74 @@ function buildCurbs() {
   const segD = (x, z, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t); };
   const past = (x, z, a, b) => (x - b[0]) * (b[0] - a[0]) + (z - b[1]) * (b[1] - a[1]) > 0;
   const beyond = (x, z, a, b, r) => (r.butt === 'end' && b === r.p.at(-1) && past(x, z, a, b)) || (r.butt === 'start' && a === r.p[0] && past(x, z, b, a));
-  const onOther = (x, z, r, pad) => G.at(x, z).some((k) => { const [a, b, w, rr2] = segs[k]; return rr2 !== r && segD(x, z, a, b) < w + pad && !beyond(x, z, a, b, rr2); });
+  const onOther = (x, z, r, pad, on) => G.at(x, z).some((k) => { const [a, b, w, rr2] = segs[k]; return rr2 !== r && !on?.has(rr2) && segD(x, z, a, b) < w + pad && !beyond(x, z, a, b, rr2); });
+  // a street drawn in pieces runs on past their joints
+  const runsOn = new Map(D.r.map((r) => [r, new Set(roads.filter((q) => q !== r && roadW(q) === roadW(r) && [0, -1].some((i) => [0, -1].some((j) => {
+    const a = r.p.at(i), b = q.p.at(j), c = r.p.at(i ? -2 : 1), d = q.p.at(j ? -2 : 1), u = [a[0] - c[0], a[1] - c[1]], v = [d[0] - b[0], d[1] - b[1]];
+    return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.6 && u[0] * v[0] + u[1] * v[1] > 0.85 * Math.hypot(...u) * Math.hypot(...v);
+  }))))]));
   const paved = HARD_GROUND.filter((q) => q.at === 'road' && q.p);   // squares laid over a road have a kerb of their own
   const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05 && !paved.some((q) => { const b = boxOf(q.p); return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pip(x, z, q.p); });
   // A pale yard lane has an edge only where lawn begins: between paved aprons a kerb would lie loose in the middle of the yard.
-  const green = greenMask();
+  // Nor does one stand between two stretches of asphalt.
+  const look = groundLook(), green = (x, z) => look(x, z) === 1, tar = (x, z) => look(x, z) === 2;
   for (const r of roads) {
-    const w = roadW(r), pale = r.plain && r.col;
+    const w = roadW(r), pale = r.plain && r.col, ring = Math.hypot(r.p[0][0] - r.p.at(-1)[0], r.p[0][1] - r.p.at(-1)[1]) < 1, stone = ring ? 1.5 : 6;
     for (const side of [-1, 1]) {
       const line = offsetLine(r.p, side * (w / 2 + 0.08)), cum = cumLen(line), L = cum[cum.length - 1];
       let run = null;
       const flush = (end) => {
         if (run == null) return;
-        if (end - run < 2.5) { run = null; return; } // a stump, not an edge
-        for (let s0 = run; s0 < end - 0.2; s0 += 6) {
-          const s1 = Math.min(end, s0 + 6), q0 = sampleAt(line, cum, s0), q1 = sampleAt(line, cum, s1);
+        if (end - run < 4) { run = null; return; } // a stump, not an edge
+        for (let s0 = run; s0 < end - 0.2; s0 += stone) {
+          const s1 = Math.min(end, s0 + stone), q0 = sampleAt(line, cum, s0), q1 = sampleAt(line, cum, s1);
           addBox('curb', (q0.x + q1.x) / 2, 0, (q0.z + q1.z) / 2, Math.hypot(q1.x - q0.x, q1.z - q0.z) + 0.04, 0.16, 0.13, Math.atan2(q1.z - q0.z, q1.x - q0.x), 'curb');
         }
         run = null;
       };
-      const free = (q) => okAt(q.x, q.z) && !onOther(q.x, q.z, r, 0.3);
-      if (free(sampleAt(line, cum, 0))) continue; // not off a junction but out of a square or a yard: no kerb across that
+      const free = (q, on = runsOn.get(r)) => okAt(q.x, q.z) && !onOther(q.x, q.z, r, 0.3, on);
+      if (free(sampleAt(line, cum, 0), null) && !ring) continue; // not off a junction but out of a square or a yard: no kerb across that
       for (let t = 0; t <= L; t += 1) {
-        const q = sampleAt(line, cum, t), ok = free(q) && (!pale || green(q.x - q.dz * side * 0.35, q.z + q.dx * side * 0.35));
+        const q = sampleAt(line, cum, t), ok = free(q) && (pale ? green(q.x - q.dz * side * 0.35, q.z + q.dx * side * 0.35) : !tar(q.x - q.dz * side * 1.4, q.z + q.dx * side * 1.4));
         if (ok && run == null) run = t; else if (!ok) flush(t);
       }
       flush(L);
     }
-    if (w < 6.5 || r.ow || r.plain) continue;
-    const cum = cumLen(r.p), L = cum[cum.length - 1];
-    for (let t = 3; t < L - 3; t += 6) {
-      const q0 = sampleAt(r.p, cum, t), q1 = sampleAt(r.p, cum, Math.min(L, t + 2.2));
-      if (!okAt(q0.x, q0.z) || onOther(q0.x, q0.z, r, 2) || onOther(q1.x, q1.z, r, 2)) continue;
-      addCap('paint', rectPoly((q0.x + q1.x) / 2, (q0.z + q1.z) / 2, Math.hypot(q1.x - q0.x, q1.z - q0.z), 0.13, Math.atan2(q1.z - q0.z, q1.x - q0.x)), 0.025);
+  }
+  const strip = (q0, q1, width) => addCap('paint', rectPoly((q0.x + q1.x) / 2, (q0.z + q1.z) / 2, Math.hypot(q1.x - q0.x, q1.z - q0.z), width, Math.atan2(q1.z - q0.z, q1.x - q0.x)), 0.025);
+  // Crossings: bars along the road, over its whole width.
+  const zebras = [];
+  for (const set of CORR.marks) { if (set.zebra) zebras.push(set.zebra); for (const [ax, az, bx, bz, w] of set) strip({ x: ax, z: az }, { x: bx, z: bz }, w); }
+  for (const [k, x, z] of D.n) {
+    if (k !== 'crossing') continue;
+    let best = null, bd = 12;
+    for (const i of G.at(x, z)) { const [a, b, w, r] = segs[i], d = segD(x, z, a, b); if (d < bd && !r.bare && r.t !== 'proposed' && r.t !== 'construction') { bd = d; best = { a, b, w, r }; } }
+    if (!best) continue;
+    const { a, b, w, r } = best, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, off = (x - a[0]) * -uz + (z - a[1]) * ux, n = Math.floor((w * 2 - 0.5) / 0.9), bars = [];
+    for (let i = 0; i < n; i++) { const v = (i - (n - 1) / 2) * 0.9 - off, cx = x - uz * v, cz = z + ux * v; if (okAt(cx - ux * 2, cz - uz * 2) && okAt(cx + ux * 2, cz + uz * 2) && !onOther(cx, cz, r, -0.5)) bars.push([cx, cz]); }
+    if (bars.length < 4 || zebras.some((q) => Math.hypot(q[0] - x, q[1] - z) < 5)) continue;
+    zebras.push([x, z]); for (const [cx, cz] of bars) strip({ x: cx - ux * 2, z: cz - uz * 2 }, { x: cx + ux * 2, z: cz + uz * 2 }, 0.45);
+  }
+  // Lane lines. Kept clear of junctions and crossings; long straight stretches stay one piece.
+  const lane = (r, off, width, dash, gap) => {
+    const line = off ? offsetLine(r.p, off) : r.p, cum = cumLen(line), L = cum[cum.length - 1], at = (t) => sampleAt(line, cum, Math.min(L, t));
+    const ok = (q) => okAt(q.x, q.z) && !onOther(q.x, q.z, r, dash ? 1.5 : 0) && !zebras.some((c) => Math.hypot(c[0] - q.x, c[1] - q.z) < roadW(r) / 2 + 2.6 && Math.abs((c[0] - q.x) * q.dx + (c[1] - q.z) * q.dz) < 2.6);
+    if (dash) { for (let t = 3; t < L - 3; t += dash + gap) { const q0 = at(t), q1 = at(t + dash); if (ok(q0) && ok(q1)) strip(q0, q1, width); } return; }
+    let from = null, last = null;
+    for (let t = 0; t <= L + 1.9; t += 2) {
+      const q = at(t), good = ok(q);
+      if (from && (!good || Math.abs(q.dx * from.dz - q.dz * from.dx) > 0.02)) { if (last !== from) strip(from, last, width); from = good ? last : null; }
+      if (good) { from ||= q; last = q; }
     }
+    if (from && last !== from) strip(from, last, width);
+  };
+  for (const r of D.r) {
+    if (r.bare || r.plain || r.p.length < 2 || r.t === 'proposed' || r.t === 'construction' || !r.p.some((q) => q[0] > REG.x0 && q[0] < REG.x1 && q[1] > REG.z0 && q[1] < REG.z1)) continue;
+    const w = roadW(r);
+    if (/^(primary|secondary|tertiary|motorway)$/.test(r.t)) {
+      for (const s of [-1, 1]) { lane(r, s * (w / 2 - 0.6), 0.15); if (r.ow) lane(r, s * w / 6, 0.14, 4, 6); }
+      if (!r.ow) lane(r, 0, 0.18);
+    } else if (w >= 6.5 && !r.ow) lane(r, 0, 0.13, 2.2, 3.8);
   }
 }
 function lampPoles() {
@@ -3738,13 +3799,14 @@ function seatLamps(poles, placed = []) {
 function buildLamps() {
   const poles = lampPoles();
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
-  { // the picture of lamp light on the campus
+  LAMP_U.paint = () => { // the picture of lamp light on the campus, for the first dusk
+    LAMP_U.paint = null;
     const bb = pBox(CAMPUS), N = createNightLight([bb[0] - 40, bb[1] - 40, bb[2] + 40, bb[3] + 40], QUALITY === 'low' ? 0.5 : 1);
     for (const [x, z, a, h, , foot = 0] of poles) { const o = h > 5 ? 2 : 0; if (foot < 6) N.pool(x + Math.sin(a) * o, z + Math.cos(a) * o, lampPool(h)); }
     for (const [from, to, o] of [...NIGHT_PLACES, ...LIGHTS_SET]) N.spread(from, to, o);
     const t = new THREE.DataTexture(N.pixels(), N.W, N.H); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
     LAMP_U.uLampMap.value = t; LAMP_U.uLampBox.value.set(...N.box); CLEANUP.push(() => t.dispose());
-  }
+  };
   const byKind = new Map(), glow = [], tone = [];
   for (const q of poles) { const k = q[3] + (q[4] ? 'd' : ''); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(q); }
   MAT.lampPole = plainMat('#e6e8e8', { roughness: 0.5 });
@@ -3952,12 +4014,12 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
     const polygons=building.cls.special==='xueyuan'?XY_PODS.map(q=>q.p).concat(XY_LINKS):groundFootprints(building);
     for(const p of polygons){
       if(pip(...a,p)||pip(...b,p))return false;
-      for(let i=0;i<p.length;i++)if(segmentDistance(a,b,p[i],p[(i+1)%p.length])<radius)return false;
+      for(let i=0;i<p.length;i++)if(segmentsWithin(a,b,p[i],p[(i+1)%p.length],radius))return false;
     }
   }
   for(const k of pedestrianGridItems(WGRID,a,b,radius)){
     if(k>=0){const w=WSEG[k];if(w[4]>high+1.75||w[5]<=low+STEP_UP)continue;
-      if(segmentDistance(a,b,[w[0],w[1]],[w[2],w[3]])<radius)return false;
+      if(segmentsWithin(a,b,[w[0],w[1]],[w[2],w[3]],radius))return false;
     }else{const c=WCYL[~k];if(c[3]>high+1.75||c[4]<=low+STEP_UP)continue;
       if(pointSegmentDistance([c[0],c[1]],a,b)<c[2]+radius)return false;
     }
@@ -3970,12 +4032,12 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
   for(const k of pedestrianGridItems(PGRID,a,b,radius)){
     const prop=PROPS[k];if(!prop.inst||prop.bikeIndex!=null||prop.top<=low+STEP_UP||(prop.base??0)>high+1.75)continue;
     if(pip(...a,prop.p)||pip(...b,prop.p))return false;
-    for(let i=0;i<prop.p.length;i++)if(segmentDistance(a,b,prop.p[i],prop.p[(i+1)%prop.p.length])<radius)return false;
+    for(let i=0;i<prop.p.length;i++)if(segmentsWithin(a,b,prop.p[i],prop.p[(i+1)%prop.p.length],radius))return false;
   }
   if(includeParked)for(const vehicle of pedestrianParkedVehicles(a,b,radius)){
     if(vehicle.base>high+1.75||vehicle.top<=low+STEP_UP)continue;
     if(pip(...a,vehicle.p)||pip(...b,vehicle.p))return false;
-    for(let i=0;i<vehicle.p.length;i++)if(segmentDistance(a,b,vehicle.p[i],vehicle.p[(i+1)%vehicle.p.length])<radius)return false;
+    for(let i=0;i<vehicle.p.length;i++)if(segmentsWithin(a,b,vehicle.p[i],vehicle.p[(i+1)%vehicle.p.length],radius))return false;
   }
   return true;
 }
@@ -4404,7 +4466,7 @@ const SEASONS = {
   autumn: { grass: '#9c9150', grassAmt: 0.62, snow: 0, turb: 1.8, ray: 2.9, cover: 0.28, part: 'leaf', water: '#2b382c', sunK: 1.0, haze: '#dad7cc', expo: 0.86 },
   winter: { grass: '#8a876f', grassAmt: 0.75, snow: 0.9, turb: 7.0, ray: 1.1, cover: 0.62, part: 'snow', water: '#434f50', sunK: 0.5, haze: '#ccd2d8', expo: 1.0 },
 };
-const LEAF_AMB = { value: 0.12 };
+const LEAF_AMB = { value: 0.12 }, SHADE_AMB = { value: 0 }; // SHADE_AMB: what the sky-only light and the occlusion pass leave out on the ground under trees
 const SEASON_U = { uSnow: { value: 0 }, uGrass: { value: new THREE.Color('#4c7c30') }, uGrassAmt: { value: 0.6 } };
 const LAMP_U = { uLampMap: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uLamps: { value: 0 } };
 function seasonPatch(mat) {
@@ -4536,15 +4598,16 @@ function applyTime() {
   skyU.uHorizon.value.set(season === 'winter' ? '#d1d8dd' : '#bfd9eb').lerp(new THREE.Color('#e8b486'), golden * 0.85).lerp(new THREE.Color('#101b30'), NIGHT);
   sunLight.intensity = lerp(0, 3.95 * S.sunK, day) + NIGHT * 0.25;
   sunLight.color.setRGB(1, lerp(0.985, 0.6, golden), lerp(0.95, 0.36, golden)).lerp(new THREE.Color('#9fb4ff'), NIGHT);
-  hemi.intensity = lerp(0.1, (1.0 + (1 - S.sunK) * 0.65) * 0.55, day) + NIGHT * 0.32;
+  hemi.intensity = lerp(0.1, (1.0 + (1 - S.sunK) * 0.65) * 0.55, day) + NIGHT * 0.46;
   hemi.color.set('#c3d6ec').lerp(new THREE.Color('#ffd2a6'), golden * 0.5).lerp(new THREE.Color('#25314f'), NIGHT);
-  hemi.groundColor.set(season === 'winter' ? '#8a8c90' : '#5f5c4a').lerp(new THREE.Color('#161616'), NIGHT);
+  hemi.groundColor.set(season === 'winter' ? '#8a8c90' : '#5f5c4a').lerp(new THREE.Color('#23272e'), NIGHT);
   const fog = new THREE.Color(S.haze).lerp(new THREE.Color('#e9b98c'), golden * 0.75).lerp(new THREE.Color('#0d1525'), NIGHT);
   scene.fog.color.copy(fog); scene.fog.density = lerp(season === 'winter' ? 0.00034 : season === 'autumn' ? 0.0002 : 0.00016, 0.00026, NIGHT);
   renderer.toneMappingExposure = lerp(S.expo * 0.82, 1.25, NIGHT);
   stars.material.opacity = NIGHT * (season === 'winter' ? 0.25 : 0.9);
   const rooms = 1 - smooth(-2, 9, el); // people switch their lights on well before it is dark, and the street lamps go with them
   if (LAMP_GLOW) LAMP_GLOW.material.opacity = smooth(0.3, 1, rooms) * lerp(0.6, 1, NIGHT);
+  if (rooms > 0) LAMP_U.paint?.();
   LAMP_U.uLamps.value = LAMP_U.uLampMap.value ? rooms * 0.85 : 0;
   for (const { m, k } of NIGHT_MATS) {const on=m.userData.facade||m.userData.rooms?rooms:NIGHT;m.emissiveIntensity = on * k;if(m.userData.nightMap){const map=on>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
   if (waterObj) {
@@ -4560,7 +4623,7 @@ function applyTime() {
     u.uAmb.value.set(season === 'winter' ? '#a9b0b8' : '#a7b6c8').lerp(new THREE.Color('#e3a77e'), golden * 0.6).multiplyScalar(lerp(0.04, 0.95, day));
   }
   if (PART) PART.material.uniforms.uLight.value = lerp(0.12, 1.0, day);
-  LEAF_AMB.value = lerp(0.02, season === 'winter' ? 0.2 : 0.22, day);
+  LEAF_AMB.value = lerp(0.02, season === 'winter' ? 0.2 : 0.22, day); SHADE_AMB.value = QUALITY === 'low' ? 0 : LEAF_AMB.value * 0.3;
   if ((Math.abs(el - lastEnvElev) > (autoTime ? 2.5 : 1.2) && !controls.active && !controls.zoomQ) || envSeason !== season) {
     lastEnvElev = el; envSeason = season;
     envSky.material.uniforms.sunPosition.value.copy(SUN);
@@ -4667,8 +4730,25 @@ function buildGround() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D uDetail; uniform sampler2D uNear; uniform sampler2D uCourtMask; uniform vec3 uCam; uniform vec3 uGrass; uniform float uGrassAmt;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float dd = distance(uCam, vWP); float kk = 1.0 - smoothstep(25.0, 260.0, dd);
-        float det = texture2D(uDetail, vWP.xz * 0.23).r * 0.55 + texture2D(uDetail, vWP.xz * 0.047).r * 0.45;
-        diffuseColor.rgb *= mix(1.0, 0.74 + det * 0.52, kk);
+        // The picture holds two pixels to the metre, one on phones. Up close an edge between two colours is drawn sharp again:
+        // look across it on both sides and snap to the nearer one.
+        float busy = 0.0; vec2 mts = vec2(textureSize(map, 0)), mpx = 1.0 / mts; float foot = max(length(dFdx(vMapUv * mts)), length(dFdy(vMapUv * mts)));
+        if (foot < 0.6) {
+          vec2 st = vMapUv * mts - 0.5, f = fract(st), f2 = f * f, f3 = f2 * f, w3 = f3 / 6.0, w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, g1 = 1.0 - w0 - w1, g0 = w0 + w1;
+          vec2 p0 = (st - f - 0.5 + w1 / g0) * mpx, p1 = (st - f + 1.5 + w3 / g1) * mpx; // a cubic B-spline in four reads: no steps along slanting edges
+          vec3 a = textureLod(map, p0, 0.0).rgb, b = textureLod(map, vec2(p1.x, p0.y), 0.0).rgb, c = textureLod(map, vec2(p0.x, p1.y), 0.0).rgb, d = textureLod(map, p1, 0.0).rgb;
+          vec3 mean = g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d), gx = g0.y * (b - a) + g1.y * (d - c), gy = g0.x * (c - a) + g1.x * (d - b), ax = dot(gx, gx) > dot(gy, gy) ? gx : gy;
+          vec2 dir = vec2(dot(gx, ax), dot(gy, ax)); float len = length(dir), near2 = 1.0 - smoothstep(0.35, 0.6, foot); dir *= 1.7 / max(len, 1e-6);
+          vec3 lo = textureLod(map, vMapUv - dir * mpx, 0.0).rgb, span = textureLod(map, vMapUv + dir * mpx, 0.0).rgb - lo; float s2 = dot(span, span), s1 = sqrt(max(s2, 1e-6));
+          float t = dot(mean - lo, span) / max(s2, 1e-6), soft = clamp(foot * 0.6, 0.05, 0.5), thin = length(mean - lo - span * t) / s1; // a strip narrower than the look stays as it is
+          t += (texture2D(uNear, vWP.xz * 0.45).r - 0.5) * 0.1;
+          float edge = smoothstep(0.0012, 0.008, s2) * (1.0 - smoothstep(0.06, 0.22, thin)) * smoothstep(0.2, 0.45, length(vec2(length(gx), length(gy))) / s1);
+          busy = smoothstep(0.0012, 0.008, s2) * near2;
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(mean, lo + span * smoothstep(0.5 - soft, 0.5 + soft, t), edge), near2);
+        }
+        vec3 flatc = diffuseColor.rgb; float turf = clamp((flatc.g - max(flatc.r, flatc.b)) * 9.0, 0.0, 1.0);
+        float det = texture2D(uDetail, vWP.xz * 0.23).r * 0.55 + texture2D(uDetail, vWP.xz * 0.047).r * 0.45, broad = texture2D(uDetail, vWP.xz * 0.0031).r;
+        diffuseColor.rgb *= mix(1.0, 1.0 + (det - 0.5) * mix(0.2, 0.52, turf), kk) * (1.0 + (broad - 0.5) * mix(0.12, 0.4, turf));
         vec2 courtUv=(vWP.xz-vec2(${REG.x0.toFixed(1)},${REG.z0.toFixed(1)}))/vec2(${REGW.toFixed(1)},${REGH.toFixed(1)});
         float courtBounds=step(0.0,courtUv.x)*step(courtUv.x,1.0)*step(0.0,courtUv.y)*step(courtUv.y,1.0);
         vec3 courtTex=texture2D(uCourtMask,vec2(courtUv.x,1.0-courtUv.y)).rgb*courtBounds;
@@ -4684,17 +4764,19 @@ function buildGround() {
           float blade = (nb.r - 0.5) * 0.55 + (nf.r - 0.5) * 0.35;
           float grain = (nf.g - 0.5) * 0.22 + (nb.b - 0.5) * 0.14;
           float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-          // light paving: 0.6 m slabs with thin joints
-          vec2 sl = fract(vWP.xz / 0.6); vec2 jd = min(sl, 1.0 - sl); float joint = 1.0 - smoothstep(0.0, 0.035, min(jd.x, jd.y));
-          float pave = smoothstep(0.32, 0.45, lum) * (1.0 - gm) * (1.0 - smoothstep(18.0, 40.0, dd))*(1.0-hardCourt);
+          // light paving: 0.6 m slabs with thin joints; the darker avenues: courses of 0.3 by 0.6 m, no two slabs quite alike
+          float lum0 = dot(flatc, vec3(0.3, 0.59, 0.11)); vec2 sz = lum0 > 0.31 ? vec2(0.6) : vec2(0.6, 0.3), sp = vWP.xz / sz; if (lum0 <= 0.31) sp.x += 0.5 * mod(floor(sp.y), 2.0);
+          vec2 jd = min(fract(sp), 1.0 - fract(sp)) * sz; float joint = 1.0 - smoothstep(0.0, 0.02 + dd * 0.0008, min(jd.x, jd.y)), slab = fract(sin(dot(floor(sp), vec2(12.9898, 78.233))) * 43758.5) - 0.5;
+          float pave = smoothstep(0.205, 0.25, lum0) * (1.0 - gm) * (1.0 - smoothstep(18.0, 40.0, dd)) * (1.0 - hardCourt) * (1.0 - min(brick, 1.0)) * (1.0 - busy * (1.0 - smoothstep(0.31, 0.38, lum0)));
           diffuseColor.rgb *= 1.0 + kn * (gm * blade + (1.0 - gm) * grain);
-          diffuseColor.rgb *= 1.0 - pave * joint * 0.18;
+          diffuseColor.rgb *= 1.0 + pave * (slab * mix(0.16, 0.07, smoothstep(0.3, 0.42, lum0)) - joint * 0.18);
           if (brick > 0.0) {
             vec2 bp = vec2(vWP.x, vWP.z) / vec2(0.24, 0.12); bp.x += 0.5 * mod(floor(bp.y), 2.0);
             vec2 bj = min(fract(bp), 1.0 - fract(bp)) * vec2(0.24, 0.12); float tone = fract(sin(dot(floor(bp), vec2(12.9898, 78.233))) * 43758.5);
             diffuseColor.rgb *= 1.0 + brick * (1.0 - gm) * ((tone - 0.5) * 0.26 - 0.3 * (1.0 - smoothstep(0.004, 0.012, min(bj.x, bj.y))));
           }
-        }`);
+        }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uShade;').replace('#include <common>', '#include <common>\nuniform float uShade;');
+    sh.uniforms.uShade = SHADE_AMB;
   };
   if (DECKS) { // the ground picture, lifted onto the bridges
     const G = geo.attributes, Q = DECKS.attributes, n = G.position.count, uv = new Float32Array(Q.position.count * 2), join = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
@@ -4740,7 +4822,10 @@ function buildWater() {
   for (const w of WATERS) for (const o of w.outer) {
     const ring = o.concat([o[0]]), cum = cumLen(ring), bb = pBox(o);
     for (let t = 0; t < cum[cum.length - 1]; t += 8) { const q = sampleAt(ring, cum, t); put(q.x, q.z); }
-    for (let x = bb[0]; x < bb[2]; x += 20) for (let z = bb[1]; z < bb[3]; z += 20) if (pip(x, z, o)) put(x, z);
+    for (let z = bb[1]; z < bb[3]; z += 20) { // row by row, inside between one crossing of the shore and the next
+      const at = []; ring.forEach((a, i) => { const b = ring[i - 1]; if (b && (a[1] > z) !== (b[1] > z)) at.push((b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]); });
+      at.sort((a, b) => a - b); for (let k = 0; k < at.length; k += 2) for (let x = bb[0] + Math.ceil((at[k] - bb[0]) / 20) * 20; x < at[k + 1]; x += 20) put(x, z);
+    }
   }
   for (const q of poolSpots()) put(...q);
   const boxes = [...cells.values()], view = new THREE.Frustum(), vm = new THREE.Matrix4();
@@ -4897,7 +4982,7 @@ function flushBuffers() {
   // materials that are lit at night, reflect the sky or carry a shader of their own are drawn by themselves
   const own = new Set([...NIGHT_MATS.map((q) => q.m), MAT.solar, MAT.gold]), dim = new Set(SHADED.map((k) => MAT[k]));
   for (const mesh of mergePlain(THREE, meshes, { keep: (m) => own.has(m), shaded: (m) => (dim.has(m) ? footShade : null) })) {
-    if (mesh.geometry.index.count > 90000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
+    if (mesh.geometry.index.count > (QUALITY === 'low' ? 95000 : 115000)) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
   }
   // Facade textures are drawn on first use, just above. They used to spend 177856 draws of the shared stream here, in an
   // order that followed the buildings; each now has its own seed and the stream moves on by the old count.
@@ -5257,10 +5342,10 @@ function nearestOnPoly(x, z, q) {
   let md = Infinity, mx = 0, mz = 0;
   for (let i = 0; i < q.length; i++) {
     const a = q[i], e = q[(i + 1) % q.length], ex = e[0] - a[0], ez = e[1] - a[1];
-    const t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1), px = a[0] + ex * t, pz = a[1] + ez * t, d = Math.hypot(x - px, z - pz);
+    const t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1), px = a[0] + ex * t, pz = a[1] + ez * t, d = (x - px) * (x - px) + (z - pz) * (z - pz);
     if (d < md) { md = d; mx = px; mz = pz; }
   }
-  return [md, mx, mz];
+  return [Math.hypot(x - mx, z - mz), mx, mz];
 }
 let TGRID = null;
 // Collision radius of a tree: its trunk, or for a bush the dense middle of its crown.
@@ -6886,8 +6971,10 @@ function coasterStop(S) {
   const [x, y, z] = hi < 0 ? COASTER.labelAt : C.pos.subarray(hi * 3, hi * 3 + 3);
   return S(COASTER_INFO.name, '只存在于这个三维校园里的虚构过山车：从兴药楼东侧出发，翻过明湖上的立环，再绕遍整个校园。走到站台就能坐。', [x + 78, y + 16, z + 62], [x, y * 0.6, z]);
 }
+// The running clock stands still during the tour, in daylight; one the visitor has set by hand stays where it is.
 function startTour() {
-  TOUR = { stops: tourStops(), i: -1, t: 0, phase: 'move' };
+  TOUR = { stops: tourStops(), i: -1, t: 0, phase: 'move', hour };
+  if (autoTime && (hour < 8 || hour > 16.5)) { hour = 10.5; $('#time').value = hour; applyTime(); }
   $('#tourDots').replaceChildren(...TOUR.stops.map(() => elt('i')));
   nextStop(); $('#tourcap').hidden = false;
 }
@@ -6899,7 +6986,7 @@ function nextStop() {
   flyTo(s.cam, s.tgt, TOUR.i === 0 ? 2.5 : 5.5, () => { TOUR.phase = 'dwell'; TOUR.t = 0; });
   TOUR.phase = 'move';
 }
-function stopTour() { TOUR = null; tween = null; $('#tourcap').hidden = true; }
+function stopTour() { if (TOUR && autoTime && hour !== TOUR.hour) { hour = TOUR.hour; $('#time').value = hour; applyTime(); } TOUR = null; tween = null; $('#tourcap').hidden = true; }
 
 function setMode(m, at) {
   if (m === mode && m !== 'tour') return;
@@ -6907,6 +6994,7 @@ function setMode(m, at) {
   ['orbit', 'walk', 'tour'].forEach((k) => $('#m-' + k).setAttribute('aria-pressed', String(k === m)));
   $('#walkBtn').setAttribute('aria-pressed', String(m === 'walk'));
   if (prev === 'tour' && m !== 'tour') stopTour();
+  if ((m === 'tour' || (m === 'walk' && TOUCH)) && !$('#info').hidden) $('#infoClose').click(); // the card would cover the caption, or the stick
   if (m === 'walk') {
     tween = null; controls.enabled = false;
     if (MEAS.on) measureSet(false);
@@ -7088,7 +7176,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 $('#m-orbit').addEventListener('click', () => setMode('orbit'));
 $('#m-walk').addEventListener('click', () => setMode('walk'));
 $('#walkBtn').addEventListener('click', () => setMode(mode === 'walk' ? 'orbit' : 'walk'));
-$('#infoWalk').addEventListener('click', () => { if (!selected) return; if (mode === 'walk') walkToPlace(selected); else { const f = placeFront(selected); setMode('walk', f); } });
+$('#infoWalk').addEventListener('click', () => { if (!selected) return; if (mode === 'walk') { walkToPlace(selected); if (TOUCH) $('#infoClose').click(); } else { const f = placeFront(selected); setMode('walk', f); } });
 $('#m-tour').addEventListener('click', () => { if (mode === 'tour') { setMode('orbit'); return; } setMode('orbit'); setMode('tour'); });
 function rotateTip() {
   const tip = $('#rotateTip'), portrait = matchMedia('(orientation: portrait)');
@@ -7238,7 +7326,7 @@ function loop(now) {
   const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now; frameN++;
   if (frameN > 180 && rdt < 0.5) trackPerf(rdt);
   uTime.value += dt;
-  if (autoTime && !timeScrub) {
+  if (autoTime && !timeScrub && mode !== 'tour') {
     hour += dt * (hour >= 19.5 || hour < 6.2 ? 1 / 4 : 1 / 12); if (hour > 22.5) hour = 5;
     if (now - timeApplyAt > 120) { timeApplyAt = now; $('#time').value = hour; applyTime(); }
   }

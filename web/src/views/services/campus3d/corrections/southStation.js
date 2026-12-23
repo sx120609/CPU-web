@@ -1,6 +1,6 @@
 // 地铁中国药科大学站 and the line through it, after s27 (from the road below) and t05 (from the south-west).
 import { tint, panels, hedgeRow, hedgeKey } from './southKit.js';
-import { southGlass } from './southCivic.js';
+import { framedGlass, southGlass } from './southCivic.js';
 
 // Heights from the camera fit of t05 and the panel grid in s27, good to about half a metre; the line runs level with the station.
 export const DECK = 13.4;
@@ -8,7 +8,7 @@ const WHITE = '#e9eae7', CONC = '#aeaaa2', UNDER = '#aaa49a';
 const DARK_NIGHT = '#c9202e';
 
 export function raiseStation(K, b) {
-  const { t, gl, sh } = tint(K), low = K.low, ob = K.obb(b.p), { cx, cz, ux, uz, ang, L } = ob, glass = southGlass(K);
+  const { t, sh } = tint(K), low = K.low, ob = K.obb(b.p), { cx, cz, ux, uz, ang, L } = ob, glass = southGlass(K);
   const at = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v], P = (u, v, y) => { const [x, z] = at(u, v); return [x, y, z]; };
   const ring = (u, v, lu, lv) => K.rectPoly(...at(u, v), lu, lv, ang), side = (s) => [-uz * s, 0, ux * s];
   const box = (key, u, v, lu, lv, y0, h, cap) => { const [x, z] = at(u, v); K.addBox(key, x, y0, z, lu, lv, h, ang, cap); }, paint = (col, u, v, lu, lv, y0, h) => { const [x, z] = at(u, v); t.box(col, x, y0, z, lu, lv, h, ang); };
@@ -90,7 +90,9 @@ export function raiseStation(K, b) {
     const vt = s * (v1 + 4.5);
     box('f:glassGrey', u, vt, 9, 9, 0, yC + 3.4, 'trim:white'); box('trim:white', u, vt, 9.6, 9.4, yC + 3.4, 0.5, 'trim:white');
     if (porch) { box('trim:white', u, s * (v1 + 11), 9, 4.5, 3.2, 0.35, 'trim:white'); for (const m of [-1, 1]) box('metal', u + m * 4.2, s * (v1 + 12.8), 0.18, 0.18, 0, 3.2); }
-    gl.quad('#23292f', P(u - 2.4, s * (v1 + 9.04), 0.05), P(u + 2.4, s * (v1 + 9.04), 0.05), P(u + 2.4, s * (v1 + 9.04), 2.7), P(u - 2.4, s * (v1 + 9.04), 2.7), side(s));
+    // glass doors, lit from inside at night
+    framedGlass(K, at(u + 2.4 * s, s * (v1 + 9.03)), at(u - 2.4 * s, s * (v1 + 9.03)), 0.05, 2.7, { n: 4, rail: 1.05, w: 0.1 });
+    { const a = at(u - 2, s * (v1 + 10)), c = at(u + 2, s * (v1 + 10)); K.light(a, c, { r: 12, k: 0.8, soft: 5, high: 5 }); }
     sign(label, u, s * (v1 + 9.05), 3.5, 1.1, s);
   };
   exit(-300, 371, ne, 23.5, '1 号口'); exit(-347, 437, -ne, 22.5, '2 号口', true);

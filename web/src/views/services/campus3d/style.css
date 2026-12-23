@@ -263,7 +263,7 @@ button:active { filter: brightness(.94); }
 .plabel { font: 600 12px/1 var(--font); color: #fff; background: rgba(20, 22, 26, .55); padding: 4px 8px; border-radius: 999px; white-space: nowrap;
   transform: translate(-50%, -100%); pointer-events: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .walkpause .actions { flex-wrap: wrap; }
-.speedo { position: absolute; z-index: 6; left: 50%; bottom: calc(24px + var(--safe-b, env(safe-area-inset-bottom, 0px))); transform: translateX(-50%);
+.speedo { position: absolute; z-index: 6; left: 50%; bottom: calc(84px + var(--safe-b, env(safe-area-inset-bottom, 0px))); transform: translateX(-50%);
   display: flex; align-items: baseline; gap: 6px; padding: 8px 18px 9px; border-radius: 18px; pointer-events: none; }
 .speedo[hidden] { display: none; }
 .speedo b { font: 700 30px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; min-width: 2ch; text-align: right; }
@@ -423,6 +423,7 @@ button:active { filter: brightness(.94); }
   .pill { height: 38px; min-height: 38px; font-size: 14px; }
   .facts b { font-size: 14px; }
   .toast { top: auto; bottom: calc(66px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
+  .card:not([hidden]) ~ .toast, .walking .toast { top: calc(62px + env(safe-area-inset-top, 0px)); bottom: auto; }
   .legal { left: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(60px + var(--safe-b, env(safe-area-inset-bottom, 0px))); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
@@ -482,6 +483,7 @@ button:active { filter: brightness(.94); }
   .tour h3 { margin-top: 4px; font-size: 15px; }
   .tour p { font-size: 12.5px; line-height: 1.45; }
   .toast { top: max(10px, env(safe-area-inset-top, 0px)); bottom: auto; left: calc(max(10px, env(safe-area-inset-left, 0px)) + 280px); right: calc(max(10px, env(safe-area-inset-right, 0px)) + 52px); width: fit-content; max-width: none; margin: 0 auto; translate: none; }
+  .card:not([hidden]) ~ .toast { left: calc(max(10px, env(safe-area-inset-left, 0px)) + 130px); right: calc(max(10px, env(safe-area-inset-right, 0px)) + min(320px, 42vw) + 10px); }
   .legal { left: max(12px, env(safe-area-inset-left, 0px)); right: auto; bottom: calc(8px + var(--safe-b, env(safe-area-inset-bottom, 0px))); color: rgba(255,255,255,.9); }
 }
 @media (prefers-reduced-motion: reduce) {
