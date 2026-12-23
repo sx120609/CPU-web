@@ -40,4 +40,4 @@ export function createNightLight(box, px) {
 }
 
 // Pool of a street lamp by the height of its head.
-export const lampPool = (h) => (h > 8 ? { r: 24, k: 0.85, soft: 9, high: 10 } : h > 5 ? { r: 17, k: 0.8, soft: 6.2, high: 7.5 } : h === 4 ? { r: 15, k: 0.62, soft: 5.5, high: 5, cool: true } : h > 1.2 ? { r: 11, k: 0.6, soft: 4, high: 4.6 } : { r: 4.5, k: 0.5, soft: 1.6, high: 1.2 });
+export const lampPool = (h) => (h > 8 ? { r: 24, k: 0.85, soft: 9, high: 10 } : h > 5 ? { r: 17, k: 0.8, soft: 6.2, high: 7.5 } : h === 4 ? { r: 17, k: 0.85, soft: 6.5, high: 5, cool: true } : h > 1.2 ? { r: 11, k: 0.6, soft: 4, high: 4.6 } : { r: 4.5, k: 0.5, soft: 1.6, high: 1.2 });
