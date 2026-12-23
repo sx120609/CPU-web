@@ -58,6 +58,15 @@ export class Builder {
       for (let k = 0; k < seg; k++) if (n > 0) this.tri(m, m + 1 + k, m + 2 + k); else this.tri(m, m + 2 + k, m + 1 + k);
     }
   }
+  // round bar through a row of points with the corners mitred, open at the ends; no two points in a row may lie straight above each other
+  tube(P, r, seg = 6) {
+    const first = this.nv, n = P.length, dir = (i) => { const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l]; };
+    for (let i = 0; i < n; i++) {
+      const d = dir(Math.max(0, i - 1)), e = dir(Math.min(n - 2, i)), t = [d[0] + e[0], d[1] + e[1], d[2] + e[2]], l = Math.hypot(...t), k = 2 / l, x = t[0] / l, y = t[1] / l, z = t[2] / l, h = Math.hypot(x, z), u = [-z / h, 0, x / h], v = [y * u[2], z * u[0] - x * u[2], -y * u[0]];
+      for (let q = 0; q <= seg; q++) { const a = q / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), nx = u[0] * c + v[0] * s, ny = v[1] * s, nz = u[2] * c + v[2] * s; this.v(P[i][0] + nx * r * k, P[i][1] + ny * r * k, P[i][2] + nz * r * k, nx, ny, nz); }
+    }
+    for (let i = 0; i < n - 1; i++) for (let q = 0; q < seg; q++) { const a = first + i * (seg + 1) + q, b = a + seg + 1; this.tri(a, a + 1, b); this.tri(a + 1, b + 1, b); }
+  }
   // box round centre c with half-axes x, y, z (right-handed)
   box(c, x, y, z) {
     const p = (i, j, k) => [c[0] + x[0] * i + y[0] * j + z[0] * k, c[1] + x[1] * i + y[1] * j + z[1] * k, c[2] + x[2] * i + y[2] * j + z[2] * k];
@@ -137,13 +146,13 @@ function carGeometry(low) {
   B.paint('#3a3d42', 0.05, 0.8); const inX = [-1.2, -1.05, -0.8, -0.4, 0, 0.4, 0.7, 0.88, 0.92]; shell(inX, 0.94, true);
   // rubber trim round the opening, and the seam between the halves of the capsule
   const edge = []; for (let i = 0; i <= (low ? 10 : 18); i++) { const x = -1.22 + 2.13 * i / (low ? 10 : 18), w = open(x); edge.push([x, CY + RY * f(x) * Math.cos(w) + 0.005, RZ * f(x) * Math.sin(w)]); }
-  B.paint(COL.dark, 0, 0.6); for (let i = 0; i < edge.length - 1; i++) for (const s of [1, -1]) B.bar([edge[i][0], edge[i][1], edge[i][2] * s], [edge[i + 1][0], edge[i + 1][1], edge[i + 1][2] * s], 0.028, 5);
+  B.paint(COL.dark, 0, 0.6); for (const s of [1, -1]) B.tube(edge.map(([x, y, z]) => [x, y, z * s]), 0.028, 5);
   B.paint('#c9ccd0', 0, 0.3); { const w = open(0), n = low ? 10 : 18; let p = null; for (let i = 0; i <= n; i++) { const a = w + (Math.PI * 2 - w * 2) * i / n, q = [CY + RY * 1.012 * Math.cos(a), RZ * 1.012 * Math.sin(a)]; if (p) B.quad([0.035, p[0], p[1]], [-0.035, p[0], p[1]], [-0.035, q[0], q[1]], [0.035, q[0], q[1]], true); p = q; } }
   // light line along both flanks
   B.paint(COL.cream, 0.55, 0.4); for (const s of [1, -1]) { const a = 108 * DEG, y = CY + RY * Math.cos(a), z = RZ * Math.sin(a) + 0.012; const q = [[-0.5, y - 0.018, z * s], [0.5, y - 0.018, z * s], [0.5, y + 0.018, z * s], [-0.5, y + 0.018, z * s]]; if (s > 0) B.quad(...q); else B.quad(q[1], q[0], q[3], q[2]); }
   // seats, headrests and lap bars
   for (const x of ROWS) for (const z of [-SEAT_Z, SEAT_Z]) {
-    B.paint('#30343a', 0.02, 0.75); B.block(x - 0.24, 0.3, z - 0.25, x + 0.26, 0.6, z + 0.25);
+    B.paint('#30343a', 0.02, 0.75); B.block(x - 0.24, 0.3, z - 0.25, x + 0.26, 0.6, z + 0.25); B.block(x + 0.26, 0.305, z - 0.16, x + 0.56, 0.326, z + 0.16);   // the seat and the tread the feet stand on
     B.box([x - 0.29, 0.95, z], [0.065, -0.012, 0], [-0.07, 0.38, 0], [0, 0, 0.25]);
     B.paint('#c33a31', 0.06, 0.6, COL.red); B.box([x - 0.33, 1.41, z], [0.05, 0, 0], [0, 0.11, 0], [0, 0, 0.13]);
     if (!low) for (const s of [-1, 1]) B.box([x - 0.21, 0.98, z + s * 0.22], [0.07, 0, 0], [-0.05, 0.3, 0], [0, 0, 0.035]);
@@ -156,7 +165,7 @@ function carGeometry(low) {
     B.paint(COL.dark, 0, 0.6); B.block(x - 0.09, 0.17, -0.8, x + 0.09, 0.31, 0.8);
     for (const s of [-1, 1]) {
       const g = RAIL_GAUGE * s, out = g + s * (RAIL_R + 0.2);
-      B.paint('#3b3f45', 0, 0.45); B.bar([x - 0.17, RAIL_R + 0.13, out - s * 0.06], [x, -RAIL_R - 0.09, out - s * 0.06], 0.045, 5); B.bar([x + 0.17, RAIL_R + 0.13, out - s * 0.06], [x, -RAIL_R - 0.09, out - s * 0.06], 0.045, 5); B.bar([x - 0.24, RAIL_R + 0.13, out - s * 0.06], [x + 0.24, RAIL_R + 0.13, out - s * 0.06], 0.05, 5);
+      B.paint('#3b3f45', 0, 0.45); B.bar([x - 0.17, RAIL_R + 0.13, out - s * 0.06], [x, -RAIL_R - 0.09, out - s * 0.06], 0.045, 5, 0.045, true); B.bar([x + 0.17, RAIL_R + 0.13, out - s * 0.06], [x, -RAIL_R - 0.09, out - s * 0.06], 0.045, 5, 0.045, true); B.bar([x - 0.24, RAIL_R + 0.13, out - s * 0.06], [x + 0.24, RAIL_R + 0.13, out - s * 0.06], 0.05, 5, 0.05, true);
       const wheel = (cx, cy, cz, ax, r, w) => { const h = [cx - ax[0] * w, cy - ax[1] * w, cz - ax[2] * w], k = [cx + ax[0] * w, cy + ax[1] * w, cz + ax[2] * w]; B.paint('#3a2f2a', 0, 0.7); B.bar(h, k, r, low ? 8 : 12, r, true); if (!low) { B.paint('#d8d8d4', 0, 0.4); B.bar([h[0] - ax[0] * 0.01, h[1] - ax[1] * 0.01, h[2] - ax[2] * 0.01], [k[0] + ax[0] * 0.01, k[1] + ax[1] * 0.01, k[2] + ax[2] * 0.01], r * 0.5, 8, r * 0.5, true); } };
       for (const d of [-0.17, 0.17]) wheel(x + d, RAIL_R + 0.13, g, [0, 0, 1], 0.13, 0.05);
       if (!low) wheel(x, 0, g + s * (RAIL_R + 0.1), [0, 1, 0], 0.1, 0.04);
@@ -166,10 +175,11 @@ function carGeometry(low) {
   B.paint(COL.dark, 0, 0.6); B.bar([-L - 0.3, 0.42, 0], [-L + 0.15, 0.42, 0], 0.05, 6);
   // lamps: only the first car's head lamps and the last car's tail lamps are lit
   for (const s of [-1, 1]) {
-    const lx = 1.3, lz = 0.4;
-    B.paint(COL.steel, 0, 0.3); B.bar([lx - 0.12, 0.62, lz * s], [lx + 0.05, 0.62, lz * s], 0.105, 12);
-    B.paint('#fffdf4', 1, 0.15, '#fff1d6', -2); B.bar([lx, 0.62, lz * s], [lx + 0.045, 0.62, lz * s], 0.085, 12, 0.085, true);
-    B.paint('#8e1613', 1, 0.2, '#ff2a1c', -3); B.bar([-lx + 0.1, 0.62, lz * s], [-lx - 0.06, 0.62, lz * s], 0.075, 10, 0.075, true);
+    // set square to the hull where it curves away, so that the whole lens stands clear of it
+    const lz = 0.4, lx = MID + NOSE * Math.sqrt(1 - (lz / RZ) ** 2), nx = (lx - MID) / NOSE ** 2, nz = lz / RZ ** 2, l = Math.hypot(nx, nz), p = (e, d) => [e * (lx + nx / l * d), CY, s * (lz + nz / l * d)];
+    B.paint(COL.steel, 0, 0.3); B.bar(p(1, -0.06), p(1, 0.035), 0.105, 12, 0.105, true); B.bar(p(-1, -0.06), p(-1, 0.03), 0.09, 12, 0.09, true);
+    B.paint('#fffdf4', 1, 0.15, '#fff1d6', -2); B.bar(p(1, 0.02), p(1, 0.05), 0.085, 12, 0.085, true);
+    B.paint('#8e1613', 1, 0.2, '#ff2a1c', -3); B.bar(p(-1, 0.02), p(-1, 0.045), 0.075, 10, 0.075, true);
   }
   return B.geometry();
 }
@@ -180,15 +190,15 @@ function riderGeometry(low, shirtHex = null) {
   let a = s0(); B.paint(shirtHex || '#ffffff', 0.03, 0.88); B.bar([-0.02, HIP - 0.04, 0], [-0.06, HIP + 0.26, 0], 0.15, 10, 0.165); B.bar([-0.06, HIP + 0.26, 0], [-0.07, 1.2, 0], 0.165, 10, 0.15); B.ball(-0.07, 1.2, 0, 0.15, 0.09, 0.2, 10, 4, Math.PI / 2);
   for (const s of [-1, 1]) B.ball(SHOULDER[0], SHOULDER[1], s * 0.185, 0.062, 0.062, 0.062, 7, 5);
   wear(a);
-  B.paint(COL.pants, 0.03, 0.85); for (const s of [-1, 1]) { B.bar([-0.02, HIP, s * 0.09], [0.4, HIP + 0.05, s * 0.1], 0.085, seg, 0.065); B.ball(0.4, HIP + 0.05, s * 0.1, 0.066, 0.066, 0.066, 6, 4); B.bar([0.4, HIP + 0.05, s * 0.1], [0.5, 0.28, s * 0.1], 0.062, seg, 0.045); }
-  B.paint('#e8e8e4', 0.02, 0.7); for (const s of [-1, 1]) B.block(0.45, 0.2, s * 0.1 - 0.045, 0.7, 0.28, s * 0.1 + 0.045);
+  B.paint(COL.pants, 0.03, 0.85); for (const s of [-1, 1]) { B.bar([-0.02, HIP, s * 0.09], [0.4, HIP + 0.05, s * 0.1], 0.085, seg, 0.065); B.ball(0.4, HIP + 0.05, s * 0.1, 0.066, 0.066, 0.066, 6, 4); B.bar([0.4, HIP + 0.05, s * 0.1], [0.38, 0.385, s * 0.1], 0.062, seg, 0.045); }
+  B.paint('#e8e8e4', 0.02, 0.7); for (const s of [-1, 1]) B.block(0.31, 0.325, s * 0.1 - 0.045, 0.56, 0.4, s * 0.1 + 0.045);
   B.paint(COL.skin, 0.04, 0.7); B.bar([-0.06, 1.24, 0], [-0.04, 1.4, 0], 0.052, 7); B.ball(-0.015, HEAD, 0, 0.1, 0.12, 0.09, low ? 8 : 12, low ? 6 : 9);
   B.paint(COL.hair, 0, 0.9); B.ball(-0.03, HEAD + 0.03, 0, 0.108, 0.112, 0.1, low ? 8 : 12, 5, Math.PI * 0.52); B.ball(-0.055, HEAD + 0.01, 0, 0.085, 0.1, 0.093, 8, 5);
   // arms rest on the lap bar; the shader swings everything marked -10 round the shoulder
   for (const s of [-1, 1]) {
     const e = [0.14, 0.98, s * 0.21], h = [0.35, 1.0, s * 0.17];
-    a = s0(); B.paint(shirtHex || '#ffffff', 0.03, 0.88, COL.led, -10); B.bar([SHOULDER[0], SHOULDER[1], s * 0.2], [SHOULDER[0] + (e[0] - SHOULDER[0]) * 0.75, SHOULDER[1] + (e[1] - SHOULDER[1]) * 0.75, e[2]], 0.058, seg, 0.05); wear(a);
-    B.paint(COL.skin, 0.04, 0.7, COL.led, -10); B.bar([SHOULDER[0] + (e[0] - SHOULDER[0]) * 0.7, SHOULDER[1] + (e[1] - SHOULDER[1]) * 0.7, e[2]], e, 0.042, seg, 0.04); B.bar(e, h, 0.04, seg, 0.032); B.ball(h[0] + 0.02, h[1], h[2], 0.05, 0.036, 0.042, 6, 5);
+    a = s0(); B.paint(shirtHex || '#ffffff', 0.03, 0.88, COL.led, -10); B.bar([SHOULDER[0], SHOULDER[1], s * 0.2], [SHOULDER[0] + (e[0] - SHOULDER[0]) * 0.75, SHOULDER[1] + (e[1] - SHOULDER[1]) * 0.75, e[2]], 0.058, seg, 0.05, true); wear(a);
+    B.paint(COL.skin, 0.04, 0.7, COL.led, -10); B.bar([SHOULDER[0] + (e[0] - SHOULDER[0]) * 0.7, SHOULDER[1] + (e[1] - SHOULDER[1]) * 0.7, e[2]], e, 0.042, seg, 0.04); B.ball(e[0], e[1], e[2], 0.041, 0.041, 0.041, 7, 5); B.bar(e, h, 0.04, seg, 0.032); B.ball(h[0] + 0.02, h[1], h[2], 0.05, 0.036, 0.042, 6, 5);
   }
   const n = B.nv, g = B.geometry(), S = new Uint8Array(n); if (!shirtHex) for (let i = 0; i < n; i++) S[i] = shirt[i] || 0; g.setAttribute('aShirt', new THREE.BufferAttribute(S, 1)); return g;
 }
@@ -416,7 +426,7 @@ export function createCoaster(ctx) {
     const rail = (pts, y0 = TOP, h = 1.05, solid = null) => {
       for (let i = 0; i < pts.length - 1; i++) {
         const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.round(l / 1.9)), p = (t, y) => [a[0] + (b[0] - a[0]) * t, (a[2] ?? y0) + ((b[2] ?? y0) - (a[2] ?? y0)) * t + y, a[1] + (b[1] - a[1]) * t];
-        B.paint(COL.post, 0.02, 0.4); B.bar(p(0, h), p(1, h), 0.032, 6); for (const k of [0.36, 0.68]) B.bar(p(0, h * k), p(1, h * k), 0.018, 4);
+        B.paint(COL.post, 0.02, 0.4); B.bar(p(0, h), p(1, h), 0.032, 6, 0.032, true); for (const k of [0.36, 0.68]) B.bar(p(0, h * k), p(1, h * k), 0.018, 4);
         for (let k = 0; k <= m; k++) B.bar(p(k / m, 0), p(k / m, h), 0.026, 5);
         const base = solid ?? y0; walls.push([a[0], a[1], b[0], b[1], base, Math.max(a[2] ?? y0, b[2] ?? y0) + h]);
       }
