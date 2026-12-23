@@ -28,11 +28,11 @@ export function sceneContext({variables:extraVariables=[],omitFunctions:extraOmi
     'XY','XY_PODS','XY_LINKS','NO_TREE','FLAGS','LIB_TREES','BUSH_GRID','STEP_SURF','BRIDGES','BRIDGE_SPEC','FENCE_RECTS',
     'BGRID','PGRID','correctionKit','segDist','COLLISION_INFO','TGRID','trunkR','onBridge','inRegion','walkable',
     'WATER_Y','frozen','isWet','canStand','pedBlocked','_m4','LIFE','PEOPLE','PED_GRID','COASTER','COAST',...extraVariables]);
-  const omitted=new Set(['addSign','textCanvas','academicRoof','mkCanvas','canvasTex',...extraOmitted]);
+  const omitted=new Set(['addSign','addImageSign','textCanvas','academicRoof','mkCanvas','canvasTex',...extraOmitted]);
   const ctx=vm.createContext({THREE,...metadata,...construction,...research,...graduate,...access,...pedestrians,...sports,...stadium,...corrections,createCoaster,STATION_FOOTPRINT,buildCoaster,COASTER_INFO,
     opts:{data:JSON.parse(readFileSync(new URL('osm-data.json',base))),outer:JSON.parse(readFileSync(new URL('osm-outer.json',base)))},
     root:{querySelector(){}},matchMedia:()=>({matches:false}),navigator:{hardwareConcurrency:8},
-    addSign(){},academicRoof(){},roofTools,
+    addSign(){},addImageSign(){},CALLI:{naturalWidth:980,naturalHeight:155},NIGHT_MATS:[],academicRoof(){},roofTools,
     mkCanvas:()=>({getContext:()=>new Proxy({},{get:()=>()=>{},set:()=>true})}),canvasTex:()=>new THREE.Texture(),
     MAT:new Proxy({}, {get:(o,k)=>o[k]??=(new THREE.MeshStandardMaterial())}),
     TREES:[],LAMP_POS:[],CARS:null,NET:{others:new Map()},uTime:{value:0},
