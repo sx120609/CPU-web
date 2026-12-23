@@ -16,6 +16,8 @@ import { GRADUATE_RESIDENCE, graduateVolumes } from './graduateResidences.js';
 import { sportsPitches, courtFrame, sportsPlaces, SPORTS_SOURCE } from './sportsGrounds.js';
 import { STADIUM_STAND, stadiumStandLayout } from './stadiumStand.js';
 import { SAFETY_CENTER_PASSAGE, annotateCoveredAccess, splitCoveredGround, groundFootprints, buildingSolidAt, buildingTopAt, passageApproach } from './coveredAccess.js';
+import { createCoaster } from './coasterScene.js';
+import { buildCoaster } from './rollerCoaster.js';
 
 export function mountCampus3D(root, opts) {
 let DISPOSED = false, RAF = 0;
@@ -3210,6 +3212,29 @@ let TREE_GROUPS = [], TREE_MESHES = [], LEAF_TEX = {}, WOOD_MAT = null;
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), _c2 = new THREE.Color(), _e = new THREE.Euler();
 // Keep every crown out of the buildings: a tree standing inside a footprint goes, one whose crown would cut
 // into a wall shrinks until it clears, and one that would have to shrink too far goes as well.
+// ---- the roller coaster (fictional; see rollerCoaster.js) ----
+let COASTER = null, COASTER_TRACK = null;
+// Trees whose crown would reach into the space the train sweeps are taken out.
+function clearTreesFromCoaster() {
+  const C = COASTER_TRACK ||= buildCoaster(), G = new Grid(12);
+  for (let i = 0; i < C.n; i += 3) { const x = C.pos[i * 3], z = C.pos[i * 3 + 2]; G.add(i, [x - 7, z - 7, x + 7, z + 7]); }
+  const keep = TREES.filter((t) => {
+    const S = SPECIES[t.type], top = (S.base + 2 * S.ry) * t.s, reach = S.rx * t.s * 0.8 + 1.7;
+    for (const i of G.at(t.x, t.z)) if (C.pos[i * 3 + 1] - 2 < top && Math.hypot(C.pos[i * 3] - t.x, C.pos[i * 3 + 2] - t.z) < reach) return false;
+    return true;
+  });
+  TREES.length = 0; TREES.push(...keep);
+}
+function buildRollerCoaster() {
+  const siteFree = (x, z) => {
+    if (!inRegion(x, z)) return false;
+    for (const r of D.r) { const w = roadW(r) / 2 + 1; for (let i = 0; i < r.p.length - 1; i++) if (segDist(x, z, [...r.p[i], ...r.p[i + 1]]) < w) return false; }
+    for (const b of BLD) if (x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && z > b.bb[1] - 1.5 && z < b.bb[3] + 1.5 && (b.parts || [b.p]).some((p) => pip(x, z, p) || nearestOnPoly(x, z, p)[0] < 1.5)) return false;
+    return !BRIDGES.some((b) => pip(x, z, b.p));
+  };
+  COASTER = createCoaster({ low: QUALITY === 'low', nightMats: NIGHT_MATS, siteFree, groundAt });
+  WSEG.push(...COASTER.colliders.walls); WCYL.push(...COASTER.colliders.posts); WCAPS.push(...COASTER.colliders.caps); scene.add(COASTER.group);
+}
 function clearTreesFromBuildings() {
   const polys = [];
   for (const b of BLD) {
@@ -6554,7 +6579,7 @@ function loop(now) {
     if (TOUR.t > 4.5) nextStop();
   }
   if (waterObj && waterObj.visible) waterObj.material.uniforms.time.value += dt * 0.5;
-  updatePeople(dt, now / 1000); updateCars(dt); updateTrains(dt); updateChunks(); updateGrass(); updateNet(dt);
+  updatePeople(dt, now / 1000); updateCars(dt); updateTrains(dt); if (COASTER) COASTER.update(dt); updateChunks(); updateGrass(); updateNet(dt);
   TRAINS.forEach((T) => T.cars.forEach((c) => { if (c.userData.hide) c.visible = false; }));
   updateParticles(dt); updateTreeLOD(); updateTreeFade(dt);
   if (HL && !HL.userData.reference) HL.material.opacity = 0.16 + 0.08 * Math.sin((now - HL.userData.t0) * 0.004);
@@ -6584,9 +6609,9 @@ async function boot() {
       ['建造桥梁与围栏',()=>{buildBridges();buildShoreline();buildFence();buildCurbs();}],['建造轨道与高架',buildRail],
       ['布置体育设施',()=>{buildSports();buildCourtFences();}],['构建远景',buildHills],['合并建筑与贴图',flushBuffers],['生成水面',buildWater],
       ['布置校园树木',placeTrees],['布置周边树木',placeOuterTrees],['布置北侧林地苗圃',placeNorthTrees],
-      ['铺设地表与树荫',()=>{clearTreesFromBuildings();paintTreeShade();buildGround();}],['生成树木模型',()=>{buildTrees();buildGrass();}],
+      ['铺设地表与树荫',()=>{clearTreesFromBuildings();clearTreesFromCoaster();paintTreeShade();buildGround();}],['生成树木模型',()=>{buildTrees();buildGrass();}],
       ['布置绿篱与路灯',()=>{buildHedges();buildLamps();}],['布置单车',buildBikes],
-      ['布置车辆与列车',()=>{buildCars();buildTrains();}],['准备行人与地标',()=>{initGrid();buildPeople();buildPlaces();buildPlaceList();buildMinimap();}],
+      ['布置车辆与列车',()=>{buildCars();buildTrains();}],['建造过山车',buildRollerCoaster],['准备行人与地标',()=>{initGrid();buildPeople();buildPlaces();buildPlaceList();buildMinimap();}],
       ['设置四季与光照',()=>{buildParticles();applySeason();tuneEnv();}],
       ['准备画面效果',()=>{initComposer();updateTreeLOD(true);updateShadowCam();}],
       ['上传场景贴图',uploadSceneTextures],
