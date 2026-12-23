@@ -23,7 +23,7 @@ export function sceneContext({variables:extraVariables=[],omitFunctions:extraOmi
   const source=readFileSync(new URL('app.js',base),'utf8');
   const tree=ts.createSourceFile('app.js',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
   const body=tree.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='mountCampus3D').body;
-  const variables=new Set(['BUFS','buf','OWNER','ROOF','LAMPS_SET','WSEG','WGRID','NOWALL','PROPS','REG','REGW','RW','PW','roadW',
+  const variables=new Set(['BUFS','buf','OWNER','ROOF','LAMPS_SET','BIKES_SET','NO_BIKES','WSEG','WGRID','NOWALL','PROPS','REG','REGW','RW','PW','roadW',
     'pathW','GATE','gateP','gateRect','gateFore','GATE_FORE','gatePlaza','PLAZAS','SPORTS_PITCHES','MASK','OUT_BLD','DRY','hasEntrance','solidFootprints','STADIUM','COURTS','TRACK_FIELD','inWater','inCampus',
     'XY','XY_PODS','XY_LINKS','NO_TREE','FLAGS','LIB_TREES','BUSH_GRID','STEP_SURF','BRIDGES','BRIDGE_SPEC','FENCE_RECTS',
     'BGRID','PGRID','correctionKit','segDist','COLLISION_INFO','TGRID','trunkR','onBridge','inRegion','walkable',

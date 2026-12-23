@@ -1,11 +1,15 @@
 // The botanical garden on both sides of 药苑路, its greenhouse and plots, 樱花苑 and the small plaza on the river.
 // Ground plan from the 2026-12 satellite tiles; what grows on a plot and all heights are assumptions.
 import { smoothLine, soilMat } from './northSites.js';
+import { pale, wineLeaves, yellowLeaves } from './facades-north.js';
 
 const ARM = [[299, -790.6], [295.5, -798], [297, -808], [307, -820], [320, -833], [331, -844], [338, -843], [332, -829], [326, -812], [316, -802], [307, -790]];
 const CAUSEWAY = [[285.5, -799], [287.5, -796.5], [292, -792.5], [297, -788.5], [303, -785.5], [310.6, -785.4]];
-const STREAM = [[381, -520], [402, -537], [415, -548], [430, -550], [447, -550], [459, -554], [471, -567], [488, -583], [505, -599], [521, -605.5], [528.5, -595.5], [541, -585.5], [553, -576], [565, -564], [584, -545], [596, -528]];
-const SOIL = [[184, -838], [196, -856], [212, -868], [240, -874], [266, -866], [262, -856], [235, -854], [229, -838], [262, -836], [250, -825], [238, -814], [231, -800], [231, -785], [212, -780], [196, -782], [191, -800]], DOTS = [[200, -790], [277.5, -829], [286.5, -858]];
+const STREAM = [[381, -520], [402, -537], [415, -548], [430, -550], [447, -550], [459, -554], [471, -567], [488, -583], [505, -599], [521, -605.5], [528.5, -595.5], [541, -585.5], [553, -576], [565, -564], [584, -545], [596, -528], [601, -518], [610, -510]];
+const SOIL = [[184, -838], [196, -856], [212, -868], [240, -874], [266, -866], [262, -856], [235, -854], [229, -838], [262, -836], [250, -825], [238, -814], [231, -800], [231, -785], [212, -780], [196, -782], [191, -800]], DOTS = [[200, -790], [277.5, -829], [286.5, -858], [292.5, -590]], DISC = 4.8;
+// Ring garden: centre and radius from the satellite tile; what grows in it from one undated aerial photograph (s40), turned so
+// that its mound and path fall where the tile shows them.
+const RING = [206.5, -765, 11.6];
 const PLOTS = [[388, -618], [422, -627], [452, -627], [464, -621], [483, -602], [461, -568], [421, -560], [406, -578], [388, -597]];
 const GREEN_PLOTS = [[[391, -619], [422, -626], [441, -607], [417, -591]], [[418, -583], [431, -594], [447, -578], [425, -570]]], SOIL_PLOT = [[434, -596], [443, -604], [457, -588], [450, -580]], OLIVE_PLOT = [[444, -605], [464, -618], [479, -603], [459, -589]];
 const LAWN = [[289, -560], [300, -556], [312, -575], [316, -578], [330, -562], [336, -520], [330, -500], [300, -497], [283, -500], [284, -530]];
@@ -16,6 +20,10 @@ const DENSE = [[145, -500], [270, -487], [268, -435], [240, -405], [200, -392], 
 const RIVERSIDE = [[295, -364], [310, -358], [317, -352], [324, -347], [309, -334], [302, -331], [285, -334], [284, -340], [299, -344], [301, -354]], RIVER_DECK = [[305, -349], [326, -348]];
 const COURT = [[396, -722], [413, -736], [420, -735], [412, -725], [422, -717], [427, -706], [418, -694], [413, -699]];
 
+// Stepping stones that lead to the ring from the north, east, south and south-east.
+const STONES = [[-1.62, 11.9, 9], [0.02, 12, 7], [1.55, 12, 9], [2.5, 12, 6]].flatMap(([a, r, n]) => Array.from({ length: n }, (_, i) => [RING[0] + Math.cos(a) * (r + i * 0.62), RING[1] + Math.sin(a) * (r + i * 0.62), a + Math.PI / 2]));
+// Clipped hedges: angle round the ring, distance from its centre, length, turn against the tangent.
+const HEDGES = [[-0.1, 8.4, 4.2, 0.1], [-0.12, 6.6, 1.6, 0.2], [-1.0, 8.1, 3.6, 0.35], [-1.85, 9.4, 4, -0.1], [-1.88, 7.2, 3, 0.1], [-2.65, 9.6, 3.8, -0.3], [2.98, 7.9, 3.4, 0.05], [2.94, 10, 2.4, 0], [2.72, 10.1, 2.2, 0.1], [2.18, 8.2, 3.6, 0.15], [2.12, 6.9, 2.2, 0.2]];
 export function gardenData(T) {
   const pond = T.D.w.find((w) => w.ix === 4).o[0];
   T.water(4, { o: [[...pond.slice(6, 37), [307, -782.8], [303, -783], [296.5, -786], [291, -790.4]]], i: [T.circlePoly(261, -736, 8.6, 18).map(([x, z]) => [x, -736 + (z + 736) * 1.75])] });
@@ -24,7 +32,8 @@ export function gardenData(T) {
   T.addPath({ p: CAUSEWAY, w: 3, col: '#bdb8aa' });
   for (const i of [33, 36]) T.path(i, { w: 5, col: '#a5a49e' });
   for (const p of LAWN_WALKS) T.addPath({ p: smoothLine(p, 1.6), w: 2, col: '#dcdad2' });
-  for (const p of [[[388, -578], [407, -580], [464, -621]], [[432, -597], [460, -567]], [[388, -597], [421, -562]]]) T.addPath({ t: 'path', p, w: 3, col: '#cbbfa6' });
+  for (const p of [[[388, -578], [407, -580], [464, -621]], [[432, -597], [460, -567]], [[388, -597], [421, -562]], [[397, -497], [405, -482], [413, -468], [420, -455], [428, -443], [433, -434]]]) T.addPath({ t: 'path', p, w: 3, col: '#cbbfa6' });
+  T.addPath({ p: [[166, -797], [183, -793], [186, -794]], w: 3, col: '#bdb8aa' }); T.addPath({ p: smoothLine([[296, -587.6], [304, -583], [313, -577.5], [317.4, -574.4]]), w: 2, col: '#dcdad2' }); T.path(34, { w: 3, col: '#7b6f6a' });
   T.green(11, { k: 'meadow' }); T.addGreen({ k: 'wood', p: DENSE }); T.addGreen({ k: 'wood', p: [[62, -510], [95, -522], [150, -554], [232, -597], [258, -632], [300, -590], [287, -562], [228, -558], [221, -531], [188, -523], [193, -513], [150, -508]] }); T.addGreen({ k: 'meadow', p: LAWN });
   T.northEast({ beds: null });
   T.building('药用植物园温室', { raise: raiseGreenhouse });
@@ -40,8 +49,8 @@ const paintSoil = (ring, base) => ({ at: 'lawn', p: ring, draw(g, P) {
 export const gardenGround = [
   paintSoil(SOIL, '#ab9776'), paintSoil(PLOTS, '#af9d7b'),
   paintRows(FIELD, -0.1, '#7f9c4c', '#6b8a3f', 5), ...GREEN_PLOTS.map((p) => paintRows(p, 0.77, '#5f9440', '#4a7c31', 2.2)), paintRows(SOIL_PLOT, 0.77, '#a08057', '#8c6d48', 2.2), paintRows(OLIVE_PLOT, 0.77, '#87935a', '#76814c', 2.2),
-  ...DOTS.map(([x, z]) => ({ p: Array.from({ length: 28 }, (_, i) => [x + Math.cos(i * Math.PI / 14) * 5.5, z + Math.sin(i * Math.PI / 14) * 5.5]), fill: '#c9c5bb', tex: 'pave', hard: true, edge: ['#e4e1d8', 0.5] })),
-  { draw(g) { g.beginPath(); g.arc(206.5, -765, 11.6, 0, 7); g.lineWidth = 1.7; g.strokeStyle = '#cbc7bc'; g.stroke(); } },
+  ...DOTS.map(([x, z]) => ({ p: Array.from({ length: 28 }, (_, i) => [x + Math.cos(i * Math.PI / 14) * DISC, z + Math.sin(i * Math.PI / 14) * DISC]), fill: '#d8d5cc', tex: 'pave', hard: true, edge: ['#e9e6de', 0.5] })),
+  { draw(g) { g.beginPath(); g.arc(...RING, 0, 7); g.lineWidth = 0.55; g.strokeStyle = '#e8e6e0'; g.stroke(); g.beginPath(); g.ellipse(RING[0] - 1.4, RING[1] - 1.6, 5.2, 5.4, 0, 0, 7); g.fillStyle = 'rgba(150,146,92,.55)'; g.fill(); g.fillStyle = '#dedad0'; for (const [x, z, a] of STONES) { g.save(); g.translate(x, z); g.rotate(a); g.fillRect(-0.3, -0.13, 0.6, 0.26); g.restore(); } } },
   { p: COURT, fill: '#b9b6ac', tex: 'pave', hard: true }, { p: RIVERSIDE, fill: '#c3bcae', tex: 'pave', hard: true, edge: ['#dbd6ca', 0.5] },
   { p: Array.from({ length: 36 }, (_, i) => [540 + Math.cos(i * Math.PI / 18) * 14, -602 + Math.sin(i * Math.PI / 18) * 14]), fill: '#c0b4a4', tex: 'pave', hard: true, edge: ['#d9d2c6', 0.5] },
 ];
@@ -79,8 +88,24 @@ function raiseGreenhouse(K, b) {
   for (const q of block) K.addBeam('white', [q[0], 0, q[1]], [q[0], h, q[1]], 0.3);
   b.h = y0 + 0.8 + rise;
 }
+function ringGarden(K) {
+  const [cx, cz] = RING, wine = wineLeaves(K), rn = K.mulberry(40);
+  const W = K.buf(pale(K)), n = K.low ? 36 : 60, kerb = (i, r, y) => { const t = i / n * 2 * Math.PI, x = cx + Math.cos(t) * r, z = cz + Math.sin(t) * r; return [x, y, z, x / 8, z / 8]; };
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * 2 * Math.PI, o = RING[2] + 0.28, q = RING[2] - 0.27; W.quadO(kerb(i, q, 0.09), kerb(i + 1, q, 0.09), kerb(i + 1, o, 0.09), kerb(i, o, 0.09), 0, 1, 0); for (const [r, s] of [[o, 1], [q, -1]]) W.quadO(kerb(i, r, 0), kerb(i + 1, r, 0), kerb(i + 1, r, 0.09), kerb(i, r, 0.09), Math.cos(t) * s, 0, Math.sin(t) * s); }
+  for (const [x, z, a] of STONES) { const u = [Math.cos(a) * 0.3, Math.sin(a) * 0.3], v = [-Math.sin(a) * 0.14, Math.cos(a) * 0.14], f = (i, j) => [x + u[0] * i + v[0] * j, 0.05, z + u[1] * i + v[1] * j, 0, 0]; W.quadO(f(-1, -1), f(1, -1), f(1, 1), f(-1, 1), 0, 1, 0); }
+  // a bushy dome: rings of points pushed in and out, shaded by its own facets
+  const dome = (key, x, z, a, b, h, seg, rows, rough) => {
+    const P = Array.from({ length: rows }, (_, j) => Array.from({ length: seg }, (_, i) => { const t = i / seg * 2 * Math.PI, e = j / rows * Math.PI / 2, k = 1 + (rn() - 0.5) * rough; return [x + Math.cos(t) * Math.cos(e) * a * k, j ? Math.sin(e) * h * (1 + (rn() - 0.5) * rough) : 0, z + Math.sin(t) * Math.cos(e) * b * k]; })), top = [x, h, z], B = K.buf(key);
+    const tri = (p, q, r) => { const f = (c) => [...c, c[0] / 2, c[2] / 2]; B.quadO(f(p), f(q), f(r), f(r), (p[0] + q[0] + r[0]) / 3 - x, 0.6, (p[2] + q[2] + r[2]) / 3 - z); };
+    for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const k = (i + 1) % seg, p = P[j][i], q = P[j][k]; if (j === rows - 1) tri(p, q, top); else { tri(p, q, P[j + 1][k]); tri(p, P[j + 1][k], P[j + 1][i]); } }
+  };
+  const s = K.low ? 12 : 22, r = K.low ? 3 : 6;
+  dome(wine, cx - 2.6, cz + 0.3, 3.5, 4, 1.25, s, r, 0.16); dome(wine, cx + 1.9, cz + 1.6, 1.1, 0.95, 0.7, 9, 3, 0.2);
+  for (const [x, z, a, b] of [[-0.4, -3.4, 2.4, 1.6], [0.9, -1.4, 1.5, 1.9], [-3, -4.4, 1.8, 1.2]]) dome(yellowLeaves(K), cx + x, cz + z, a, b, 0.5, 10, 3, 0.24);
+  for (const [t, d, l, a] of HEDGES) K.addBox('garden', cx + Math.cos(t) * d, 0, cz + Math.sin(t) * d, l, 0.75, 0.62, t + Math.PI / 2 + a);
+}
 export function buildGarden(K) {
-  soilMat(K);
+  soilMat(K); ringGarden(K);
   for (const [ring, a, step, h] of [[GREEN_PLOTS[0], 0.77, 2.2, 0.4], [GREEN_PLOTS[1], 0.77, 2.2, 0.4], [OLIVE_PLOT, 0.77, 2.2, 0.25], [FIELD, -0.1, 5, 0.3]]) {   // planted rows
     const inn = K.insetPoly(ring, 1), c = Math.cos(a), s = Math.sin(a), bb = K.pBox(ring), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2, R = Math.hypot(bb[2] - bb[0], bb[3] - bb[1]) / 2;
     for (let v = Math.ceil(-R / step) * step; v < R; v += step) { let run = []; const end = () => { if (run.length > 1) { const a0 = run[0], a1 = run[run.length - 1]; K.addRibbon('garden', [a0, a1], step * 0.36, 0, h); } run = []; }; for (let u = -R; u < R; u += 1) { const p = [cx + c * u - s * v, cz + s * u + c * v]; if (K.pip(...p, inn)) run.push(p); else end(); } end(); }
@@ -97,7 +122,7 @@ export function buildGarden(K) {
 }
 export function plantGarden(G) {
   G.area('islet', (A) => { for (const [x, z] of [[261, -745], [258, -739], [264.5, -738], [260, -732], [265, -729], [261, -725.5]]) A.put('maple', x, z, 0.72); });
-  G.area('garden soil', (A) => { A.fill(SOIL, 9, [['shrub', 4], ['camphor', 1], ['cherry', 1]], { s: 0.6 }); A.fill([[229, -850], [262, -852], [260, -841], [232, -842]], 6, 'camphor', { s: 0.8 }); for (let i = 0; i < 7; i++) A.put('shrub', 206.5 + Math.cos(i * 0.9) * 6.5, -765 + Math.sin(i * 0.9) * 6.5, 0.8); });
+  G.area('garden soil', (A) => { A.fill(SOIL, 9, [['shrub', 4], ['camphor', 1], ['cherry', 1]], { s: 0.6 }); A.fill([[229, -850], [262, -852], [260, -841], [232, -842]], 6, 'camphor', { s: 0.8 }); });
   G.area('garden arm', (A) => A.fill([[343, -846], [336, -828], [330, -810], [320, -799], [316, -792], [330, -794], [342, -812], [352, -838]], 6, [['camphor', 3], ['maple', 1], ['shrub', 2]], { s: 0.8 }));
   G.area('lawn garden', (A) => { A.fill([[286, -556], [297, -556], [306, -568], [300, -580], [288, -576]], 6, [['camphor', 3], ['maple', 1]], { s: 0.85 }); A.fill([[273, -556], [286, -555], [287, -532], [279, -530]], 5.5, 'camphor', { s: 0.8 }); for (const [x, z] of [[310, -530], [326, -528], [318, -558], [305, -503], [316, -501], [324, -503], [292, -515]]) A.put('camphor', x, z, 0.6); });
   G.area('sakura', (A) => A.fill(CHERRIES, 9, [['cherry', 7], ['shrub', 1]], { s: 0.9 }));

@@ -45,24 +45,25 @@ test('the old finished activity-center block is replaced by the dated constructi
   assert.equal(model.activity.name, '大学生活动中心');
   assert.equal(model.activity.cls.special, 'activityConstruction');
   assert.ok(model.activity.p === ACTIVITY_CENTER.site);
-  assert.equal(model.D.pa.filter(p => p.n === '二食堂东侧防护通道').length, 1);
+  assert.equal(model.D.pa.filter(p => p.n === '二食堂东侧通道').length, 1);
   const facts = buildingFacts({}, [model.activity]);
   assert.equal(buildingListMeta([model.activity]), '在建');
   assert.equal(facts[1][1], '三层楼面浇筑（2026-09）');
   assert.ok(!facts.some(([key]) => /层数|建筑高度/.test(key)), 'construction slab count must not become a claim about final floor count');
 });
 
-test('the fenced parcel and covered passage keep the surrounding streets and canteen clear', () => {
+test('the fenced parcel and the passage beside it keep the surrounding streets and canteen clear', () => {
   const canteen = model.BLD.find(b => b.name === '学生第二食堂');
   const shell = ACTIVITY_CENTER.shell;
   assert.ok(shell.every(p => model.pip(...p, ACTIVITY_CENTER.site)));
+  assert.ok(ACTIVITY_CENTER.site.every(([x, z]) => model.pip(x + (331 - x) * 0.02, z + (32 - z) * 0.02, ACTIVITY_CENTER.fence)), 'the hoarding encloses the parcel');
   const roadWidths = { unclassified: 7, residential: 6, service: 4.5 };
   for (const road of model.D.r) {
     if (!road.p.some(([x,z]) => x > 250 && x < 420 && z > -30 && z < 90)) continue;
     const c = model.cumLen(road.p), L = c[c.length - 1], half = (roadWidths[road.t] || 6) / 2;
     for (let s = 0; s <= L; s += 0.5) {
       const q = model.sampleAt(road.p, c, s);
-      for (const side of [-half, 0, half]) assert.ok(!model.pip(q.x - q.dz * side, q.z + q.dx * side, ACTIVITY_CENTER.site), `road clearance at ${q.x},${q.z}`);
+      for (const side of [-half, 0, half]) assert.ok(!model.pip(q.x - q.dz * side, q.z + q.dx * side, ACTIVITY_CENTER.fence), `road clearance at ${q.x},${q.z}`);
     }
   }
   const c = model.cumLen(ACTIVITY_CENTER.passage), L = c[c.length - 1];
@@ -70,7 +71,7 @@ test('the fenced parcel and covered passage keep the surrounding streets and can
     const q = model.sampleAt(ACTIVITY_CENTER.passage, c, s);
     for (const side of [-2.4, 0, 2.4]) {
       const p = [q.x - q.dz * side, q.z + q.dx * side];
-      assert.ok(!model.pip(...p, ACTIVITY_CENTER.site));
+      assert.ok(!model.pip(...p, ACTIVITY_CENTER.fence));
       assert.ok(!model.pip(...p, canteen.p), 'passage does not clip the canteen wall');
     }
   }
@@ -93,17 +94,17 @@ test('rendered buffers have finite vertices, an open frame, and the intended ill
 });
 
 test('the actual movement resolver stops walkers at every side of the rendered hoarding', () => {
-  for (let edge = 0; edge < ACTIVITY_CENTER.site.length; edge++) {
-    const e = model.edgeOutward(ACTIVITY_CENTER.site, edge);
+  for (let edge = 0; edge < ACTIVITY_CENTER.fence.length; edge++) {
+    const e = model.edgeOutward(ACTIVITY_CENTER.fence, edge);
     for (const t of [0.1, 0.25, 0.5, 0.75, 0.9]) {
       let x = e.a[0] + e.dx * e.len * t + e.nx * 2, z = e.a[1] + e.dz * e.len * t + e.nz * 2;
       for (let step = 0; step < 30; step++) [x, z] = model.walkResolve(x - e.nx * 0.15, z - e.nz * 0.15, 0);
-      assert.ok(!model.pip(x, z, ACTIVITY_CENTER.site), `crossed fence on edge ${edge}`);
+      assert.ok(!model.pip(x, z, ACTIVITY_CENTER.fence), `crossed fence on edge ${edge}`);
     }
   }
 });
 
-test('protected passage is traversable at ground level, including both open ends', () => {
+test('the passage beside the canteen is traversable at ground level, including both open ends', () => {
   const path = ACTIVITY_CENTER.passage, c = model.cumLen(path), L = c[c.length - 1];
   for (let s = 0; s <= L; s += 0.25) {
     const q = model.sampleAt(path, c, s), [x, z] = model.walkResolve(q.x, q.z, 0);
@@ -114,7 +115,7 @@ test('protected passage is traversable at ground level, including both open ends
 
 test('free-exploration spawn at the site center is relocated outside the hoarding', () => {
   const [x, z] = model.pCentroid(ACTIVITY_CENTER.site), [px, pz] = model.walkSpot(x, z);
-  assert.ok(!model.pip(px, pz, ACTIVITY_CENTER.site));
+  assert.ok(!model.pip(px, pz, ACTIVITY_CENTER.fence));
   assert.ok(Math.hypot(px - x, pz - z) < 200);
   assert.ok(!model.camBlocked(px, 1, pz));
 });

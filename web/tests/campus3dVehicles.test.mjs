@@ -45,10 +45,10 @@ test('parked bicycle collision follows pickup and re-parking rather than leaving
 
 test('boost-speed car motion does not tunnel across the actual construction hoarding',()=>{
   const world=vehicleScene();
-  const report=world.run(`(()=>{const e=edgeOutward(ACTIVITY_CENTER.site,0),a=Math.atan2(-e.nz,-e.nx);
+  const report=world.run(`(()=>{const e=edgeOutward(ACTIVITY_CENTER.fence,0),a=Math.atan2(-e.nz,-e.nx);
     CARS.parkedM[0]=new THREE.Matrix4().compose(new THREE.Vector3(e.mx+e.nx*2.25,0,e.mz+e.nz*2.25),new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-a,0)),new THREE.Vector3(1,1,1));
     enterCar(0);DRIVE.vx=-e.nx*26;DRIVE.vz=-e.nz*26;WALK.keys.add('KeyW');WALK.keys.add('ShiftLeft');
-    let closest=Infinity,inside=false;for(let i=0;i<80;i++){updateDrive(.05);closest=Math.min(closest,(DRIVE.x-e.mx)*e.nx+(DRIVE.z-e.mz)*e.nz);inside ||= pip(DRIVE.x,DRIVE.z,ACTIVITY_CENTER.site);}
+    let closest=Infinity,inside=false;for(let i=0;i<80;i++){updateDrive(.05);closest=Math.min(closest,(DRIVE.x-e.mx)*e.nx+(DRIVE.z-e.mz)*e.nz);inside ||= pip(DRIVE.x,DRIVE.z,ACTIVITY_CENTER.fence);}
     const stopped=(DRIVE.x-e.mx)*e.nx+(DRIVE.z-e.mz)*e.nz;WALK.keys.clear();WALK.keys.add('KeyS');
     for(let i=0;i<120;i++)updateDrive(.05);
     return {closest,inside,retreat:(DRIVE.x-e.mx)*e.nx+(DRIVE.z-e.mz)*e.nz-stopped};})()`);
@@ -96,7 +96,7 @@ for(const touch of [false,true])test(`${touch?'touch stick':'keyboard S'} stops 
 for(const touch of [false,true])test(`${touch?'touch stick':'keyboard S'} backs a bicycle away from an actual blocking fence`,()=>{
   const world=vehicleScene({touch});world.ctx.touchInput=touch;
   const result=world.run(`(()=>{
-    const e=edgeOutward(ACTIVITY_CENTER.site,0);enterBike(0);
+    const e=edgeOutward(ACTIVITY_CENTER.fence,0);enterBike(0);
     Object.assign(RIDE,{x:e.mx+e.nx*1.2,z:e.mz+e.nz*1.2,a:Math.atan2(-e.nz,-e.nx),cam:'fp'});updateRide(0);
     if(touchInput)WALK.pad.y=-1;else WALK.keys.add('KeyW');
     let closest=Infinity;for(let i=0;i<120;i++){updateRide(1/60);closest=Math.min(closest,(RIDE.x-e.mx)*e.nx+(RIDE.z-e.mz)*e.nz);}

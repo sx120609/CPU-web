@@ -34,7 +34,7 @@ const O = JSON.parse(JSON.stringify(opts.outer));
 for (const k of ['r', 'pa', 'w', 'g', 'sq', 'lu', 'pi', 'b']) D[k].forEach((q, ix) => { q.ix = ix; });
 D.r = correctResearchRoads(D.r);
 D.r = annotateCoveredAccess(D.r);
-D.pa.push({ t: 'footway', p: ACTIVITY_CENTER.passage, n: '二食堂东侧防护通道' });
+D.pa.push({ t: 'footway', p: ACTIVITY_CENTER.passage, n: '二食堂东侧防护通道' }); // frozen: corrections/northGrounds.js names it 二食堂东侧通道
 // OSM still contains service roads from the pre-Double-A layout. The photographed
 // east forecourt is pedestrian paving; retain only its northern access segment.
 D.r = D.r.flatMap(r => {
@@ -520,7 +520,7 @@ const INFO = {
   ...RESEARCH_INFO,
   [GRADUATE_RESIDENCE.name]: {d:'文正苑 H6、H7 组团。卫星影像可辨认两栋主体及较低的连接体，与校方研究生公寓四期交付照片的高低关系相符。尚未确认南北单栋与楼号的对应。',s:'体量关系：2024-01-12影像及2024-08校方实景照片。两栋主体按卫星影像中的屋顶画成直板楼；主体层数、高度、连接体的进深与高度均为模型估算，屋顶侧向偏移未作为基底坐标。核对：2026-12-23。',links:GRADUATE_RESIDENCE.sources,nameConfirmed:true},
   '安评中心': {d:'新药安全评价研究中心。建筑中央是一段上方有遮盖的通道，结构依据公开地图标注。通道尺寸与当前通行条件未实测。',s:'结构依据：OSM way 970880295，covered=yes（2021-08-06版本，2026-10-23核对）。模型净空和宽度为估算，不是现场限高或通行许可。',links:[{title:'OSM：安评中心有顶通道',url:SAFETY_CENTER_PASSAGE.source},{title:'新药安全评价研究中心',url:'https://apzx.cpu.edu.cn/'}]},
-  '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。二食堂东侧设有施工防护通道，公告预计留置至 2027 年 3 月。场景按这些资料显示施工围挡、结构楼板和防护通道；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡范围按附图对齐周边道路；结构轮廓、层高和通道尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
+  '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。二食堂东侧设有施工防护通道，公告预计留置至 2027 年 3 月。场景按这些资料和 2026 年 7 月的航拍附图显示施工围挡、结构楼板和食堂东侧的通道；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡按航拍附图和卫星影像摆放，南、东两侧误差约 5 米；结构轮廓、层高和通道尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
   [GRADUATE_PHASE_FIVE.name]: { d: GRADUATE_PHASE_FIVE.description, s: '施工通知附图与 OSM 步道交点配准。独立步道检查差约 2–4 米，北侧道路检查差约 13 米；围挡位置改用卫星影像测量（2026-12，误差约 1.5 米）。通知资料核对：2026-10-23。', links: GRADUATE_PHASE_FIVE.sources },
   '图书馆': { d: '江宁校区的中心建筑，正对中心广场与镜湖。主楼地上 7 层，前部为两层白色柱廊裙房与宽阔台阶，立面为灰色石材配白色边框与横向带窗，屋顶中部有深色采光天窗。江宁校区馆面积约 2.3 万平方米，二层设借阅室与学术报告厅。', s: '层数：OpenStreetMap；面积与楼层功能：百度百科“中国药科大学图书馆”；立面：公开照片；轮廓与屋顶：卫星影像（2026-12），高度为估算' },
   '药学博物馆': { d: '紧邻图书馆西侧的三层展馆，一面深灰石墙竖向镌刻馆名，主体为玻璃幕墙与悬挑灰色框架。馆内陈列药材标本、制药器具与药学史料。', s: '层数：OpenStreetMap；外观：百度百科配图；轮廓：卫星影像（2026-12），高度为估算' },
@@ -1168,6 +1168,8 @@ function initMaterials() {
   NIGHT_MATS.push({ m: MAT.glassClear, k: 0.9 });
   MAT.lamp = new THREE.MeshStandardMaterial({ color: '#f4f1e6', emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4 });
   NIGHT_MATS.push({ m: MAT.lamp, k: 3.0 });
+  MAT.lampCool = new THREE.MeshStandardMaterial({ color: '#dfe8f6', emissive: 0x8fb4ff, emissiveIntensity: 0, roughness: 0.4 });
+  NIGHT_MATS.push({ m: MAT.lampCool, k: 3.4 });
   const gh = mkCanvas(64, 64), gg = gh.getContext('2d'); gg.fillStyle = 'rgba(220,236,232,.35)'; gg.fillRect(0, 0, 64, 64); gg.fillStyle = '#f4f6f4'; gg.fillRect(0, 0, 64, 3); gg.fillRect(0, 0, 3, 64); gg.fillRect(30, 0, 2, 64);
   MAT.greenhouse = new THREE.MeshStandardMaterial({ map: canvasTex(gh), transparent: true, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
 }
@@ -1255,8 +1257,9 @@ const WSEG = [], WCAPS = [], WCYL = [];
 // Run a builder for its side effects on the random stream and the planting lists only: everything it adds is taken back.
 let DRY = false;
 const LAMPS_SET = []; // street lamps placed by hand: [x, z, yaw, height, double, foot]
+const BIKES_SET = [], NO_BIKES = []; // parked bikes placed by hand: [x, z, yaw], and rings that lose the strewn ones
 function dryRun(fn) {
-  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES, LAMPS_SET, ...(ROOF ? [ROOF.LIST] : [])], sizes = lists.map((l) => l.length);
+  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES, LAMPS_SET, BIKES_SET, NO_BIKES, ...(ROOF ? [ROOF.LIST] : [])], sizes = lists.map((l) => l.length);
   const bufs = new Map(Object.entries(BUFS).map(([k, B]) => [k, [B.p.length, B.n.length, B.u.length, B.o.length]]));
   DRY = true;
   try { return fn(); } finally {
@@ -1604,8 +1607,8 @@ function paintGround() {
     g.strokeStyle = '#8c8877'; g.lineWidth = 2.6; g.stroke(); g.fillStyle = '#243837'; g.fill('evenodd');
   }
   for (const b of BLD) { if (b.cls.special === 'station' || b.extra?.special === 'xueyuan') continue; for (const p of groundFootprints(b)) fillPoly(g, p, '#6c6e70'); }
-  fillPoly(g, ACTIVITY_CENTER.site, '#b5a189');
-  traceLine(g, ACTIVITY_CENTER.passage); g.lineWidth = ACTIVITY_CENTER.passageWidth; g.strokeStyle = '#c9c4b9'; g.stroke();
+  fillPoly(g, ACTIVITY_CENTER.fence, '#d2cabb'); fillPoly(g, ACTIVITY_CENTER.site, '#b5a189');
+  traceLine(g, ACTIVITY_CENTER.passage); g.lineWidth = 6.6; g.strokeStyle = '#8d5a50'; g.stroke();
   for (const pod of XY_PODS) fillPoly(g, pod.p, '#6c6e70');
   for (const l of XY_LINKS) fillPoly(g, l, '#6c6e70');
   for (const r of D.rl) {
@@ -2133,7 +2136,7 @@ function buildGardenService(b){
   addPrism('trim:white',p,5.8,6.35);addCap('poolBlue',insetPoly(p,.4),6.36);b.h=6.5;
 }
 function buildActivityCenter(b) {
-  const site = ACTIVITY_CENTER.site, shell = ACTIVITY_CENTER.shell;
+  const site = ACTIVITY_CENTER.fence, shell = ACTIVITY_CENTER.shell;
   const levels = ACTIVITY_CENTER.slabs, slabThickness = 0.28;
   for (const y of levels) {
     addPrism('concrete', shell, y, y + slabThickness);
@@ -2154,15 +2157,8 @@ function buildActivityCenter(b) {
   }
   const front = edgeFacing(site, 235, -10, 8);
   if (front) addSign('施工区域', front.mx + front.nx * 0.15, 1.3, front.mz + front.nz * 0.15, front.nx, front.nz, 0.55, { color: '#ffffff', metal: 0 });
-  const path = ACTIVITY_CENTER.passage, half = ACTIVITY_CENTER.passageWidth / 2;
-  addRibbon('roof:metalBlue', path, ACTIVITY_CENTER.passageWidth, 3.25, 3.43);
-  for (const side of [-1, 1]) {
-    const edge = offsetLine(path, side * (half - 0.15)), c = cumLen(edge), len = c[c.length - 1], bays = Math.ceil(len / 4);
-    for (let i = 0; i <= bays; i++) {
-      const q = sampleAt(edge, c, i * len / bays);
-      addBeam('metal', [q.x, 0, q.z], [q.x, 3.25, q.z], 0.12);
-    }
-  }
+  // site huts inside the north-west corner, as on the drone plan
+  for (const [x, z, l] of [[300.5, -15.4, 9], [292.4, -11, 7]]) { const a = l > 8 ? 0.24 : 1.99; addBox('trim:white', x, 0, z, l, 2.9, 2.8, a, 'roof:metalBlue'); addBox('trim:dark', x - Math.sin(a) * 1.47, 0.9, z + Math.cos(a) * 1.47, l * 0.6, 0.06, 0.9, a); }
   b.h = ACTIVITY_CENTER.modelHeight;
 }
 function buildNortheastSite(){
@@ -2528,6 +2524,7 @@ const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox,
     facade, addFaces, facadeLine, framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
     // roofs, ribbon walls and lamps: roofKit.js, ribbonWall.js, buildLamps
     roofKit: ROOF, ribbonWall, lamp: (x, z, yaw = 0, { h = 6.5, double = false, y = 0 } = {}) => { LAMPS_SET.push([x, z, yaw, h, double, y]); },
+    bikes: (list) => { BIKES_SET.push(...list); }, noBikes: (ring) => { NO_BIKES.push(ring); },
     inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
 function buildCorrections() {
@@ -3820,21 +3817,21 @@ function buildLamps() {
   poles.push(...LAMPS_SET);
   for (let i = poles.length; i--;) if (inCoasterWay(poles[i][0], poles[i][1], poles[i][3] + 0.8, 3.4)) poles.splice(i, 1);
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
-  const byKind = new Map(), glow = [];
+  const byKind = new Map(), glow = [], tone = [];
   for (const q of poles) { const k = q[3] + (q[4] ? 'd' : ''); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(q); }
   MAT.lampPole = plainMat('#e6e8e8', { roughness: 0.5 });
   for (const list of byKind.values()) {
     const h = list[0][3], double = !!list[0][4], g = lampParts(THREE, h, { double, low: QUALITY === 'low' }), at = lampHeads(h, double);
-    const pm = new THREE.InstancedMesh(mergeColored(g.pole), h > 5 ? MAT.lampPole : MAT.metal, list.length), hm = new THREE.InstancedMesh(mergeColored(g.head), MAT.lamp, list.length);
-    list.forEach(([x, z, a, , , foot = 0], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, foot, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); for (const [y, o] of at) glow.push(x + Math.sin(a) * o, foot + y, z + Math.cos(a) * o); });
+    const pm = new THREE.InstancedMesh(mergeColored(g.pole), h > 5 ? MAT.lampPole : MAT.metal, list.length), hm = new THREE.InstancedMesh(mergeColored(g.head), g.cool ? MAT.lampCool : MAT.lamp, list.length), shade = g.cool ? [0.5, 0.75, 1.5] : h < 1.3 ? [0.3, 0.3, 0.3] : [1, 1, 1];
+    list.forEach(([x, z, a, , , foot = 0], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, foot, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); for (const [y, o] of at) { glow.push(x + Math.sin(a) * o, foot + y, z + Math.cos(a) * o); tone.push(...shade); } });
     pm.castShadow = h > 5; pm.layers.set(1); hm.layers.set(1); scene.add(pm, hm);
     for (const c of [...chunkify(pm, h > 5 ? 900 : 380, 600), ...chunkify(hm, h > 5 ? 900 : 380, 600)]) NO_AO.push(c);
   }
   const gc = mkCanvas(64, 64), gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,230,180,1)'); gr.addColorStop(0.25, 'rgba(255,200,130,.5)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
   const gp = Float32Array.from(glow);
-  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3));
-  LAMP_GLOW = new THREE.Points(gg, new THREE.PointsMaterial({ map: canvasTex(gc, true, false), size: 9, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: true }));
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(tone), 3));
+  LAMP_GLOW = new THREE.Points(gg, new THREE.PointsMaterial({ map: canvasTex(gc, true, false), size: 9, vertexColors: true, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: true }));
   // a glow is a halo seen from afar; walking right under a lamp it fades out instead of filling the screen
   LAMP_GLOW.material.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFade;')
@@ -3901,7 +3898,8 @@ function buildBikes() {
       if (!passage && !pip(x, z, ACTIVITY_CENTER.site) && clear([x, z])) out.push([x, z, Math.atan2(e.nz, e.nx) + rr(-0.12, 0.12) + Math.PI * 0.08]);
     }
     return out;
-  }, (q) => clear(q) && !CORR.taken(q[0], q[1]));
+  }, (q) => clear(q) && !CORR.taken(q[0], q[1]) && !NO_BIKES.some((r) => pip(q[0], q[1], r)));
+  for (const q of BIKES_SET) if (!inWater(q[0], q[1]) && !bushAt(q[0], q[1]) && !(q[0] > 200 && BLD.some((b) => pip(q[0], q[1], b.p)))) spots.push(q);
   BIKE_SPOTS = spots;
   BIKE_PROPS=spots.map(([x,z,a],bikeIndex)=>{
     const base=groundAt(x,z),prop={p:rectPoly(x,z,1.8,.75,a),base,top:base+1.1,c:[x,z],inst:true,bikeIndex};
@@ -4012,7 +4010,7 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
     low=Math.min(low,y);high=Math.max(high,y);
     for(const [dx,dz] of [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius],[radius*.707,radius*.707],[-radius*.707,radius*.707],[radius*.707,-radius*.707],[-radius*.707,-radius*.707]]){
       const px=x+dx,pz=z+dz;
-      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||pip(px,pz,ACTIVITY_CENTER.site)||(COASTER&&pip(px,pz,STATION_FOOTPRINT)))return false;
+      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||pip(px,pz,ACTIVITY_CENTER.fence)||(COASTER&&pip(px,pz,STATION_FOOTPRINT)))return false;
     }
   }
   // Prevent initial spawns within enclosed model footprints. Bespoke A-labs
@@ -5038,7 +5036,7 @@ function mapNames() {
   pt('东南门', 'gate', 46, 595, 4, '体育场东侧');
   pt('菜鸟驿站', 'life', 353, -257, 6, '快递收发 · 文思苑西侧');
   pt('警务室', 'life', 330, -82, 6, '校园警务室 · 文枢苑与文昌苑之间');
-  pt('樱花大道', 'scenic', 318, -505, 4, '河畔樱花步道');
+  pt('樱花大道', 'scenic', 340, -505, 4, '河畔樱花步道');
   pt('旧馆', 'sport', 150, 590, 10, '体育场西看台');
   pt('1936广场', 'scenic', LIB_PLAZA.x, LIB_PLAZA.z, 3, '图书馆前广场', { major: true, desc: '图书馆正前方的大广场，以建校的 1936 年命名。大方格石材铺装，西侧临草坪处立有一根国旗旗杆，裙楼前一排方形树池，临湖一侧有景观石。' });
   const lib = BLD.findIndex((b) => b.name === '图书馆');
@@ -5434,7 +5432,7 @@ function walkSpot(x, z) {
     const n = r ? Math.ceil(r * 1.2) : 1;
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, [qx, qz] = walkResolve(px, pz);
-      if (Math.hypot(qx - px, qz - pz) < 0.05 && walkable(px, pz) && !camBlocked(px, groundAt(px, pz) + 1.0, pz)) return [px, pz];
+      if (Math.hypot(qx - px, qz - pz) < 0.05 && walkable(px, pz) && !pip(px, pz, ACTIVITY_CENTER.fence) && !camBlocked(px, groundAt(px, pz) + 1.0, pz)) return [px, pz];
     }
   }
   return [x, z];

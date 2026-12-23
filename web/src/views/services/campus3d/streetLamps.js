@@ -1,10 +1,12 @@
 // Street lamps as they stand on campus (r38, r08, r20, s30): a white tapered pole that bends over into a long arm braced
 // by a second, thinner tube, with a flat oval head. By the main gate and the middle bridge a shorter arm hangs over the
-// footway at two thirds of the height. Path lamps (h <= 5) keep their small lantern. Local +z is the side of the road.
+// footway at two thirds of the height. Path lamps (h <= 5) keep their small lantern, except the two heights seen on the
+// plaza of 学院实验楼 (r14): 4 m is a slim post with a blue-white strip, anything up to 1.2 m a bollard. Local +z is the
+// side of the road.
 const at = (g, x, y, z) => { g.translate(x, y, z); return g; };
 
 // [height, offset along +z] of every light, for the glow
-export const lampHeads = (h, double = false) => (h > 5 ? [[h - 0.06, 2.05], ...(double ? [[h * 0.69 - 0.06, -1.45]] : [])] : [[h + 0.25, 0]]);
+export const lampHeads = (h, double = false) => (h > 5 ? [[h - 0.06, 2.05], ...(double ? [[h * 0.69 - 0.06, -1.45]] : [])] : h === 4 ? [[3.1, 0]] : h <= 1.2 ? [[h - 0.1, 0]] : [[h + 0.25, 0]]);
 
 function tube(THREE, pts, r0, r1, seg) {
   const pos = [], nor = [], ring = pts.map(([y, z], i) => {
@@ -21,6 +23,16 @@ function tube(THREE, pts, r0, r1, seg) {
 // Lists of [geometry, shade] for mergeColored(): what is painted and what shines.
 export function lampParts(THREE, h, { double = false, low = false } = {}) {
   const pole = [], head = [];
+  if (h === 4) {
+    pole.push([at(new THREE.BoxGeometry(0.2, 4, 0.13), 0, 2, 0), 0.75]); pole.push([at(new THREE.BoxGeometry(0.36, 0.06, 0.36), 0, 0.03, 0), 0.6]);
+    head.push([at(new THREE.BoxGeometry(0.09, 1.9, 0.15), 0, 2.95, 0), 1]);
+    return { pole, head, cool: true };
+  }
+  if (h <= 1.2) {
+    pole.push([at(new THREE.CylinderGeometry(0.08, 0.08, h - 0.2, 7, 1, true), 0, (h - 0.2) / 2, 0), 0.45]); pole.push([at(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 7), 0, h - 0.025, 0), 0.45]);
+    head.push([at(new THREE.CylinderGeometry(0.07, 0.07, 0.15, 7, 1, true), 0, h - 0.125, 0), 1]);
+    return { pole, head };
+  }
   if (h > 5) {
     const seg = low ? 5 : 8, bend = h * 0.8;
     pole.push([at(new THREE.BoxGeometry(0.34, 0.12, 0.34), 0, 0.06, 0), 1]);

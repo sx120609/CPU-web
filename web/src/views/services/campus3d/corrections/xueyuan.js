@@ -3,7 +3,7 @@
 // walls that hide the roof plant, the plant itself and the plaza from the aerial photographs in the research folder (r14, u01,
 // r07, s21). Heights were measured with cameras fitted to those photographs, about +-1 m. Which tank or duct stands where is
 // near enough, not surveyed. Five floors of 4.3 m as before.
-import { apron, dark, finFacade, lit, panel, plazaPaving, podApron, redRelief, sawGlass, screen, slotFacade, terrace } from './facades-north.js';
+import { apron, dark, fans, finFacade, lit, panel, plazaPaving, podApron, redRelief, sawGlass, screen, slotFacade, terrace } from './facades-north.js';
 
 const FH = 4.3, H = 5 * FH, TOP = H + 4;
 
@@ -37,8 +37,8 @@ const ANNEXE = [[-96.5, -667.4], [-90, -685], [-81.5, -682], [-83.8, -671.2]], T
 
 // Paving: past the lawn crescents of the pods up to the granite before the glazed fronts, with a strip north-east to the road
 // and one south-west to the stair tower.
-export const PLAZA = [[-85.2, -633], [-68, -638], [-52, -642.2], [-46.5, -644], [-36, -659], [-18, -686], [-12.5, -705.6], [-5, -704.6], [-11.5, -684], [-27, -659], [-39.5, -634], [-47, -625], [-49, -611], [-43, -602], [-35, -593], [-29, -582], [-27.5, -570], [-31, -556], [-38, -546], [-48, -538], [-57, -523], [-60, -508], [-58, -498], [-52, -490], [-35, -480], [-20, -470],
-  [-11, -457], [-6, -444], [-11, -440], [-16, -454], [-28, -466], [-42, -474], [-58, -473], [-72, -466], [-85, -459.5], [-96, -457], [-113, -457.4], [-132, -460], [-151, -462.6], [-151, -469], [-132, -466], [-114, -463.4], [-104.4, -464.6], [-103, -472], [-103, -482], [-105, -492.5], [-110, -503], [-117, -511], [-124.8, -516], [-119.6, -536.2], [-104, -538], [-91.5, -542.6], [-82, -551.4], [-77.4, -560], [-79.4, -566.5], [-76.4, -575.4], [-71.4, -580.6], [-69.6, -590], [-71.8, -601], [-79.5, -611], [-92, -616.4]];
+export const PLAZA = [[-85.2, -633], [-68, -638], [-52, -642.2], [-46.2, -643.4], [-38.5, -659], [-22, -688], [-18, -699], [-19, -710.4], [-10, -711.6], [-13, -700], [-17, -688.5], [-33, -659], [-40.2, -641.5], [-42.6, -635], [-47, -625], [-49, -611], [-43, -602], [-35, -593], [-29, -582], [-27.5, -570], [-31, -556], [-38, -546], [-48, -538], [-57, -523], [-60, -508], [-58, -498], [-52, -490], [-35, -480], [-20, -470],
+  [-11, -457], [-6, -444], [-11, -440], [-15.5, -455], [-27, -469], [-42, -474.4], [-58, -472.4], [-72, -467.4], [-85, -461.4], [-96, -459], [-113, -458.8], [-132, -460], [-151, -462.6], [-151, -469], [-132, -466], [-114, -463.4], [-104.4, -464.6], [-103, -472], [-103, -482], [-105, -492.5], [-110, -503], [-117, -511], [-124.8, -516], [-119.6, -536.2], [-104, -538], [-91.5, -542.6], [-82, -551.4], [-77.4, -560], [-79.4, -566.5], [-76.4, -575.4], [-71.4, -580.6], [-69.6, -590], [-71.8, -601], [-79.5, -611], [-92, -616.4]];
 const APRONS = [[[-91.2, -640.4], [-99.4, -611.4], [-91.6, -615.8], [-84.8, -633.4]], [[-131.2, -543.2], [-141.6, -516.8], [-124.4, -515.6], [-119.2, -536.6]]];
 const GROVE = [[-98, -490], [-88, -500], [-73, -501], [-61, -493], [-56, -485], [-62, -477], [-78, -467], [-90, -467], [-98, -478]], BED = [[-111, -518], [-106, -529], [-97, -534], [-95, -529], [-100, -517], [-101, -510], [-107, -510]];
 const oval = (cx, cz, a, b, ang) => Array.from({ length: 40 }, (_, i) => { const t = i / 20 * Math.PI, u = Math.cos(t) * a, v = Math.sin(t) * b; return [cx + u * Math.cos(ang) - v * Math.sin(ang), cz + u * Math.sin(ang) + v * Math.cos(ang)]; });
@@ -47,7 +47,7 @@ export const plazaRing = (T) => T.chaikin(PLAZA, 2);
 // Low planted arcs in the paving, and the red wall that ends them.
 const ARCS = [[[-48, -580], [-45, -572], [-44, -566], [-48, -558]], [[-39, -577], [-37, -568], [-39, -556], [-46, -548], [-55, -543]], [[-42, -592], [-36, -585], [-32, -573]], [[-33, -560], [-37, -551], [-43, -544]]], RED_WALL = [[-48, -533], [-54, -526], [-59, -510]];
 // Slim posts with a blue-white strip at the edges of the paving, read off r14.
-const POSTS = [[-101.6, -508.5], [-94.6, -494], [-77, -507.2], [-97.4, -534.4], [-81.4, -575.4], [-45.6, -537], [-60.8, -632.2], [-70.6, -610.4], [-46, -616.4], [-32.2, -665.4], [-126, -458.8], [-148, -470], [-21, -468]];
+const POSTS = [[-101.6, -508.5], [-94.6, -494], [-77, -507.2], [-97.4, -534.4], [-76.2, -575.2], [-45.6, -537], [-60.8, -632.2], [-70.6, -610.4], [-46, -616.4], [-32.2, -665.4], [-126, -458.8], [-148, -471.6], [-21, -468]];
 
 function curve(K, pts, step = 2.2) {
   const c = new K.THREE.CatmullRomCurve3(pts.map(([x, z]) => new K.THREE.Vector3(x, 0, z)), false, 'centripetal');
@@ -131,7 +131,7 @@ export function raiseXueyuan(K, b) {
     }
     // the bands turn the corner at the two tips and run on for 3.5 m
     const tip = line === runs[0][1] ? [[-47.6, -677], ...line] : line === runs[4][1] ? [...line, [-117, -472.6]] : line;
-    const pod = K.ribbonWall(tip, 0, 5, { fh: FH, sill: 1.35, head: 0.4, ground: 'open', band: 1.4, recess: 0.3, roofY: H, transom: 0.5, panel: '#dbe2e1', glass: ['#293642', '#596974'], mull: '#aeb9bd', lit: 0.3, fin: 0.12, lip: 0.1 }); lit(K, 'rw:panel#dbe2e1');
+    const pod = K.ribbonWall(tip, 0, 5, { fh: FH, sill: 1.35, head: 0.4, ground: 'open', band: 1.4, recess: 0.3, roofY: H, transom: 0.5, panel: '#dbe2e1', glass: ['#36454f', '#71828b'], mull: '#aeb9bd', lit: 0.3, fin: 0.12, lip: 0.1 }); lit(K, 'rw:panel#dbe2e1');
     shelf('trim:white', pod.inner, inward(tip, 4.7), FH - 0.4, -1);
     if (!low) { const rail = inward(line, 1.1); for (let i = 0; i < rail.length - 1; i++) { K.addBeam('white', [rail[i][0], H + 1.9, rail[i][1]], [rail[i + 1][0], H + 1.9, rail[i + 1][1]], 0.05); if (i % 2) K.addBeam('white', [rail[i][0], H, rail[i][1]], [rail[i][0], H + 1.9, rail[i][1]], 0.05); } }
   }
@@ -174,7 +174,7 @@ export function raiseXueyuan(K, b) {
   }
   // southern one: ten rails of tilted rooflights along the south wall, pale on one side and dark on the other
   {
-    const [o, , e, s] = [ATRIUM_S[0], ATRIUM_S[1], ATRIUM_S[2], ATRIUM_S[3]], u = unit(s, e), Q = ATRIUM_S, pale = buf('trim:white'), dk = buf('trim:dark'), depth = 27, rows = 10; void o;
+    const [o, , e, s] = [ATRIUM_S[0], ATRIUM_S[1], ATRIUM_S[2], ATRIUM_S[3]], u = unit(s, e), Q = ATRIUM_S, pale = buf(K.mat('xy:light', '#bdb3b5', { roughness: 0.75 })), dk = buf('trim:dark'), depth = 27, rows = 10; void o;
     for (let r = 0; r < rows; r++) {
       const v = -(0.4 + r * depth / rows), w = 1.9, hit = [];
       for (let i = 0; i < 4; i++) { const p = Q[i], q = Q[(i + 1) % 4], f = (c) => (c[0] - s[0]) * -u[1] + (c[1] - s[1]) * u[0], a = f(p) - (v - w / 2), c = f(q) - (v - w / 2); if (a * c < 0) { const k = a / (a - c), x = K.lerp(p[0], q[0], k), z = K.lerp(p[1], q[1], k); hit.push((x - s[0]) * u[0] + (z - s[1]) * u[1]); } }
@@ -182,8 +182,8 @@ export function raiseXueyuan(K, b) {
       K.addBeam('trim:grey', [...on(s, u, t0, v + 0.25)].reduce((q, c, i) => (i ? [q[0], H + 0.55, c] : [c]), []), [...on(s, u, t1, v + 0.25)].reduce((q, c, i) => (i ? [q[0], H + 0.55, c] : [c]), []), 0.18);
       for (let t = t0 + 0.3; t + 3 < t1 + 0.6; t += 3.35) {
         const P = (dt, dv, y) => { const q = on(s, u, t + dt, v + dv); return [q[0], y, q[1]]; }, lo = H + 0.6, hi = H + 1.7;
-        pale.quadO(P(0.85, 0, hi), P(0.85, -w, hi), P(3.05, -w, lo), P(3.05, 0, lo), u[0], 1, u[1]); dk.quadO(P(0, 0, lo), P(0, -w, lo), P(0.85, -w, hi), P(0.85, 0, hi), -u[0], 0.4, -u[1]);
-        pale.quadO(P(0, 0, lo), P(0.85, 0, hi), P(3.05, 0, lo), P(1.5, 0, lo), -u[1], 0, u[0]); if (!low) pale.quadO(P(0, -w, lo), P(0.85, -w, hi), P(3.05, -w, lo), P(1.5, -w, lo), u[1], 0, -u[0]);
+        pale.quadO(P(0.85, 0, hi), P(0.85, -w, hi), P(2.45, -w, lo), P(2.45, 0, lo), u[0], 1, u[1]); dk.quadO(P(0, 0, lo), P(0, -w, lo), P(0.85, -w, hi), P(0.85, 0, hi), -u[0], 0.4, -u[1]);
+        pale.quadO(P(0, 0, lo), P(0.85, 0, hi), P(2.45, 0, lo), P(1.2, 0, lo), -u[1], 0, u[0]); if (!low) pale.quadO(P(0, -w, lo), P(0.85, -w, hi), P(2.45, -w, lo), P(1.2, -w, lo), u[1], 0, -u[0]);
       }
     }
   }
@@ -213,14 +213,21 @@ export function raiseXueyuan(K, b) {
   wing([-179, -624], [-124.5, -604], (t) => 8.6 - t * 0.055); wing([-199, -559.8], [-112, -559.8], 7);
   wing([-209, -527.8], [-161, -507.2], (t) => 8.6 - t * 0.02);
   // chillers behind the glazed fronts: white frames in the north, two dark rows in the south
-  const cool = (a, c, n, s, tint, rows) => { const u = unit(a, c), g = Math.atan2(u[1], u[0]); for (const v of rows) for (let i = 0; i < n; i++) { const q = on(a, u, u[2] * (i + 0.5) / n, v); R.place('chiller', q[0], H + 0.25, q[1], g, s, tint); } };
-  cool([-99.5, -640], [-107, -613.4], 3, [1.35, 1, 1], 1.05, [0, 4]); cool([-134.6, -546], [-144.6, -518.6], 5, [0.92, 0.8, 0.85], 0.36, [0, 2.6]);
+  const cool = (a, c, n, cells, w, y, white) => {                                      // n frames in a row, each with two lines of `cells` fans on top
+    const u = unit(a, c), g = Math.atan2(u[1], u[0]), L = u[2] / n - 0.5, B = buf(fans(K)), v0 = white ? 0 : 0.5;
+    for (let i = 0; i < n; i++) {
+      const t = u[2] * i / n, m = on(a, u, t + L / 2), y0 = H + 0.55, y1 = H + y; K.addBox(white ? 'trim:white' : 'xy:dark', m[0], y0, m[1], L, w, y1 - y0, g); for (const [p, q] of low ? [] : [[0.3, -1], [0.3, 1], [L - 0.3, -1], [L - 0.3, 1]]) { const e = on(a, u, t + p, q * (w / 2 - 0.2)); K.addBeam('trim:grey', [e[0], H, e[1]], [e[0], y0, e[1]], 0.14); }
+      for (const s of [-1, 0]) { const P = (d, v, tu, tv) => { const q = on(a, u, t + d, v); return [q[0], y1 + 0.02, q[1], tu, tv]; }; B.quadO(P(0, s * w / 2, 0, v0), P(L, s * w / 2, cells / 8, v0), P(L, (s + 1) * w / 2, cells / 8, v0 + 0.5), P(0, (s + 1) * w / 2, 0, v0 + 0.5), 0, 1, 0); }
+    }
+  };
+  cool([-98.4, -639.2], [-105.8, -613.2], 3, 8, 2.2, 2.4, true); cool([-101.8, -639.6], [-105.4, -626.8], 1, 9, 2.2, 2.4, true);
+  cool([-133.4, -545.4], [-143.6, -519], 5, 5, 2, 1.7, false); cool([-136, -546], [-146, -520], 5, 5, 2, 1.7, false);
   // outdoor units on the pods: two deep, a group near each end
   const cabinets = (line, off, t, n, rows = 2) => { const l = inward(line, off), c = K.cumLen(l), len = c[c.length - 1]; for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) { const q = K.sampleAt(l, c, len * t + i * 1.2), g = Math.atan2(q.dz, q.dx); R.place('vrf', q.x - q.dz * r * 1.35, H + 0.15, q.z + q.dx * r * 1.35, g, 1, 1.06); } };
   cabinets(runs[0][1], 4.6, 0.14, 3); cabinets(runs[0][1], 4.8, 0.42, 7); cabinets(runs[0][1], 4.8, 0.62, 7); cabinets(runs[2][1], 4.4, 0.1, 7); cabinets(runs[2][1], 4.6, 0.34, 5); cabinets(runs[2][1], 4.6, 0.56, 6); cabinets(runs[4][1], 4.4, 0.7, 6); cabinets(runs[4][1], 4.4, 0.56, 4);
   // in the yards behind the screens
   const yard = (x, z, a, n, rows, tint = 1) => { for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) R.place('vrf', x + Math.cos(a) * i * 1.25 - Math.sin(a) * r * 2.2, H, z + Math.sin(a) * i * 1.25 + Math.cos(a) * r * 2.2, a, 1, tint); };
-  yard(-142, -497, 0.4, 7, 3); yard(-133, -485, 0.6, 5, 2); yard(-103.6, -597, 0.7, 5, 3, 0.62); yard(-109, -561.6, 0.05, 6, 2, 0.7);
+  yard(-66.5, -664.6, 2.7, 6, 2); yard(-83, -655, 2.86, 6, 1); yard(-142, -497, 0.4, 7, 3); yard(-133, -485, 0.6, 5, 2); yard(-103.6, -597, 0.7, 5, 3, 0.62); yard(-109, -561.6, 0.05, 6, 2, 0.7);
   R.place('stack', -96.6, H, -592.4, 0, [0.8, 1.05, 0.8]); R.place('stack', -131, H, -492.4, 0, [0.8, 1.05, 0.8]); R.run([[-131, H + 2.6, -492.4], [-139, H + 2.6, -489.6]], 0.8, 0, {});
 
   // ---- glazed boxes: northern annexe on piers, link across the court, southern stair tower ----
