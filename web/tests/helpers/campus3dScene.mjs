@@ -13,6 +13,7 @@ import * as access from '../../src/views/services/campus3d/coveredAccess.js';
 import * as pedestrians from '../../src/views/services/campus3d/pedestrianRoutes.js';
 import * as sports from '../../src/views/services/campus3d/sportsGrounds.js';
 import * as stadium from '../../src/views/services/campus3d/stadiumStand.js';
+import * as corrections from '../../src/views/services/campus3d/corrections/index.js';
 import {createCoaster,STATION_FOOTPRINT} from '../../src/views/services/campus3d/coasterScene.js';
 import {buildCoaster,COASTER_INFO} from '../../src/views/services/campus3d/rollerCoaster.js';
 
@@ -22,12 +23,12 @@ export function sceneContext({variables:extraVariables=[],omitFunctions:extraOmi
   const tree=ts.createSourceFile('app.js',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
   const body=tree.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='mountCampus3D').body;
   const variables=new Set(['BUFS','buf','OWNER','WSEG','WGRID','NOWALL','PROPS','REG','REGW','RW','PW','roadW',
-    'GATE','gateP','gateRect','GATE_FORE','PLAZAS','STADIUM','COURTS','TRACK_FIELD','inWater','inCampus',
-    'XY','XY_PODS','XY_LINKS','NO_TREE','FLAGS','STEP_SURF','BRIDGES','BRIDGE_SPEC','FENCE_RECTS',
+    'pathW','GATE','gateP','gateRect','gateFore','GATE_FORE','gatePlaza','PLAZAS','SPORTS_PITCHES','MASK','OUT_BLD','DRY','hasEntrance','solidFootprints','STADIUM','COURTS','TRACK_FIELD','inWater','inCampus',
+    'XY','XY_PODS','XY_LINKS','NO_TREE','FLAGS','LIB_TREES','BUSH_GRID','STEP_SURF','BRIDGES','BRIDGE_SPEC','FENCE_RECTS',
     'BGRID','PGRID','segDist','COLLISION_INFO','TGRID','trunkR','onBridge','inRegion','walkable',
     'WATER_Y','frozen','isWet','canStand','pedBlocked','_m4','LIFE','PEOPLE','PED_GRID','COASTER','COAST',...extraVariables]);
   const omitted=new Set(['addSign','textCanvas','roofClutter','academicRoof',...extraOmitted]);
-  const ctx=vm.createContext({THREE,...metadata,...construction,...research,...graduate,...access,...pedestrians,...sports,...stadium,createCoaster,STATION_FOOTPRINT,buildCoaster,COASTER_INFO,
+  const ctx=vm.createContext({THREE,...metadata,...construction,...research,...graduate,...access,...pedestrians,...sports,...stadium,...corrections,createCoaster,STATION_FOOTPRINT,buildCoaster,COASTER_INFO,
     opts:{data:JSON.parse(readFileSync(new URL('osm-data.json',base))),outer:JSON.parse(readFileSync(new URL('osm-outer.json',base)))},
     root:{querySelector(){}},matchMedia:()=>({matches:false}),navigator:{hardwareConcurrency:8},
     addSign(){},roofClutter(){},academicRoof(){},
@@ -41,6 +42,6 @@ export function sceneContext({variables:extraVariables=[],omitFunctions:extraOmi
     ts.isClassDeclaration(n)&&n.name.text==='GB'||
     ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>variables.has(d.name.getText(tree)))
   ).map(n=>n.getText(tree));
-  vm.runInContext(source.slice(source.indexOf('const D ='),source.indexOf('const stage ='))+'\n'+declarations.join('\n'),ctx);
+  vm.runInContext(source.slice(source.indexOf('const D ='),source.indexOf('const stage ='))+'\n'+declarations.join('\n')+'\ncorrectLayout();',ctx);
   return {ctx,run:code=>vm.runInContext(code,ctx),source};
 }

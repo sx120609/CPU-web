@@ -8,6 +8,7 @@ import * as construction from '../web/src/views/services/campus3d/constructionSi
 import * as research from '../web/src/views/services/campus3d/researchCenters.js';
 import * as graduate from '../web/src/views/services/campus3d/graduateResidences.js';
 import * as access from '../web/src/views/services/campus3d/coveredAccess.js';
+import * as corrections from '../web/src/views/services/campus3d/corrections/index.js';
 import { GRADUATE5_FIT_REPORT } from '../web/src/views/services/campus3d/graduate5Registration.js';
 import { sportsPitches } from '../web/src/views/services/campus3d/sportsGrounds.js';
 import { STADIUM_STAND } from '../web/src/views/services/campus3d/stadiumStand.js';
@@ -17,7 +18,7 @@ const app=readFileSync(new URL('app.js',base),'utf8');
 const data=JSON.parse(readFileSync(new URL('osm-data.json',base),'utf8'));
 const outer=JSON.parse(readFileSync(new URL('osm-outer.json',base),'utf8'));
 const model=vm.runInNewContext(app.slice(app.indexOf('const D ='),app.indexOf('const stage ='))+'\n({BLD,D,INFO,pip,cumLen,sampleAt})',{
-  THREE,...metadata,...construction,...research,...access,...graduate,opts:{data,outer},root:{querySelector(){}},matchMedia:()=>({matches:false}),navigator:{hardwareConcurrency:8},
+  THREE,...metadata,...construction,...research,...access,...corrections,...graduate,opts:{data,outer},root:{querySelector(){}},matchMedia:()=>({matches:false}),navigator:{hardwareConcurrency:8},
 });
 const round=v=>Math.round(v*100)/100;
 const named = model.BLD.map((b,i)=>({

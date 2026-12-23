@@ -8,6 +8,7 @@ import { ACTIVITY_CENTER, GRADUATE_PHASE_FIVE } from '../src/views/services/camp
 import * as research from '../src/views/services/campus3d/researchCenters.js';
 import * as graduate from '../src/views/services/campus3d/graduateResidences.js';
 import * as access from '../src/views/services/campus3d/coveredAccess.js';
+import * as corrections from '../src/views/services/campus3d/corrections/index.js';
 
 const base = new URL('../src/views/services/campus3d/', import.meta.url);
 const app = readFileSync(new URL('app.js', base), 'utf8');
@@ -16,7 +17,7 @@ const slice = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 // and movement resolver. Only external actors and terrain outside this flat site
 // are absent; no renderer, WebGL, database, or test-only collider is substituted.
 const ctx = vm.createContext({
-  THREE, NATATORIUM, ACTIVITY_CENTER, GRADUATE_PHASE_FIVE, DORM_GROUP_INFO, ...research, ...access,...graduate,
+  THREE, NATATORIUM, ACTIVITY_CENTER, GRADUATE_PHASE_FIVE, DORM_GROUP_INFO, ...research, ...access,...corrections,...graduate,
   opts: {
     data: JSON.parse(readFileSync(new URL('osm-data.json', base), 'utf8')),
     outer: JSON.parse(readFileSync(new URL('osm-outer.json', base), 'utf8')),
