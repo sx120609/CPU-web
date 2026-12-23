@@ -53,6 +53,13 @@ test('seats fill four colour blocks below the roof, leaving aisles, doorways and
   for(const [x,z] of [[ob.cx,ob.cz],[145,552],[900,-900]]){camera.position.set(x,5,z);built.update(camera);let shown=0;built.group.traverse(o=>{if(o.isInstancedMesh&&o.visible)shown+=o.count;});assert.equal(shown,built.seats);}
 });
 
+test('every vertex in use has a unit normal, since a zero one turns into black blocks once the night glow is blurred',()=>{
+  built.group.traverse(o=>{
+    if(!o.isMesh)return;const n=o.geometry.attributes.normal,p=o.geometry.attributes.position,ix=o.geometry.index?.array??[...Array(n.count).keys()];
+    for(const i of ix){const l=Math.hypot(n.getX(i),n.getY(i),n.getZ(i));if(!(Math.abs(l-1)<.02))assert.fail(`${o.name} vertex ${i} at ${[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(2))}: ${l}`);}
+  });
+});
+
 test('the local frame is not mirrored: the stand lies to the west and lettering reads the right way',()=>{
   assert.ok(built.group.matrixWorld.determinant()>0);
   const hit=down(built.meshes.body,143,552);assert.ok(hit.length&&hit[0].point.y>9);assert.equal(down(built.meshes.body,2*ob.cx-143,552).length,0);

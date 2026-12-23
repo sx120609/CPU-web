@@ -22,7 +22,7 @@ function surfaceMaterial(canvasTex, mkCanvas) {
     for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { if (x + ox < -12 || x + ox > N + 12 || y + oy < -12 || y + oy > N + 12) continue; g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l); g.stroke(); }
   }
   const im = g.getImageData(0, 0, N, N); for (let i = 0; i < N * N; i++) im.data[i * 4 + 1] = clamp(128 + (rnd() + rnd() - 1) * 120, 0, 255); g.putImageData(im, 0, 0);
-  const tex = canvasTex(c, false), m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const tex = canvasTex(c, false), m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, emissive: 0xfff1d8, emissiveIntensity: 0 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uFib = { value: tex };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vF;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = position.xz;');
@@ -67,7 +67,9 @@ function surfaceMaterial(canvasTex, mkCanvas) {
         }
         diffuseColor.rgb = col;
       }
-      #include <map_fragment>`);   // last, so that snow lies on top
+      #include <map_fragment>`)   // last, so that snow lies on top
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec2 a = (vF - vec2(-46.0, -14.0)) / 52.0, b = (vF - vec2(46.0, -14.0)) / 52.0; totalEmissiveRadiance *= diffuseColor.rgb * (0.12 + exp(-dot(a, a)) + exp(-dot(b, b))); }`);
   };
   m.customProgramCacheKey = () => 'stadium-field'; m.userData.tex = tex;
   return m;
@@ -79,7 +81,7 @@ function surfaceGeometry() {
   const g = new THREE.ShapeGeometry(s, 40), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), 0.03, p.getY(i));
   const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
-  g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: p.count * 3 }, (_, i) => +(i % 3 === 1)), 3)); g.computeBoundingSphere(); return g;
 }
 
 // Sunlight that comes through the cloth: on its underside, and as a soft fill on the steel below it.
@@ -89,7 +91,7 @@ function throughCloth(m, k, cloth) {
       #if NUM_DIR_LIGHTS > 0
       { ${cloth ? 'float f = gl_FrontFacing ? 0.0 : max(dot(directionalLights[0].direction, -normal), 0.0) * 0.8 + 0.2;' : 'float f = 1.0;'}
         reflectedLight.indirectDiffuse += BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * f * ${k.toFixed(3)}; }
-      #endif`);
+      #endif`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb;');   // lamps under the roof light things in their own colour
   };
   m.customProgramCacheKey = () => 'stadium-' + (cloth ? 'cloth' : 'fill') + k;
   return m;
@@ -111,7 +113,7 @@ export function createStadium(ob, ctx) {
   const west = -ob.uz < 0 ? 1 : -1, X = new THREE.Vector3(ob.ux, 0, ob.uz), Z = new THREE.Vector3(-ob.uz * west, 0, ob.ux * west);
   if (X.clone().cross(new THREE.Vector3(0, 1, 0)).dot(Z) < 0) X.negate();                             // keep the frame right-handed
   group.matrix.makeBasis(X, new THREE.Vector3(0, 1, 0), Z).setPosition(ob.cx, 0, ob.cz); group.matrix.decompose(group.position, group.quaternion, group.scale); group.updateMatrixWorld(true);
-  const solid = throughCloth(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 }), 0.05, false), steel = throughCloth(new THREE.MeshStandardMaterial({ color: C.steel, roughness: 0.5, metalness: 0 }), 0.16, false);
+  const solid = throughCloth(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, emissive: 0xfff1d8, emissiveIntensity: 0 }), 0.05, false), steel = throughCloth(new THREE.MeshStandardMaterial({ color: C.steel, roughness: 0.5, metalness: 0 }), 0.16, false);
   const meshes = {}, add = (name, geo, mat, { shadow = true, layer = 0, parent = group } = {}) => {
     geo.deleteAttribute('aGlow'); geo.deleteAttribute('aMark'); if (!mat.vertexColors) geo.deleteAttribute('color');
     const m = new THREE.Mesh(geo, mat); m.name = 'stadium-' + name; m.castShadow = shadow; m.receiveShadow = true; m.layers.set(layer); parent.add(m); meshes[name] = m; return m;
@@ -173,7 +175,7 @@ export function createStadium(ob, ctx) {
   }
   // commentary booth under the red sloping sign, between two raking walls
   const zb0 = zOf(1) + 0.3, zb1 = zOf(5), wb = 3.85, yb = 6.75, yt = 8.65;
-  B.paint(C.wall, 0, 0.8); B.block(-wb, DECK, zb0, wb, yb, zb1); B.quad([-wb, yb, zb1], [wb, yb, zb1], [wb, yt, zb1], [-wb, yt, zb1]); for (const s of [-1, 1]) { slab(s * 5.5, 0.22, [[zb0 - 1.1, DECK + 1.1, DECK], [zb0 - 0.4, DECK + 1.3, DECK], [zb1, standRow(zb1) + 1.0, DECK]]); B.quad(...(s > 0 ? [[wb, yb, zb0], [wb, yb, zb1], [wb, yt, zb1], [wb, yb, zb0 - 0.01]] : [[-wb, yb, zb1], [-wb, yb, zb0], [-wb, yb + 0.05, zb0], [-wb, yt, zb1]])); }
+  B.paint(C.wall, 0, 0.8); B.block(-wb, DECK, zb0, wb, yb, zb1); B.quad([-wb, yb, zb1], [wb, yb, zb1], [wb, yt, zb1], [-wb, yt, zb1]); for (const s of [-1, 1]) { slab(s * 5.5, 0.22, [[zb0 - 1.1, DECK + 1.1, DECK], [zb0 - 0.4, DECK + 1.3, DECK], [zb1, standRow(zb1) + 1.0, DECK]]); B.quad(...(s > 0 ? [[wb, yb, zb0], [wb, yb, zb1], [wb, yt, zb1], [wb, (yb + yt) / 2, (zb0 + zb1) / 2]] : [[-wb, yb, zb1], [-wb, yb, zb0], [-wb, yb + 0.05, zb0], [-wb, yt, zb1]])); }
   for (let i = 0; i < 8; i++) for (const s of [-1, 1]) { B.paint(C.slab); const z = zb0 + i * (zb1 - zb0) / 8, y = DECK + (i + 1) * (standRow(zb1) - DECK) / 8; B.block(Math.min(s * wb, s * 5.4), DECK, z, Math.max(s * wb, s * 5.4), y, z + (zb1 - zb0) / 8 + 0.01); }
   B.paint(C.glass, 0, 0.2); B.block(-1.7, DECK + 0.95, zb0 - 0.03, 1.7, DECK + 2.2, zb0 + 0.02); B.paint(C.louvre); for (let i = 0; i < 6; i++) B.block(-1.75, DECK + 1.05 + i * 0.2, zb0 - 0.07, -0.75, DECK + 1.12 + i * 0.2, zb0 - 0.02);
   B.paint('#a8202a'); B.block(-wb - 0.3, yb - 0.02, zb0 - 0.5, wb + 0.3, yb + 0.1, zb0 - 0.38);
@@ -223,7 +225,7 @@ export function createStadium(ob, ctx) {
   const cloth = mkCanvas(256, 512), cg = cloth.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, 256, 512); { const g = cg.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'rgba(70,72,70,.42)'); g.addColorStop(0.09, 'rgba(90,92,90,.08)'); g.addColorStop(0.91, 'rgba(90,92,90,.08)'); g.addColorStop(1, 'rgba(70,72,70,.42)'); cg.fillStyle = g; cg.fillRect(0, 0, 256, 512); }
   cg.fillStyle = 'rgba(60,62,66,.5)'; for (const x of [85, 170]) cg.fillRect(x, 0, 1.5, 512); for (const t of Q.purlins) cg.fillRect(0, (1 - t) * 510, 256, 2);
   const membrane = throughCloth(new THREE.MeshStandardMaterial({ map: canvasTex(cloth, true, false), color: '#f3f3f0', roughness: 0.6, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0 }), 0.34, true);
-  ctx.nightMats?.push({ m: membrane, k: 0.08 }); add('membrane', mg, membrane);
+  ctx.nightMats?.push({ m: membrane, k: 0.16 }, { m: solid, k: 0.3 }, { m: field, k: 0.9 }); add('membrane', mg, membrane);
   const seg2 = low ? 4 : 6, main = (a, b, r) => B.bar(a, b, r, seg2), web = new Builder(16000), thin = (a, b, r) => web.bar(a, b, r, 4);
   const depth = (t, tc) => 0.4 + 1.35 * (t < tc ? Math.sqrt(clamp(t / tc, 0, 1)) : Math.pow(clamp((1 - t) / (1 - tc), 0, 1), 0.8));
   for (const { u, z, t: tc } of cols) {
@@ -253,12 +255,13 @@ export function createStadium(ob, ctx) {
   { const geo = new THREE.PlaneGeometry(42, 0.78); geo.rotateY(Math.PI); geo.translate(0, DECK - 0.42, FRONT - 0.03); add('slogan', geo, slogan, { layer: 1, shadow: false }); }
 
   // ---- seats ----
-  const near = seatGeometry(false), far = seatGeometry(true), plastic = throughCloth(new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide }), 0.13, false), cells = new Map(), M = new THREE.Matrix4(), col = new THREE.Color();
+  const near = seatGeometry(false), far = seatGeometry(true), plastic = throughCloth(new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide, emissive: 0xfff1d8, emissiveIntensity: 0 }), 0.13, false), cells = new Map(), M = new THREE.Matrix4(), col = new THREE.Color();
   for (const [a, b, z, y, k] of steps) {
     const pitch = 0.5, n = Math.floor((b - a - 0.1) / pitch), pad = (b - a - n * pitch) / 2, sec = kind((a + b) / 2, z + 0.4);
     for (let i = 0; i < n; i++) { const u = a + pad + (i + 0.5) * pitch, key = Math.floor((u + 80) / 20); if (!cells.has(key)) cells.set(key, []); cells.get(key).push([u, y, z + 0.52, sec, ((i * 7 + k * 13) % 11) / 11]); }
   }
-  solid.userData.seasonPatched = plastic.userData.seasonPatched = steel.userData.seasonPatched = true;   // no snow under a roof
+  ctx.nightMats?.push({ m: plastic, k: 0.4 });
+  sign.userData.seasonPatched = solid.userData.seasonPatched = plastic.userData.seasonPatched = steel.userData.seasonPatched = true;   // no snow under a roof
   const seats = []; let count = 0;
   for (const list of cells.values()) {
     const pair = [near, far].map((g, f) => { const m = new THREE.InstancedMesh(g, plastic, list.length); m.name = f ? 'stadium-seats-far' : 'stadium-seats'; list.forEach(([u, y, z, s, r], i) => { m.setMatrixAt(i, M.makeTranslation(u, y, z)); m.setColorAt(i, col.set(SEAT[s]).multiplyScalar(0.9 + r * 0.2)); }); m.receiveShadow = true; m.castShadow = !low && !f; m.layers.set(1); m.computeBoundingSphere(); m.visible = !!f; group.add(m); return m; });
