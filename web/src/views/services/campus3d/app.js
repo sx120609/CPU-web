@@ -285,20 +285,39 @@ D.w.push({n:'东北林地水塘',o:[NE.pond],i:[]});
 D.r=D.r.map(r=>r.n==='博爱路'&&r.p[0][1]<-500&&r.p.length>4?{...r,p:[[376.2,-510.9],[394,-450],[407,-414],[492,-414],[507,-397],[508,-360],[525,-330],[545,-300],[553,-260],...r.p.filter(p=>p[1]>-250)]}:r);
 let WATERS = D.w.map((w) => ({ name: w.n, outer: w.o, inner: w.i, bb: pBox(w.o[0]) }));
 
+// Window grids: bay width and storey height in metres, share of rooms lit at night, and optionally
+//   fit      curtain wall: storeys stretch to the height given instead of leaving bare wall above the last one
+//   relief   0 keeps the glass flush (glazed skins, curved faces)          grain, mottle  brick courses, share of light bricks
+//   at       a texel [x, y] of bare wall in the first cell                 warm           share of warm light in lit rooms
+//   room     bays to a room (4 on narrow curtain walls, else 2); 1 lights every bay by itself
+//   solid    no windows, the pattern runs on round corners
 const FAC = {
-  ribbonGlass: { bw: 1.45, fh: 4.3, lit: 0.25 }, slot: { bw: 2.4, fh: 4.3, lit: 0.3 }, fins: { bw: 1.35, fh: 4.3, lit: 0.45 },
-  cityG: { bw: 3.3, fh: 3.0, lit: 0.5 },
-  adminDark: { bw: 3.9, fh: 3.9, lit: 0.25 }, libStone: { bw: 4.2, fh: 4.4, lit: 0.7 }, libPodium: { bw: 4.0, fh: 5.0, lit: 0.8 }, labDark: { bw: 3.4, fh: 4.4, lit: 0.4 },
-  dormWhite: { bw: 3.6, fh: 3.2, lit: 0.6 }, dormBeige: { bw: 3.6, fh: 3.2, lit: 0.6 }, confDark: { bw: 4.2, fh: 5.0, lit: 0.6 }, stoneGrey: { bw: 4.0, fh: 4.0, lit: 0.3 },
-  lab: { bw: 4.2, fh: 4.0, lit: 0.32 }, teach: { bw: 4.0, fh: 4.0, lit: 0.3 }, library: { bw: 4.0, fh: 4.3, lit: 0.75 },
-  admin: { bw: 3.6, fh: 3.9, lit: 0.22 }, dorm: { bw: 3.6, fh: 3.3, lit: 0.62 }, dormStripe: { bw: 3.6, fh: 3.3, lit: 0.6 },
-  canteen: { bw: 4.2, fh: 4.5, lit: 0.8 }, labw: { bw: 3.0, fh: 4.2, lit: 0.4 }, whiteGreen: { bw: 3.0, fh: 4.2, lit: 0.36 },
-  glass: { bw: 1.6, fh: 4.0, lit: 0.55 }, glassGrey: { bw: 3.0, fh: 4.2, lit: 0.3 }, plain: { bw: 3.6, fh: 3.6, lit: 0.3 },
-  beigeBand: { bw: 3.4, fh: 3.1, lit: 0.6 }, podium: { bw: 6.0, fh: 4.5, lit: 0.8 },
-  wende: { bw: 3.6, fh: 3.3, lit: 0.62 }, wendeSolid: { bw: 3.6, fh: 3.3, lit: 0 }, wendePodium: { bw: 4.2, fh: 5.6, lit: 0.8 }, shed: { bw: 6.0, fh: 6.5, lit: 0.04 },
-  city: { bw: 3.3, fh: 3.0, lit: 0.5 }, cityB: { bw: 3.3, fh: 3.0, lit: 0.5 }, cityW: { bw: 3.3, fh: 3.0, lit: 0.5 },
-  villa: { bw: 3.6, fh: 3.2, lit: 0.42 }, stone: { bw: 4, fh: 4, lit: 0 },
+  ribbonGlass: { bw: 1.45, fh: 4.3, lit: 0.4, fit: 1, relief: 0, at: [30, 24] }, slot: { bw: 2.4, fh: 4.3, lit: 0.3 }, fins: { bw: 1.35, fh: 4.3, lit: 0.8, warm: 0.2, fit: 1, at: [3, 30] },
+  cityG: { bw: 3.3, fh: 3.0, lit: 0.5, room: 1, warm: 0.7 },
+  adminDark: { bw: 3.9, fh: 3.9, lit: 0.25, at: [30, 60] }, libStone: { bw: 4.2, fh: 4.4, lit: 0.7, at: [30, 4] }, libPodium: { bw: 4.0, fh: 5.0, lit: 0.8, fit: 1, at: [5, 30] }, labDark: { bw: 3.4, fh: 4.4, lit: 0.4, grain: 0.6 },
+  dormWhite: { bw: 3.6, fh: 3.2, lit: 0.6, room: 1, warm: 0.6 }, dormBeige: { bw: 3.6, fh: 3.2, lit: 0.6, room: 1, warm: 0.6, grain: 0.5 }, confDark: { bw: 4.2, fh: 5.0, lit: 0.6, at: [5, 30] }, stoneGrey: { bw: 4.0, fh: 4.0, lit: 0.3, at: [30, 10] },
+  lab: { bw: 4.2, fh: 4.0, lit: 0.32, warm: 0.2, grain: 0.8, mottle: 0.05 }, teach: { bw: 4.0, fh: 4.0, lit: 0.3, room: 3, warm: 0.2, grain: 0.8, mottle: 0.08 }, library: { bw: 4.0, fh: 4.3, lit: 0.75, grain: 0.6, at: [30, 5] },
+  admin: { bw: 3.6, fh: 3.9, lit: 0.22, at: [13, 3] }, dorm: { bw: 3.6, fh: 3.3, lit: 0.62, room: 1, warm: 0.6, grain: 0.7 }, dormStripe: { bw: 3.6, fh: 3.3, lit: 0.6, room: 1, warm: 0.6, at: [30, 5] },
+  canteen: { bw: 4.2, fh: 4.5, lit: 0.8, warm: 0.6, grain: 0.9, mottle: 0.06 }, labw: { bw: 3.0, fh: 4.2, lit: 0.4, warm: 0.2, at: [30, 5] }, whiteGreen: { bw: 3.0, fh: 4.2, lit: 0.36, at: [30, 5] },
+  glass: { bw: 1.6, fh: 4.0, lit: 0.55, fit: 1, relief: 0, at: [16, 20] }, glassGrey: { bw: 3.0, fh: 4.2, lit: 0.3, fit: 1, at: [30, 3] }, plain: { bw: 3.6, fh: 3.6, lit: 0.3 },
+  beigeBand: { bw: 3.4, fh: 3.1, lit: 0.6, room: 1, warm: 0.6, grain: 0.5, at: [30, 8] }, podium: { bw: 6.0, fh: 4.5, lit: 0.8, fit: 1, at: [5, 30] },
+  wende: { bw: 3.6, fh: 3.3, lit: 0.62, room: 1, warm: 0.6, grain: 0.6, mottle: 0.05, at: [30, 8] }, wendeSolid: { bw: 3.6, fh: 3.3, lit: 0, grain: 0.6, mottle: 0.05, solid: 1 }, wendePodium: { bw: 4.2, fh: 5.6, lit: 0.8, fit: 1, at: [30, 5] }, shed: { bw: 6.0, fh: 6.5, lit: 0.04, at: [5, 40] },
+  city: { bw: 3.3, fh: 3.0, lit: 0.5, room: 1, warm: 0.7 }, cityB: { bw: 3.3, fh: 3.0, lit: 0.5, room: 1, warm: 0.7, grain: 0.5 }, cityW: { bw: 3.3, fh: 3.0, lit: 0.5, room: 1, warm: 0.7 },
+  villa: { bw: 3.6, fh: 3.2, lit: 0.42, room: 1, warm: 0.8 }, stone: { bw: 4, fh: 4, lit: 0, solid: 1 },
 };
+// A facade defined elsewhere: facade(name, { bw, fh, ...as above }, (P) => ...) returns its material key 'f:name'. The canvas is
+// 512 x 256, eight bays by four storeys of 64 px, storeys counted from the top. P: { g, m, e, hh } the contexts of colour,
+// roughness, room light and relief; cell(fn(x, y, bay, storey)); win(x, y, w, h, options); wall(colour, joints, grains);
+// band(x, y, w, h, colour) flush trim without bricks; recess(x, y, w, h, colour, depth 0..1) something set back up to 12 cm.
+// Works at any time, also after initMaterials(), and again with the same name (a building may be raised twice).
+const FAC_DRAW = {};
+let facadesReady = false;
+function facade(name, o, draw) {
+  if (FAC[name]) { if (!FAC_DRAW[name]) throw new Error(`facade ${name} is built in`); return 'f:' + name; }
+  FAC[name] = { bw: 4, fh: 4, lit: 0.3, ...o }; FAC_DRAW[name] = draw;
+  if (facadesReady) lazyFacade(name);
+  return 'f:' + name;
+}
 
 function teachLabel(n) { const m = n.match(/(求.楼)\s*\/\s*教学楼([A-E])/); return m ? `教学楼${m[2]} · ${m[1]}` : n; }
 function classify(b) {
@@ -310,8 +329,8 @@ function classify(b) {
   if (/行政楼/.test(n)) return R({ special: 'admin', fl: 7, st: 'adminDark', trim: 'trim:dark', ph: 1.2, cat: 'gate' });
   if (/会议中心/.test(n)) return R({ special: 'conference', fl: 2, cat: 'gate' });
   if (/求知|求实|求真|求新|求同/.test(n)) return R({ fl: 5, st: 'teach', towers: 1, trim: 'trim:white', label: teachLabel(n) });
-  if (/科学楼|化学楼|分析楼|理学楼|经管文楼/.test(n)) return R({ fl: /经管/.test(n) ? 5 : 6, st: 'lab', towers: 1, trim: 'trim:white', roof: 'roof:mid' });
-  if (/综合研发楼/.test(n)) return R({ fl: 8, st: 'lab', trim: 'trim:white', towers: 1 });
+  if (/科学楼|化学楼|分析楼|理学楼|经管文楼/.test(n)) return R({ fl: /经管/.test(n) ? 5 : 6, st: 'lab', trim: 'trim:white', roof: 'roof:mid' });
+  if (/综合研发楼/.test(n)) return R({ fl: 8, st: 'lab', trim: 'trim:white' });
   if (/实训楼/.test(n)) return R({ fl: 5, st: 'lab' });
   if (/安评中心/.test(n)) return R({ fl: 4, st: 'labw', trim: 'trim:white', special: b.id===SAFETY_CENTER_PASSAGE.buildingWay?'coveredLab':undefined });
   if (/同位素楼|库房/.test(n)) return R({ fl: 2, st: 'plain' });
@@ -489,7 +508,7 @@ const CORR = applyCorrections(D, {
   shapes: { rectPoly, circlePoly, roundedRect, offsetLine, obb, pip, pBox, pArea, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, chaikin, insetPoly },
   pip, pBox, pCentroid, mulberry, Grid, extraBuilding, measure: (b) => sizeBuilding(outlineBuilding(b)),
   segDist: (...a) => segDist(...a), nearestOnPoly: (...a) => nearestOnPoly(...a), roadW: (r) => roadW(r), pathW: (r) => pathW(r),
-  footprints: (b) => solidFootprints(b), bridges: () => BRIDGE_SPEC, gateAreas: () => layoutGate(),
+  facade, footprints: (b) => solidFootprints(b), bridges: () => BRIDGE_SPEC, gateAreas: () => layoutGate(),
 });
 if (BLD.some((b) => /教学楼/.test(b.name) && !LEGACY.BLD.includes(b))) layoutTeaching();
 
@@ -516,7 +535,7 @@ const INFO = {
   '综合研发楼': { d: '位于实训楼南侧，沿精业路布置的科研楼。西段是长条主楼，东端几段较矮的楼围出一个小内院。', s: '位置：OpenStreetMap；轮廓与屋顶：卫星影像（2026-12），各段高度为估算' },
 };
 const TEACH_DESC = '教学楼 A–E（求知、求实、求真、求新、求同）沿镜湖东侧一字排开，是公共课与考试的主要场所，也是全国硕士研究生招生考试中国药科大学考点的考场所在地。居中的求真楼面朝湖边大道，白色柱廊前立着雕像、摆着红色花箱；求实楼与求新楼的长翼在两侧夹出前院，端部楼梯塔高出屋面，三层连廊把它们和求真楼连在一起。求知、求实、求新、求同四栋中间各有一段横楼，围出前后两个内院。灰色立面、白色楼层线。';
-const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深浅灰色面砖墙面，楼梯间塔楼高出屋面，顶部为白色玻璃“灯笼”，倒映在河道中。';
+const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，长排窗之间是白色横带，倒映在河道中。';
 const DORM_DESC = '学生公寓按“文”字组团命名：文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑。不同组团采用米白、砖色或灰色墙面，配白色窗框和生活阳台；北部文思苑为白色与深蓝相间立面。具体层数与立面仍需逐栋核实。';
 
 const stage = $('#stage');
@@ -849,35 +868,38 @@ function noiseCanvas(N, cells, oct, seed, lo = 0, hi = 255) {
   g.putImageData(im, 0, 0); return c;
 }
 
-const LITC = ['#ffd49a', '#ffe2b0', '#fff0d2', '#ffc98a', '#e4efff', '#ffe9c4', '#fff6e6'];
+const tone = (hex, k) => '#' + [1, 3, 5].map((i) => clamp(Math.round(parseInt(hex.slice(i, i + 2), 16) * k), 0, 255).toString(16).padStart(2, '0')).join('');
+// One pane: lighter towards the top where it mirrors the sky, no two quite alike, a blind half down in one of eight.
 function glassRect(g, x, y, w, h, c1, c2) {
-  const gr = g.createLinearGradient(x, y, x + w * 0.5, y + h); gr.addColorStop(0, c2); gr.addColorStop(1, c1);
+  const k = rr(0.94, 1.06), gr = g.createLinearGradient(x, y, x, y + h); gr.addColorStop(0, tone(c2, k)); gr.addColorStop(1, tone(c1, k));
   g.fillStyle = gr; g.fillRect(x, y, w, h);
-  g.fillStyle = 'rgba(255,255,255,.07)'; g.beginPath(); g.moveTo(x + w * 0.2, y); g.lineTo(x + w * 0.5, y); g.lineTo(x + w * 0.2, y + h); g.lineTo(x, y + h); g.lineTo(x, y + h * 0.65); g.closePath(); g.fill();
+  if (rand() < 0.125) { g.fillStyle = 'rgba(190,192,186,.3)'; g.fillRect(x, y, w, h * rr(0.24, 0.42)); }
 }
 function win(cx, x, y, w, h, o, lit) {
-  const { g, m, e, hh } = cx;
+  const { g, m, e, hh } = cx, n = Math.max(1, o.mn || 1);
   if (o.frame) { g.fillStyle = o.frame; g.fillRect(x - o.fw, y - o.fw, w + o.fw * 2, h + o.fw * 2); hh.fillStyle = '#d0d0d0'; hh.fillRect(x - o.fw, y - o.fw, w + o.fw * 2, h + o.fw * 2); }
-  glassRect(g, x, y, w, h, o.c1 || '#2c3a45', o.c2 || '#506272');
+  for (let k = 0; k < n; k++) glassRect(g, x + w * k / n, y, w / n, h, o.c1 || '#2c3a45', o.c2 || '#506272');
+  // the shadow of the lintel belongs in the colour only: as relief it bent every mullion head
+  const sh = g.createLinearGradient(0, y, 0, y + 6); sh.addColorStop(0, 'rgba(0,0,0,.4)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(x, y, w, Math.min(h, 6));
   hh.fillStyle = '#3a3a3a'; hh.fillRect(x, y, w, h);
-  if (o.mull) { g.fillStyle = o.mull; hh.fillStyle = '#707070'; for (let k = 1; k < o.mn; k++) { g.fillRect(x + w * k / o.mn - 1, y, 2, h); hh.fillRect(x + w * k / o.mn - 1, y, 2, h); } if (o.tr) { g.fillRect(x, y + h * o.tr, w, 2); hh.fillRect(x, y + h * o.tr, w, 2); } }
-  hh.fillStyle = 'rgba(0,0,0,.35)'; hh.fillRect(x, y, w, 3);
   m.fillStyle = 'rgb(0,92,40)'; m.fillRect(x, y, w, h);
-  if (rand() < lit) {
-    e.fillStyle = pick(LITC); e.globalAlpha = rr(0.55, 1); e.fillRect(x, y, w, h);
-    if (rand() < 0.45) { e.globalAlpha = 1; e.fillStyle = 'rgba(0,0,0,.5)'; e.fillRect(x, y + h * rr(0.15, 0.6), w, h); }
-    e.globalAlpha = 1;
+  // Every room that can be lit is drawn lit; facadeLook() decides which groups of bays have their light on.
+  if (lit) for (let k = 0; k < n; k++) {
+    const b = rr(0.72, 1) * (rand() < 0.12 ? 0.6 : 1), gr = e.createLinearGradient(0, y, 0, y + h), v = (t) => { const q = Math.round(255 * b * t); return `rgb(${q},${q},${q})`; };
+    gr.addColorStop(0, v(1)); gr.addColorStop(1, v(0.62)); e.fillStyle = gr; e.fillRect(x + w * k / n, y, w / n, h);
   }
+  const bar = (bx, by, bw, bh) => { for (const [q, c] of [[g, o.mull], [hh, '#484848'], [e, '#000']]) { q.fillStyle = c; q.fillRect(bx, by, bw, bh); } };
+  if (o.mull) { for (let k = 1; k < n; k++) bar(x + w * k / n - 1, y, 2, h); if (o.tr) bar(x, y + h * o.tr, w, 2); }
 }
-let WALL_H = null;
+// Base colour of a facade. Bricks are too small for this canvas (6 cm to the pixel) and come from brickTex(); `tile`
+// draws the joints of large stone or metal panels. The wall itself stays flat, only openings are set back.
 function wall(g, col, tile, n = 1800) {
-  g.fillStyle = col; g.fillRect(0, 0, 512, 256); speckle(g, 0, 0, 512, 256, n, 0.07);
-  if (tile) {
-    g.fillStyle = 'rgba(255,255,255,.06)';
+  g.fillStyle = col; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < n; i++) { g.fillStyle = rand() < 0.5 ? 'rgba(255,255,255,.03)' : 'rgba(0,0,0,.03)'; g.fillRect(rand() * 512, rand() * 256, 1, 1); }
+  if (tile >= 24) {
+    g.fillStyle = 'rgba(0,0,0,.09)';
     for (let y = 0; y < 256; y += tile) g.fillRect(0, y, 512, 1);
-    g.fillStyle = 'rgba(0,0,0,.06)';
     for (let y = 0; y < 256; y += tile) for (let x = ((y / tile) % 2) * tile; x < 512; x += tile * 2) g.fillRect(x, y, 1, tile);
-    if (WALL_H) { WALL_H.fillStyle = '#8a8a8a'; for (let y = 0; y < 256; y += tile) WALL_H.fillRect(0, y, 512, 0.8); for (let y = 0; y < 256; y += tile) for (let x = ((y / tile) % 2) * tile; x < 512; x += tile * 2) WALL_H.fillRect(x, y, 0.8, tile); }
   }
 }
 function heightToNormal(hc, k) {
@@ -890,7 +912,7 @@ function heightToNormal(hc, k) {
   og.putImageData(out, 0, 0); return oc;
 }
 function drawFacade(name, cx) {
-  const { g } = cx, L = FAC[name].lit;
+  const { g, hh } = cx, L = FAC[name].lit;
   const cell = (fn) => { for (let f = 0; f < 4; f++) for (let b = 0; b < 8; b++) fn(b * 64, f * 64, b, f); };
   switch (name) {
     case 'ribbonGlass': wall(g, '#45575b', 0, 180); cell((x, y) => { win(cx, x + 1, y + 1, 62, 62, { c1: '#33474c', c2: '#72878c', mull: '#9daeb1', mn: 1, tr: 0.72 }, L); }); break;
@@ -898,16 +920,14 @@ function drawFacade(name, cx) {
     case 'slot': wall(g, '#eceeec', 0, 700); cell((x, y, b, f) => { const o = f % 2 ? 6 : 34; g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(x, y + 62, 64, 2); g.fillRect(x, y, 1, 64); g.fillStyle = '#b9bfc2'; g.fillRect(x + (o + 24) % 64, y + 8, 7, 48); win(cx, x + o, y + 8, 23, 48, { c1: '#2b3a46', c2: '#5f7484', mull: '#cfd4d6', mn: 1, tr: 0.7 }, L); }); break;
     case 'fins': wall(g, '#4d636c', 0, 200); cell((x, y) => { win(cx, x + 6, y + 6, 58, 58, { c1: '#334b56', c2: '#7793a0', mull: '#9fb0b6', mn: 1, tr: 0.55 }, L); g.fillStyle = '#c3cbcd'; g.fillRect(x, y, 64, 6); g.fillStyle = '#eef0ee'; g.fillRect(x, y, 7, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 7, 64); }); break;
     case 'lab': wall(g, '#8b8e91', 16); cell((x, y) => { g.fillStyle = '#e3e1dc'; g.fillRect(x, y + 56, 64, 8); cx.hh.fillStyle = '#f0f0f0'; cx.hh.fillRect(x, y + 56, 64, 8); win(cx, x + 4, y + 12, 56, 36, { c1: '#26333d', c2: '#4c5e6c', mull: '#9da2a6', mn: 3 }, L); }); break;
-    case 'teach': wall(g, '#858789', 8, 2400); cell((x, y) => { win(cx, x + 10, y + 12, 44, 34, { c1: '#334a59', c2: '#718697', mull: '#deded6', mn: 3, fw: 2, frame: '#c9cbc7' }, L); g.fillStyle = '#aaaead'; g.fillRect(x, y + 58, 64, 2); }); break;
-    case 'library': wall(g, '#6f7378', 32); cell((x, y) => { g.fillStyle = '#e8e7e2'; g.fillRect(x, y + 54, 64, 10); win(cx, x + 1, y + 12, 62, 34, { c1: '#26333e', c2: '#4a5d6c', mull: '#c9ccce', mn: 3 }, L); }); break;
+    case 'teach': wall(g, '#858789', 8, 2400); cell((x, y) => { win(cx, x + 10, y + 12, 44, 34, { c1: '#334a59', c2: '#718697', mull: '#deded6', mn: 3, fw: 2, frame: '#c9cbc7' }, L); g.fillStyle = '#aaaead'; g.fillRect(x, y + 58, 64, 2); hh.fillStyle = '#d0d0d0'; hh.fillRect(x, y + 58, 64, 2); }); break;
+    case 'library': wall(g, '#6f7378', 32); cell((x, y) => { g.fillStyle = '#e8e7e2'; g.fillRect(x, y + 54, 64, 10); hh.fillStyle = '#d0d0d0'; hh.fillRect(x, y + 54, 64, 10); win(cx, x + 1, y + 12, 62, 34, { c1: '#26333e', c2: '#4a5d6c', mull: '#c9ccce', mn: 3 }, L); }); break;
     case 'admin': wall(g, '#b7b9b8', 32, 1200); cell((x, y) => { g.fillStyle = '#efefeb'; g.fillRect(x, y, 8, 64); win(cx, x + 18, y + 8, 38, 46, { c1: '#283442', c2: '#4b5c6e', mull: '#a9b0b6', mn: 2, tr: 0.7 }, L); }); break;
-    case 'dorm': wall(g, '#5e6266', 8); cell((x, y, b) => { win(cx, x + 18, y + 14, 28, 32, { frame: '#e8e8e4', fw: 4, c1: '#2b333b', c2: '#56636e', mull: '#e8e8e4', mn: 2 }, L); if (b % 2 === 0) { g.fillStyle = '#e6e6e2'; g.fillRect(x + 20, y + 52, 24, 9); g.fillStyle = '#c9c9c4'; for (let k = 0; k < 4; k++) g.fillRect(x + 22 + k * 6, y + 54, 3, 5); } }); break;
+    case 'dorm': wall(g, '#5e6266', 8); cell((x, y, b) => { win(cx, x + 18, y + 14, 28, 32, { frame: '#e8e8e4', fw: 4, c1: '#2b333b', c2: '#56636e', mull: '#e8e8e4', mn: 2 }, L); if (b % 2 === 0) { g.fillStyle = '#e6e6e2'; g.fillRect(x + 20, y + 52, 24, 9); hh.fillStyle = '#d0d0d0'; hh.fillRect(x + 20, y + 52, 24, 9); g.fillStyle = '#c9c9c4'; for (let k = 0; k < 4; k++) g.fillRect(x + 22 + k * 6, y + 54, 3, 5); } }); break;
     case 'dormStripe': wall(g, '#27394f', 0, 900); cell((x, y) => { g.fillStyle = '#edeeea'; g.fillRect(x, y, 64, 24); speckle(g, x, y, 64, 24, 30, 0.05); win(cx, x + 7, y + 31, 50, 26, { c1: '#3f5469', c2: '#7d95ab', mull: '#dfe3e6', mn: 3 }, L); }); break;
     case 'canteen': {
-      g.fillStyle = '#65686b'; g.fillRect(0, 0, 512, 256);
-      for (let y = 0; y < 256; y += 6) for (let x = (y / 6 % 2) * 7; x < 512; x += 14) { g.fillStyle = `rgba(${rand() < 0.5 ? '255,255,255' : '0,0,0'},${rr(0.02, 0.09)})`; g.fillRect(x, y, 13, 5); }
-      g.fillStyle = 'rgba(140,142,144,.35)'; for (let y = 5; y < 256; y += 6) g.fillRect(0, y, 512, 1);
-      cell((x, y) => { win(cx, x + 22, y + 6, 20, 42, { frame: '#9a9c9e', fw: 1, c1: '#262c31', c2: '#4a535a' }, L); g.fillStyle = '#efefea'; g.fillRect(x + 22, y + 50, 20, 12); });
+      wall(g, '#65686b', 0, 900);
+      cell((x, y) => { win(cx, x + 22, y + 6, 20, 42, { frame: '#9a9c9e', fw: 1, c1: '#262c31', c2: '#4a535a' }, L); g.fillStyle = '#efefea'; g.fillRect(x + 22, y + 50, 20, 12); hh.fillStyle = '#d0d0d0'; hh.fillRect(x + 22, y + 50, 20, 12); });
       break;
     }
     case 'labw': wall(g, '#f0f1ee', 0, 600); cell((x, y) => { g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x, y + 14, 64, 2); win(cx, x, y + 16, 64, 48, { c1: '#33414c', c2: '#5d6d79', mull: '#b8bdc1', mn: 2 }, L); g.fillStyle = '#f0f1ee'; g.fillRect(x, y, 64, 14); }); break;
@@ -915,7 +935,7 @@ function drawFacade(name, cx) {
     case 'glass': wall(g, '#5b7a83', 0, 300); cell((x, y) => { win(cx, x, y, 64, 64, { c1: '#3f5f68', c2: '#87a5ad', mull: '#d4d9db', mn: 2, tr: 0.62 }, L); g.fillStyle = '#d4d9db'; g.fillRect(x, y, 64, 2); g.fillRect(x, y, 2, 64); }); break;
     case 'glassGrey': wall(g, '#e5e6e3', 0, 400); cell((x, y) => { win(cx, x + 2, y + 8, 60, 54, { c1: '#353f48', c2: '#6c7883', mull: '#c3c8cb', mn: 3 }, L); }); break;
     case 'plain': wall(g, '#c3beb3', 0); cell((x, y) => win(cx, x + 18, y + 14, 28, 32, { frame: '#ebe9e3', fw: 2, c1: '#36404a', c2: '#5d6a74', mull: '#ebe9e3', mn: 2 }, L)); break;
-    case 'beigeBand': wall(g, '#b6977a', 0, 900); cell((x, y) => { g.fillStyle = '#ddcdb0'; g.fillRect(x, y, 64, 20); win(cx, x + 6, y + 27, 52, 30, { c1: '#3a4651', c2: '#6f7f8c', mull: '#e6e0d4', mn: 3 }, L); }); break;
+    case 'beigeBand': wall(g, '#b6977a', 0, 900); cell((x, y) => { g.fillStyle = '#ddcdb0'; g.fillRect(x, y, 64, 20); hh.fillStyle = '#d0d0d0'; hh.fillRect(x, y, 64, 20); win(cx, x + 6, y + 27, 52, 30, { c1: '#3a4651', c2: '#6f7f8c', mull: '#e6e0d4', mn: 3 }, L); }); break;
     // Legacy graduate-apartment facade palette; not evidence for G11 identity or appearance.
     case 'wende': case 'wendeSolid': wall(g, '#4a403a', 0, 900); cell((x, y, b) => {
       g.fillStyle = '#d6c4a2'; g.fillRect(x, y, 64, 21); speckle(g, x, y, 64, 21, 24, 0.04); cx.hh.fillStyle = '#c4c4c4'; cx.hh.fillRect(x, y, 64, 21);
@@ -930,7 +950,7 @@ function drawFacade(name, cx) {
     case 'podium': wall(g, '#eeeeea', 0, 300); cell((x, y) => { win(cx, x + 11, y + 2, 53, 62, { c1: '#2e3d48', c2: '#5c7080', mull: '#dfe2e3', mn: 3, tr: 0.75 }, L); g.fillStyle = '#f2f2ee'; g.fillRect(x, y, 11, 64); }); break;
     case 'shed': g.fillStyle = '#b7bbbe'; g.fillRect(0, 0, 512, 256); for (let x = 0; x < 512; x += 8) { g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(x, 0, 2, 256); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 3, 0, 1, 256); } cell((x, y, b, f) => { if (f % 2 === 0 && b % 2 === 0) win(cx, x + 6, y + 4, 52, 10, { c1: '#3a4651', c2: '#6f7f8c' }, L); }); break;
     case 'city': wall(g, '#d9d4ca', 0); cell((x, y) => { win(cx, x + 12, y + 16, 40, 28, { c1: '#3a4651', c2: '#6f7f8c', mull: '#f0eee8', mn: 3 }, L); g.fillStyle = '#f2f0ea'; g.fillRect(x, y + 46, 64, 6); }); break;
-    case 'cityB': wall(g, '#ad7f68', 8); cell((x, y) => { win(cx, x + 14, y + 16, 36, 28, { frame: '#efe9e0', fw: 2, c1: '#3a4651', c2: '#6f7f8c', mull: '#efe9e0', mn: 2 }, L); g.fillStyle = '#e9e2d6'; g.fillRect(x, y + 48, 64, 5); }); break;
+    case 'cityB': wall(g, '#ad7f68', 8); cell((x, y) => { win(cx, x + 14, y + 16, 36, 28, { frame: '#efe9e0', fw: 2, c1: '#3a4651', c2: '#6f7f8c', mull: '#efe9e0', mn: 2 }, L); g.fillStyle = '#e9e2d6'; g.fillRect(x, y + 48, 64, 5); hh.fillStyle = '#d0d0d0'; hh.fillRect(x, y + 48, 64, 5); }); break;
     case 'cityG': wall(g, '#c9ccce', 0); cell((x, y) => { win(cx, x + 4, y + 12, 56, 32, { c1: '#2d3c4a', c2: '#62798c', mull: '#e8eaeb', mn: 4 }, L); g.fillStyle = '#e8eaeb'; g.fillRect(x, y + 48, 64, 6); }); break;
     case 'cityW': wall(g, '#ebe9e3', 0); cell((x, y) => { win(cx, x + 8, y + 14, 48, 32, { c1: '#34404b', c2: '#6c7c89', mull: '#c9ccc9', mn: 4 }, L); g.fillStyle = '#c9ccc9'; g.fillRect(x, y + 50, 64, 3); }); break;
     case 'villa': wall(g, '#e6dcc6', 0); cell((x, y, b) => { if (b % 3 !== 1) win(cx, x + 20, y + 16, 24, 32, { frame: '#6b4b33', fw: 3, c1: '#36404a', c2: '#61707b', mull: '#6b4b33', mn: 2 }, L); }); break;
@@ -938,61 +958,93 @@ function drawFacade(name, cx) {
     case 'adminDark': wall(g, '#6c7178', 32, 2200); cell((x, y, b) => { g.fillStyle = '#5c626a'; g.fillRect(x, y, 6, 64); cx.hh.fillStyle = '#e0e0e0'; cx.hh.fillRect(x, y, 6, 64); g.fillStyle = '#43474d'; g.fillRect(x, y + 54, 64, 10); win(cx, x + 10, y + 6, 22, 46, { c1: '#21364f', c2: '#4d6f96', mull: '#6c737b', mn: 1, tr: 0.75 }, L); win(cx, x + 36, y + 6, 22, 46, { c1: '#21364f', c2: '#4d6f96', mull: '#6c737b', mn: 1, tr: 0.75 }, L); }); break;
     case 'libStone': wall(g, '#a69d96', 16, 2200); cell((x, y, b) => { if (b % 4 === 3) { g.fillStyle = '#9c938c'; g.fillRect(x, y, 64, 64); win(cx, x + 24, y + 8, 16, 44, { c1: '#26323c', c2: '#55697a', mull: '#8d8f8e', mn: 1, tr: 0.6 }, L); return; } g.fillStyle = '#b3aba3'; g.fillRect(x, y, 6, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 6, 64); g.fillStyle = '#978f88'; g.fillRect(x, y + 52, 64, 12); win(cx, x + 8, y + 8, 54, 42, { c1: '#26323c', c2: '#55697a', mull: '#7f8384', mn: 3, tr: 0.62 }, L); }); break;
     case 'libPodium': wall(g, '#c6beb1', 0, 1200); cell((x, y, b) => { g.fillStyle = '#cfc8bc'; g.fillRect(x, y, 14, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 14, 64); win(cx, x + 16, y + 2, 46, 60, { c1: '#2a3843', c2: '#5a6e7d', mull: '#9a9d9e', mn: 2, tr: 0.7 }, L); }); break;
-    case 'labDark': wall(g, '#666b70', 0, 1400); cell((x, y) => { g.fillStyle = '#585d62'; g.fillRect(x, y + 50, 64, 14); win(cx, x + 2, y + 6, 60, 42, { c1: '#2a3640', c2: '#5b6b78', mull: '#7c8288', mn: 3 }, L); }); break;
+    case 'labDark': wall(g, '#666b70', 0, 1400); cell((x, y) => { g.fillStyle = '#585d62'; g.fillRect(x, y + 50, 64, 14); hh.fillStyle = '#d0d0d0'; hh.fillRect(x, y + 50, 64, 14); win(cx, x + 2, y + 6, 60, 42, { c1: '#2a3640', c2: '#5b6b78', mull: '#7c8288', mn: 3 }, L); }); break;
     case 'dormWhite': wall(g, '#e7e4dc', 0, 1300); cell((x, y, b) => { g.fillStyle = '#d4d1c9'; g.fillRect(x, y + 58, 64, 6); win(cx, x + 16, y + 12, 32, 34, { frame: '#5d6166', fw: 3, c1: '#2c343c', c2: '#5a6772', mull: '#5d6166', mn: 2 }, L); if (b % 2 === 0) { g.fillStyle = '#ffffff'; g.fillRect(x + 12, y + 46, 40, 10); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x + 12, y + 46, 40, 10); g.fillStyle = '#9aa0a5'; for (let k = 0; k < 8; k++) g.fillRect(x + 14 + k * 5, y + 47, 1.5, 8); } }); break;
     case 'dormBeige': wall(g, '#d6bf9b', 0, 1600); cell((x, y, b) => { g.fillStyle = '#efe8db'; g.fillRect(x, y + 52, 64, 12); cx.hh.fillStyle = '#e8e8e8'; cx.hh.fillRect(x, y + 52, 64, 12); win(cx, x + 16, y + 10, 32, 36, { frame: '#f1ede4', fw: 3, c1: '#2d353d', c2: '#5c6974', mull: '#f1ede4', mn: 2 }, L); }); break;
     case 'confDark': wall(g, '#5a5f66', 32, 1400); cell((x, y) => { g.fillStyle = '#676c73'; g.fillRect(x, y, 12, 64); cx.hh.fillStyle = '#ffffff'; cx.hh.fillRect(x, y, 12, 64); win(cx, x + 14, y + 4, 50, 56, { c1: '#203348', c2: '#4a6a8c', mull: '#70777f', mn: 2, tr: 0.7 }, L); }); break;
     case 'stoneGrey': wall(g, '#a9aaa7', 32, 1600); cell((x, y, b, f) => { if (f % 2 === 0) win(cx, x + 4, y + 20, 56, 22, { c1: '#2c3640', c2: '#5d6b77', mull: '#8c9094', mn: 3 }, L); }); break;
-    default: wall(g, '#bbbbbb', 0);
+    default: {
+      const band = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); hh.fillStyle = '#d0d0d0'; hh.fillRect(x, y, w, h); };
+      const recess = (x, y, w, h, col, d = 1) => { const v = Math.round((0.72 - d * 0.5) * 255); g.fillStyle = col; g.fillRect(x, y, w, h); hh.fillStyle = `rgb(${v},${v},${v})`; hh.fillRect(x, y, w, h); };
+      if (FAC_DRAW[name]) FAC_DRAW[name]({ ...cx, cell, band, recess, win: (x, y, w, h, o, lit = L) => win(cx, x, y, w, h, o, lit), wall: (col, joints, n) => wall(g, col, joints, n) }); else wall(g, '#bbbbbb', 0);
+    }
   }
 }
 const MAT = {};
 function facadeMat(name) {
-  const S2 = QUALITY === 'low' ? 1 : 2, c = mkCanvas(512 * S2, 256 * S2), m = mkCanvas(512, 256), e = mkCanvas(512, 256), hc = mkCanvas(512, 256);
+  const low = QUALITY === 'low', S2 = low ? 1 : 2, c = mkCanvas(512 * S2, 256 * S2), m = mkCanvas(512, 256), e = mkCanvas(512, 256), hc = low ? mkCanvas(1, 1) : mkCanvas(512, 256);
   const cx = { g: c.getContext('2d'), m: m.getContext('2d'), e: e.getContext('2d'), hh: hc.getContext('2d') };
   cx.g.scale(S2,S2);
   cx.m.fillStyle = 'rgb(0,225,0)'; cx.m.fillRect(0, 0, 512, 256);
   cx.e.fillStyle = '#000'; cx.e.fillRect(0, 0, 512, 256);
-  cx.hh.fillStyle = '#b4b4b4'; cx.hh.fillRect(0, 0, 512, 256);
-  WALL_H = cx.hh; drawFacade(name, cx); WALL_H = null;
-  const orm = canvasTex(m, false), nm = canvasTex(heightToNormal(hc, 2.2), false);
-  const mat = new THREE.MeshStandardMaterial({ map: canvasTex(c), roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, normalMap: nm, normalScale: new THREE.Vector2(0.23, 0.23), emissive: 0xffffff, emissiveIntensity: 0 });
+  cx.hh.fillStyle = '#b8b8b8'; cx.hh.fillRect(0, 0, 512, 256);
+  drawFacade(name, cx);
+  const orm = canvasTex(m, false), mat = new THREE.MeshStandardMaterial({ map: canvasTex(c), roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, emissive: 0xffffff, emissiveIntensity: 0 });
+  if (!low) { mat.normalMap = canvasTex(heightToNormal(hc, 2.2), false); mat.normalScale.set(0.23, 0.23); }
   mat.userData.nightMap=canvasTex(e);
   mat.userData.facade = true;
   NIGHT_MATS.push({ m: mat, k: 1.4 });
-  const f = FAC[name];
-  return facadeRelief(mat, canvasTex(hc, false), f ? [1 / (f.bw * 8), 1 / (f.fh * 4)] : [1 / 32, 1 / 16]);
+  return facadeLook(mat, low ? null : canvasTex(hc, false), FAC[name]);
 }
-// Parallax occlusion on facades: the height canvas (frames light, glass dark) is marched along the view ray, so
-// windows sit back behind their frames and mullions instead of being painted on a flat wall. Walls are vertical,
-// so the tangent frame is the wall direction and up; the u direction's sign comes from screen-space derivatives.
-function facadeRelief(mat, hTex, uvPerM) {
-  const N1 = String.fromCharCode(10);
-  mat.customProgramCacheKey = () => 'facadeRelief';
+// Running bond, 8 x 16 bricks of 24 x 6.5 cm. r: shade of brick and joint around the middle, g: a number per brick.
+let BRICK_TEX = null;
+function brickTex() {
+  if (BRICK_TEX) return BRICK_TEX;
+  const c = mkCanvas(256, 256), g = c.getContext('2d'), im = g.createImageData(256, 256), d = im.data, r = mulberry(2407), id = Array.from({ length: 128 }, () => [r(), r()]);
+  let sum = 0;
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const row = y >> 4, bx = (x + (row % 2) * 16) & 255, [t, k] = id[row * 8 + (bx >> 5)], joint = (y & 15) < 2 || (bx & 31) < 1, i = (y * 256 + x) * 4;
+    d[i] = joint ? 40 : 105 + t * 70; d[i + 1] = k * 255; d[i + 2] = 0; d[i + 3] = 255; sum += d[i];
+  }
+  const off = 128 - sum / 65536; for (let i = 0; i < d.length; i += 4) d[i] += off;
+  g.putImageData(im, 0, 0); return (BRICK_TEX = canvasTex(c, false));
+}
+// The facade shader. Relief: the height canvas (wall light, glass dark) is marched along the view ray, so windows sit back
+// in the wall instead of being painted on it. Walls are vertical, so the tangent frame is the wall direction and up; the u
+// direction's sign comes from screen-space derivatives. It fades where the wall is seen edge-on, where the march would
+// smear. Bricks: a small tile laid in world metres, only on bare wall and only near. Night: whole rooms are lit, `room`
+// bays or one more at a time, picked by the bay and storey numbers in the uv, which addWalls() starts elsewhere on every wall.
+const FACADE_NIGHT = `#include <emissivemap_fragment>
+#ifdef USE_EMISSIVEMAP
+  { float fj = floor(vMapUv.y * 4.0 + 0.001), fi = floor(vMapUv.x * 8.0 + 0.001), fs = fi;
+    if (uLit.z > 1.5) { float fp = uLit.z * 2.0 + 1.0; fi += floor(faR(vec2(fj, 3.0)) * fp); fs = floor(fi / fp) * 2.0 + step(uLit.z, mod(fi, fp)); }
+    totalEmissiveRadiance *= step(faR(vec2(fs, fj)), uLit.x) * mix(vec3(1.0, 0.94, 0.81), vec3(1.0, 0.76, 0.46), step(faR(vec2(fs + 0.5, fj)), uLit.y)); }
+#endif`;
+const FACADE_COMMON = 'varying float vWY; uniform vec3 uLit; float faR(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }';
+const FOOT_SHADE = 'diffuseColor.rgb *= mix(0.82, 1.0, smoothstep(0.0, 2.0, vWY));';
+function facadeLook(mat, hTex, f) {
+  const N1 = String.fromCharCode(10), lit = { value: new THREE.Vector3(f.lit, f.warm ?? 0.35, f.room ?? (f.bw < 2 ? 4 : 2)) };
+  mat.customProgramCacheKey = () => hTex ? 'facade' : 'facadeFlat';
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uPomH = { value: hTex }; sh.uniforms.uUvPerM = { value: new THREE.Vector2(...uvPerM) };
-    sh.uniforms.uPom = RELIEF_U;
+    sh.uniforms.uLit = lit;
+    if (!hTex) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + N1 + 'varying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>' + N1 + 'vWY = (modelMatrix * vec4(transformed, 1.0)).y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + N1 + FACADE_COMMON).replace('#include <map_fragment>', '#include <map_fragment>' + N1 + FOOT_SHADE).replace('#include <emissivemap_fragment>', FACADE_NIGHT);
+      return;
+    }
+    sh.uniforms.uPomH = { value: hTex }; sh.uniforms.uUvPerM = { value: new THREE.Vector2(1 / (f.bw * 8), 1 / (f.fh * 4)) };
+    sh.uniforms.uPom = RELIEF_U; sh.uniforms.uRelief = { value: f.relief ?? 1 };
+    sh.uniforms.uBrick = { value: brickTex() }; sh.uniforms.uGrain = { value: new THREE.Vector2(f.grain || 0, f.mottle || 0) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + N1 + 'varying float vWY; varying vec3 vPomW; varying vec3 vPomN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>' + N1 + 'vec4 pomW4 = modelMatrix * vec4(transformed, 1.0); vWY = pomW4.y; vPomW = pomW4.xyz; vPomN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + N1 + 'varying float vWY; varying vec3 vPomW; varying vec3 vPomN; uniform sampler2D uPomH; uniform vec2 uUvPerM; uniform float uPom;' + N1 +
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + N1 + FACADE_COMMON + N1 + 'varying vec3 vPomW; varying vec3 vPomN; uniform sampler2D uPomH, uBrick; uniform vec2 uUvPerM, uGrain; uniform float uPom, uRelief;' + N1 +
       '#if __VERSION__ >= 300' + N1 + '#define POM_TEX(t, u, a, b) textureGrad(t, u, a, b)' + N1 + '#else' + N1 + '#define POM_TEX(t, u, a, b) texture2D(t, u)' + N1 + '#endif' + N1 +
       'float pomDepth(vec2 u, vec2 a, vec2 b) { return clamp((0.72 - POM_TEX(uPomH, u, a, b).r) * 2.0, 0.0, 1.0); }')
       .replace('void main() {', `void main() {
   vec2 pomUv = vMapUv;
   vec3 pq0 = dFdx(vPomW), pq1 = dFdy(vPomW); vec2 ps0 = dFdx(vMapUv), ps1 = dFdy(vMapUv);
   vec3 pV = cameraPosition - vPomW; float pd = length(pV);
-  vec3 pN = normalize(vPomN);
-  if (uPom > 0.5 && pd < 140.0 && abs(pN.y) < 0.3) {
-    vec3 pT = normalize(cross(vec3(0.0, 1.0, 0.0), pN));
+  vec3 pN = normalize(vPomN), pT = abs(pN.y) < 0.3 ? normalize(cross(vec3(0.0, 1.0, 0.0), pN)) : vec3(1.0, 0.0, 0.0);
+  vec2 bUv = vec2(dot(vPomW, pT) / 1.92, vWY / 1.04), bs0 = dFdx(bUv), bs1 = dFdy(bUv);
+  if (uPom * uRelief > 0.5 && pd < 90.0 && abs(pN.y) < 0.3) {
     if (dot(pq0, pT) * ps0.x + dot(pq1, pT) * ps1.x < 0.0) pT = -pT;
     vec3 V = pV / pd; vec3 vt = vec3(dot(V, pT), V.y, dot(V, pN));
-    vec2 maxOff = -vt.xy / max(vt.z, 0.22) * 0.3 * uUvPerM * (1.0 - smoothstep(90.0, 140.0, pd));
-    float n = floor(mix(16.0, 6.0, clamp(vt.z, 0.0, 1.0)));
+    vec2 maxOff = -vt.xy / max(vt.z, 0.45) * 0.12 * uUvPerM * (1.0 - smoothstep(60.0, 90.0, pd)) * smoothstep(0.25, 0.42, vt.z);
+    float n = floor(mix(14.0, 6.0, clamp(vt.z, 0.0, 1.0)));
     float lay = 1.0 / n; vec2 st = maxOff * lay; vec2 uv = vMapUv; float cur = 0.0;
     float dep = pomDepth(uv, ps0, ps1);
     for (int i = 0; i < 16; i++) { if (cur >= dep || float(i) >= n) break; uv += st; cur += lay; dep = pomDepth(uv, ps0, ps1); }
-    vec2 pu = uv - st; float pa = dep - cur, pb = pomDepth(pu, ps0, ps1) - cur + lay;
-    pomUv = mix(uv, pu, clamp(pa / (pa - pb + 1e-5), 0.0, 1.0));
+    if (cur > 0.0) { vec2 pu = uv - st; float pa = dep - cur, pb = pomDepth(pu, ps0, ps1) - cur + lay; pomUv = mix(uv, pu, clamp(pa / (pa - pb + 1e-5), 0.0, 1.0)); }
   }
 #define vMapUv pomUv
 #define vNormalMapUv pomUv
@@ -1000,7 +1052,19 @@ function facadeRelief(mat, hTex, uvPerM) {
 #define vMetalnessMapUv pomUv
 #define vEmissiveMapUv pomUv
 `)
-      .replace('#include <map_fragment>', '#include <map_fragment>' + N1 + 'diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 4.5, vWY));');
+      // sampled with the gradients of the undisturbed uv: the jumps at window edges would pick far too small a mip there
+      .replace('#include <map_fragment>', `diffuseColor *= POM_TEX(map, pomUv, ps0, ps1);
+#undef USE_MAP
+#include <map_fragment>
+#define USE_MAP
+  if (uPom > 0.5 && uGrain.x > 0.0 && pd < 40.0) {
+    float bh = POM_TEX(uPomH, pomUv, ps0, ps1).r, bk = smoothstep(0.69, 0.715, bh) * (1.0 - smoothstep(0.735, 0.76, bh)) * (1.0 - smoothstep(25.0, 40.0, pd));
+    vec2 bt = POM_TEX(uBrick, bUv, bs0, bs1).rg;
+    float bi = fract(bt.g + faR(floor(bUv)));
+    diffuseColor.rgb *= 1.0 + bk * (uGrain.x * (bt.r - 0.502) * 0.62 + 0.16 * (step(1.0 - uGrain.y, bi) - uGrain.y));
+  }
+  ` + FOOT_SHADE)
+      .replace('#include <emissivemap_fragment>', FACADE_NIGHT);
   };
   return mat;
 }
@@ -1014,7 +1078,7 @@ const SHADED = ['trim:white', 'trim:grey', 'trim:dark', 'villaRoof', 'membrane',
 function footShade(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 4.5, vWY));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <map_fragment>', '#include <map_fragment>\n' + FOOT_SHADE);
   };
   return mat;
 }
@@ -1026,8 +1090,13 @@ function roofTex(base, joint, seed) {
   if (joint) { g.fillStyle = joint; for (let i = 0; i < 256; i += 64) { g.fillRect(i, 0, 2, 256); g.fillRect(0, i, 256, 2); } }
   return canvasTex(c);
 }
+// Drawn on first use, with a seed of its own.
+function lazyFacade(k) {
+  Object.defineProperty(MAT,'f:'+k,{configurable:true,enumerable:true,get(){const material=seeded('facade '+k,()=>facadeMat(k));Object.defineProperty(MAT,'f:'+k,{value:material,enumerable:true});return material;}});
+}
 function initMaterials() {
-  for (const k of Object.keys(FAC)) Object.defineProperty(MAT,'f:'+k,{configurable:true,enumerable:true,get(){const material=seeded('facade '+k,()=>facadeMat(k));Object.defineProperty(MAT,'f:'+k,{value:material,enumerable:true});return material;}});
+  for (const k of Object.keys(FAC)) lazyFacade(k);
+  facadesReady = true;
   const rt = roofTex('#ffffff', 'rgba(0,0,0,.12)', 11);
   MAT['roof:light'] = plainMat('#b3b2ad', { map: rt, roughness: 0.95 });
   MAT['roof:dark'] = plainMat('#5c6064', { map: rt, roughness: 0.9 });
@@ -1056,8 +1125,8 @@ function initMaterials() {
   NIGHT_MATS.push({ m: MAT.membrane, k: 0.08 });
   MAT.seatRed = plainMat('#b8262a', { roughness: 0.6 });
   const sc = mkCanvas(64, 64), sg = sc.getContext('2d'); sg.fillStyle = '#fff'; sg.fillRect(0, 0, 64, 64); sg.fillStyle = 'rgba(0,0,0,.18)'; for (let x = 0; x < 64; x += 8) sg.fillRect(x, 0, 2, 64);
-  MAT['roof:metal'] = plainMat('#aeb4b8', { map: canvasTex(sc), roughness: 0.42, metalness: 0.65 });
-  MAT['roof:metalBlue'] = plainMat('#4f78a8', { map: canvasTex(sc), roughness: 0.45, metalness: 0.4 });
+  MAT['roof:metal'] = plainMat('#aeb4b8', { map: canvasTex(sc), roughness: 0.42, metalness: 0.1 });
+  MAT['roof:metalBlue'] = plainMat('#4f78a8', { map: canvasTex(sc), roughness: 0.45, metalness: 0.1 });
   MAT['trim:white'] = baseAO(plainMat('#e6e5e0', { side: THREE.DoubleSide }));
   MAT['trim:grey'] = baseAO(plainMat('#a6a9aa', { side: THREE.DoubleSide }));
   MAT['trim:dark'] = baseAO(plainMat('#4b4f52', { side: THREE.DoubleSide }));
@@ -1065,7 +1134,7 @@ function initMaterials() {
   MAT.concrete = baseAO(plainMat('#b2b1ab', { map: rt, roughness: 0.92 }));
   MAT.stone = baseAO(plainMat('#8b8983', { map: rt, roughness: 0.8 }));
   MAT.granite = plainMat('#6b6a66', { map: rt, roughness: 0.7 });
-  MAT.equip = plainMat('#9ea2a3', { roughness: 0.6, metalness: 0.3 });
+  MAT.equip = plainMat('#9ea2a3', { roughness: 0.6, metalness: 0.05 });
   MAT.gold = plainMat('#c79a3c', { roughness: 0.35, metalness: 0.9 });
   MAT.redcol = plainMat('#8b2c21', { roughness: 0.6 });
   MAT.tile = plainMat('#3b4044', { roughness: 0.75 });
@@ -1076,10 +1145,10 @@ function initMaterials() {
   MAT.garden = plainMat('#627844', { roughness: 1 });
   MAT.cactus = plainMat('#59745b', { roughness: 0.85 });
   MAT.deck = plainMat('#c3c0b8', { map: rt, roughness: 0.9 });
-  MAT.solar = plainMat('#1c2d4a', { roughness: 0.25, metalness: 0.7 });
+  MAT.solar = plainMat('#1c2d4a', { roughness: 0.25, metalness: 0.1 });
   MAT.seatBlue = plainMat('#2f62a6', { roughness: 0.6 });
   MAT.wendeBeige = baseAO(plainMat('#d6c4a2', { map: rt, roughness: 0.85 }));
-  MAT.metal = plainMat('#9aa1a6', { roughness: 0.4, metalness: 0.7 });
+  MAT.metal = plainMat('#9aa1a6', { roughness: 0.4, metalness: 0.1 });
   MAT.dark = plainMat('#2b2e31', { roughness: 0.7 });
   MAT.glassClear = new THREE.MeshStandardMaterial({ color: '#eaf3f5', roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.55, emissive: 0xfff3dc, emissiveIntensity: 0, depthWrite: false });
   NIGHT_MATS.push({ m: MAT.glassClear, k: 0.9 });
@@ -1093,7 +1162,9 @@ class GB {
   constructor() { this.p = []; this.n = []; this.u = []; this.o = []; this.cur = -1; }
   tri(A, B, C) {
     const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz);
+    if (l < 1e-7) return; // no area, no normal: it would turn into black blocks in the night bloom
+    nx /= l; ny /= l; nz /= l;
     for (const P of [A, B, C]) { this.p.push(P[0], P[1], P[2]); this.n.push(nx, ny, nz); this.u.push(P[3] || 0, P[4] || 0); }
     this.o.push(this.cur);
   }
@@ -1177,20 +1248,71 @@ let WGRID = null, CGRID = null;
 const NOWALL = /^(deck|glass:roof|paint)/;
 function recWall(ax, az, bx, bz, y0, y1) { if (y1 - y0 >= 0.12 && y0 <= 14 && Math.hypot(bx - ax, bz - az) > 0.02) WSEG.push([ax, az, bx, bz, y0, y1]); }
 function addWalls(key, poly, y0, y1, uvm, flip) {
-  const B = buf(key); B.cur = OWNER;
   if (!NOWALL.test(key)) for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; recWall(a[0], a[1], b[0], b[1], Math.min(y0, y1), Math.max(y0, y1)); }
-  const f = key.startsWith('f:') ? FAC[key.slice(2)] : null;
-  const su = f ? f.bw * 8 : 4, sv = f ? f.fh * 4 : 4;
-  const ccw = pArea(poly) > 0; let dist = 0;
+  const f = key.startsWith('f:') ? FAC[key.slice(2)] : null, ccw = pArea(poly) > 0, edges = [];
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length];
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 0.02) continue;
     let nx = ccw ? dz / len : -dz / len, nz = ccw ? -dx / len : dx / len;
     if (flip) { nx = -nx; nz = -nz; }
-    const dorm = key.startsWith('f:dorm');
-    const u0 = dorm ? 0 : dist / su, u1 = dorm ? Math.max(1, Math.round(len / f.bw)) / 8 : (dist + len) / su, v0 = (uvm === 'abs' ? y0 : 0) / sv, v1 = (uvm === 'abs' ? y1 : y1 - y0) / sv;
+    edges.push({ a, b, len, nx, nz, key });
+  }
+  if (f && !f.solid) { facadeWalls(edges, y0, y1, uvm === 'abs'); return; }
+  const B = buf(key), su = f ? f.bw * 8 : 4, sv = f ? f.fh * 4 : 4, v0 = (uvm === 'abs' ? y0 : 0) / sv, v1 = (uvm === 'abs' ? y1 : y1 - y0) / sv; B.cur = OWNER;
+  let dist = 0;
+  for (const { a, b, len, nx, nz } of edges) {
+    const u0 = dist / su, u1 = (dist + len) / su;
     B.quadO([a[0], y0, a[1], u0, v0], [b[0], y0, b[1], u1, v0], [b[0], y1, b[1], u1, v1], [a[0], y1, a[1], u0, v1], nx, 0, nz);
     dist += len;
+  }
+}
+// Walls with a window grid. Every face carries a whole number of bays and storeys, so no window is cut by a corner or the
+// roof line; short steps that turn gently (a round corner) count as one face. What is left over, above the last storey or
+// on faces under 0.6 of a bay, is bare wall: all four corners sit on one texel of it (`at` in FAC), which costs no material.
+function facadeWalls(edges, y0, y1, abs) {
+  const n = edges.length; if (!n) return;
+  const joined = (p, q) => {
+    if (p.key !== q.key || Math.abs(p.b[0] - q.a[0]) + Math.abs(p.b[1] - q.a[1]) > 0.05 || p.key.startsWith('f:dorm')) return false;
+    const c = p.nx * q.nx + p.nz * q.nz; return c > 0.995 || c > 0.9 && Math.min(p.len, q.len) < 3 * FAC[p.key.slice(2)].bw;
+  };
+  let first = 0; for (let i = 0; i < n; i++) if (!joined(edges[(i + n - 1) % n], edges[i])) { first = i; break; }
+  for (let i = 0; i < n;) {
+    const run = [edges[(first + i++) % n]]; while (i < n && joined(run[run.length - 1], edges[(first + i) % n])) run.push(edges[(first + i++) % n]);
+    const { key } = run[0], f = FAC[key.slice(2)], B = buf(key), L = run.reduce((s, e) => s + e.len, 0), H = y1 - y0; B.cur = OWNER;
+    const [px, py] = f.at || [3, 3], pu = (px + 0.5) / 512, pv = 1 - (py + 0.5) / 256;
+    const quad = (e, ya, yb, u0, u1, v0, v1) => B.quadO([e.a[0], ya, e.a[1], u0, v0], [e.b[0], ya, e.b[1], u1, v0], [e.b[0], yb, e.b[1], u1, v1], [e.a[0], yb, e.a[1], u0, v1], e.nx, 0, e.nz);
+    const bays = L < f.bw * (f.fit ? 0.35 : 0.6) ? 0 : Math.max(1, Math.round(L / f.bw));
+    let rows = f.fit ? Math.max(1, Math.round(H / f.fh)) : Math.floor(H / f.fh + 0.25); if (!rows && H > f.fh * 0.5) rows = 1;
+    let top = f.fit ? H : Math.min(H, rows * f.fh); if (H - top < 0.25) top = H; if (abs) top = H;
+    const a = run[0].a, k = Math.abs(Math.round(a[0] * 7.3) * 31 + Math.round(a[1] * 5.7) * 17 + Math.round(y0)) % 61; // the shader draws lots for lit rooms by bay number
+    let d = 0;
+    for (const e of run) {
+      const u0 = k + d / L * bays / 8, u1 = k + (d + e.len) / L * bays / 8; d += e.len;
+      if (!bays || !abs && !rows) { quad(e, y0, y1, pu, pu, pv, pv); continue; }
+      if (abs) quad(e, y0, y1, u0, u1, y0 / (f.fh * 4), y1 / (f.fh * 4)); else quad(e, y0, y0 + top, u0, u1, 0, rows / 4);
+      if (top < H) quad(e, y0 + top, y1, pu, pu, pv, pv);
+    }
+  }
+}
+// Walls whose material follows the face and the storey: `long` faces run along the building, `gable` ones across it (as do
+// returns shorter than two bays). `ground` and `top` replace the first and the last storey, whole or as { long, gable }.
+// o.pick(edge, layer, key) has the last word (null leaves the face open); o.groundH and o.topH set those storeys' heights.
+function addFaces(b, keys, y0, y1, o = {}) {
+  const p = b.p || b, ob = obb(p), side = (q) => typeof q === 'string' ? { long: q, gable: q } : q, body = { long: keys.long, gable: keys.gable || keys.long };
+  const high = (q) => FAC[(side(q).long || side(q).gable).slice(2)]?.fh || 4;
+  const g1 = keys.ground ? y0 + (o.groundH || high(keys.ground)) : y0, t0 = keys.top ? y1 - (o.topH || high(keys.top)) : y1;
+  const edges = p.map((q, i) => edgeOutward(p, i)).filter((e) => e.len >= 0.02), bay = FAC[body.long.slice(2)]?.bw || 4;
+  for (const e of edges) recWall(e.a[0], e.a[1], e.b[0], e.b[1], y0, y1);
+  for (const [layer, set, ya, yb] of [['ground', keys.ground, y0, g1], ['body', body, g1, t0], ['top', keys.top, t0, y1]]) {
+    if (!set || yb - ya < 0.02) continue;
+    const plain = {}, grid = [];
+    for (const e of edges) {
+      let key = side(set)[Math.abs(e.dx * ob.ux + e.dz * ob.uz) > 0.7 && e.len >= bay * 2 ? 'long' : 'gable'];
+      if (o.pick) key = o.pick(e, layer, key); if (!key) continue;
+      if (key.startsWith('f:') && !FAC[key.slice(2)].solid) grid.push({ a: e.a, b: e.b, len: e.len, nx: e.nx, nz: e.nz, key }); else (plain[key] ||= []).push(e);
+    }
+    facadeWalls(grid, ya, yb);
+    for (const [key, list] of Object.entries(plain)) { const B = buf(key), f = FAC[key.slice(2)], su = f ? f.bw * 8 : 4, sv = f ? f.fh * 4 : 4, v = (yb - ya) / sv; B.cur = OWNER; for (const e of list) B.quadO([e.a[0], ya, e.a[1], 0, 0], [e.b[0], ya, e.b[1], e.len / su, 0], [e.b[0], yb, e.b[1], e.len / su, v], [e.a[0], yb, e.a[1], 0, v], e.nx, 0, e.nz); }
   }
 }
 function addCap(key, poly, y, down = false, holes = []) {
@@ -1751,24 +1873,12 @@ function buildGeneric(b, idx) {
     addParapet(c.trim, b.p, h, c.ph || 1.1);
     if (b.area > 400) roofClutter(b.p, h, Math.min(12, Math.round(b.area / 380)));
   }
-  if (c.towers) {
-    const ob = obb(b.p);
-    for (const sgn of [-1, 1]) {
-      const d = ob.L / 2 - 7, x = ob.cx + ob.ux * d * sgn, z = ob.cz + ob.uz * d * sgn;
-      if (!pip(x, z, b.p)) continue;
-      const tp = rectPoly(x, z, 7.2, 7.2, ob.ang);
-      addWalls('f:' + c.st, tp, 0, h + 4.5); addCap('roof:light', tp, h + 4.5);
-      const lp = rectPoly(x, z, 7.6, 7.6, ob.ang);
-      addWalls('glassClear', lp, h + 4.5, h + 8.2); addCap('trim:white', lp, h + 8.2); addParapet('trim:white', lp, h + 8.2, 0.6, 0.25);
-    }
-  }
   if (/^dorm/.test(c.st)) {
     const e = edgeFacing(b.p, b.c[0] + 30, b.c[1] + 30, 12);
     if (e) for (let t = 0.25; t < 0.8; t += 0.5) addBox('trim:white', e.a[0] + (e.b[0] - e.a[0]) * t + e.nx * 1.2, 2.9, e.a[1] + (e.b[1] - e.a[1]) * t + e.nz * 1.2, 4, 2.4, 0.25, Math.atan2(e.dz, e.dx), 'trim:white');
     dormDetails(b, h);
   }
   if (hasEntrance(b, h)) addEntrance(b);
-  if (c.st === 'lab' || c.st === 'labw' || c.st === 'whiteGreen') academicRoof(b.p, h);
   if (c.st === 'canteen') {
     const e = edgeFacing(b.p, b.c[0] - 60, b.c[1] + 60, 15), a = Math.atan2(e.dz, e.dx);
     for (let t = 3; t < e.len - 2; t += 4.2) addBox('stoneWarm', e.a[0] + e.dx * t + e.nx * 0.3, 1, e.a[1] + e.dz * t + e.nz * 0.3, 0.38, 0.65, h - 1, a);
@@ -1807,7 +1917,7 @@ function buildCoveredLab(b) {
   addWalls(key,b.p,clearance,h,'abs');
   addCap('concrete',b.coveredPassage.opening,clearance,true);
   addCap(b.cls.roof,b.p,h);addParapet(b.cls.trim,b.p,h,b.cls.ph||1.1);
-  roofClutter(b.p,h,4);academicRoof(b.p,h);
+  roofClutter(b.p,h,4);
 }
 // Main entrance on the face nearest a road.
 let NO_TREE = [];
@@ -2142,9 +2252,9 @@ function buildConference(b) {
   b.parts = [P, atr, [[-485, 113], [-480.4, 113], [-480.4, 162], [-485, 162]]];
 }
 function buildGym(b) {
-  MAT.gymRib ||= (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 2); return plainMat('#b4b9bd', { map: canvasTex(c), roughness: 0.45, metalness: 0.55 }); })();
+  MAT.gymRib ||= (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 2); return plainMat('#b4b9bd', { map: canvasTex(c), roughness: 0.45, metalness: 0.1 }); })();
   // Two painted shells, the taller western one longer than the other and bowed out at both ends.
-  MAT.gymWest ||= plainMat('#aab5b3', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.2 }); MAT.gymEast ||= plainMat('#dcdfd6', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.15 });
+  MAT.gymWest ||= plainMat('#aab5b3', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.1 }); MAT.gymEast ||= plainMat('#dcdfd6', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.1 });
   const O = [-47, 468], E = [0.960, 0.279], A = [-0.279, 0.960], ang = Math.atan2(A[1], A[0]);
   const P = (u, v, y) => [O[0] + A[0] * u + E[0] * v, y, O[1] + A[1] * u + E[1] * v];
   const v0 = -40, vj = 10, v1 = 38, eave = 2.6, L = 76;
@@ -2248,7 +2358,7 @@ function buildNatatorium(b) {
   b.h = NATATORIUM.height;
 }
 function buildStation(b) {
-  MAT.stationRoof ||= plainMat('#b5babd', { roughness: 0.6, metalness: 0.2 });
+  MAT.stationRoof ||= plainMat('#b5babd', { roughness: 0.6, metalness: 0.1 });
   const ob = obb(b.p), cx = ob.cx, cz = ob.cz, ux = ob.ux, uz = ob.uz, ang = ob.ang, L = ob.L, W = 20;
   const at = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v];
   const box = (key, u, v, lu, lv, y0, h, cap) => { const [x, z] = at(u, v); addBox(key, x, y0, z, lu, lv, h, ang, cap); };
@@ -2381,7 +2491,7 @@ function buildGate() {
     addGeo('white', geo); geo.dispose();
     box('stoneWarm', -0.5, b, W + 0.8, D + 0.8, 0, 0.42);
   }
-  MAT.poolWater ||= plainMat('#2c4446', { roughness: 0.04, metalness: 0.55 });
+  MAT.poolWater ||= plainMat('#2c4446', { roughness: 0.04, metalness: 0.05 });
   { const q = gateRect(-5.4, 4.4, -14.6, -77.4); addCap('poolWater', q, 0.24); }
   for (const [a0, a1, b0, b1] of [[-6, -5.4, -14, -78], [4.4, 5, -14, -78], [-5.4, 4.4, -14, -14.6], [-5.4, 4.4, -77.4, -78]]) box('stoneWarm', (a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b0 - b1, 0, 0.45, 'stoneWarm');
   for (const a of [-7.6, 6.6]) for (const [b0, b1] of [[-15, -27], [-35, -47], [-55, -67]]) box('garden', a, (b0 + b1) / 2, 0.9, b0 - b1, 0, 0.7);
@@ -2402,7 +2512,7 @@ const STEP_SURF = [];
 // K.walk registers a raised surface people can stand on, K.buf the raw buffer of a material key.
 const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox, pArea, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, insetPoly, clamp,
     block: (b, q) => buildGeneric(outlineBuilding({ ...b, raise: undefined, parts: undefined, ...q, cls: { ...b.cls, ...q.cls } })), // one volume of a composed building
-    framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
+    facade, addFaces, framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
     inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
 function buildCorrections() {
@@ -2646,7 +2756,7 @@ function buildFence() {
   g.fillStyle = '#26292b'; g.fillRect(0, 6, 64, 5); g.fillRect(0, 112, 64, 5);
   for (let x = 2; x < 64; x += 8) { g.fillRect(x, 0, 3, 128); g.beginPath(); g.moveTo(x - 1, 2); g.lineTo(x + 1.5, -4); g.lineTo(x + 4, 2); g.fill(); }
   const tex = canvasTex(c); tex.wrapT = THREE.ClampToEdgeWrapping;
-  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.6 });
+  const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.1 });
   const pos = [], uv = [], H = 2.2; let dist = 0;
   OWNER = -1;
   for (let j = 0; j < pts.length - 1; j++) {
@@ -4467,7 +4577,7 @@ function applyTime() {
   renderer.toneMappingExposure = lerp(S.expo * 0.82, 1.25, NIGHT);
   stars.material.opacity = NIGHT * (season === 'winter' ? 0.25 : 0.9);
   if (LAMP_GLOW) LAMP_GLOW.material.opacity = smooth(0.35, 0.9, NIGHT);
-  for (const { m, k } of NIGHT_MATS) {m.emissiveIntensity = NIGHT * k;if(m.userData.nightMap){const map=NIGHT>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
+  for (const { m, k } of NIGHT_MATS) {m.emissiveIntensity = (m.userData.facade ? smooth(0.02, 0.45, NIGHT) : NIGHT) * k;if(m.userData.nightMap){const map=NIGHT>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
   if (waterObj) {
     waterObj.material.uniforms.sunDirection.value.copy(SUN.y > 0 ? SUN : new THREE.Vector3(0.3, 0.4, 0.2).normalize());
     waterObj.material.uniforms.sunColor.value.copy(sunLight.color).multiplyScalar(day * 0.8 * S.sunK + 0.04);
@@ -4496,7 +4606,7 @@ function applyTime() {
 }
 let envSeason = '';
 function tuneEnv() {
-  const shiny = new Set([MAT.glassClear, MAT.glassRoof, MAT.solar, MAT.metal, MAT.gold, MAT.greenhouse, MAT.poolWater]);
+  const shiny = new Set([MAT.glassClear, MAT.glassRoof, MAT.solar, MAT.gold, MAT.greenhouse, MAT.poolWater]);
   for (const m of [...SHADED.map((k) => MAT[k]), QUALITY === 'low' && waterSimple.material]) if (m && !m.userData.seasonPatched) footShade(m);
   scene.traverse((o) => {
     if (!o.material) return;
@@ -6768,7 +6878,7 @@ function tourStops() {
     S('镜湖', '进门第一眼看到的湖。西岸是行政楼与会议中心，湖心三座小岛，岸边垂柳与樱花。', [-470, 48, 210], [-300, 4, 20]),
     S('中心广场与图书馆', '图书馆主楼 7 层，楼顶立着“中国药科大学”红字；柱廊裙房前是宽阔台阶，西侧是药学博物馆的深灰石墙。', lib ? [lib.front.x * 0.4 + lib.c[0] * 0.6 - 25, 14, lib.front.z * 0.4 + lib.c[1] * 0.6 + 55] : [-240, 12, 40], lib ? [lib.c[0], 16, lib.c[1]] : [-160, 14, -60]),
     S('教学楼 A–E', '求知、求实、求真、求新、求同五栋教学楼沿镜湖东侧一字排开，塔楼高出屋面。', [-330, 95, 300], [-110, 10, 70]),
-    S('校内河道', '河道两岸是学院科研楼群，楼梯间塔楼顶着白色玻璃“灯笼”，白色步行桥跨河而过。', [10, 22, 170], [120, 8, -110]),
+    S('校内河道', '河道两岸是深灰面砖的学院科研楼群，白色步行桥跨河而过。', [10, 22, 170], [120, 8, -110]),
     S('明湖', '带状湖泊自西北向东南蜿蜒，湖心有岛，北岸蓝色健身步道。', [80, 80, -170], [-120, 0, -360]),
     S('兴药楼（新大楼）', '两个“A”形翼楼在西侧交汇，中庭分别覆盖玻璃天窗与光伏板；东侧三条白色弧形楼面向明湖与卵石纹广场。', [110, 150, -520], [-145, 0, -585]),
     ...(coasterOpen() ? [coasterStop(S)] : []),

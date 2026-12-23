@@ -21,7 +21,7 @@ const OUTLINES = {
 // 综合研发楼: a long west bar, a lower dark block at its east end and two wings round a small court.
 const RD_PARTS = [[box(36, 141, -256.5, -237), 6], [box(141, 147, -256.5, -211), 5], [box(147, 187, -251, -236), 5], [box(147, 187, -219, -211), 4], [box(175, 187, -236, -219), 4]];
 function raiseResearch(K, b) {
-  RD_PARTS.forEach(([p, fl], i) => K.block(b, { p, h: fl * 4, name: '', cls: { fl, towers: i ? 0 : 1, roof: i === 2 ? 'roof:dark' : 'roof:light', st: 'lab' } }));
+  RD_PARTS.forEach(([p, fl], i) => K.block(b, { p, h: fl * 4, name: '', cls: { fl, roof: i === 2 ? 'roof:dark' : 'roof:light', st: 'lab' } }));
   K.addCap('garden', K.insetPoly(box(147, 175, -236, -219), 0.6), 0.03);
   b.h = 24;
 }
@@ -29,7 +29,7 @@ function raiseResearch(K, b) {
 const EC_SLAB = [[-442, -79], [-351, -79], [-351, -69], [-442, -69]], EC_FRONT = box(-441, -353, -69, -60.5);
 const EC_HALL = [[-424, -60.5], [-421, -54], [-414, -49.5], [-402, -48], [-385, -51], [-368, -56.5], [-361, -60.5]];
 function raiseEconomics(K, b) {
-  K.block(b, { p: EC_SLAB, name: '', cls: { towers: 1, roof: 'roof:dark' } });
+  K.block(b, { p: EC_SLAB, name: '', cls: { roof: 'roof:dark' } });
   for (const [p, h] of [[EC_FRONT, 8], [EC_HALL, 4.6]]) { K.addWalls('f:lab', p, 0, h); K.addWalls('plinth', p, 0, 0.5); K.addCap('roof:mid', p, h); K.addParapet('trim:white', p, h, 0.4, 0.3); }
   for (let x = -439.5; x < -354; x += 2.4) K.addBox('trim:white', x, 8.9, -64.8, 0.5, 8.9, 0.3);
   for (const z of [-68.4, -61]) K.addBox('trim:white', -397, 8.55, z, 87, 0.3, 0.35);

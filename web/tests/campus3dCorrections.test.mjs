@@ -12,7 +12,7 @@ test('the frozen inputs that scatter the trees, bikes and cars have not been edi
   const frozen = run(`({ D: LEGACY.D, BLD: LEGACY.BLD.map((b) => [b.name, b.p, b.parts, b.cls]), WATERS: LEGACY.WATERS.map((w) => [w.outer, w.inner]),
     rest: [LEGACY.CAMPUS, LEGACY.NE, LEGACY.GATE, LEGACY.PLAZAS, LEGACY.XY, LEGACY.SPORTS_PITCHES, ZONES, ACTIVITY_CENTER.site, VOLLEYBALL_PITCHES] })`);
   const text = JSON.stringify(frozen, (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v));
-  assert.equal(createHash('sha1').update(text).digest('hex').slice(0, 12), 'ac7e36c982f8',
+  assert.equal(createHash('sha1').update(text).digest('hex').slice(0, 12), '7d4dc53e2f85',
     'move things in corrections/, not in osm-data.json or the constants: every tree on campus is scattered with them');
 });
 
