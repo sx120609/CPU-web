@@ -11,7 +11,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { NATATORIUM, DORM_LETTER, DORM_GROUP_INFO, dormSummary, buildingListMeta, buildingFacts, geometrySource } from './placeMetadata.js';
 import { ACTIVITY_CENTER, GRADUATE_PHASE_FIVE } from './constructionSites.js';
 import { RESEARCH_CENTERS, RESEARCH_INFO, CHEMISTRY_COURT, CHEMISTRY_ROOF, RESEARCH_TEMPORARY_FOOTPRINT, researchBuildings, researchGroundTrace, correctResearchRoads } from './researchCenters.js';
-import { PEDESTRIAN_RADIUS, PEDESTRIAN_WANDER, pointSegmentDistance, segmentDistance, clearRouteSpans } from './pedestrianRoutes.js';
+import { PEDESTRIAN_RADIUS, PEDESTRIAN_WANDER, pointSegmentDistance, segmentsWithin, clearRouteSpans } from './pedestrianRoutes.js';
 import { GRADUATE_RESIDENCE, graduateVolumes } from './graduateResidences.js';
 import { sportsPitches, courtFrame, sportsPlaces, SPORTS_SOURCE } from './sportsGrounds.js';
 import { STADIUM_STAND, stadiumStandLayout } from './stadiumStand.js';
@@ -99,7 +99,13 @@ function pCentroid(p) {
   if (Math.abs(a) < 1e-6) { let x = 0, z = 0; p.forEach((q) => { x += q[0]; z += q[1]; }); return [x / p.length, z / p.length]; }
   return [cx / (3 * a), cz / (3 * a)];
 }
+const RING_BOX = new WeakMap();
 function pip(x, z, p) {
+  if (p.length > 9) { // long outlines: most points asked about are nowhere near them
+    let b = RING_BOX.get(p);
+    if (!b || b[4] !== p.length) RING_BOX.set(p, b = [...pBox(p), p.length]);
+    if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) return false;
+  }
   let ins = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const xi = p[i][0], zi = p[i][1], xj = p[j][0], zj = p[j][1];
@@ -915,10 +921,14 @@ function wall(g, col, tile, n = 1800) {
 }
 function heightToNormal(hc, k) {
   const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data, oc = mkCanvas(w, h), og = oc.getContext('2d'), out = og.createImageData(w, h), d = out.data;
-  const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const nx = -(H(x + 1, y) - H(x - 1, y)) * k, ny = (H(x, y + 1) - H(x, y - 1)) * k, l = Math.hypot(nx, ny, 1), i = (y * w + x) * 4;
-    d[i] = (nx / l * 0.5 + 0.5) * 255; d[i + 1] = (ny / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  const f = k / 255;
+  for (let y = 0; y < h; y++) {
+    const row = y * w, up = (y ? y - 1 : h - 1) * w, down = (y < h - 1 ? y + 1 : 0) * w;
+    for (let x = 0; x < w; x++) {
+      const i = (row + x) * 4, nx = (src[(row + (x ? x - 1 : w - 1)) * 4] - src[(row + (x < w - 1 ? x + 1 : 0)) * 4]) * f, ny = (src[(down + x) * 4] - src[(up + x) * 4]) * f;
+      const l = 127.5 / Math.sqrt(nx * nx + ny * ny + 1);
+      d[i] = nx * l + 127.5; d[i + 1] = ny * l + 127.5; d[i + 2] = l + 127.5; d[i + 3] = 255;
+    }
   }
   og.putImageData(out, 0, 0); return oc;
 }
@@ -983,7 +993,7 @@ function drawFacade(name, cx) {
 }
 const MAT = {};
 function facadeMat(name) {
-  const low = QUALITY === 'low', S2 = low ? 1 : 2, c = mkCanvas(512 * S2, 256 * S2), m = mkCanvas(512, 256), e = mkCanvas(512, 256), hc = low ? mkCanvas(1, 1) : mkCanvas(512, 256);
+  const low = QUALITY === 'low', S2 = low ? 1 : 2, c = mkCanvas(512 * S2, 256 * S2), m = mkCanvas(512, 256), e = mkCanvas(512, 256), hc = low ? mkCanvas(1, 1) : cpuCanvas(512, 256);
   const cx = { g: c.getContext('2d'), m: m.getContext('2d'), e: e.getContext('2d'), hh: hc.getContext('2d') };
   cx.g.scale(S2,S2);
   cx.m.fillStyle = 'rgb(0,225,0)'; cx.m.fillRect(0, 0, 512, 256);
@@ -1676,8 +1686,9 @@ function* paintGround() {
     const bw = Math.round(s * 120);
     // The fade is so soft that an eighth of the size will do; the wide blur is slow at full size.
     const k = 8, bs = bw / k, msk = cpuCanvas(Math.ceil(W / k), Math.ceil(H / k)), xg = msk.getContext('2d'); xg.filter = `blur(${Math.round(bs / 2.5)}px)`; xg.fillStyle = '#fff'; xg.fillRect(bs * 0.9, bs * 0.9, W / k - bs * 1.8, H / k - bs * 1.8);
+    const far = Math.round(bw * 2.2); g.save(); g.beginPath(); g.rect(0, 0, W, H); g.rect(far, far, W - 2 * far, H - 2 * far); g.clip('evenodd'); // further in nothing changes
     g.globalCompositeOperation = 'destination-in'; g.drawImage(msk, 0, 0, W, H);
-    g.globalCompositeOperation = 'destination-over'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
+    g.globalCompositeOperation = 'destination-over'; g.drawImage(OUTER.canvas, (REG.x0 - OREG.x0) * OUTER.s, (REG.z0 - OREG.z0) * OUTER.s, REGW * OUTER.s, REGH * OUTER.s, 0, 0, W, H); g.restore(); }
   dry(); GROUND = { canvas: cv, s, W, H };
 }
 
@@ -2887,7 +2898,8 @@ function placeOuterTrees() {
 }
 function placeNorthTrees(){
   const rn=mulberry(8137),nearRoads=D.r.concat(O.roads).filter(r=>r.p.some(p=>p[0]>-250&&p[0]<1150&&p[1]<-450&&p[1]>-1300));
-  const roadFree=(x,z)=>!nearRoads.some(r=>r.p.slice(1).some((b,i)=>{const a=r.p[i],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<(r.t==='motorway'?18:r.t==='secondary'?12:6);}));
+  const pieces=nearRoads.flatMap(r=>r.p.slice(1).map((b,i)=>[...r.p[i],b[0]-r.p[i][0],b[1]-r.p[i][1],(r.t==='motorway'?18:r.t==='secondary'?12:6)**2]));
+  const roadFree=(x,z)=>!pieces.some(([ax,az,dx,dz,lim])=>{const t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1),0,1),ex=x-ax-dx*t,ez=z-az-dz*t;return ex*ex+ez*ez<lim;});
   for(const patch of NE.patches.concat(NE.reserves.map(p=>({p,kind:'wood',fill:true})))){
     const ob=obb(patch.p),spacing=patch.kind==='wood'?9:patch.kind==='nursery'?8:28;
     for(let u=-ob.L/2;u<ob.L/2;u+=spacing)for(let v=-ob.W/2;v<ob.W/2;v+=patch.kind==='nursery'?11:spacing){
@@ -3030,7 +3042,7 @@ function placeTrees() {
   for (let b = -18; b > -76; b -= 5) for (const a of [-12.5, 11.5]) { const [x, z] = gateP(a, b); addTree('ginkgo', x, z, 0.85); }
 }
 function leafAtlas(kind) {
-  const c = mkCanvas(512, 512), g = c.getContext('2d'), rn = mulberry(kind.length * 977 + 3);
+  const c = cpuCanvas(512, 512), g = c.getContext('2d'), rn = mulberry(kind.length * 977 + 3);
   const R = (a, b) => a + (b - a) * rn();
   const gray = (lo, hi) => { const v = Math.floor(R(lo, hi)); return `rgb(${v},${v},${v})`; };
   for (let qd = 0; qd < 4; qd++) {
@@ -3212,7 +3224,7 @@ function leafMaterial(tex) {
 const CROWN_ATLAS = {};
 function crownAtlas(kind) {
   if (CROWN_ATLAS[kind]) return CROWN_ATLAS[kind];
-  const cv=mkCanvas(512,256),g=cv.getContext('2d'),rn=mulberry(kind.length*613+27);
+  const cv=cpuCanvas(512,256),g=cv.getContext('2d'),rn=mulberry(kind.length*613+27);
   // Left half: the crown from the side. Right half: the same crown from above, a ragged round top with tufts of leaves.
   for(let i=0;i<1800;i++){
     let x,y; do{x=rn()*2-1;y=rn()*2-1;}while(x*x+y*y>0.92);
@@ -3229,7 +3241,7 @@ function crownAtlas(kind) {
       g.beginPath();g.ellipse(tx+lx*tr,ty+ly*tr,r,r*.7,rn()*Math.PI,0,Math.PI*2);g.fill();
     }
   }
-  const alpha=mkCanvas(512,256),ag=alpha.getContext('2d');ag.drawImage(cv,0,0);
+  const alpha=cpuCanvas(512,256),ag=alpha.getContext('2d');ag.drawImage(cv,0,0);
   const pixels=ag.getImageData(0,0,512,256);for(let i=0;i<pixels.data.length;i+=4){const a=pixels.data[i+3];pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=a;pixels.data[i+3]=255;}ag.putImageData(pixels,0,0);
   return CROWN_ATLAS[kind]={map:canvasTex(cv,true,false),alpha:canvasTex(alpha,false,false)};
 }
@@ -3336,7 +3348,7 @@ function settleTrees() {
   // trees that belong to a building (library planters, teaching courts) follow it
   const own = (w) => w.LIB_TREES.map(([x, z]) => ['camphor', x, z, 0.62]).concat(w.TEACH_TREES), was = new Set(own(LEGACY).map(key)), now = own({ LIB_TREES, TEACH_TREES }), is = new Set(now.map(key));
   const gone = new Set(own(LEGACY).filter((q) => !is.has(key(q))).map((q) => q[1] + ',' + q[2])), court = new Set(now.map((q) => q[1] + ',' + q[2]));
-  const known = new Set(LEGACY.NO_TREE.map(String)), yards = NO_TREE.filter((q) => !known.has(String(q))), inYard = (x, z) => yards.some((q) => pip(x, z, q));
+  const known = new Set(LEGACY.NO_TREE.map(String)), yards = NO_TREE.filter((q) => !known.has(String(q))), inYard = (x, z) => yards.some((q) => { const b = boxOf(q); return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pip(x, z, q); });
   TREES = planted.filter((t) => { const at = t.x + ',' + t.z; return court.has(at) || (!gone.has(at) && !inYard(t.x, t.z) && CORR.keepsTree(t)); });
   for (const q of now) if (!was.has(key(q))) { const rn = mulberry(seedOf(key(q))); put({ type: q[0], x: q[1], z: q[2], s: q[3] * (0.85 + rn() * 0.25), r: rn(), rot: rn() * 6.28, v: Math.floor(rn() * 3) }); }
   const solid = (x, z) => inWater(x, z) || BLD.some((b) => x > b.bb[0] && x < b.bb[2] && z > b.bb[1] && z < b.bb[3] && solidFootprints(b).some((p) => pip(x, z, p)));
@@ -3525,19 +3537,31 @@ function coverGrass() {
     }
   }
 }
+// 1: the ground picture is green here, 2: it is asphalt. Read in blocks, and only those somebody asks about.
+function groundLook() {
+  const { n, W, H } = TUFTS, B = 128, bw = Math.ceil(W / B), blocks = [], c = cpuCanvas(B, B), g = c.getContext('2d'), size = GROUND.canvas.width / W;
+  const read = (bi, bj) => {
+    g.clearRect(0, 0, B, B); g.drawImage(GROUND.canvas, bi * B * size, bj * B * size, B * size, B * size, 0, 0, B, B);
+    const d = g.getImageData(0, 0, B, B).data, a = new Uint8Array(B * B);
+    for (let o = 0, q = 0; o < d.length; o += 4, q++) a[q] = d[o + 1] > d[o] * 1.1 && d[o + 1] > d[o + 2] * 1.2 ? 1 : d[o + 1] < 124 && Math.abs(d[o] - d[o + 2]) < 16 ? 2 : 0;
+    return a;
+  };
+  return (x, z) => {
+    const i = Math.floor((x - REG.x0) * n), j = Math.floor((z - REG.z0) * n); if (i < 0 || j < 0 || i >= W || j >= H) return 0;
+    const bi = i / B | 0, bj = j / B | 0; return (blocks[bj * bw + bi] ||= read(bi, bj))[(j % B) * B + i % B];
+  };
+}
 // Is the ground picture green here? Read once in strips, to spare phones a copy of the whole campus.
-function greenMask(over, tar) { // `tar`: a second answer, is it asphalt?
-  const { n, W, H } = TUFTS, m = new Uint8Array(W * H + 7 >> 3), a = tar && new Uint8Array(m.length), rows = 256, c = cpuCanvas(W, rows), g = c.getContext('2d'), size = GROUND.canvas.width / W;
+function greenMask(over) {
+  const { n, W, H } = TUFTS, m = new Uint8Array(W * H + 7 >> 3), rows = 256, c = cpuCanvas(W, rows), g = c.getContext('2d'), size = GROUND.canvas.width / W;
   for (let top = 0; top < H; top += rows) {
     const k = Math.min(rows, H - top); g.clearRect(0, 0, W, rows); g.drawImage(GROUND.canvas, 0, top * size, W * size, k * size, 0, 0, W, k); if (over) g.drawImage(over, 0, -top, W, H);
     const d = g.getImageData(0, 0, W, k).data;
     for (let o = 0, q = top * W; o < d.length; o += 4, q++) {
       if (d[o + 1] > d[o] * 1.1 && d[o + 1] > d[o + 2] * 1.2) m[q >> 3] |= 1 << (q & 7);
-      else if (a && d[o + 1] < 124 && Math.abs(d[o] - d[o + 2]) < 16) a[q >> 3] |= 1 << (q & 7);
     }
   }
-  const read = (b) => (x, z) => { const i = Math.floor((x - REG.x0) * n), j = Math.floor((z - REG.z0) * n), q = j * W + i; return i >= 0 && j >= 0 && i < W && j < H && (b[q >> 3] >> (q & 7) & 1) === 1; };
-  return a ? Object.assign(read(m), { tar: read(a) }) : read(m);
+  return (x, z) => { const i = Math.floor((x - REG.x0) * n), j = Math.floor((z - REG.z0) * n), q = j * W + i; return i >= 0 && j >= 0 && i < W && j < H && (m[q >> 3] >> (q & 7) & 1) === 1; };
 }
 function grassMaskBuild() {
   // Green rubber/acrylic paint is not vegetation. White mask pixels fail the
@@ -3655,7 +3679,7 @@ function buildCurbs() {
   const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05 && !paved.some((q) => { const b = boxOf(q.p); return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pip(x, z, q.p); });
   // A pale yard lane has an edge only where lawn begins: between paved aprons a kerb would lie loose in the middle of the yard.
   // Nor does one stand between two stretches of asphalt.
-  const green = greenMask(null, true), tar = green.tar;
+  const look = groundLook(), green = (x, z) => look(x, z) === 1, tar = (x, z) => look(x, z) === 2;
   for (const r of roads) {
     const w = roadW(r), pale = r.plain && r.col, ring = Math.hypot(r.p[0][0] - r.p.at(-1)[0], r.p[0][1] - r.p.at(-1)[1]) < 1, stone = ring ? 1.5 : 6;
     for (const side of [-1, 1]) {
@@ -3771,13 +3795,14 @@ function seatLamps(poles, placed = []) {
 function buildLamps() {
   const poles = lampPoles();
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
-  { // the picture of lamp light on the campus
+  LAMP_U.paint = () => { // the picture of lamp light on the campus, for the first dusk
+    LAMP_U.paint = null;
     const bb = pBox(CAMPUS), N = createNightLight([bb[0] - 40, bb[1] - 40, bb[2] + 40, bb[3] + 40], QUALITY === 'low' ? 0.5 : 1);
     for (const [x, z, a, h, , foot = 0] of poles) { const o = h > 5 ? 2 : 0; if (foot < 6) N.pool(x + Math.sin(a) * o, z + Math.cos(a) * o, lampPool(h)); }
     for (const [from, to, o] of [...NIGHT_PLACES, ...LIGHTS_SET]) N.spread(from, to, o);
     const t = new THREE.DataTexture(N.pixels(), N.W, N.H); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
     LAMP_U.uLampMap.value = t; LAMP_U.uLampBox.value.set(...N.box); CLEANUP.push(() => t.dispose());
-  }
+  };
   const byKind = new Map(), glow = [], tone = [];
   for (const q of poles) { const k = q[3] + (q[4] ? 'd' : ''); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(q); }
   MAT.lampPole = plainMat('#e6e8e8', { roughness: 0.5 });
@@ -3985,12 +4010,12 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
     const polygons=building.cls.special==='xueyuan'?XY_PODS.map(q=>q.p).concat(XY_LINKS):groundFootprints(building);
     for(const p of polygons){
       if(pip(...a,p)||pip(...b,p))return false;
-      for(let i=0;i<p.length;i++)if(segmentDistance(a,b,p[i],p[(i+1)%p.length])<radius)return false;
+      for(let i=0;i<p.length;i++)if(segmentsWithin(a,b,p[i],p[(i+1)%p.length],radius))return false;
     }
   }
   for(const k of pedestrianGridItems(WGRID,a,b,radius)){
     if(k>=0){const w=WSEG[k];if(w[4]>high+1.75||w[5]<=low+STEP_UP)continue;
-      if(segmentDistance(a,b,[w[0],w[1]],[w[2],w[3]])<radius)return false;
+      if(segmentsWithin(a,b,[w[0],w[1]],[w[2],w[3]],radius))return false;
     }else{const c=WCYL[~k];if(c[3]>high+1.75||c[4]<=low+STEP_UP)continue;
       if(pointSegmentDistance([c[0],c[1]],a,b)<c[2]+radius)return false;
     }
@@ -4003,12 +4028,12 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
   for(const k of pedestrianGridItems(PGRID,a,b,radius)){
     const prop=PROPS[k];if(!prop.inst||prop.bikeIndex!=null||prop.top<=low+STEP_UP||(prop.base??0)>high+1.75)continue;
     if(pip(...a,prop.p)||pip(...b,prop.p))return false;
-    for(let i=0;i<prop.p.length;i++)if(segmentDistance(a,b,prop.p[i],prop.p[(i+1)%prop.p.length])<radius)return false;
+    for(let i=0;i<prop.p.length;i++)if(segmentsWithin(a,b,prop.p[i],prop.p[(i+1)%prop.p.length],radius))return false;
   }
   if(includeParked)for(const vehicle of pedestrianParkedVehicles(a,b,radius)){
     if(vehicle.base>high+1.75||vehicle.top<=low+STEP_UP)continue;
     if(pip(...a,vehicle.p)||pip(...b,vehicle.p))return false;
-    for(let i=0;i<vehicle.p.length;i++)if(segmentDistance(a,b,vehicle.p[i],vehicle.p[(i+1)%vehicle.p.length])<radius)return false;
+    for(let i=0;i<vehicle.p.length;i++)if(segmentsWithin(a,b,vehicle.p[i],vehicle.p[(i+1)%vehicle.p.length],radius))return false;
   }
   return true;
 }
@@ -4578,6 +4603,7 @@ function applyTime() {
   stars.material.opacity = NIGHT * (season === 'winter' ? 0.25 : 0.9);
   const rooms = 1 - smooth(-2, 9, el); // people switch their lights on well before it is dark, and the street lamps go with them
   if (LAMP_GLOW) LAMP_GLOW.material.opacity = smooth(0.3, 1, rooms) * lerp(0.6, 1, NIGHT);
+  if (rooms > 0) LAMP_U.paint?.();
   LAMP_U.uLamps.value = LAMP_U.uLampMap.value ? rooms * 0.85 : 0;
   for (const { m, k } of NIGHT_MATS) {const on=m.userData.facade||m.userData.rooms?rooms:NIGHT;m.emissiveIntensity = on * k;if(m.userData.nightMap){const map=on>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
   if (waterObj) {
@@ -4792,7 +4818,10 @@ function buildWater() {
   for (const w of WATERS) for (const o of w.outer) {
     const ring = o.concat([o[0]]), cum = cumLen(ring), bb = pBox(o);
     for (let t = 0; t < cum[cum.length - 1]; t += 8) { const q = sampleAt(ring, cum, t); put(q.x, q.z); }
-    for (let x = bb[0]; x < bb[2]; x += 20) for (let z = bb[1]; z < bb[3]; z += 20) if (pip(x, z, o)) put(x, z);
+    for (let z = bb[1]; z < bb[3]; z += 20) { // row by row, inside between one crossing of the shore and the next
+      const at = []; ring.forEach((a, i) => { const b = ring[i - 1]; if (b && (a[1] > z) !== (b[1] > z)) at.push((b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]); });
+      at.sort((a, b) => a - b); for (let k = 0; k < at.length; k += 2) for (let x = bb[0] + Math.ceil((at[k] - bb[0]) / 20) * 20; x < at[k + 1]; x += 20) put(x, z);
+    }
   }
   for (const q of poolSpots()) put(...q);
   const boxes = [...cells.values()], view = new THREE.Frustum(), vm = new THREE.Matrix4();
@@ -5309,10 +5338,10 @@ function nearestOnPoly(x, z, q) {
   let md = Infinity, mx = 0, mz = 0;
   for (let i = 0; i < q.length; i++) {
     const a = q[i], e = q[(i + 1) % q.length], ex = e[0] - a[0], ez = e[1] - a[1];
-    const t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1), px = a[0] + ex * t, pz = a[1] + ez * t, d = Math.hypot(x - px, z - pz);
+    const t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1), px = a[0] + ex * t, pz = a[1] + ez * t, d = (x - px) * (x - px) + (z - pz) * (z - pz);
     if (d < md) { md = d; mx = px; mz = pz; }
   }
-  return [md, mx, mz];
+  return [Math.hypot(x - mx, z - mz), mx, mz];
 }
 let TGRID = null;
 // Collision radius of a tree: its trunk, or for a bush the dense middle of its crown.
@@ -6938,8 +6967,10 @@ function coasterStop(S) {
   const [x, y, z] = hi < 0 ? COASTER.labelAt : C.pos.subarray(hi * 3, hi * 3 + 3);
   return S(COASTER_INFO.name, '只存在于这个三维校园里的虚构过山车：从兴药楼东侧出发，翻过明湖上的立环，再绕遍整个校园。走到站台就能坐。', [x + 78, y + 16, z + 62], [x, y * 0.6, z]);
 }
+// The running clock stands still during the tour, in daylight; one the visitor has set by hand stays where it is.
 function startTour() {
-  TOUR = { stops: tourStops(), i: -1, t: 0, phase: 'move' };
+  TOUR = { stops: tourStops(), i: -1, t: 0, phase: 'move', hour };
+  if (autoTime && (hour < 8 || hour > 16.5)) { hour = 10.5; $('#time').value = hour; applyTime(); }
   $('#tourDots').replaceChildren(...TOUR.stops.map(() => elt('i')));
   nextStop(); $('#tourcap').hidden = false;
 }
@@ -6951,7 +6982,7 @@ function nextStop() {
   flyTo(s.cam, s.tgt, TOUR.i === 0 ? 2.5 : 5.5, () => { TOUR.phase = 'dwell'; TOUR.t = 0; });
   TOUR.phase = 'move';
 }
-function stopTour() { TOUR = null; tween = null; $('#tourcap').hidden = true; }
+function stopTour() { if (TOUR && autoTime && hour !== TOUR.hour) { hour = TOUR.hour; $('#time').value = hour; applyTime(); } TOUR = null; tween = null; $('#tourcap').hidden = true; }
 
 function setMode(m, at) {
   if (m === mode && m !== 'tour') return;
@@ -6959,6 +6990,7 @@ function setMode(m, at) {
   ['orbit', 'walk', 'tour'].forEach((k) => $('#m-' + k).setAttribute('aria-pressed', String(k === m)));
   $('#walkBtn').setAttribute('aria-pressed', String(m === 'walk'));
   if (prev === 'tour' && m !== 'tour') stopTour();
+  if ((m === 'tour' || (m === 'walk' && TOUCH)) && !$('#info').hidden) $('#infoClose').click(); // the card would cover the caption, or the stick
   if (m === 'walk') {
     tween = null; controls.enabled = false;
     if (MEAS.on) measureSet(false);
@@ -7140,7 +7172,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 $('#m-orbit').addEventListener('click', () => setMode('orbit'));
 $('#m-walk').addEventListener('click', () => setMode('walk'));
 $('#walkBtn').addEventListener('click', () => setMode(mode === 'walk' ? 'orbit' : 'walk'));
-$('#infoWalk').addEventListener('click', () => { if (!selected) return; if (mode === 'walk') walkToPlace(selected); else { const f = placeFront(selected); setMode('walk', f); } });
+$('#infoWalk').addEventListener('click', () => { if (!selected) return; if (mode === 'walk') { walkToPlace(selected); if (TOUCH) $('#infoClose').click(); } else { const f = placeFront(selected); setMode('walk', f); } });
 $('#m-tour').addEventListener('click', () => { if (mode === 'tour') { setMode('orbit'); return; } setMode('orbit'); setMode('tour'); });
 function rotateTip() {
   const tip = $('#rotateTip'), portrait = matchMedia('(orientation: portrait)');
@@ -7290,7 +7322,7 @@ function loop(now) {
   const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now; frameN++;
   if (frameN > 180 && rdt < 0.5) trackPerf(rdt);
   uTime.value += dt;
-  if (autoTime && !timeScrub) {
+  if (autoTime && !timeScrub && mode !== 'tour') {
     hour += dt * (hour >= 19.5 || hour < 6.2 ? 1 / 4 : 1 / 12); if (hour > 22.5) hour = 5;
     if (now - timeApplyAt > 120) { timeApplyAt = now; $('#time').value = hour; applyTime(); }
   }

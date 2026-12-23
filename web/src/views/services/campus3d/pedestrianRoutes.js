@@ -18,6 +18,11 @@ export function segmentDistance(a,b,c,d) {
   return Math.min(pointSegmentDistance(a,c,d),pointSegmentDistance(b,c,d),pointSegmentDistance(c,a,b),pointSegmentDistance(d,a,b));
 }
 
+// segmentDistance(...) < r, with a look at the boxes first: nearly every pair is far apart.
+export const segmentsWithin=(a,b,c,d,r)=>
+  !(Math.min(c[0],d[0])-Math.max(a[0],b[0])>=r||Math.min(a[0],b[0])-Math.max(c[0],d[0])>=r||Math.min(c[1],d[1])-Math.max(a[1],b[1])>=r||Math.min(a[1],b[1])-Math.max(c[1],d[1])>=r)
+  &&segmentDistance(a,b,c,d)<r;
+
 // Preserve mapped lines and split at obstructions. No route jumps across a
 // blocked interval, and no road/building coordinates are moved to make it pass.
 export function clearRouteSpans(route, segmentClear, cumLen, sampleAt) {

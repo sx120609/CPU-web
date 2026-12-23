@@ -35,7 +35,7 @@ export function createNightLight(box, px) {
   return {
     W, H, spread, pool: (x, z, o) => spread([x, z], [x, z], o),
     // eight bits a channel; warm and blue-white light share the brightness left to them where many pools meet
-    pixels() { const P = new Uint8Array(A.length); for (let i = 0; i < A.length; i++) P[i] = Math.round(255 * Math.sqrt(Math.min(1, i % 4 === 2 ? A[i] : 1 - Math.exp(-1.15 * A[i])))); return P; },
+    pixels() { const P = new Uint8Array(A.length); for (let i = 0; i < A.length; i++) if (A[i]) P[i] = Math.round(255 * Math.sqrt(Math.min(1, i % 4 === 2 ? A[i] : 1 - Math.exp(-1.15 * A[i])))); return P; },
     box: [x0, z0, px / W, px / H],
   };
 }

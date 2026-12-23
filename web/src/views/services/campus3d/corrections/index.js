@@ -161,7 +161,7 @@ export function applyCorrections(D, tools, zones = ZONES) {
   const changed = () => {
     if (grid) return grid;
     grid = new tools.Grid(20); const items = grid.items = [];
-    const put = (q, bb, pad) => { grid.add(items.length, [bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad]); items.push({ ...q, bb }); };
+    const put = (q, bb, pad) => { grid.add(items.length, [bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad]); items.push({ ...q, bb, seg: q.a && [...q.a, ...q.b] }); };
     const area = (p, pad, holes = []) => put({ p, pad, holes }, pBox(p), pad), line = (p, half) => { for (let i = 0; i < p.length - 1; i++) put({ a: p[i], b: p[i + 1], half }, pBox([p[i], p[i + 1]]), half); };
     const fresh = (now, was) => { const old = new Set(was); return now.filter((q) => !old.has(q) && !q.like); };
     for (const w of fresh(world.WATERS, legacy.WATERS)) for (const o of w.outer) area(o, 1, w.inner);
@@ -177,8 +177,8 @@ export function applyCorrections(D, tools, zones = ZONES) {
   };
   const taken = (x, z) => { const G = changed(); return G.items.length > 0 && G.at(x, z).some((i) => {
     const q = G.items[i];
-    if (q.a) return tools.segDist(x, z, [...q.a, ...q.b]) < q.half;
-    if (x < q.bb[0] - q.pad || x > q.bb[2] + q.pad || z < q.bb[1] - q.pad || z > q.bb[3] + q.pad) return false;
+    const m = q.half || q.pad; if (x < q.bb[0] - m || x > q.bb[2] + m || z < q.bb[1] - m || z > q.bb[3] + m) return false;
+    if (q.seg) return tools.segDist(x, z, q.seg) < q.half;
     if (pip(x, z, q.p) && !q.holes.some((h) => pip(x, z, h))) return true;
     return tools.nearestOnPoly(x, z, q.p)[0] < q.pad;
   }); };

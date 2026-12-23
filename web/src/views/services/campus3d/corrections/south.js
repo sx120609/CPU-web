@@ -17,7 +17,8 @@ const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const RW = { unclassified: 7, residential: 6, service: 4.5, tertiary: 9, secondary: 10 };
 let MAP = null;
 function kerb(K, line, { h = 0.13, w = 0.16, key = 'curb', piece = 4 } = {}) {
-  const cum = K.cumLen(line), L = cum[cum.length - 1], roads = MAP.r.filter((r) => !r.bare);
+  const xs = line.map((q) => q[0]), zs = line.map((q) => q[1]), x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, z0 = Math.min(...zs) - 12, z1 = Math.max(...zs) + 12;
+  const cum = K.cumLen(line), L = cum[cum.length - 1], roads = MAP.r.filter((r) => !r.bare && r.p.some((a, i) => i && Math.min(a[0], r.p[i - 1][0]) < x1 && Math.max(a[0], r.p[i - 1][0]) > x0 && Math.min(a[1], r.p[i - 1][1]) < z1 && Math.max(a[1], r.p[i - 1][1]) > z0));
   const open = (q) => !K.inWater(q.x, q.z) && !roads.some((r) => { const half = (r.wide || r.w || RW[r.t] || 5) / 2 + 0.3; return r.p.some((a, i) => i && near(q, r.p[i - 1], a, half)); });
   let run = null;
   const flush = (end) => {
@@ -100,8 +101,10 @@ function paintMeadow(g, P) {
   P.fillPoly(g, MEADOW, '#8b9157'); g.fillStyle = P.grass; g.fill();
   g.save(); g.beginPath(); P.tracePoly(g, MEADOW); g.clip();
   // Uneven regrowth: soft greener and barer patches, always the same.
-  let s = 7; const rn = () => (s = (s * 16807) % 2147483647) / 2147483647; g.filter = 'blur(5px)';
-  for (let i = 0; i < 170; i++) { g.fillStyle = i % 3 ? 'rgba(112,142,74,.55)' : 'rgba(146,130,94,.5)'; g.beginPath(); g.ellipse(-255 + rn() * 140, 266 + rn() * 90, 4 + rn() * 11, 2 + rn() * 5, 0.35, 0, 7); g.fill(); }
+  let s = 7; const rn = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // (a soft edge by gradient: a blur filter would work through the picture 170 times)
+  const soft = ['112,142,74,.55', '146,130,94,.5'].map((c) => { const f = g.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0.4, `rgba(${c})`); f.addColorStop(1, `rgba(${c.replace(/[.\d]+$/, '0')})`); return f; });
+  for (let i = 0; i < 170; i++) { g.save(); g.translate(-255 + rn() * 140, 266 + rn() * 90); g.rotate(0.35); g.scale(6 + rn() * 11, 4 + rn() * 5); g.fillStyle = soft[i % 3 ? 0 : 1]; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }
   g.restore();
 }
 // Reed clumps: five blades each, one buffer for all of them.
