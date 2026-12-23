@@ -1,6 +1,7 @@
 // The botanical garden on both sides of 药苑路, its greenhouse and plots, 樱花苑 and the small plaza on the river.
 // Ground plan from the 2026-12 satellite tiles; what grows on a plot and all heights are assumptions.
 import { smoothLine, soilMat } from './northSites.js';
+import { hedge } from './square.js';
 import { pale, wineLeaves, yellowLeaves } from './facades-north.js';
 
 const ARM = [[299, -790.6], [295.5, -798], [297, -808], [307, -820], [320, -833], [331, -844], [338, -843], [332, -829], [326, -812], [316, -802], [307, -790]];
@@ -102,7 +103,7 @@ function ringGarden(K) {
   const s = K.low ? 12 : 22, r = K.low ? 3 : 6;
   dome(wine, cx - 2.6, cz + 0.3, 3.5, 4, 1.25, s, r, 0.16); dome(wine, cx + 1.9, cz + 1.6, 1.1, 0.95, 0.7, 9, 3, 0.2);
   for (const [x, z, a, b] of [[-0.4, -3.4, 2.4, 1.6], [0.9, -1.4, 1.5, 1.9], [-3, -4.4, 1.8, 1.2]]) dome(yellowLeaves(K), cx + x, cz + z, a, b, 0.5, 10, 3, 0.24);
-  for (const [t, d, l, a] of HEDGES) K.addBox('garden', cx + Math.cos(t) * d, 0, cz + Math.sin(t) * d, l, 0.75, 0.62, t + Math.PI / 2 + a);
+  for (const [t, d, l, a] of HEDGES) K.addBox(hedge(K, 'green'), cx + Math.cos(t) * d, 0, cz + Math.sin(t) * d, l, 0.75, 0.62, t + Math.PI / 2 + a);
 }
 export function buildGarden(K) {
   soilMat(K); ringGarden(K);
