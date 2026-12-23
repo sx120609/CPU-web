@@ -7,13 +7,16 @@ const PANEL = 'rw:panel', TILE = [4.8, 2.4];
 export function createRibbonWall(ctx) {
   const { MAT, THREE, plainMat, mkCanvas, canvasTex, mulberry, seedOf, buf, recWall, pArea, nightMats, roomLights = (m) => m, low } = ctx;
 
+  let panelTex = null; // one picture for every colour, so that they can be drawn together
   const panelMat = (color) => {
-    const key = `${PANEL}${color}`; if (MAT[key]) return key;
+    const key = `${PANEL}${color}`; if (!MAT[key]) MAT[key] = plainMat(color, { map: panelTex ||= drawPanel(), roughness: 0.62 }); return key;
+  };
+  const drawPanel = () => {
     const s = low ? 1 : 2, c = mkCanvas(256 * s, 128 * s), g = c.getContext('2d'), rn = mulberry(seedOf('ribbon panel')); g.scale(s, s);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = 246 + rn() * 9 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i * 64, j * 32, 64, 32); }
     for (let i = 0; i < 46; i++) { g.fillStyle = `rgba(80,84,84,${rn() * 0.035})`; g.fillRect(rn() * 254, rn() * 90, 1 + rn() * 2, 10 + rn() * 34); }
     g.fillStyle = 'rgba(143,153,156,.3)'; for (let i = 0; i < 4; i++) { g.fillRect(i * 64, 0, 1, 128); g.fillRect(0, i * 32, 256, 1); }
-    MAT[key] = plainMat(color, { map: canvasTex(c), roughness: 0.62 }); return key;
+    return canvasTex(c);
   };
   // Eight bays by two storeys, `h` metres of glass high.
   const glassMat = ({ glass, mull, bw, transom, lit, blank, blankColor }, h) => {

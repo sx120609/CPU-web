@@ -71,7 +71,7 @@ const inventory={
   limitations:['Building records are preprocessing metadata; bespoke rendered heights and geometry are not measured here.','OSM snapshot date is unknown; links identify ways, not proof of current accuracy.','2025 imagery cannot prove 2026 construction or access status.','Intersection candidates are diagnostic leads, not confirmed wall collisions.'],
   buildings:named,roads,
   footpaths:model.D.pa.map((p,i)=>({key:`footpath-${i}`,name:p.n||null,vertices:p.p.length,currentAccessVerified:false})),
-  waters:model.D.w.map((w,i)=>({key:`water-${i}`,name:w.n||null,outerRings:w.o.length,innerRings:w.i.length,currentShorelineVerified:false})),
+  waters:model.D.w.map((w,i)=>({key:`water-${i}`,name:w.n||null,outerRings:w.o.length,innerRings:w.i?.length??0,currentShorelineVerified:false})),
   sports:sportsPitches(model.D.pi).map((p,i)=>({key:p.id||`sport-${i}`,name:p.n||null,type:p.s||p.k,spatialEvidence:p.spatialSource||'OSM snapshot; partial 2024/2025 imagery comparison recorded in spatial sources',currentLayoutVerified:false})),
   stadiumStand:{...STADIUM_STAND,sourceManifest:'docs/campus3d-spatial-sources.json#stadiumStand',currentDimensionsVerified:false,scope:'Projected silhouette and visible front treatment; elevations, rows and hidden structure are estimates, not measurements.'},
   graduatePhaseFive:{referenceOnly:true,fitReport:GRADUATE5_FIT_REPORT,buildingHeightAndFenceNotModeled:true},

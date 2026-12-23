@@ -25,7 +25,8 @@ vm.runInContext([
   '[ROOF, ribbonWall] = roofTools({ obb, pip, insetPoly, pArea, addWalls, addCap, addBox, addParapet, recWall, buf });',
   slice('function buildResearchCenter(', '// Main entrance on the face nearest a road.'),
   'const centers = BLD.filter(b => b.extra?.researchId);',
-  'for (const b of centers) if (b.cls.special === "researchCenter") buildResearchCenter(b);',
+  // the traced volumes only: courtyard, canopies and stacks come from corrections/research.js
+  'const correctionKit = () => null; for (const b of centers) if (b.cls.special === "researchCenter") { b.finish = null; buildResearchCenter(b); }',
 ].join('\n'),ctx);
 const model = vm.runInContext('({ centers, BLD, D, BUFS, pip, pArea, pCentroid, pBox, sampleAt, cumLen })',ctx);
 
@@ -73,8 +74,11 @@ test('the chemistry court is open to the sky in the real generated mesh', () => 
   const ray=new THREE.Raycaster(new THREE.Vector3(x,100,z),new THREE.Vector3(0,-1,0));
   meshes.forEach(m=>m.updateMatrixWorld());
   const hits=ray.intersectObjects(meshes,false);
-  assert.ok(hits.length>0);
-  assert.ok(hits[0].point.y<0.1,'a roof or floor must not fill the photographed courtyard');
+  assert.ok(hits.every(h=>h.point.y<0.1),'a roof or floor must not fill the photographed courtyard');
+  // the same ray does meet the roof of the wing beside the court (the yard itself is ground paint)
+  const [wx,wz]=model.pCentroid(research.researchGroundTrace(research.RESEARCH_CENTERS.chemistry,research.CHEMISTRY_ROOF[0]));
+  ray.set(new THREE.Vector3(wx,100,wz),new THREE.Vector3(0,-1,0));
+  assert.ok(ray.intersectObjects(meshes,false)[0]?.point.y>20);
   meshes.forEach(m=>{m.geometry.dispose();m.material.dispose();});
 });
 

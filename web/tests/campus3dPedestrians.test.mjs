@@ -34,7 +34,7 @@ test('all prepared route lanes clear the independent walking resolver, water and
       const [xx,zz]=m.walkResolve(x,z,y,.3);
       assert.ok(Math.hypot(xx-x,zz-z)<.01,`${r.id} has a drawn wall at ${s}`);
       assert.ok(!m.inWater(x,z)||m.onBridge(x,z),`${r.id} enters water`);
-      assert.ok(!m.pip(x,z,world.ctx.ACTIVITY_CENTER.site),`${r.id} enters construction parcel`);
+      assert.ok(!m.pip(x,z,world.ctx.ACTIVITY_CENTER.fence),`${r.id} enters construction parcel`);
       if(m.inWater(x,z))bridgeSamples++;
       samples++;
     }
@@ -43,13 +43,13 @@ test('all prepared route lanes clear the independent walking resolver, water and
   assert.ok(bridgeSamples>100,'bridges must retain pedestrian traffic');
 });
 
-test('spawns are outside solids and the protected canteen passage remains usable',()=>{
+test('spawns are outside solids and the passage beside the canteen remains usable',()=>{
   for(const p of m.PEOPLE.list){
     let x=p.x,z=p.z;
     if(!p.stand){const q=m.sampleAt(p.r.p,p.r.cum,p.s);x=q.x-q.dz*p.lat;z=q.z+q.dx*p.lat;}
     assert.ok(m.pedestrianSegmentClear([x,z],[x,z]));
   }
-  const passage=m.D.pa.find(p=>p.n==='二食堂东侧防护通道');
+  const passage=m.D.pa.find(p=>p.n==='二食堂东侧通道');
   assert.ok(m.pedestrianSegmentClear(passage.p[0],passage.p[1]));
 });
 

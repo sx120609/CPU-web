@@ -16,7 +16,7 @@
 //                 T.road(i, patch|null)     T.addRoad({ t: 'service', n: '', p: [[x, z], ...] })     real carriageways
 //                 T.path(i, patch|null)     T.addPath({ t: 'footway', p })                           walkers use these
 //                   optional looks for both: w (width, m), col (surface colour), plain (no centre line), bare (routing
-//                   only: no surface, kerb or marks, because the zone paints its own)
+//                   only: no surface, kerb or marks, because the zone paints its own), noLamps
 //                 T.water(i, { o: [ring], i: [island rings], n, lotus: false }|null)   T.addWater({ n, o, i })
 //                 T.green(i, patch|null)    T.addGreen({ k: 'wood|scrub|meadow|grass|park', p })     colour only, see plant
 //                 T.square / T.landuse / T.pitch (same form)   T.addSquare({ p })  T.addLanduse({ k: 'parking', p })
@@ -46,7 +46,8 @@
 //               the outline to roof over (ribbonWall.js). K.roofKit(ring, y, { type }) puts plant on a flat roof, K.roofKit.style(ring,
 //               { type, skin }) chooses both before K.block or K.addCap draws that very ring, K.roofKit.skinKey('roof:slab') is a
 //               roof surface by itself (roofKit.js). K.lamp(x, z, yaw, { h, double, y }) sets a street lamp; it leans towards +z at
-//               yaw 0.
+//               yaw 0; h 4 is a slim post with a blue-white strip, h up to 1.2 a bollard. K.bikes([[x, z, yaw], ...]) parks
+//               bicycles (about 480 triangles each), K.noBikes(ring) takes away the scattered ones in a ring.
 //               Walls, posts and tops collide by themselves. Whole buildings belong in data(): they get picking and labels.
 //   clear       Rings (or { p, only: ['camphor'] }) whose old trees go. Trees standing in changed water, roads, paths,
 //               buildings and hard ground go without being listed, as do hedges, benches, bikes and cars.

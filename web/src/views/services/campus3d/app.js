@@ -22,6 +22,7 @@ import { buildCoaster, COASTER_INFO } from './rollerCoaster.js';
 import { applyCorrections, seedOf } from './corrections/index.js';
 import { createRoofKit } from './roofKit.js';
 import { createRibbonWall } from './ribbonWall.js';
+import { mergePlain, mergeSigns } from './mergePlain.js';
 import { lampParts, lampHeads } from './streetLamps.js';
 
 export function mountCampus3D(root, opts) {
@@ -34,7 +35,7 @@ const O = JSON.parse(JSON.stringify(opts.outer));
 for (const k of ['r', 'pa', 'w', 'g', 'sq', 'lu', 'pi', 'b']) D[k].forEach((q, ix) => { q.ix = ix; });
 D.r = correctResearchRoads(D.r);
 D.r = annotateCoveredAccess(D.r);
-D.pa.push({ t: 'footway', p: ACTIVITY_CENTER.passage, n: '二食堂东侧防护通道' });
+D.pa.push({ t: 'footway', p: ACTIVITY_CENTER.passage, n: '二食堂东侧防护通道' }); // frozen: corrections/east.js names it 二食堂东侧通道
 // OSM still contains service roads from the pre-Double-A layout. The photographed
 // east forecourt is pedestrian paving; retain only its northern access segment.
 D.r = D.r.flatMap(r => {
@@ -520,26 +521,26 @@ const INFO = {
   ...RESEARCH_INFO,
   [GRADUATE_RESIDENCE.name]: {d:'文正苑 H6、H7 组团。卫星影像可辨认两栋主体及较低的连接体，与校方研究生公寓四期交付照片的高低关系相符。尚未确认南北单栋与楼号的对应。',s:'体量关系：2024-01-12影像及2024-08校方实景照片。两栋主体按卫星影像中的屋顶画成直板楼；主体层数、高度、连接体的进深与高度均为模型估算，屋顶侧向偏移未作为基底坐标。核对：2026-12-23。',links:GRADUATE_RESIDENCE.sources,nameConfirmed:true},
   '安评中心': {d:'新药安全评价研究中心。建筑中央是一段上方有遮盖的通道，结构依据公开地图标注。通道尺寸与当前通行条件未实测。',s:'结构依据：OSM way 970880295，covered=yes（2021-08-06版本，2026-10-23核对）。模型净空和宽度为估算，不是现场限高或通行许可。',links:[{title:'OSM：安评中心有顶通道',url:SAFETY_CENTER_PASSAGE.source},{title:'新药安全评价研究中心',url:'https://apzx.cpu.edu.cn/'}]},
-  '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。二食堂东侧设有施工防护通道，公告预计留置至 2027 年 3 月。场景按这些资料显示施工围挡、结构楼板和防护通道；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡范围按附图对齐周边道路；结构轮廓、层高和通道尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
+  '大学生活动中心': { d: '科学艺术中心，位于二食堂东侧。基建后勤处将其列为在建工程；2026 年 9 月 22 日通知安排三层楼面混凝土浇筑。围挡与二食堂之间留有通道，公告预计保留至 2027 年 3 月。场景按这些资料和 2026 年 7 月的航拍附图显示围挡、结构楼板和临时板房；施工进度与通行以现场指引为准。', s: '基建后勤处在建项目清单、施工区域附图与施工通知；核对日期：2026-10-23。围挡范围按附图与卫星影像近似；结构轮廓、层高、脚手架和塔吊尺寸为示意，不能作为竣工外观或当前测量值。', links: ACTIVITY_CENTER.sources },
   [GRADUATE_PHASE_FIVE.name]: { d: GRADUATE_PHASE_FIVE.description, s: '施工通知附图与 OSM 步道交点配准。独立步道检查差约 2–4 米，北侧道路检查差约 13 米；围挡位置改用卫星影像测量（2026-12，误差约 1.5 米）。通知资料核对：2026-10-23。', links: GRADUATE_PHASE_FIVE.sources },
   '图书馆': { d: '江宁校区的中心建筑，正对中心广场与镜湖。主楼地上 7 层，前部为两层白色柱廊裙房与宽阔台阶，立面为灰色石材配白色边框与横向带窗，屋顶中部有深色采光天窗。江宁校区馆面积约 2.3 万平方米，二层设借阅室与学术报告厅。', s: '层数：OpenStreetMap；面积与楼层功能：百度百科“中国药科大学图书馆”；立面：公开照片；轮廓与屋顶：卫星影像（2026-12），高度为估算' },
   '药学博物馆': { d: '紧邻图书馆西侧的三层展馆，一面深灰石墙竖向镌刻馆名，主体为玻璃幕墙与悬挑灰色框架。馆内陈列药材标本、制药器具与药学史料。', s: '层数：OpenStreetMap；外观：百度百科配图；轮廓：卫星影像（2026-12），高度为估算' },
-  '行政楼': { d: '位于正门内西侧，镜湖西岸。深炭灰墙板、端墙和檐口配蓝色窗带，南侧连接大礼堂与学术报告厅。', s: '位置：OpenStreetMap；屋面轮廓：卫星影像量测（2026-12）；外观：校园航拍与公开实景照片' },
-  '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。中部高起的方形浅色体量是大礼堂观众厅；西南两层楼沿一道大弧线展开，底层退进为玻璃，上方挑出白色檐口；东侧朝广场是一排锯齿形玻璃门厅，东南角伸出三角形入口雨棚。体量与位置按卫星影像建模。', s: '轮廓：卫星影像量测（2026-12），误差约 1.5 米；外观：校园全景照片；高度为估计' },
+  '行政楼': { d: '位于正门内西侧，镜湖西岸，高八层。北立面是一面白色方格：竖向板条和楼层板外挑约一米，窗退在格子里；两端是深灰墙面，北缘的板条伸出屋顶。南侧经玻璃中庭与大礼堂、会议中心相连。', s: '位置与轮廓：卫星影像量测（2026-12）；北立面：校园航拍照片；南立面没有照片，按北面简化；高度为近似值' },
+  '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。整座楼以浅色石材贴面，沿一道大弧线展开，中部高起的方形体量是大礼堂观众厅。东南角是一处方形门洞，一侧为退进的玻璃厅，另一侧可以穿过，通向楼前广场；东面是带白色竖板的深色玻璃。', s: '轮廓：卫星影像量测（2026-12），误差约 1.5 米；外观：校园全景与航拍照片；西侧窗洞与高度为近似' },
   '学院实验楼': { d: '位于校园西北角，东临明湖，北依药用植物园西区，因两翼平面呈“A”形，常被称作“双 A 楼”。由美国 HDR 公司方案设计、南京大学建筑设计研究院完成施工图；建筑面积约 36991 平方米，地上 5 层、地下 1 层。东侧科研办公室呈弧形面向明湖，白色水平遮阳带与玻璃幕墙层层叠退；中庭有螺旋原木雕塑与竖琴形天窗。二期大楼于 2021 年 2 月通过竣工验收。', s: '搜狐《匠心独具｜探秘中国药科大学江宁校区学院实验楼》；学校基建处“已建项目”；外观：学校官网航拍；平面、广场与水塘：卫星影像测量（2026-12，误差约 3 米），窗格、层高与屋顶设备为近似' },
   '文德苑': {d:'文德苑（G11）位于文思苑北侧。国际教育学院的公开资料使用“G11（文德苑）”这一楼名。2026年校方电梯采购资料列为7层7站、提升高度20米；提升高度是电梯行程。从卫星影像看，南侧是一栋折角的主楼，北侧和东侧由较矮的裙楼围出内院。裙楼层数、立面颜色和窗户没有照片可依，均为近似。',s:'名称与楼号：国际教育学院公开资料（2023-06-20）；轮廓：卫星影像量测（2026-12）。研究生公寓四期与G11不是同一项目，四期交付照片不作为此楼外观依据。',links:[{title:'国际教育学院：G11（文德苑）',url:'https://gjc.cpu.edu.cn/79/59/c317a96601/page.htm'},{title:'OSM：文德苑',url:'https://www.openstreetmap.org/way/553917100'},{title:'学校2024建设检查：四期建设与G11修缮',url:'https://www.cpu.edu.cn/_t858/30/f7/c9617a209143/page.htm'},{title:'2026电梯采购资料（印刷第31页）',url:'https://cgzx.cpu.edu.cn/cms/contentwh/download.htm?attachmentid=2db5d59a73c94612be63edef668d4280'}],nameConfirmed:true},
-  '一食堂': { d: '学生第一食堂，位于学生公寓区西侧。四层，深灰面砖墙面，窗间饰白色竖向条板。', s: '名称与位置：OpenStreetMap；外观参照二食堂实景照片' },
-  '二食堂': { d: '学生第二食堂，四层，深灰面砖墙面配白色窗下板，转角立面有竖排“二食堂”字样；楼前常停满自行车。', s: '名称与位置：OpenStreetMap；外观：实景照片' },
-  '体育馆': { d: '校园南部的综合体育馆，由东西两片拱形金属屋面拼成，西侧较高、偏灰，东侧较低、偏白，端面为带菱形桁架的玻璃幕墙。馆前是铺装广场和两片草坪。', s: '屋面轮廓与场地：卫星影像量测（2026-12）；外观：实景照片；高度为估计' },
+  '一食堂': { d: '学生第一食堂，位于学生公寓区西侧，楼内西端有一个带椭圆花坛的小天井。场景按四层、深灰面砖墙面近似表示。', s: '名称与位置：OpenStreetMap；轮廓、天井与屋面：卫星影像（2026-12）；层数和外墙没有照片可依，为近似' },
+  '二食堂': { d: '学生第二食堂，位于大学生活动中心工地西侧。浅色屋面南端有一条长天窗，东侧通道上方是混凝土花架；场景按四层、深灰面砖墙面近似表示。', s: '名称与位置：OpenStreetMap；屋面与东侧：基建后勤处航拍附图（2026-07）与卫星影像；层数和外墙没有照片可依，为近似' },
+  '体育馆': { d: '校园南部的综合体育馆，由东西两片拱形金属屋面拼成，西侧较高，东侧较低，屋面有成排的竖肋。东侧底部是横向百叶，开着两个带斜面雨棚的门；北端是上浅下深的玻璃幕墙。馆前是铺装广场和两片草坪。', s: '屋面轮廓与场地：卫星影像量测（2026-12）；外观：实景照片；西侧和南侧没有照片，高度为近似值' },
   '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台，两旁依次是蓝、黄、绿三色座席，主席台顶上写着“精业济群”。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：卫星影像量测（2026-12）；看台外观：2023、2025、2026 年学校活动照片，背面没有照片，按端头样式推测。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
-  '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓按卫星影像近似重建，屋面参照开馆后的航拍照片。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
+  '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。北面和西面按学校航拍照片重建，轮廓取自卫星影像；南面和东面没有照片，为近似。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
   '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；平面与屋顶分段：2026 年 12 月核对的卫星影像，高度为估算；简介：去哪儿网游记' },
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。外墙位置与屋顶分区按2026-12卫星影像量取，误差约2–3米，高度为估算。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
   '综合研发楼': { d: '位于实训楼南侧，沿精业路布置的科研楼。西段是长条主楼，东端几段较矮的楼围出一个小内院。', s: '位置：OpenStreetMap；轮廓与屋顶：卫星影像（2026-12），各段高度为估算' },
 };
-const TEACH_DESC = '教学楼 A–E（求知、求实、求真、求新、求同）沿镜湖东侧一字排开，是公共课与考试的主要场所，也是全国硕士研究生招生考试中国药科大学考点的考场所在地。居中的求真楼面朝湖边大道，白色柱廊前立着雕像、摆着红色花箱；求实楼与求新楼的长翼在两侧夹出前院，端部楼梯塔高出屋面，三层连廊把它们和求真楼连在一起。求知、求实、求新、求同四栋中间各有一段横楼，围出前后两个内院。灰色立面、白色楼层线。';
-const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，长排窗之间是白色横带，倒映在河道中。';
-const DORM_DESC = '学生公寓按“文”字组团命名：文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑。不同组团采用米白、砖色或灰色墙面，配白色窗框和生活阳台；北部文思苑为白色与深蓝相间立面。具体层数与立面仍需逐栋核实。';
+const TEACH_DESC = '教学楼 A–E（求知、求实、求真、求新、求同）沿镜湖东侧一字排开，是公共课与考试的主要场所，也是全国硕士研究生招生考试中国药科大学考点的考场所在地。居中的求真楼面朝校内河道，白色柱廊前立着雕像，路边摆着一排红色花箱；求实楼与求新楼临河一端各有两座白顶楼梯塔，几层敞开的连廊把它们和求真楼连在一起。求知、求实、求新、求同四栋中间各有一段横楼，围出前后两个内院。外墙是灰色面砖。';
+const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，一排排深色窗之间立着白色短柱，两端山墙正中各有一道竖向窗缝。';
+const DORM_DESC = '学生公寓按“文”字组团命名：文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑。文萃、文轩、文菁、文澜是灰褐面砖配白色阳台框，文枢、文昌的山墙是陶土色面砖，文思苑为灰褐砖墙。没有拍到的立面和层数为近似。';
 
 const stage = $('#stage');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -1088,7 +1089,7 @@ function plainMat(color, o = {}) { return new THREE.MeshStandardMaterial(Object.
 // the look was tuned with the shading landing where it did. SHADED keeps exactly that, now that the keys are right.
 function baseAO(mat) { return mat; }
 const SHADED = ['trim:white', 'trim:grey', 'trim:dark', 'villaRoof', 'membrane', ...(QUALITY !== 'low' ? [] : ['equip', 'museumGlass', 'gold', 'garden',
-  'redPlant', 'adminGlass', 'white', 'dark', 'poolBlue', 'cactus', 'redcol', 'terracotta', 'solar', 'siteFence', 'poolWater', 'tile', 'bridgeRoad', 'wood', 'curb', 'paint'])];
+  'redPlant', 'white', 'dark', 'poolBlue', 'cactus', 'redcol', 'terracotta', 'solar', 'siteFence', 'poolWater', 'tile', 'bridgeRoad', 'wood', 'curb', 'paint'])];
 function footShade(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
@@ -1125,9 +1126,6 @@ function initMaterials() {
   MAT.stoneWarm = baseAO(plainMat('#e1ded5', { map: rt, roughness: 0.8 }));
   MAT.stoneFacade = baseAO(plainMat('#b7b4ae', { map: rt, roughness: 0.88 }));
   MAT.museumGlass = plainMat('#6a8990', {roughness:0.32, metalness:0.18});
-  MAT.adminPanel = baseAO(plainMat('#70757c', {map:rt,roughness:0.88}));
-  MAT.adminFrame = baseAO(plainMat('#a9adb1', {map:rt,roughness:0.85}));
-  MAT.adminGlass = plainMat('#5683ad', {roughness:0.28,metalness:0.15});
   MAT.redPlant = plainMat('#883d3c', {roughness:1});
   MAT.siteFence = plainMat('#87a0a0',{roughness:.88});
   MAT.crane = plainMat('#c4a342',{roughness:.65,metalness:.25});
@@ -1168,6 +1166,8 @@ function initMaterials() {
   NIGHT_MATS.push({ m: MAT.glassClear, k: 0.9 });
   MAT.lamp = new THREE.MeshStandardMaterial({ color: '#f4f1e6', emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4 });
   NIGHT_MATS.push({ m: MAT.lamp, k: 3.0 });
+  MAT.lampCool = new THREE.MeshStandardMaterial({ color: '#dfe8f6', emissive: 0x8fb4ff, emissiveIntensity: 0, roughness: 0.4 });
+  NIGHT_MATS.push({ m: MAT.lampCool, k: 3.4 });
   const gh = mkCanvas(64, 64), gg = gh.getContext('2d'); gg.fillStyle = 'rgba(220,236,232,.35)'; gg.fillRect(0, 0, 64, 64); gg.fillStyle = '#f4f6f4'; gg.fillRect(0, 0, 64, 3); gg.fillRect(0, 0, 3, 64); gg.fillRect(30, 0, 2, 64);
   MAT.greenhouse = new THREE.MeshStandardMaterial({ map: canvasTex(gh), transparent: true, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
 }
@@ -1255,8 +1255,9 @@ const WSEG = [], WCAPS = [], WCYL = [];
 // Run a builder for its side effects on the random stream and the planting lists only: everything it adds is taken back.
 let DRY = false;
 const LAMPS_SET = []; // street lamps placed by hand: [x, z, yaw, height, double, foot]
+const BIKES_SET = [], NO_BIKES = []; // parked bikes placed by hand: [x, z, yaw], and rings that lose the strewn ones
 function dryRun(fn) {
-  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES, LAMPS_SET, ...(ROOF ? [ROOF.LIST] : [])], sizes = lists.map((l) => l.length);
+  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES, LAMPS_SET, BIKES_SET, NO_BIKES, ...(ROOF ? [ROOF.LIST] : [])], sizes = lists.map((l) => l.length);
   const bufs = new Map(Object.entries(BUFS).map(([k, B]) => [k, [B.p.length, B.n.length, B.u.length, B.o.length]]));
   DRY = true;
   try { return fn(); } finally {
@@ -1456,17 +1457,6 @@ const gateP = (a, b) => [GATE.x + GATE.dx * a + GATE.nx * b, GATE.z + GATE.dz * 
 const gateRect = (a0, a1, b0, b1) => [gateP(a0, b0), gateP(a1, b0), gateP(a1, b1), gateP(a0, b1)];
 const gateFore = () => [gateRect(GATE.a0, GATE.a1, 3.4, 34.5)];
 let GATE_FORE = gateFore();
-function paintGate(g, paveP) {
-  fillPoly(g, gateRect(GATE.a0, GATE.a1, 7.4, 21), '#7d8082'); fillPoly(g, gateRect(GATE.a0, GATE.a1, 21, 34.5), '#606467');
-  fillPoly(g, gateRect(GATE.a0, GATE.a1, 19.6, 21), '#b9b5ab');
-  g.strokeStyle = 'rgba(238,238,232,.8)'; g.lineWidth = 0.15;
-  for (let a = 1; a <= 32; a += 2.6) { traceLine(g, [gateP(a, 13.4), gateP(a, 18.8)]); g.stroke(); }
-  traceLine(g, [gateP(1, 18.8), gateP(32.2, 18.8)]); g.stroke();
-  fillPoly(g, gateRect(GATE.a0, GATE.a1, 3.4, 7.4), '#b08f84'); g.fillStyle = paveP; g.fill();
-  g.strokeStyle = '#cfccc4'; g.lineWidth = 0.3; traceLine(g, [gateP(GATE.a0, 7.4), gateP(GATE.a1, 7.4)]); g.stroke();
-  fillPoly(g, PLAZAS.gate, '#d3cec4'); g.fillStyle = paveP; g.fill();
-  fillPoly(g, gateRect(-6, 5, -14, -78), '#c8c3b8'); fillPoly(g, gateRect(-5.4, 4.4, -14.6, -77.4), '#1f3133');
-}
 const gatePlaza = () => [gateP(-11.8, 3.4), gateP(13.5, 3.4), gateP(15.8, -13), gateP(5, -13), gateP(5, -70), gateP(8, -70), gateP(8, -86), gateP(-9, -86), gateP(-9, -70), gateP(-6, -70), gateP(-6, -13), gateP(-14.6, -13)];
 let PLAZAS = {
   gate: gatePlaza(),
@@ -1522,7 +1512,6 @@ function paintGround() {
   const correct = (at) => CORR.paint(g, at, { pave: paveP, pebble: pebP, grass: grassP, fillPoly, tracePoly, traceLine, offsetLine, circlePoly, rectPoly });
   correct('lawn');
   for (const q of D.sq) { fillPoly(g, q.p, '#c9c4b9'); g.fillStyle = paveP; g.fill(); }
-  paintGate(g, paveP);
   { const lib = BLD.find((b) => b.name === '图书馆'), sq = lib && D.sq.reduce((best, q) => { const c = pCentroid(q.p), bc = best && pCentroid(best.p); return !best || Math.hypot(c[0] - lib.c[0], c[1] - lib.c[1]) < Math.hypot(bc[0] - lib.c[0], bc[1] - lib.c[1]) ? q : best; }, null);
     if (sq) {
       const A = (a, d) => [-228.2 + 0.849 * a - 0.528 * d, -50.1 + 0.528 * a + 0.849 * d];
@@ -1604,8 +1593,6 @@ function paintGround() {
     g.strokeStyle = '#8c8877'; g.lineWidth = 2.6; g.stroke(); g.fillStyle = '#243837'; g.fill('evenodd');
   }
   for (const b of BLD) { if (b.cls.special === 'station' || b.extra?.special === 'xueyuan') continue; for (const p of groundFootprints(b)) fillPoly(g, p, '#6c6e70'); }
-  fillPoly(g, ACTIVITY_CENTER.site, '#b5a189');
-  traceLine(g, ACTIVITY_CENTER.passage); g.lineWidth = ACTIVITY_CENTER.passageWidth; g.strokeStyle = '#c9c4b9'; g.stroke();
   for (const pod of XY_PODS) fillPoly(g, pod.p, '#6c6e70');
   for (const l of XY_LINKS) fillPoly(g, l, '#6c6e70');
   for (const r of D.rl) {
@@ -1914,15 +1901,12 @@ function buildGeneric(b, idx) {
 // White ribbons over a closed ground floor (t24 and the school's photographs of March 2026). Floor count and, for the
 // clinical centre, the height are published; the split into panels and glass is read off the pictures.
 function buildResearchCenter(b) {
-  const clinical = b.extra.researchId === 'clinical', band = clinical ? 3.15 : 2.4, fh = b.cls.h ? (b.cls.h - band) / b.cls.fl : b.cls.fh, roof = fh * b.cls.fl;
-  const w = ribbonWall(b.p, 0, b.cls.fl, { closed: true, round: clinical ? 0 : 3.5, fh, sill: 1.15, head: clinical ? 0.85 : 1, band, finDrop: 0.32, ground: 'solid', panel: '#f6f6f3', bw: 1.1, transom: 0.3, mull: '#2f373c',
-    glass: clinical ? ['#2f5659', '#7fa9a8'] : ['#22364a', '#55788e'], lit: 0.34 });
+  const clinical = b.extra.researchId === 'clinical', band = clinical ? 4 : 3.6, fh = b.cls.h ? (b.cls.h - band) / b.cls.fl : b.cls.fh, roof = fh * b.cls.fl;
+  const w = ribbonWall(b.p, 0, b.cls.fl, { closed: true, round: clinical ? 0 : 3.5, fh, sill: 1.1, head: clinical ? 0.85 : 0.95, band, finDrop: 0.32, ground: 'solid', panel: '#f6f6f3', bw: 1.1, transom: 0.3, mull: '#2f373c',
+    glass: clinical ? ['#2f5f57', '#83aca5'] : ['#2f4a5c', '#6c8ea2'], lit: 0.34 });
   addCap(ROOF.skinKey('roof:slab'), w.line, roof); ROOF(w.line, roof, clinical ? {} : { zones: CHEMISTRY_ROOF.map((q, i) => ({ p: researchGroundTrace(RESEARCH_CENTERS.chemistry, q), ...(i ? {} : { arms: 4.6, armSides: [-1], stairs: 0 }) })) });
-  if (b.extra.researchId === 'chemistry') {
-    NO_TREE.push(CHEMISTRY_COURT);
-    addCap('garden', CHEMISTRY_COURT, 0.04);
-  }
-  b.h = w.top;
+  if (b.extra.researchId === 'chemistry') NO_TREE.push(CHEMISTRY_COURT);
+  b.h = w.top; b.finish?.(correctionKit(), b);
 }
 function buildCoveredLab(b) {
   const h=b.h,clearance=b.coveredPassage.modelClearance,key='f:'+b.cls.st;
@@ -1949,6 +1933,13 @@ function entranceSpot(b) {
 function addEntrance(b) {
   const spot = entranceSpot(b); if (!spot) return;
   const { e, a, P } = spot;
+  if (/^实训楼/.test(b.name)) { // glass canopy on raked steel arms, a display strip and two plaques on grey-green brick (photo of 2024)
+    const box = (key, u, v, y, L, W, H, cap) => { const [x, z] = P(u, v); addBox(key, x, y, z, L, W, H, a, cap); };
+    box('stone', 0, 0.08, 0.1, 9, 0.12, 4, 'stone'); box('f:ribbonGlass', 0, 0.16, 0.12, 4.2, 0.1, 2.5); box('metal', 0, 0.2, 2.62, 4.5, 0.12, 0.14, 'metal');
+    box('dark', 0, 0.2, 2.95, 8.4, 0.16, 0.62, 'dark'); for (const u of [2.75, 3.95]) box('gold', u, 0.17, 2.05, 1, 0.05, 0.5, 'gold'); box('stoneWarm', 0, 1.6, 0, 9.4, 3.2, 0.14, 'stoneWarm');
+    box('glassClear', 0, 1.6, 4.35, 9.2, 3.1, 0.05, 'glassClear'); for (let k = -2; k <= 2; k++) { const f = (v, y) => { const [x, z] = P(k * 2.2, v); return [x, y, z]; }; addBeam('dark', f(0.1, 4.3), f(3.1, 4.3), 0.13); addBeam('dark', f(0.1, 3.75), f(1.9, 4.25), 0.09); }
+    NO_TREE.push(spot.clear); return;
+  }
   { const [x, z] = P(0, 0.07); addBox('f:ribbonGlass', x, 0.12, z, 4.2, 0.1, 2.85, a); }
   for (const u of [-2.17, 2.17]) { const [x, z] = P(u, 0.1); addBox('metal', x, 0.12, z, 0.14, 0.2, 3.0, a); }
   for (const u of [-0.7, 0.7]) { const [x, z] = P(u, 0.13); addBox('metal', x, 0.12, z, 0.06, 0.08, 2.85, a); }
@@ -2099,23 +2090,6 @@ function dormDetails(b, h) {
     }
   }
 }
-function buildGraduate(b) {
-  // Two high end blocks and a low link. The envelope and heights remain estimates.
-  for (const v of b.volumes) {
-    const low=v.role==='link'||v.role==='wing';
-    addWalls(low?'f:glassGrey':'f:beigeBand',v.p,0,v.roof);
-    addWalls('plinth',v.p,0,.65);
-    if(low)addWalls('hdorm:cream',insetPoly(v.p,-.55),v.roof-1.1,v.roof+.2);
-    else for(let f=1;f<=b.cls.fl;f++)addWalls('hdorm:cream',insetPoly(v.p,-.18),f*3.2-.25,f*3.2);
-    addCap('roof:light',v.p,v.roof);
-    addParapet('hdorm:cream',v.p,v.roof,v.parapet,.3);
-  }
-  // Collectors on the south half of both slabs, condensers on the hall, its entrance towards the forecourt.
-  for(const [x0,x1,z] of [[513,562,-355.5],[572,620,-296.5]])for(let x=x0+3.6;x<x1;x+=7.4)for(const dz of [-1.7,1.7])addBox('equip',x,26.1,z+dz,6.4,2.4,.14,0,'solar');
-  for(const [x,z] of [[526,-338],[530,-334],[534,-330.5],[552,-317]])addBox('equip',x,4.5,z,2.2,2,1.7,.7);
-  addBox('museumGlass',534.9,.1,-323.1,7.5,.3,3.3,.72);addBox('hdorm:cream',533.7,3.3,-321.9,10,3.6,.35,.72);
-  b.h=Math.max(...b.volumes.map(v=>v.maxY));
-}
 function buildConstruction(b) {
   const p=b.p,ring=p.concat([p[0]]),cum=cumLen(ring),L=cum[cum.length-1];
   addWalls('f:beigeBand',insetPoly(p,.35),0,28.8);
@@ -2132,39 +2106,6 @@ function buildGardenService(b){
   const ob=obb(b.p),p=rectPoly(ob.cx-ob.ux*3,ob.cz-ob.uz*3,7,9,ob.ang);
   addPrism('trim:white',p,5.8,6.35);addCap('poolBlue',insetPoly(p,.4),6.36);b.h=6.5;
 }
-function buildActivityCenter(b) {
-  const site = ACTIVITY_CENTER.site, shell = ACTIVITY_CENTER.shell;
-  const levels = ACTIVITY_CENTER.slabs, slabThickness = 0.28;
-  for (const y of levels) {
-    addPrism('concrete', shell, y, y + slabThickness);
-    addCap('concrete', shell, y, true);
-  }
-  const bb = pBox(shell);
-  for (let x = bb[0] + 2; x < bb[2] - 1; x += 7) for (let z = bb[1] + 2; z < bb[3] - 1; z += 7) {
-    if (!pip(x, z, insetPoly(shell, 1))) continue;
-    addBox('concrete', x, levels[0] + slabThickness, z, 0.5, 0.5, levels[2] - levels[0] - slabThickness);
-    addBox('metal', x, levels[2] + slabThickness, z, 0.08, 0.08, ACTIVITY_CENTER.modelHeight - levels[2] - slabThickness);
-  }
-  // Continuous panels participate in the same wall collision extraction as other geometry.
-  // No opening is invented in a boundary for which the source does not identify a site gate.
-  for (let i = 0; i < site.length; i++) {
-    const e = edgeOutward(site, i), a = Math.atan2(e.dz, e.dx);
-    addBox('siteFence', e.mx, 0, e.mz, e.len, 0.18, 2.3, a);
-    for (let d = 0; d < e.len; d += 3) addBox('metal', e.a[0] + e.dx * d, 0, e.a[1] + e.dz * d, 0.12, 0.12, 2.45, a);
-  }
-  const front = edgeFacing(site, 235, -10, 8);
-  if (front) addSign('施工区域', front.mx + front.nx * 0.15, 1.3, front.mz + front.nz * 0.15, front.nx, front.nz, 0.55, { color: '#ffffff', metal: 0 });
-  const path = ACTIVITY_CENTER.passage, half = ACTIVITY_CENTER.passageWidth / 2;
-  addRibbon('roof:metalBlue', path, ACTIVITY_CENTER.passageWidth, 3.25, 3.43);
-  for (const side of [-1, 1]) {
-    const edge = offsetLine(path, side * (half - 0.15)), c = cumLen(edge), len = c[c.length - 1], bays = Math.ceil(len / 4);
-    for (let i = 0; i <= bays; i++) {
-      const q = sampleAt(edge, c, i * len / bays);
-      addBeam('metal', [q.x, 0, q.z], [q.x, 3.25, q.z], 0.12);
-    }
-  }
-  b.h = ACTIVITY_CENTER.modelHeight;
-}
 function buildNortheastSite(){
   if(!CORR.kept('northeastSite'))return;
   OWNER=-1;
@@ -2180,23 +2121,9 @@ function buildNortheastSite(){
     if(line.length>1)addRibbon('garden',line,1.1,.03,.35);
   }
 }
-function buildAdmin(b) {
-  const h = 28.2;
-  addWalls('f:confDark', b.p, 0, 9.2); addWalls('plinth', insetPoly(b.p, -0.05), 0, 0.8);
-  framedUpper(b.p, 9.2, h, 4, 'adminPanel', 'adminGlass', 'adminFrame');
-  addCap('roof:mid', b.p, h); addParapet('adminFrame', b.p, h, 1.2, 0.35); roofClutter(b.p, h, 5);
-  // The porch opens on the plaza, east of the glass court shared with 会议中心.
-  const e = edgeFacing(b.p, b.c[0] + 10, b.c[1] + 200, 20), ang = Math.atan2(e.dz, e.dx), px = -474;
-  addBox('adminPanel', px, 4.5, e.mz + 3, 18, 6, 0.5, ang);
-  for (const t of [-7, 7]) addBox('adminPanel', px + t, 0, e.mz + 5.5, 0.65, 0.65, 4.5, ang);
-  // White beam frames over the western half of the roof.
-  const [x0, z0, , z1] = pBox(b.p), y = h + 3.1;
-  for (const [a, c] of [[z0 + 0.8, z0 + 6.8], [z0 + 8.6, z1 - 0.8]]) {
-    for (const z of [a, c]) addBox('trim:white', x0 + 25, y, z, 48, 0.45, 0.5);
-    for (let k = 0; k <= 8; k++) { const x = x0 + 1.2 + k * 5.95; addBox('trim:white', x, y, (a + c) / 2, 0.4, c - a, 0.5); if (k % 2 === 0) for (const z of [a, c]) addBox('trim:white', x, h, z, 0.4, 0.4, 3.1); }
-  }
-  b.h = h + 1.2;
-}
+// These four are raised in corrections/southCivic.js, southGym.js and southStation.js. The first tree planting still asks
+// for the heights and outlines they had here.
+function buildAdmin(b) { b.h = 29.4; }
 function framedUpper(p, bottom, top, rows, wallKey = 'stoneFacade', glassKey = 'f:ribbonGlass', frameKey='stoneWarm') {
   addWalls(wallKey, p, bottom, top);
   for (let i = 0; i < p.length; i++) {
@@ -2226,103 +2153,10 @@ function buildLibrary(b) {
   LIB_PLAZA.x = plaza[0]; LIB_PLAZA.z = plaza[1];
 }
 function buildConference(b) {
-  const P = pArea(b.p) < 0 ? [...b.p].reverse() : b.p;
-  const h = 9.6;
-  addWalls('f:glassGrey', insetPoly(P, 0.9), 0, 4.4); addWalls('plinth', insetPoly(P, 0.85), 0, 0.5);
-  addCap('stoneFacade', insetPoly(P, 0.9), 4.4, true);
-  addWalls('stoneFacade', P, 4.4, h); addCap('roof:dark', P, h); addParapet('stoneWarm', P, h, 0.8, 0.35);
-  const big = insetPoly(P, -1.4);
-  addWalls('trim:white', big, 4.3, 4.85); addCap('trim:white', big, 4.85, false, [P]); addCap('trim:white', big, 4.3, true, [P]);
-  for (let i = 0; i < P.length; i++) {
-    const e = edgeOutward(P, i), a = Math.atan2(e.dz, e.dx); if (e.len < 1.5) continue;
-    addBox('f:ribbonGlass', e.mx + e.nx * 0.05, 5.9, e.mz + e.nz * 0.05, e.len + 0.05, 0.1, 2.3, a);
-    addBox('stoneWarm', e.mx + e.nx * 0.1, 8.2, e.mz + e.nz * 0.1, e.len + 0.1, 0.25, 0.25, a);
-  }
-  const ring = big.concat([big[0]]), cum = cumLen(ring);
-  for (let t = 2; t < cum[cum.length - 1]; t += 6.5) { const q = sampleAt(ring, cum, t), x = q.x - q.dz * 0.25, z = q.z + q.dx * 0.25; if (!pip(x, z, insetPoly(P, -0.2))) addCyl('stoneWarm', x, 0, z, 0.22, 4.3, 10); }
-  const hall = [[-528.5, 121], [-499.5, 121], [-499.5, 149], [-528.5, 149]];
-  addWalls('stoneFacade', hall, h, 18); addCap('roof:light', hall, 18); addParapet('stoneWarm', hall, 18, 0.9, 0.4);
-  for (let i = 0; i < 4; i++) {
-    const e = edgeOutward(hall, i), a = Math.atan2(e.dz, e.dx);
-    for (let t = 1.5; t < e.len - 1; t += 2.4) addBox('stoneWarm', e.a[0] + e.dx * t + e.nx * 0.3, h, e.a[1] + e.dz * t + e.nz * 0.3, 0.35, 0.6, 18 - h, a);
-    addBox('stoneWarm', e.mx + e.nx * 0.35, 16.6, e.mz + e.nz * 0.35, e.len + 0.8, 0.7, 1.4, a);
-  }
-  addPrism('stoneFacade', [[-533, 150.5], [-499, 150.5], [-499, 163], [-526, 163]], h, 12.4, 'roof:mid');
-  const atr = [[-528, 103], [-491, 103], [-491, 113.4], [-528, 113.9]];
-  addWalls('f:glass', atr, 0, 9.2); addPrism('glass:roof', atr, 9.2, 9.5);
-  for (let x = -526; x < -491; x += 3.7) addBeam('white', [x, 9.55, 103], [x, 9.55, 113.4], 0.16);
-  addWalls('trim:white', atr, 9.5, 10.0);
-  for (let z = 114; z + 6 <= 162; z += 6) addPrism('f:glass', [[-485, z], [-480.6, z + 3], [-485, z + 6]], 0, h - 0.2, 'roof:dark');
-  for (let z = 114; z + 6 <= 162; z += 6) addBox('trim:white', -480.6, 0, z + 3, 0.3, 0.3, h, 0);
-  const wedge = [[-455.6, 170], [-440.5, 179.8], [-452, 186.5]];
-  addPrism('trim:white', wedge, 5.0, 5.6); addCap('trim:white', wedge, 5.0, true);
-  for (const [x, z] of [[-444.5, 180], [-450.5, 176.5]]) addCyl('stoneWarm', x, 0, z, 0.25, 5.0, 10);
-  // Porch of the south-east block, towards the plaza.
-  addPrism('trim:white', [[-480.5, 162.6], [-457, 162.6], [-457, 167.6], [-480.5, 167.6]], 4.3, 4.85);
-  for (const x of [-479, -471.5, -464, -458.2]) addCyl('stoneWarm', x, 0, 163.4, 0.2, 4.3, 10);
   b.h = 18.6;
-  // the footprint actually built, for collision and keeping trees out (the OSM outline misses the arc's east end)
-  b.parts = [P, atr, [[-485, 113], [-480.4, 113], [-480.4, 162], [-485, 162]]];
+  b.parts = [pArea(b.p) < 0 ? [...b.p].reverse() : b.p, [[-528, 103], [-491, 103], [-491, 113.4], [-528, 113.9]], [[-485, 113], [-480.4, 113], [-480.4, 162], [-485, 162]]];
 }
-function buildGym(b) {
-  MAT.gymRib ||= (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 2); return plainMat('#b4b9bd', { map: canvasTex(c), roughness: 0.45, metalness: 0.1 }); })();
-  // Two painted shells, the taller western one longer than the other and bowed out at both ends.
-  MAT.gymWest ||= plainMat('#aab5b3', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.1 }); MAT.gymEast ||= plainMat('#dcdfd6', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.1 });
-  const O = [-47, 468], E = [0.960, 0.279], A = [-0.279, 0.960], ang = Math.atan2(A[1], A[0]);
-  const P = (u, v, y) => [O[0] + A[0] * u + E[0] * v, y, O[1] + A[1] * u + E[1] * v];
-  const v0 = -40, vj = 10, v1 = 38, eave = 2.6, L = 76;
-  const end = (v, m) => (v > vj ? (m < 0 ? -36.6 : 39.4) : m < 0 ? -50 + 17 * smooth(6, v0, v) : 46 - 10 * smooth(6, v0, v));
-  const wc = -9, wTop = 21.5, wR = ((wc - v0) ** 2 + (wTop - eave) ** 2) / (2 * (wTop - eave)), wcy = wTop - wR;
-  const ec = 12, eR = 36.2, ecy = 13.6 - eR;
-  const hW = (v) => wcy + Math.sqrt(Math.max(0, wR * wR - (v - wc) ** 2));
-  const hE = (v) => ecy + Math.sqrt(Math.max(0, eR * eR - (v - ec) ** 2));
-  const under = buf('trim:white'), endG = buf('f:glass'), endM = buf('roof:metal'), band = buf('f:ribbonGlass');
-  under.cur = endG.cur = endM.cur = band.cur = OWNER;
-  const NU = 30, parts = [[v0, vj, hW, 30, 'gymWest'], [vj, v1, hE, 24, 'gymEast']];
-  for (const [a, bnd, h, n, key] of parts) {
-    let arc = 0; const top = buf(key); top.cur = OWNER;
-    const at = (m, v) => end(Math.min(v, bnd) + (a === vj ? 0.01 : 0), m);
-    for (let j = 0; j < n; j++) {
-      const va = a + (bnd - a) * j / n, vb = a + (bnd - a) * (j + 1) / n, ya = h(va), yb = h(vb), seg = Math.hypot(vb - va, yb - ya);
-      for (let i = 0; i < NU; i++) {
-        const U = (v, k) => { const e0 = at(-1, v) - 1; return e0 + (at(1, v) + 1 - e0) * k / NU; }, a0 = U(va, i), a1 = U(va, i + 1), b0 = U(vb, i), b1 = U(vb, i + 1);
-        const q = (u, v, y, t) => [...P(u, v, y), u / 4, t / 4];
-        top.quadO(q(a0, va, ya, arc), q(a1, va, ya, arc), q(b1, vb, yb, arc + seg), q(b0, vb, yb, arc + seg), -(yb - ya) * E[0], vb - va, -(yb - ya) * E[1]);
-        under.quadO(q(a0, va, ya - 0.3, 0), q(a1, va, ya - 0.3, 0), q(b1, vb, yb - 0.3, 0), q(b0, vb, yb - 0.3, 0), (yb - ya) * E[0], -(vb - va), (yb - ya) * E[1]);
-      }
-      for (const [g, m] of [[endG, -1], [endM, 1]]) {
-        const q = (v, y) => g === endG ? [...P(at(m, v), v, y), v / 12.8, y / 16] : [...P(at(m, v), v, y), v / 4, y / 4];
-        { const a = P(at(m, va), va, 0), b2 = P(at(m, vb), vb, 0); recWall(a[0], a[2], b2[0], b2[2], 0, Math.min(ya, yb)); }
-        g.quadO(q(va, 0), q(vb, 0), q(vb, yb), q(va, ya), A[0] * m, 0, A[1] * m);
-      }
-      arc += seg;
-    }
-  }
-  const yLow = hE(vj), yHigh = hW(vj);
-  // Where the taller shell runs past the other its flank stands free down to the ground.
-  const w0 = end(vj, -1), w1 = end(vj, 1), e0 = end(vj + 1, -1), e1 = end(vj + 1, 1);
-  for (const [ua, ub] of [[w0, e0], [e1, w1]]) { const q = (u, y) => [...P(u, vj, y), u / 4, y / 4], a = P(ua, vj, 0), b2 = P(ub, vj, 0); endM.quadO(q(ua, 0), q(ub, 0), q(ub, yLow), q(ua, yLow), E[0], 0, E[1]); recWall(a[0], a[2], b2[0], b2[2], 0, yLow); }
-  for (let i = 0; i < 18; i++) {
-    const ua = w0 + (w1 - w0) * i / 18, ub = ua + (w1 - w0) / 18, q = (u, y) => [...P(u, vj, y), u / 12.8, (y - yLow) / 16];
-    band.quadO(q(ua, yLow), q(ub, yLow), q(ub, yHigh), q(ua, yHigh), E[0], 0, E[1]);
-  }
-  for (let u = w0; u <= w1 + 0.1; u += 4.8) { const [x, , z] = P(u, vj + 0.1, 0); addBox('trim:white', x, yLow, z, 0.18, 0.2, yHigh - yLow, ang); }
-  { const [x, , z] = P((w0 + w1) / 2, vj + 0.5, 0); addBox('trim:white', x, yHigh - 0.1, z, w1 - w0 + 2, 1.2, 0.35, ang, 'trim:white'); }
-  for (const m of [-1, 1]) for (let v = v0 + 3; v < v1; v += 3.2) {
-    const h = v < vj ? hW(v) : hE(v), [x, , z] = P(end(v, m) + m * 0.08, v, 0);
-    addBox(m < 0 ? 'metal' : 'trim:grey', x, 0, z, 0.15, m < 0 ? 0.14 : 0.3, h - 0.4, ang);
-  }
-  { const [x, , z] = P(1.5, v0 + 0.2, 0); addBox('gymRib', x, 0, z, 69, 0.5, eave + 0.2, ang, 'trim:grey'); }
-  { const [x, , z] = P(1.4, v1 + 1.4, 0); addBox('gymRib', x, 0, z, L, 3, 3.2, ang, 'trim:white'); }
-  for (const u of [-26, 18.8]) {
-    const [x, , z] = P(u, v1 + 4.4, 0), [dx, , dz] = P(u, v1 + 3, 0);
-    addBox('dark', dx, 0, dz, 4.2, 0.2, 2.6, ang);
-    addBox('trim:white', x, 2.9, z, 10, 3, 0.28, ang, 'trim:white');
-    for (const s2 of [-4.6, 4.6]) { const [px, , pz] = P(u + s2, v1 + 5.6, 0); addBox('trim:white', px, 0, pz, 0.18, 0.18, 2.9, ang); }
-  }
-  { const [x, , z] = P(-3.6, v1 + 2.95, 0); addSign('体育馆', x, 1.9, z, E[0], E[1], 0.9, { color: '#f4f2ec', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0.1, glow: '#ffffff' }); }
-  b.h = wTop + 0.5;
-}
+function buildGym(b) { b.h = 22; }
 function buildGreenhouse(b) {
   const ob = obb(b.p), rect = rectPoly(ob.cx, ob.cz, ob.L, ob.W, ob.ang), h = 6;
   addWalls('greenhouse', rect, 0, h);
@@ -2350,89 +2184,7 @@ function buildGreenhouse(b) {
   }
   b.h = h + 2.6;
 }
-function buildNatatorium(b) {
-  // h is the roof deck; the parapet extends another 0.6 m above it.
-  const P = b.p, h = NATATORIUM.height - 0.6;
-  addWalls('f:glassGrey', P, 0, 5.5); addWalls('trim:white', P, 5.5, 7); addWalls('f:ribbonGlass', P, 7, h - 1.5);
-  addWalls('plinth', insetPoly(P, -0.05), 0, 0.7); addCap('roof:light', P, h); addParapet('trim:white', insetPoly(P, -0.6), h - 1.5, 2.1, 0.65);
-  const ob = obb(P);
-  // Collectors over the hall, towards 福英路; open white frames over the strip along 博爱路 and the south end (site photo).
-  const S = ob.uz * -1 > 0 ? 1 : -1, at = (u, v) => [ob.cx + ob.ux * u - ob.uz * v * S, ob.cz + ob.uz * u + ob.ux * v * S], n = (ob.W - 17) / 5;
-  for (let j = 0; j < 5; j++) { const [x, z] = at(ob.uz > 0 ? -4 : 4, ob.W / 2 - 3.5 - (j + 0.5) * n); addBox('solar', x, h + 0.12, z, ob.L - 16, n - 0.45, 0.12, ob.ang); }
-  for (let u = -ob.L / 2 + 5; u < ob.L / 2 - 3; u += 8) { const [x, z] = at(u, -ob.W / 2 + 6.6); addBox('dark', x, h + 0.02, z, 6.6, 8.2, 0.06, ob.ang); for (const d of [-2, 0, 2]) { const [bx, bz] = at(u + d, -ob.W / 2 + 6.6); addBox('trim:white', bx, h + 0.15, bz, 0.3, 9.4, 0.3, ob.ang); } }
-  for (let i = 0; i < P.length; i++) {
-    const e = edgeOutward(P, i), a = Math.atan2(e.dz, e.dx); if (e.len < 20) continue;
-    for (let y = 7.5; y < h - 1.5; y += 0.48) addBox('trim:grey', e.mx + e.nx * 0.25, y, e.mz + e.nz * 0.25, e.len, 0.35, 0.12, a);
-    const q = t => [e.a[0] + e.dx * t + e.nx * 0.75, e.a[1] + e.dz * t + e.nz * 0.75];
-    for (const t of [e.len * 0.18, e.len * 0.78]) { const a = q(t), c = q(t + 7); addBeam('trim:white', [a[0], 0.3, a[1]], [c[0], h - 0.2, c[1]], 1.6); }
-  }
-  const e = edgeFacing(P, b.c[0] - 80, b.c[1], 10);
-  if (e) addSign('游泳馆', e.mx + e.nx * 0.15 + e.dx * e.len * 0.25, 9.5, e.mz + e.nz * 0.15 + e.dz * e.len * 0.25, e.nx, e.nz, 2.4, { color: '#3d4247', family: '"Noto Serif SC", serif', metal: 0.3 });
-  b.h = NATATORIUM.height;
-}
-function buildStation(b) {
-  MAT.stationRoof ||= plainMat('#b5babd', { roughness: 0.6, metalness: 0.1 });
-  const ob = obb(b.p), cx = ob.cx, cz = ob.cz, ux = ob.ux, uz = ob.uz, ang = ob.ang, L = ob.L, W = 20;
-  const at = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v];
-  const box = (key, u, v, lu, lv, y0, h, cap) => { const [x, z] = at(u, v); addBox(key, x, y0, z, lu, lv, h, ang, cap); };
-  const slab = (key, u, v, lu, lv, y0, h, cap) => { box(key, u, v, lu, lv, y0, h, cap); const [x, z] = at(u, v); addCap(key, rectPoly(x, z, lu, lv, ang), y0, true); };
-  const ne = Math.sign((GATE.x - cx) * -uz + (GATE.z - cz) * ux) || 1;
-  const yC = 5.8, yD = 11.5, yP = 12.75, yE = 17.8, rise = 2.6, Lr = 153, R = 9.6;
-  for (let u = -L / 2 + 6; u <= L / 2 - 5; u += 12) for (const v of [-4.2, 4.2]) { const [x, z] = at(u, v); addCyl('concrete', x, 0, z, 0.75, yC - 0.4, 12); }
-  slab('concrete', 0, 0, L - 4, W - 2, yC - 0.45, 0.45);
-  { const [x, z] = at(0, 0), hall = rectPoly(x, z, L * 0.62, W - 3, ang); addWalls('f:glassGrey', hall, yC, yD - 1.2); }
-  for (let u = -L * 0.31; u <= L * 0.31; u += 3.2) for (const v of [-(W - 3) / 2 - 0.1, (W - 3) / 2 + 0.1]) box('trim:white', u, v, 0.22, 0.3, yC, yD - 1.2 - yC);
-  slab('concrete', 0, 0, Lr - 6, 10.5, yD - 1.2, 1.2);
-  for (const o of [-2.1, 2.1]) for (const r of [-0.72, 0.72]) box('dark', 0, o + r, Lr - 8, 0.14, yD, 0.2);
-  for (const sgn of [-1, 1]) {
-    box('concrete', 0, sgn * 7.85, L * 0.82, 5.2, yD - 1.2, yP - yD + 1.2, 'deck');
-    box('glassClear', 0, sgn * 5.45, L * 0.8, 0.12, yP, 1.6);
-    for (let u = -L * 0.4; u <= L * 0.4; u += 12) { const [x, z] = at(u, sgn * 9.6); addCyl('white', x, yP, z, 0.28, yE + rise * 0.45 - yP, 10); }
-  }
-  const cap = [], wAt = () => R;
-  for (let i = 0; i <= 40; i++) { const u = -Lr / 2 + Lr * i / 40; cap.push(at(u, wAt(u) - 1.4)); }
-  for (let i = 40; i >= 0; i--) { const u = -Lr / 2 + Lr * i / 40; cap.push(at(u, -(wAt(u) - 1.4))); }
-  addWalls('f:glassGrey', cap.filter((q, i) => i === 0 || Math.hypot(q[0] - cap[i - 1][0], q[1] - cap[i - 1][1]) > 0.3), yP, yE - 0.2);
-  const NU = 56, NV = 12, top = buf('stationRoof'), sky = buf('glass:roof'), under = buf('trim:white'), edge = buf('trim:white');
-  top.cur = sky.cur = under.cur = edge.cur = OWNER;
-  const RP = (u, t) => { const w = wAt(u), [x, z] = at(u, w * t); return [x, yE + rise * (1 - t * t) * (w / R), z, u / 6, t * 2]; };
-  for (let i = 0; i < NU; i++) {
-    const u0 = -Lr / 2 + Lr * i / NU, u1 = -Lr / 2 + Lr * (i + 1) / NU;
-    for (let j = 0; j < NV; j++) {
-      const t0 = -1 + 2 * j / NV, t1 = -1 + 2 * (j + 1) / NV, A = RP(u0, t0), B = RP(u1, t0), C = RP(u1, t1), Dq = RP(u0, t1);
-      const glass = Math.abs((t0 + t1) / 2) < 0.12 && Math.abs((u0 + u1) / 2) < Lr / 2 - R;
-      (glass ? sky : top).quadO(A, B, C, Dq, 0, 1, 0);
-      if (!glass) under.quadO(A, B, C, Dq, 0, -1, 0);
-    }
-    for (const t of [-1, 1]) {
-      const A = RP(u0, t), B = RP(u1, t), ox = A[0] - at(u0, 0)[0], oz = A[2] - at(u0, 0)[1];
-      edge.quadO(A, B, [B[0], B[1] - 0.9, B[2], 0, 0], [A[0], A[1] - 0.9, A[2], 0, 0], ox, 0, oz);
-    }
-  }
-  const sign = (text, u, v, y, h, nv) => { const [x, z] = at(u, v); addSign(text, x, y, z, -uz * nv, ux * nv, h, { color: '#ffffff', bg: '#0a8fc7', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0, glow: '#ffffff' }); };
-  sign('中国药科大学站', 0, ne * ((W - 3) / 2 + 0.35), yD - 2.2, 1.5, ne);
-  sign('中国药科大学站', 0, -ne * ((W - 3) / 2 + 0.35), yD - 2.2, 1.5, -ne);
-  const exit = (px, pz, side, len, label) => {
-    const u = (px - cx) * ux + (pz - cz) * uz, v0 = (W - 3) / 2, v1 = v0 + len, vm = side * (v0 + v1) / 2;
-    slab('concrete', u, vm, 7.5, len, yC - 0.45, 0.45);
-    for (const s2 of [-1, 1]) box('f:glassGrey', u + s2 * 3.55, vm, 0.25, len, yC, 3.4);
-    box('trim:white', u, vm, 8.2, len, yC + 3.4, 0.45, 'trim:white');
-    for (let k = 0; k <= len; k += 12) box('concrete', u, side * (v0 + k), 1.0, 1.0, 0, yC - 0.45);
-    const vt = side * (v1 + 4.5);
-    box('f:glassGrey', u, vt, 9, 9, 0, yC + 3.4, 'trim:white'); box('trim:white', u, vt, 10, 10, yC + 3.4, 0.5, 'trim:white');
-    box('trim:white', u, side * (v1 + 11), 9, 4.5, 3.2, 0.35, 'trim:white');
-    for (const s2 of [-1, 1]) box('metal', u + s2 * 4.2, side * (v1 + 12.8), 0.18, 0.18, 0, 3.2);
-    sign(label, u, side * (v1 + 9.05), yC + 1.6, 1.2, side);
-  };
-  exit(-300, 371, ne, 23.5, '1 号口 · 中国药科大学');
-  exit(-347, 437, -ne, 22.5, '2 号口');
-  // Covered stairs down from the bridge ends, along the line.
-  const stair = (u0, v, dir) => {
-    for (let k = 0; k < 16; k++) { const y = yC * (1 - (k + 0.5) / 16), u = u0 + dir * (k + 0.5) * 1.5; box('concrete', u, v, 1.5, 4.4, Math.max(0, y - 0.6), Math.min(y, 0.6), 'deck'); box('trim:white', u, v, 1.52, 5.6, y + 3.1, 0.28, 'trim:white'); for (const m of [-2.3, 2.3]) box('glassClear', u, v + m, 1.5, 0.08, y, 1.15); if (k % 3 === 1) for (const m of [-2.5, 2.5]) box('metal', u, v + m, 0.16, 0.16, 0, y + 3.1); }
-  };
-  { const u = (x, z) => (x - cx) * ux + (z - cz) * uz; stair(u(-300, 371) - 4.5, ne * 36.5, -1); stair(u(-347, 437) + 4.5, -ne * 31.5, 1); }
-  b.h = yE + rise + 0.5;
-}
+function buildStation(b) { b.h = 20.9; }
 
 const FLAGS = [], LIB_PLAZA = { x: -205, z: 5 };
 let LIB_TREES = [];
@@ -2442,10 +2194,10 @@ function buildFlags() {
   const star = (cx, cy, r, rot) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? r * 0.382 : r; g.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2); } g.closePath(); g.fill(); };
   star(50, 50, 30, 0); for (const [x, y] of [[100, 20], [120, 40], [120, 70], [100, 90]]) star(x, y, 10, Math.atan2(50 - y, 50 - x) + Math.PI / 2);
   const tex = canvasTex(c, true, false);
-  const geo = new THREE.PlaneGeometry(4.8, 3.2, 24, 8); geo.translate(2.4, 0, 0);
+  const geo = new THREE.PlaneGeometry(2.9, 1.93, 20, 6); geo.translate(1.45, 0, 0);
   const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.8 });
-  mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fx = position.x / 4.8; transformed.z += sin(position.x * 1.6 - uTime * 6.0) * 0.32 * fx + sin(position.x * 3.1 - uTime * 9.0 + position.y) * 0.08 * fx; transformed.y -= fx * fx * 0.25;'); };
-  for (const f of FLAGS) { const m2 = new THREE.Mesh(geo, mat); m2.position.set(f.x, f.top - 1.6, f.z); m2.rotation.y = -f.ang + Math.PI * 0.85; m2.castShadow = true; scene.add(m2); }
+  mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fx = position.x / 2.9; transformed.z += sin(position.x * 2.4 - uTime * 6.0) * 0.2 * fx + sin(position.x * 4.6 - uTime * 9.0 + position.y) * 0.05 * fx; transformed.y -= fx * fx * 0.18;'); };
+  for (const f of FLAGS) { const m2 = new THREE.Mesh(geo, mat); m2.position.set(f.x, f.top - 1.0, f.z); m2.rotation.y = -f.ang + Math.PI * 0.85; m2.castShadow = true; scene.add(m2); }
 }
 function addGeo(key, geo) {
   const B = buf(key); B.cur = OWNER;
@@ -2456,70 +2208,6 @@ function addGeo(key, geo) {
   }
 }
 function addDisc(key, x, y, z, r, h, seg = 12) { const c = circlePoly(x, z, r, seg); addPrism(key, c, y, y + h); addCap(key, c, y, true); }
-function buildGate() {
-  const P = gateP, ang = Math.atan2(GATE.dz, GATE.dx), nx = GATE.nx, nz = GATE.nz;
-  const box = (key, a, b, L, W, y0, H, cap) => { const [x, z] = P(a, b); addBox(key, x, y0, z, L, W, H, ang, cap); };
-  OWNER = -1;
-  box('stoneWarm', 0.5, 0, 21, 1.3, 0, 3.1);
-  box('stoneWarm', 0.5, 0, 21.3, 1.5, 3.1, 0.12);
-  box('stoneWarm', -12, 0, 4, 1.1, 0, 2.45);
-  box('stoneWarm', -15.5, 0, 1.4, 1.0, 0, 2.15);
-  for (const a of [-14.6, -10.2]) box('dark', a, 0.75, 0.28, 0.28, 0, 2.75);
-  box('dark', -12.4, 0.75, 4.7, 0.3, 2.5, 0.25);
-  box('stoneWarm', 3, 1.32, 16, 1.35, 0, 0.7);
-  box('dark', 3.3, 0.665, 10.6, 0.04, 0.7, 0.16);
-  box('stoneWarm', -7.2, 1.6, 4.4, 2.0, 0, 0.16); box('stoneWarm', -7.2, 1.3, 4.4, 1.3, 0.16, 0.16);
-  box('stoneWarm', 13, 0.4, 4, 2.0, 0, 0.75);
-  box('stoneWarm', 0.5, 2.75, 24.5, 1.1, 0, 0.42); box('garden', 0.5, 2.68, 24.1, 0.75, 0.42, 0.42);
-  for (let i = 0; i < 6; i++) { box('white', 4 + i * 1.6, 2.2, 0.32, 0.3, 0.42, 0.34); box('lamp', 4 + i * 1.6, 2.04, 0.26, 0.03, 0.46, 0.24); }
-  {
-    const cuts = [0, 150, 280, 455, 633, 805, 980], sx = CALLI.naturalWidth / 980;
-    for (let i = 0; i < 6; i++) {
-      const w = Math.round((cuts[i + 1] - cuts[i]) * sx), c = mkCanvas(w, CALLI.naturalHeight);
-      c.getContext('2d').drawImage(CALLI, cuts[i] * sx, 0, w, CALLI.naturalHeight, 0, 0, w, CALLI.naturalHeight);
-      const [x, z] = P(0.5 + (i - 2.5) * 2.2, 0.65);
-      const m = addImageSign(c, x, 2.0, z, nx, nz, 1.2, { glow: '#b98a45' }).material; m.metalness = 0.45; m.roughness = 0.42;
-    }
-  }
-  [16.5, 19.2, 17.3, 21, 19.3, 16.8, 17].forEach((h, i) => {
-    const [x, z] = P(0.5 + (i - 3) * 2.5, -5.5), y0 = h - 2.75;
-    addDisc('dark', x, 0, z, 0.32, 0.12);
-    addCyl('dark', x, 0, z, 0.21, 5.6, 12);
-    addDisc('dark', x, 5.6, z, 0.24, 0.1);
-    addCyl('metal', x, 5.7, z, 0.13, y0 - 5.7, 10, 0.11);
-    addDisc('dark', x, y0, z, 0.3, 0.16);
-    addDisc('metal', x, y0 + 0.16, z, 0.17, 0.08);
-    addCyl('lamp', x, y0 + 0.24, z, 0.14, 1.76, 10);
-    for (let k = 0; k < 12; k++) addDisc('metal', x, y0 + 0.32 + k * 0.14, z, 0.205, 0.035, 10);
-    addDisc('dark', x, y0 + 2.0, z, 0.32, 0.15);
-    addDisc('lamp', x, y0 + 2.15, z, 0.2, 0.45, 8);
-    addDisc('metal', x, y0 + 2.6, z, 0.13, 0.08, 8);
-  });
-  for (const b of [-31, -51, -71]) {
-    const W = 9, H = 8.6, D = 1.5, s = new THREE.Shape(), hole = new THREE.Path();
-    s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); s.lineTo(W / 2, H); s.lineTo(-W / 2, H); s.closePath();
-    hole.absarc(0, 4.5, 2.8, 0, Math.PI * 2, true); s.holes.push(hole);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: D, bevelEnabled: false, curveSegments: 48 }), [x, z] = P(-0.5, b);
-    geo.translate(0, 0, -D / 2); geo.rotateY(-ang); geo.translate(x, 0.42, z);
-    addGeo('white', geo); geo.dispose();
-    box('stoneWarm', -0.5, b, W + 0.8, D + 0.8, 0, 0.42);
-  }
-  MAT.poolWater ||= plainMat('#2c4446', { roughness: 0.04, metalness: 0.05 });
-  { const q = gateRect(-5.4, 4.4, -14.6, -77.4); addCap('poolWater', q, 0.24); }
-  for (const [a0, a1, b0, b1] of [[-6, -5.4, -14, -78], [4.4, 5, -14, -78], [-5.4, 4.4, -14, -14.6], [-5.4, 4.4, -77.4, -78]]) box('stoneWarm', (a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b0 - b1, 0, 0.45, 'stoneWarm');
-  for (const a of [-7.6, 6.6]) for (const [b0, b1] of [[-15, -27], [-35, -47], [-55, -67]]) box('garden', a, (b0 + b1) / 2, 0.9, b0 - b1, 0, 0.7);
-  const house = (a, b) => {
-    box('stone', a, b, 11, 6, 0, 0.35);
-    box('f:glassGrey', a, b, 10.2, 5.2, 0.35, 3.1, 'roof:light');
-    box('trim:white', a, b, 12, 7, 3.45, 0.5, 'trim:white');
-  };
-  house(-32, 6.7); house(30, 3.7);
-  for (const [a, b, dir] of [[-12.2, 4.6, -1], [13.9, 4.6, 1]]) {
-    box('white', a, b, 0.45, 0.45, 0, 1.05);
-    box('white', a + dir * 3.3, b, 6.2, 0.1, 0.95, 0.1);
-  }
-}
-
 const STEP_SURF = [];
 // Tools for the geometry of the corrections, also handed to `raise(K, b)` of a building that brings its own builder.
 // K.walk registers a raised surface people can stand on, K.buf the raw buffer of a material key.
@@ -2528,8 +2216,10 @@ const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox,
     facade, addFaces, facadeLine, framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
     // roofs, ribbon walls and lamps: roofKit.js, ribbonWall.js, buildLamps
     roofKit: ROOF, ribbonWall, lamp: (x, z, yaw = 0, { h = 6.5, double = false, y = 0 } = {}) => { LAMPS_SET.push([x, z, yaw, h, double, y]); },
+    bikes: (list) => { BIKES_SET.push(...list); }, noBikes: (ring) => { NO_BIKES.push(ring); },
     inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
-    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
+    walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; },
+    addImageSign, nightMats: NIGHT_MATS, get calli() { return CALLI; } }); // signs from a picture, materials that glow at night, the school's name in calligraphy
 function buildCorrections() {
   OWNER = -1;
   CORR.build(correctionKit());
@@ -2575,7 +2265,7 @@ function pavilion(x, z, r = 3.2) {
 const BRIDGES = [];
 const BRIDGE_SPEC = [
   { x: 102.5, z: -2.5, W: 12, sw: 2.6, rail: 'baluster', fascia: 'stoneWarm', H: 0.95, lamps: 'ends' },
-  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeConcrete', rail: 'steel', railKey: 'dark', fascia: 'concrete', H: 0.8, lamps: 'poles' },
+  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeSlab', rail: 'panel', fascia: 'rubble', H: 2.8, ramp: 11.5, open: 9 }, // one stone arch, humped (r32, s29, r38)
   { x: -83.5, z: 325.5, W: 11, sw: 1.6, rail: 'wall', fascia: 'white', H: 1.05, lamps: 'mid' },
   { x: 259, z: -241, W: 13, walk: true, flare: 3.5, rail: 'low', fascia: 'stoneWarm', H: 0.75, ramp: 6 },
   { x: -472.5, z: -334.5, W: 6, walk: true, rail: 'steel', railKey: 'metal', fascia: 'concrete', beam: true, spans: 3, H: 0.55, ramp: 3 },
@@ -2584,20 +2274,22 @@ function roadBridge(a, b, s) {
   const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, ang = Math.atan2(dz, dx);
   const ramp = s.ramp ?? 5, Lt = l + 2 * ramp, H = s.H, sw = s.walk ? 0 : s.sw, ew = s.rail === 'low' ? 0.55 : 0.32, rb = s.rail === 'steel' ? 0.3 : 0.18, kerb = sw ? 0.15 : 0;
   const P = (u, v, y) => [mx + ux * u - uz * v, y, mz + uz * u + ux * v, u / 4, v / 4];
-  const top = (u) => 0.04 + H * Math.max(0, 1 - (u / (Lt / 2)) ** 2);
+  const top = s.open ? (u) => 0.04 + H * (0.5 + 0.5 * Math.cos(Math.PI * clamp(u / (Lt / 2), -1, 1))) : (u) => 0.04 + H * Math.max(0, 1 - (u / (Lt / 2)) ** 2);
   const half = (u) => s.W / 2 + (s.flare || 0) * smooth(l / 2 - 1, Lt / 2, Math.abs(u));
   const spans = s.spans || 1, sl = l / spans;
   const under = (u) => {
+    if (s.open) return Math.abs(u) >= s.open ? (Math.abs(u) < l / 2 + 1 ? -1.2 : -0.05) : -0.3 + (top(u) - 0.35) * (1 - (u / s.open) ** 2) ** 0.7;
     if (Math.abs(u) >= l / 2) return -0.05;
     if (s.beam) return top(u) - 0.75;
     const i = Math.min(spans - 1, Math.floor((u + l / 2) / sl)), t = ((u + l / 2) - i * sl) / sl * 2 - 1;
     return 0.1 + (top(u) - 0.65 - 0.1) * Math.sqrt(Math.max(0, 1 - t * t));
   };
   const B = (k) => { const g = buf(k); g.cur = OWNER; return g; };
-  const road = B(s.walk ? 'deck' : s.road || 'bridgeRoad'), walk = B('deck'), fas = B(s.fascia), cop = B(s.rail === 'wall' ? 'white' : s.rail === 'steel' ? s.fascia : 'stoneWarm'), und = B('concrete'), curb = B('stoneWarm');
-  const N = Math.ceil(Lt / 0.8);
+  const road = B(s.walk ? 'deck' : s.road || 'bridgeRoad'), walk = B('deck'), fas = B(s.fascia), cop = B(s.rail === 'wall' || s.rail === 'panel' ? 'white' : s.rail === 'steel' ? s.fascia : 'stoneWarm'), und = B('concrete'), curb = B('stoneWarm'), cop2 = B('stoneWarm');
+  const N = s.open ? 2 * Math.ceil(Lt / 1.6) : Math.ceil(Lt / 0.8), us = Array.from({ length: N + 1 }, (_, i) => -Lt / 2 + Lt * i / N);
+  if (s.open) for (const g of [-1, 1]) { const u = g * s.open; let k = 0; us.forEach((q, i) => { if (Math.abs(q - u) < Math.abs(us[k] - u)) k = i; }); us[k] = u; } // a cut exactly at each foot of the arch
   for (let i = 0; i < N; i++) {
-    const u0 = -Lt / 2 + Lt * i / N, u1 = -Lt / 2 + Lt * (i + 1) / N, t0 = top(u0), t1 = top(u1), h0 = half(u0), h1 = half(u1), c = s.W / 2 - sw;
+    const u0 = us[i], u1 = us[i + 1], open = s.open && Math.abs((u0 + u1) / 2) < s.open, foot = (u) => (s.open && Math.abs(u) >= s.open - 1e-6 && open ? -0.3 : under(u)), t0 = top(u0), t1 = top(u1), h0 = half(u0), h1 = half(u1), c = s.W / 2 - sw;
     if (sw) {
       road.quadO(P(u0, -c, t0), P(u1, -c, t1), P(u1, c, t1), P(u0, c, t0), 0, 1, 0);
       for (const g of [-1, 1]) {
@@ -2609,11 +2301,14 @@ function roadBridge(a, b, s) {
       const nx = -uz * g, nz = ux * g, y0 = t0 + kerb, y1 = t1 + kerb;
       cop.quadO(P(u0, g * (h0 - ew), y0 + rb), P(u1, g * (h1 - ew), y1 + rb), P(u1, g * h1, y1 + rb), P(u0, g * h0, y0 + rb), 0, 1, 0);
       cop.quadO(P(u0, g * (h0 - ew), y0), P(u1, g * (h1 - ew), y1), P(u1, g * (h1 - ew), y1 + rb), P(u0, g * (h0 - ew), y0 + rb), -nx, 0, -nz);
-      fas.quadO(P(u0, g * h0, under(u0)), P(u1, g * h1, under(u1)), P(u1, g * h1, y1 + rb), P(u0, g * h0, y0 + rb), nx, 0, nz);
+      const face = (u, y) => [...P(u, g * half(u), y).slice(0, 4), y / 4];
+      fas.quadO(face(u0, foot(u0)), face(u1, foot(u1)), face(u1, y1 + rb), face(u0, y0 + rb), nx, 0, nz);
+      if (open) { const o = g * 0.07, a = foot(u0), b = foot(u1); cop2.quadO(P(u0, g * h0 + o, a), P(u1, g * h1 + o, b), P(u1, g * h1 + o, b + 0.55), P(u0, g * h0 + o, a + 0.55), nx, 0, nz); }
     }
-    if (Math.abs((u0 + u1) / 2) < l / 2) und.quadO(P(u0, -h0, under(u0)), P(u1, -h1, under(u1)), P(u1, h1, under(u1)), P(u0, h0, under(u0)), 0, -1, 0);
+    if (s.open ? open : Math.abs((u0 + u1) / 2) < l / 2) und.quadO(P(u0, -h0, foot(u0)), P(u1, -h1, foot(u1)), P(u1, h1, foot(u1)), P(u0, h0, foot(u0)), 0, -1, 0);
   }
-  if (!s.beam) for (const u of [-l / 2, l / 2]) { const [x, , z] = P(u, 0, 0); addBox('granite', x, -0.5, z, 1.4, s.W + 1.6, 0.9, ang); }
+  if (s.open) ; // the arch stands on its own rubble walls
+  else if (!s.beam) for (const u of [-l / 2, l / 2]) { const [x, , z] = P(u, 0, 0); addBox('granite', x, -0.5, z, 1.4, s.W + 1.6, Math.min(0.9, 0.42 + top(l / 2 + 0.7)), ang); } // stays below the falling deck
   else for (let k = 1; k < spans; k++) {
     const u = -l / 2 + k * sl;
     for (const v of [-s.W * 0.28, s.W * 0.28]) { const [x, , z] = P(u, v, 0); addCyl('concrete', x, -0.4, z, 0.42, top(u) - 0.35, 12); }
@@ -2636,6 +2331,14 @@ function roadBridge(a, b, s) {
           addBeam('stoneWarm', at(u, railY(u) + 0.1), at(un, railY(un) + 0.1), 0.13);
           for (let j = 1; j <= 5; j++) { const ub = u + (un - u) * j / 6, [bx, by, bz] = at(ub, railY(ub)); addBox('stoneWarm', bx, by + 0.16, bz, 0.08, 0.08, 0.64, ang); }
         }
+      }
+    } else if (s.rail === 'panel') { // white stone: capped posts, a hand rail and a pierced slab between them (r38)
+      const n = Math.max(2, Math.round((u1 - u0) / 2.2));
+      for (let k = 0; k <= n; k++) {
+        const u = u0 + (u1 - u0) * k / n, [x, y, z] = at(u, railY(u)); addBox('white', x, y - 0.1, z, 0.26, 0.26, 1.35, ang, 'white'); addBox('white', x, y + 1.29, z, 0.2, 0.2, 0.14, ang, 'white');
+        if (k === n) break;
+        const un = u0 + (u1 - u0) * (k + 1) / n, bar = (t, w) => addBeam('white', at(u, railY(u) + t), at(un, railY(un) + t), w); bar(0.92, 0.17); bar(0.55, 0.13); bar(0.2, 0.26);
+        for (const f of QUALITY === 'low' ? [0.5] : [0.25, 0.5, 0.75]) { const ub = u + (un - u) * f, [bx, by, bz] = at(ub, railY(ub)); addBox('white', bx, by + 0.3, bz, 0.22, 0.1, 0.58, ang); }
       }
     } else if (s.rail === 'steel') {
       const key = s.railKey || 'dark', n = Math.max(2, Math.round((u1 - u0) / 2));
@@ -2685,6 +2388,11 @@ function boardwalk(pts, w, y) {
 function buildBridges() {
   OWNER = -1;
   MAT.bridgeRoad ||= plainMat('#4f5255', { roughness: 0.93 });
+  if (!MAT.bridgeSlab) { // uneven grey-beige slabs and rubble walls of the middle bridge
+    const draw = (size, fn) => { const c = mkCanvas(size, size), g = c.getContext('2d'), rn = mulberry(4711); fn(g, rn); return canvasTex(c); };
+    MAT.bridgeSlab = plainMat('#cfcabb', { roughness: 0.92, map: draw(256, (g, rn) => { for (let r = 0; r < 5; r++) for (let x = 0; x < 256;) { const w = Math.min(256 - x, 44 + rn() * 70), v = 205 + rn() * 46 | 0, h = 256 / 5; g.fillStyle = `rgb(${v},${v - 3 - rn() * 8 | 0},${v - 14 - rn() * 14 | 0})`; g.fillRect(x, r * h, w, h); g.fillStyle = 'rgba(70,66,56,.45)'; g.fillRect(x, r * h, w, 1.6); g.fillRect(x, r * h, 1.6, h); x += w; } }) });
+    MAT.rubble = plainMat('#ffffff', { roughness: 0.95, map: draw(256, (g, rn) => { g.fillStyle = '#5f5b54'; g.fillRect(0, 0, 256, 256); for (let r = 0; r < 14; r++) for (let k = 0; k < 13; k++) { const v = 112 + rn() * 62 | 0, x = k * 19.7 + (r % 2) * 9 + rn() * 5, y = r * 18.3 + rn() * 4; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; for (const dx of [0, -256]) { g.beginPath(); g.ellipse(x + dx + 9, y + 9, 8.5 + rn() * 2.5, 7 + rn() * 2, rn() * 3, 0, 7); g.fill(); } } }) });
+  }
   MAT.bridgeConcrete ||= plainMat('#a8a49b', { map: MAT['roof:light'].map, roughness: 0.92 });
   const items = D.r.map((r) => ({ p: r.p, w: roadW(r), path: false })).concat(D.pa.map((r) => ({ p: r.p, w: pathW(r) + 0.6, path: true })));
   for (const it of items) {
@@ -2766,26 +2474,28 @@ function buildFence() {
     const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
     if (t >= 0 && t <= 1 && u >= 0 && u <= 1) gaps.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, roadW(r) / 2 + 3]);
   }
-  gaps.push([GATE.x, GATE.z, 70]);
+  gaps.push([GATE.x, GATE.z, 40]);
   const c = mkCanvas(64, 128), g = c.getContext('2d');
-  g.fillStyle = '#26292b'; g.fillRect(0, 6, 64, 5); g.fillRect(0, 112, 64, 5);
+  g.fillStyle = '#3a4044'; g.fillRect(0, 6, 64, 5); g.fillRect(0, 112, 64, 5);
   for (let x = 2; x < 64; x += 8) { g.fillRect(x, 0, 3, 128); g.beginPath(); g.moveTo(x - 1, 2); g.lineTo(x + 1.5, -4); g.lineTo(x + 4, 2); g.fill(); }
   const tex = canvasTex(c); tex.wrapT = THREE.ClampToEdgeWrapping;
   const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.1 });
-  const pos = [], uv = [], H = 2.2; let dist = 0;
+  const pos = [], uv = [], H = 2.2, feet = []; let dist = 0, run = null;
   OWNER = -1;
   for (let j = 0; j < pts.length - 1; j++) {
     const a = pts[j], b = pts[j + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     for (let s = 0; s < l; s += 3) {
       const s1 = Math.min(l, s + 3), x0 = a[0] + (b[0] - a[0]) * s / l, z0 = a[1] + (b[1] - a[1]) * s / l, x1 = a[0] + (b[0] - a[0]) * s1 / l, z1 = a[1] + (b[1] - a[1]) * s1 / l;
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-      if (gaps.some(([gx, gz, r]) => Math.hypot(gx - mx, gz - mz) < r)) { dist += s1 - s; continue; }
+      if (gaps.some(([gx, gz, r]) => Math.hypot(gx - mx, gz - mz) < r)) { dist += s1 - s; run = null; continue; }
       const u0 = dist / 1.2, u1 = (dist + s1 - s) / 1.2; dist += s1 - s;
       pos.push(x0, 0, z0, x1, 0, z1, x1, H, z1, x0, 0, z0, x1, H, z1, x0, H, z0); recWall(x0, z0, x1, z1, 0, H);
       uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
-      if (Math.round(s) % 15 === 0) addBox('stone', x0, 0, z0, 0.55, 0.55, H + 0.35, Math.atan2(b[1] - a[1], b[0] - a[0]), 'stone');
+      if (Math.round(s) % 30 === 0) addBox('concrete', x0, 0, z0, 0.4, 0.4, H + 0.2, Math.atan2(b[1] - a[1], b[0] - a[0]));
+      if (run && s > 0) run[1] = [x1, z1]; else feet.push(run = [[x0, z0], [x1, z1]]);
     }
   }
+  for (const [a, b] of feet) addBox('concrete', (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1]), 0.25, 0.2, Math.atan2(b[1] - a[1], b[0] - a[0])); // concrete kerb under the bars
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; scene.add(mesh);
 }
@@ -2855,7 +2565,9 @@ const TRACKS = [];
 function buildViaduct(pts, deckY, w, opts = {}) {
   OWNER = -1;
   addRibbon('concrete', pts, w, deckY - 1.8, deckY);
-  for (const s of [-1, 1]) addRibbon('concrete', offsetLine(pts, s * (w / 2 - 0.2)), 0.35, deckY, deckY + 1.0);
+  { const l = offsetLine(pts, -w / 2), r = offsetLine(pts, w / 2), y = deckY - 1.8, B = buf('concrete'); // seen from the road below
+    for (let i = 0; i < pts.length - 1; i++) if (Math.hypot(...pts[i]) < 2000) { const n = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) / 4; B.quadO([l[i][0], y, l[i][1], 0, 0], [l[i + 1][0], y, l[i + 1][1], n, 0], [r[i + 1][0], y, r[i + 1][1], n, w / 4], [r[i][0], y, r[i][1], 0, w / 4], 0, -1, 0); } }
+  if (!opts.dressed) for (const s of [-1, 1]) addRibbon('concrete', offsetLine(pts, s * (w / 2 - 0.2)), 0.35, deckY, deckY + 1.0); // else dressMetro in corrections/southStation.js
   const cum = cumLen(pts), L = cum[cum.length - 1];
   for (let s = 6; s < L - 3; s += opts.span || 32) {
     const q = sampleAt(pts, cum, s); if (opts.skip && opts.skip(q)) continue;
@@ -2873,7 +2585,7 @@ function buildRail() {
     let a = clipPts(metro[0].p);
     const st = byName(/^中国药科大学$/);
     if (st && Math.hypot(a[0][0] - st.c[0], a[0][1] - st.c[1]) < Math.hypot(a[a.length - 1][0] - st.c[0], a[a.length - 1][1] - st.c[1])) a = a.slice().reverse();
-    buildViaduct(a, 11.5, 10.5, { skip: (q) => st && pip(q.x, q.z, st.p) });
+    buildViaduct(a, 11.5, 10.5, { dressed: true, skip: (q) => st && pip(q.x, q.z, st.p) });
     TRACKS.push({ kind: 'metro', p: a, y: 11.7 });
   }
   if (turn.length) buildViaduct(turn[0].p, 9.5, 10, { span: 28 });
@@ -3804,7 +3516,7 @@ function buildLamps() {
   const pair = [[...gateP(0, -6), 34], [BRIDGE_SPEC[1].x, BRIDGE_SPEC[1].z, 34]], doubled = (x, z) => pair.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
   for (const r of D.r) {
     const inside = inCampus(r.p[0][0], r.p[0][1]) || inCampus(r.p[r.p.length - 1][0], r.p[r.p.length - 1][1]);
-    if (!inside && !['primary', 'secondary', 'tertiary'].includes(r.t)) continue;
+    if (r.noLamps || !inside && !['primary', 'secondary', 'tertiary'].includes(r.t)) continue;
     const w = roadW(r), line = offsetLine(r.p, w / 2 + 0.9), cum = cumLen(line), sp = inside ? 28 : 36;
     for (let s = 10; s < cum[cum.length - 1]; s += sp) { const q = sampleAt(line, cum, s); if (q.x < REG.x0 || q.x > REG.x1 || q.z < REG.z0 || q.z > REG.z1 || inWater(q.x, q.z)) continue; poles.push([q.x, q.z, Math.atan2(q.dz, -q.dx), inside ? 6.5 : 10, inside && doubled(q.x, q.z)]); } // the arm reaches over the carriageway
   }
@@ -3820,21 +3532,22 @@ function buildLamps() {
   poles.push(...LAMPS_SET);
   for (let i = poles.length; i--;) if (inCoasterWay(poles[i][0], poles[i][1], poles[i][3] + 0.8, 3.4)) poles.splice(i, 1);
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
-  const byKind = new Map(), glow = [];
+  const byKind = new Map(), glow = [], tone = [];
   for (const q of poles) { const k = q[3] + (q[4] ? 'd' : ''); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(q); }
   MAT.lampPole = plainMat('#e6e8e8', { roughness: 0.5 });
   for (const list of byKind.values()) {
     const h = list[0][3], double = !!list[0][4], g = lampParts(THREE, h, { double, low: QUALITY === 'low' }), at = lampHeads(h, double);
-    const pm = new THREE.InstancedMesh(mergeColored(g.pole), h > 5 ? MAT.lampPole : MAT.metal, list.length), hm = new THREE.InstancedMesh(mergeColored(g.head), MAT.lamp, list.length);
-    list.forEach(([x, z, a, , , foot = 0], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, foot, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); for (const [y, o] of at) glow.push(x + Math.sin(a) * o, foot + y, z + Math.cos(a) * o); });
+    const pm = new THREE.InstancedMesh(mergeColored(g.pole), h > 5 ? MAT.lampPole : MAT.metal, list.length), hm = new THREE.InstancedMesh(mergeColored(g.head), g.cool ? MAT.lampCool : MAT.lamp, list.length), shade = g.cool ? [0.5, 0.75, 1.5] : h < 1.3 ? [0.3, 0.3, 0.3] : [1, 1, 1];
+    list.forEach(([x, z, a, , , foot = 0], i) => { _e.set(0, a, 0); _q.setFromEuler(_e); _m4.compose(_v.set(x, foot, z), _q, _s.set(1, 1, 1)); pm.setMatrixAt(i, _m4); hm.setMatrixAt(i, _m4); for (const [y, o] of at) { glow.push(x + Math.sin(a) * o, foot + y, z + Math.cos(a) * o); tone.push(...shade); } });
     pm.castShadow = h > 5; pm.layers.set(1); hm.layers.set(1); scene.add(pm, hm);
-    for (const c of [...chunkify(pm, h > 5 ? 900 : 380, 600), ...chunkify(hm, h > 5 ? 900 : 380, 600)]) NO_AO.push(c);
+    const far = h > 5 ? 900 : 380, cell = list.length < 40 ? 4000 : 600; // the rare kinds are one mesh for the campus
+    for (const c of [...chunkify(pm, far, cell), ...chunkify(hm, far, cell)]) NO_AO.push(c);
   }
   const gc = mkCanvas(64, 64), gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, 'rgba(255,230,180,1)'); gr.addColorStop(0.25, 'rgba(255,200,130,.5)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
   const gp = Float32Array.from(glow);
-  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3));
-  LAMP_GLOW = new THREE.Points(gg, new THREE.PointsMaterial({ map: canvasTex(gc, true, false), size: 9, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: true }));
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(tone), 3));
+  LAMP_GLOW = new THREE.Points(gg, new THREE.PointsMaterial({ map: canvasTex(gc, true, false), size: 9, vertexColors: true, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: true }));
   // a glow is a halo seen from afar; walking right under a lamp it fades out instead of filling the screen
   LAMP_GLOW.material.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFade;')
@@ -3901,7 +3614,9 @@ function buildBikes() {
       if (!passage && !pip(x, z, ACTIVITY_CENTER.site) && clear([x, z])) out.push([x, z, Math.atan2(e.nz, e.nx) + rr(-0.12, 0.12) + Math.PI * 0.08]);
     }
     return out;
-  }, (q) => clear(q) && !CORR.taken(q[0], q[1]));
+  }, (q) => clear(q) && !CORR.taken(q[0], q[1]) && !NO_BIKES.some((r) => pip(q[0], q[1], r)));
+  for (const q of BIKES_SET) if (!inWater(q[0], q[1]) && !bushAt(q[0], q[1]) && !(q[0] > 200 && BLD.some((b) => pip(q[0], q[1], b.p)))) spots.push(q);
+  for (const q of ACTIVITY_CENTER.twoWheelers) if (clear(q)) spots.push([...q]);
   BIKE_SPOTS = spots;
   BIKE_PROPS=spots.map(([x,z,a],bikeIndex)=>{
     const base=groundAt(x,z),prop={p:rectPoly(x,z,1.8,.75,a),base,top:base+1.1,c:[x,z],inst:true,bikeIndex};
@@ -3964,9 +3679,6 @@ function updateChunks() {
     const bs = c.boundingSphere; _cv.copy(bs.center);
     c.visible = (!c.userData.life || LIFE_ON) && _cv.distanceTo(cp) - bs.radius < c.userData.maxD * far;
   }
-  // lettering a pixel or two high at most is not drawn
-  const px = 1.4 * 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height; // not clientHeight, which forces a layout
-  for (const m of SIGNS.children) m.visible = m.position.distanceToSquared(cp) * px * px < m.geometry.parameters.height ** 2;
 }
 let PEOPLE = null;
 function pedestrianCandidates() {
@@ -4012,7 +3724,7 @@ function pedestrianSegmentClear(a,b,radius=PEDESTRIAN_RADIUS,includeParked=true)
     low=Math.min(low,y);high=Math.max(high,y);
     for(const [dx,dz] of [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius],[radius*.707,radius*.707],[-radius*.707,radius*.707],[radius*.707,-radius*.707],[-radius*.707,-radius*.707]]){
       const px=x+dx,pz=z+dz;
-      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||pip(px,pz,ACTIVITY_CENTER.site)||(COASTER&&pip(px,pz,STATION_FOOTPRINT)))return false;
+      if(!inRegion(px,pz)||(inWater(px,pz)&&!onBridge(px,pz))||pip(px,pz,ACTIVITY_CENTER.fence)||(COASTER&&pip(px,pz,STATION_FOOTPRINT)))return false;
     }
   }
   // Prevent initial spawns within enclosed model footprints. Bespoke A-labs
@@ -4306,7 +4018,7 @@ function buildCars() {
     return out;
   }, free);
   const lots = strew(() => D.lu.filter((l) => l.k === 'parking'), (l) => { const out = [], ob = obb(l.p); for (let u = -ob.L / 2 + 1.5; u < ob.L / 2 - 1; u += 2.5) for (const v of l.row ? [0] : [-ob.W / 2 + 3, ob.W / 2 - 3]) if (rand() < 0.7) out.push([ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v, ob.ang + Math.PI / 2]); return out; }, (q, fresh) => fresh || free(q));
-  const gateRow = strew(() => [GATE], () => { const out = []; for (let a = 2.3; a < 31; a += 2.6) if (rand() < 0.7) { const [x, z] = gateP(a, 16.1); out.push([x, z, Math.atan2(GATE.nz, GATE.nx)]); } return out; });
+  const gateRow = strew(() => [GATE], () => { const out = []; for (let a = 2.3; a < 31; a += 2.6) if (rand() < 0.7) { const [x, z] = gateP(a, 16.1); out.push([x, z, Math.atan2(GATE.nz, GATE.nx)]); } return out; }, () => false); // no parking in front of the gate: the draws stay, the cars go
   const parked = joinStrewn(kerbside, lots, gateRow), paint = carry(joinStrewn(movers, parked), () => pick(cols));
   const N = movers.length + parked.length;
   const im = new THREE.InstancedMesh(geo, mat, N); im.castShadow = true; im.frustumCulled = false;
@@ -4358,22 +4070,34 @@ const TRAINS = [];
 function trainSideTex(kind) {
   const c = mkCanvas(512, 64), g = c.getContext('2d');
   g.fillStyle = '#f4f5f3'; g.fillRect(0, 0, 512, 64);
-  if (kind === 'metro') { g.fillStyle = '#00a2df'; g.fillRect(0, 40, 512, 8); g.fillStyle = '#1b2a33'; for (let x = 18; x < 512; x += 64) g.fillRect(x, 12, 40, 22); g.fillStyle = '#bfc6ca'; for (let x = 4; x < 512; x += 128) g.fillRect(x, 8, 10, 48); }
-  else { g.fillStyle = '#c81e1e'; g.fillRect(0, 42, 512, 5); g.fillStyle = '#c9a23a'; g.fillRect(0, 48, 512, 2); g.fillStyle = '#1b2a33'; for (let x = 10; x < 512; x += 26) g.fillRect(x, 16, 18, 16); }
+  { g.fillStyle = '#c81e1e'; g.fillRect(0, 42, 512, 5); g.fillStyle = '#c9a23a'; g.fillRect(0, 48, 512, 2); g.fillStyle = '#1b2a33'; for (let x = 10; x < 512; x += 26) g.fillRect(x, 16, 18, 16); }
   return canvasTex(c, true, false);
+}
+// One picture for a whole metro car: side in the upper half; dark roof, end wall and driver's front below (t05).
+function metroTex() {
+  const c = mkCanvas(1024, 256), g = c.getContext('2d'), box = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  box('#eceeee', 0, 0, 1024, 128); box('#5fb0e2', 0, 10, 1024, 9); box('#14191e', 0, 19, 1024, 59); box('#5fb0e2', 0, 78, 1024, 12); box('#f3f4f2', 0, 90, 1024, 26); box('#4b5055', 0, 116, 1024, 12); box('#6d7072', 0, 0, 1024, 10);
+  for (let x = 40; x < 1024; x += 196) { box('#c3ccd1', x, 19, 66, 97); box('#1a2127', x + 5, 26, 26, 50); box('#1a2127', x + 35, 26, 26, 50); box('#5fb0e2', x, 78, 66, 6); box('#3a4147', x + 32, 19, 2, 97); box('#39464f', x + 84, 30, 88, 36); }
+  box('#56524f', 0, 128, 512, 128); for (let x = 60; x < 512; x += 150) box('#6b6661', x, 150, 70, 84); box('#dfe2e2', 512, 128, 128, 128);
+  box('#eef0ef', 640, 128, 384, 128); box('#5fb0e2', 664, 136, 336, 104); box('#12171c', 676, 144, 312, 62); box('#f3f4f2', 676, 206, 312, 26); box('#c9202e', 816, 210, 32, 16); box('#fff3d0', 690, 212, 40, 12); box('#fff3d0', 934, 212, 40, 12);
+  return canvasTex(c, true, false);
+}
+function metroCar(g) { // sides, roof, ends of the box on that picture
+  const uv = g.attributes.uv, put = (f, x0, x1, y0, y1) => { for (let i = f * 4; i < f * 4 + 4; i++) uv.setXY(i, x0 + (x1 - x0) * uv.getX(i), y0 + (y1 - y0) * uv.getY(i)); };
+  put(0, 0.51, 0.62, 0.02, 0.48); put(1, 0.51, 0.62, 0.02, 0.48); put(2, 0.01, 0.49, 0.02, 0.48); put(3, 0.01, 0.49, 0.02, 0.48); put(4, 0, 1, 0.5, 1); put(5, 0, 1, 0.5, 1); g.clearGroups();
 }
 function buildTrains() {
   for (const tr of TRACKS) {
     const metro = tr.kind === 'metro', n = metro ? 6 : 8, len = metro ? 19.5 : 25, w = metro ? 2.9 : 3.3, h = metro ? 3.7 : 3.9;
-    const side = new THREE.MeshStandardMaterial({ map: trainSideTex(tr.kind), roughness: 0.35, metalness: 0.3, emissive: 0xffe6b0, emissiveIntensity: 0 });
+    const side = new THREE.MeshStandardMaterial({ map: metro ? metroTex() : trainSideTex(tr.kind), roughness: 0.35, metalness: 0.3, emissive: 0xffe6b0, emissiveIntensity: 0 });
     const plain = new THREE.MeshStandardMaterial({ color: '#f4f5f3', roughness: 0.35, metalness: 0.3 });
     NIGHT_MATS.push({ m: side, k: 0.12 });
     const cars = [];
     for (let i = 0; i < n; i++) {
       const g = new THREE.BoxGeometry(len - 0.6, h, w); g.translate(0, h / 2 + 0.5, 0);
-      g.clearGroups(); g.addGroup(0, 24, 0); g.addGroup(24, 12, 1);
-      const m = new THREE.Mesh(g, [plain, side]); m.castShadow = true;
-      if (i === 0 || i === n - 1) { const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), plain); nose.scale.set(metro ? 1.2 : 4.5, h / 2, w / 2); nose.rotation.y = i === 0 ? -Math.PI / 2 : Math.PI / 2; nose.position.set((i === 0 ? 1 : -1) * (len / 2 - 0.3), h / 2 + 0.5, 0); m.add(nose); }
+      if (metro) metroCar(g); else { g.clearGroups(); g.addGroup(0, 24, 0); g.addGroup(24, 12, 1); }
+      const m = new THREE.Mesh(g, metro ? side : [plain, side]); m.castShadow = true;
+      if (i === 0 || i === n - 1) { const cap = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), nose = new THREE.Mesh(cap, metro ? side : plain); if (metro) { const q = cap.attributes.uv, p = cap.attributes.position; for (let k = 0; k < q.count; k++) { const x = p.getX(k), y = p.getY(k), e = 0.12 + 0.88 * (Math.hypot(x, y) / Math.max(Math.abs(x), Math.abs(y), 1e-6)); p.setXY(k, x * e, y * e); q.setXY(k, 0.8125 + x * e * 0.18, 0.25 + y * e * 0.24); } cap.computeVertexNormals(); } nose.scale.set(metro ? 1.5 : 4.5, h / 2, w / 2); nose.rotation.y = i === 0 ? Math.PI / 2 : -Math.PI / 2; nose.position.set((i === 0 ? 1 : -1) * (len / 2 - 0.3), h / 2 + 0.5, 0); m.add(nose); }
       scene.add(m); cars.push(m);
     }
     tr.cum = cumLen(tr.p); tr.L = tr.cum[tr.cum.length - 1];
@@ -4807,7 +4531,7 @@ function buildLotus() {
   const greens = carry(pads, () => pick(['#36602a', '#3f6a2f', '#4a7534', '#2f5a28']));
   const pg = new THREE.CircleGeometry(1, 14, 0.25, Math.PI * 2 - 0.5); pg.rotateX(-Math.PI / 2);
   const pm = new THREE.InstancedMesh(pg, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 }), pads.length);
-  pads.forEach(([x, z, r, a], i) => { _e2.set(0, a, 0); _q2.setFromEuler(_e2); _m2.compose(_v2.set(x, 0.42, z), _q2, _s2.set(r, 1, r)); pm.setMatrixAt(i, _m2); pm.setColorAt(i, _c3.set(greens[i])); });
+  pads.forEach(([x, z, r, a], i) => { _e2.set(0, a, 0); _q2.setFromEuler(_e2); _m2.compose(_v2.set(x, 0.42, z), _q2, _s2.set(r * 0.62, 1, r * 0.62)); pm.setMatrixAt(i, _m2); pm.setColorAt(i, _c3.set(greens[i])); });
   const fg = new THREE.ConeGeometry(0.22, 0.32, 6, 1, true); fg.translate(0, 0.16, 0);
   const fm = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ color: '#f2a6c2', roughness: 0.6, side: THREE.DoubleSide }), Math.max(1, flowers.length));
   flowers.forEach(([x, z, h], i) => { _m2.compose(_v2.set(x, 0.42 + h * 0.2, z), _q2.identity(), _s2.set(1, 1, 1)); fm.setMatrixAt(i, _m2); });
@@ -4830,12 +4554,9 @@ function raiseBuilding(b, idx) {
   else if (sp === 'greenhouse') buildGreenhouse(b);
   else if (sp === 'station') buildStation(b);
   else if (sp === 'xueyuan') buildXueyuan(b);
-  else if (sp === 'natatorium') buildNatatorium(b);
   else if (sp === 'admin') buildAdmin(b);
-  else if (sp === 'graduate') buildGraduate(b);
-  else if (sp === 'hdorm') return; // met by the first tree planting only; corrections/east.js raises these
+  else if (/^(hdorm|graduate|natatorium|activityConstruction)$/.test(sp)) return; // met by the first tree planting only; corrections/east.js raises these
   else if (sp === 'construction') buildConstruction(b);
-  else if (sp === 'activityConstruction') buildActivityCenter(b);
   else if (sp === 'researchCenter') buildResearchCenter(b);
   else if (sp === 'coveredLab') buildCoveredLab(b);
   else if (sp === 'gardenService') buildGardenService(b);
@@ -4864,18 +4585,20 @@ function buildBuildings() {
     b.label = `${m[1]}食堂`;
   }
   for (const b of BLD) {
-    const m = b.name.match(/^(求.楼)/); if (!m) continue;
+    const m = b.name.match(/^(求.楼)/); if (!m || b.signed) continue;
     const e = (b.parts ? b.parts.slice(0, 2) : [b.p]).map((q) => edgeFacing(q, -300, -190, 10)).filter(Boolean).sort((u, v) => Math.hypot(u.mx + 300, u.mz + 190) - Math.hypot(v.mx + 300, v.mz + 190))[0]; if (!e) continue;
     addSign(m[1], e.a[0] + e.dx * 3 + e.nx * 0.1, Math.min(b.h - 5, (b.cls.fl || 5) * 4 - 4), e.a[1] + e.dz * 3 + e.nz * 0.1, e.nx, e.nz, 6, { vertical: true, color: '#f2efe6', metal: 0.1, glow: '#fff3d6' });
   }
 }
 function separateCoplanar() {
+  const still = Object.keys(BUFS).map((k) => /^bridge/.test(k)); // a curved deck lies above everything; lifting one of its strips would open a slit
   const bufs = Object.values(BUFS), first = new Map(), clash = new Set();
   const keyOf = (B, o) => {
     const nx = B.n[o], ny = B.n[o + 1], nz = B.n[o + 2], d = nx * B.p[o] + ny * B.p[o + 1] + nz * B.p[o + 2];
     return ((Math.round(nx * 40) + 40) * 81 + Math.round(ny * 40) + 40) * 81 + Math.round(nz * 40) + 40 + 531441 * (Math.round(d * 40) + 400000);
   };
   bufs.forEach((B, bi) => {
+    if (still[bi]) return;
     for (let i = 0, o = 0; o < B.p.length; i++, o += 9) {
       const k = keyOf(B, o), sub = bi * 100000 + B.o[i] + 1, f = first.get(k);
       if (f === undefined) first.set(k, sub); else if (f !== sub) clash.add(k);
@@ -4886,6 +4609,7 @@ function separateCoplanar() {
     const P = B.p;
     for (let i = 0, o = 0; o < P.length; i++, o += 9) {
       if (B.n[o + 1] > 0.99 && Math.abs(P[o + 1]) < 0.05 && Math.abs(P[o + 4]) < 0.05 && Math.abs(P[o + 7]) < 0.05) { P[o + 1] += 0.05; P[o + 4] += 0.05; P[o + 7] += 0.05; continue; }
+      if (still[bi]) continue;
       const k = keyOf(B, o); if (!clash.has(k)) continue;
       let g = groups.get(k); if (!g) groups.set(k, g = new Map());
       const sub = bi * 100000 + B.o[i] + 1; let e = g.get(sub); if (!e) g.set(sub, e = { area: 0, tris: [] });
@@ -4923,6 +4647,7 @@ function splitMesh(mesh) {
 }
 function flushBuffers() {
   separateCoplanar();
+  const meshes = [];
   for (const [k, B] of Object.entries(BUFS)) {
     if (!B.p.length) continue;
     let m = MAT[k] || MAT[k.replace(/^f:/, 'f:')];
@@ -4938,7 +4663,12 @@ function flushBuffers() {
     mesh.userData.owner = Int32Array.from(B.o);
     // flat on the ground or facing the sky: never in the lake's reflection, which renders layer 0 only
     if (k === 'curb' || k === 'paint' || k === 'seatRed' || k === 'seatBlue') mesh.layers.set(1);
-    PICKABLE.push(mesh); if (B.o.length > 30000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
+    PICKABLE.push(mesh); meshes.push(mesh);
+  }
+  // materials that are lit at night, reflect the sky or carry a shader of their own are drawn by themselves
+  const own = new Set([...NIGHT_MATS.map((q) => q.m), MAT.solar, MAT.gold, MAT.poolWater]), dim = new Set(SHADED.map((k) => MAT[k]));
+  for (const mesh of mergePlain(THREE, meshes, { keep: (m) => own.has(m), shaded: (m) => (dim.has(m) ? footShade : null) })) {
+    if (mesh.geometry.index.count > 90000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
   }
   // Facade textures are drawn on first use, just above. They used to spend 177856 draws of the shared stream here, in an
   // order that followed the buildings; each now has its own seed and the stream moves on by the old count.
@@ -4946,6 +4676,7 @@ function flushBuffers() {
   // roof plant: one mesh per district, left out of the lake's reflection and dropped when it is only specks
   for (const m of ROOF.bake()) { m.castShadow = m.receiveShadow = true; m.layers.set(1); m.userData.maxD = QUALITY === 'low' ? 420 : 900; scene.add(m); CHUNKS.push(m); AO_NEAR.push(m); }
   for (const k of Object.keys(BUFS)) delete BUFS[k]; // the builders' number arrays, a few hundred MB
+  mergeSigns(THREE, SIGNS, { mkCanvas, canvasTex, nightMats: NIGHT_MATS });
   scene.add(SIGNS); NO_AO.push(SIGNS);
 }
 
@@ -4982,7 +4713,7 @@ function buildPlaces() {
   const wc = (w) => pCentroid(w.outer[0]);
   if (jing) { const [x, z] = wc(jing); PLACES.push({ name: '镜湖', cat: 'scenic', x, z, h: 2, water: true, sub: '正门内的景观湖', desc: '进入正门即可看到镜湖。湖面倒映着图书馆与行政楼，岸边遍植垂柳与樱花，西岸平台铺着环形石材，散着几座圆花坛；南侧湖湾有成排的石阶座位和一道贴水的窄步道，湖中三座小岛。', src: '水体与岛屿：OpenStreetMap；岸线与铺装：卫星影像（2026-12）；景观：去哪儿网游记、校园航拍', area: Math.abs(pArea(jing.outer[0])) }); }
   if (ming) { const [x, z] = wc(ming); PLACES.push({ name: '明湖', cat: 'scenic', x, z, h: 2, water: true, sub: '学院实验楼东侧的带状湖', desc: '自西北向东南蜿蜒的带状湖泊，东临实训楼与综合研发楼，西接学院实验楼的弧形办公翼；湖中有一座林木茂密的长岛，北岸有一条蓝色健身步道。', src: '岸线、岛与步道：卫星影像测量（2026-12）', area: Math.abs(pArea(ming.outer[0])) }); }
-  PLACES.push({ name: '校内河道', cat: 'scenic', x: 60, z: -60, h: 2, sub: '贯穿校园的景观河', desc: '河道分隔教学区与学生公寓区，两岸是科研楼群与垂柳，车行桥和白色步行桥跨河而过。', src: '水体：OpenStreetMap；景观：去哪儿网实拍' });
+  PLACES.push({ name: '校内河道', cat: 'scenic', x: 58.5, z: 60, h: 2, sub: '贯穿校园的景观河', desc: '河道分隔教学区与学生公寓区，两岸是科研楼群与垂柳，车行桥和石拱桥跨河而过，东岸有木平台和灯柱。', src: '水体：OpenStreetMap；景观：去哪儿网实拍' });
   PLACES.push({ name: '正门', cat: 'gate', x: GATE.x, z: GATE.z, h: 6, major: true, sub: '龙眠大道 639 号', desc: '面向龙眠大道的主入口，门外即南京地铁 1 号线终点站“中国药科大学”站。校名石墙刻官方书法“中国药科大学”，墙后七根灯柱高低错落；两条车道夹着中轴，三座方框圆洞景墙“连中三元”沿中轴通向镜湖与图书馆。', src: '闸机与大门位置：OpenStreetMap；外观：去哪儿网实拍、“学习强国”图片' });
   const garden = D.g.filter((q) => q.k === 'grass' || q.k === 'meadow').map((q) => ({ q, c: pCentroid(q.p) })).filter(({ c }) => c[0] > 150 && c[1] < -600)[0];
   PLACES.push({ name: '药用植物园', cat: 'scenic', x: garden ? garden.c[0] : 320, z: garden ? garden.c[1] : -720, h: 4, major: true, sub: '校园北部，分东、西两区', desc: '药大最具特色的校园景观，栽培多种药用植物，东区有展示温室与管理用房，园内水塘曲径相连。', src: '位置：OpenStreetMap；简介：去哪儿网游记' });
@@ -5033,14 +4764,14 @@ function mapNames() {
   if (med >= 0) { BLD[med].name = '医学楼'; PLACES.push({ name: '医学楼', cat: 'teach', bld: [med], x: BLD[med].c[0], z: BLD[med].c[1], h: BLD[med].h }); }
   const pt = (name, cat, x, z, h, sub, extra) => PLACES.push(Object.assign({ name, cat, x, z, h, sub, src: '名称与位置：校园地图标注；三维位置按地图换算，约略示意' }, extra));
   pt('北门', 'gate', 170, -881, 8, '晚 7 点关闭', { major: true });
-  pt('西门', 'gate', -440, -323, 4, '西侧围墙门');
-  pt('东门', 'gate', 515, -3, 4, '东侧围墙门，临医务室');
+  pt('西门', 'gate', -424, -319.5, 4, '西侧围墙门');
+  pt('东门', 'gate', 512, 6, 4, '东侧围墙门，临医务室');
   pt('东南门', 'gate', 46, 595, 4, '体育场东侧');
   pt('菜鸟驿站', 'life', 353, -257, 6, '快递收发 · 文思苑西侧');
   pt('警务室', 'life', 330, -82, 6, '校园警务室 · 文枢苑与文昌苑之间');
-  pt('樱花大道', 'scenic', 318, -505, 4, '河畔樱花步道');
+  pt('樱花大道', 'scenic', 340, -505, 4, '河畔樱花步道');
   pt('旧馆', 'sport', 150, 590, 10, '体育场西看台');
-  pt('1936广场', 'scenic', LIB_PLAZA.x, LIB_PLAZA.z, 3, '图书馆前广场', { major: true, desc: '图书馆正前方的大广场，以建校的 1936 年命名。大方格石材铺装，西侧临草坪处立有一根国旗旗杆，裙楼前一排方形树池，临湖一侧有景观石。' });
+  pt('1936广场', 'scenic', LIB_PLAZA.x, LIB_PLAZA.z, 3, '图书馆前广场', { major: true, desc: '图书馆正前方的大广场，以建校的 1936 年命名。大方格石材铺装，临湖一侧、正对图书馆大台阶处立着国旗旗杆，旁边有一块景观石，台阶两侧各有两排方形树池。' });
   const lib = BLD.findIndex((b) => b.name === '图书馆');
   if (lib >= 0) pt('药大文创', 'life', BLD[lib].c[0] - 16, BLD[lib].c[1] + 4, 6, '图书馆二楼', { bld: [lib], desc: '药大文创位于图书馆二楼。' });
 }
@@ -5434,7 +5165,7 @@ function walkSpot(x, z) {
     const n = r ? Math.ceil(r * 1.2) : 1;
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, [qx, qz] = walkResolve(px, pz);
-      if (Math.hypot(qx - px, qz - pz) < 0.05 && walkable(px, pz) && !camBlocked(px, groundAt(px, pz) + 1.0, pz)) return [px, pz];
+      if (Math.hypot(qx - px, qz - pz) < 0.05 && walkable(px, pz) && !pip(px, pz, ACTIVITY_CENTER.fence) && !camBlocked(px, groundAt(px, pz) + 1.0, pz)) return [px, pz];
     }
   }
   return [x, z];
@@ -6886,9 +6617,9 @@ function tourStops() {
   return [
     S('正门 · 龙眠大道 639 号', '地铁 1 号线终点站就在门外。校名石墙刻着官方书法校名，墙后七根灯柱高低错落，三座圆洞景墙沿中轴通向镜湖。', [-403.4, 5, 316.3], [-382.2, 8, 289.5]),
     S('镜湖', '进门第一眼看到的湖。西岸是行政楼与会议中心，湖心三座小岛，岸边垂柳与樱花。', [-470, 48, 210], [-300, 4, 20]),
-    S('中心广场与图书馆', '图书馆主楼 7 层，楼顶立着“中国药科大学”红字；柱廊裙房前是宽阔台阶，西侧是药学博物馆的深灰石墙。', lib ? [lib.front.x * 0.4 + lib.c[0] * 0.6 - 25, 14, lib.front.z * 0.4 + lib.c[1] * 0.6 + 55] : [-240, 12, 40], lib ? [lib.c[0], 16, lib.c[1]] : [-160, 14, -60]),
-    S('教学楼 A–E', '求知、求实、求真、求新、求同五栋教学楼沿镜湖东侧一字排开，塔楼高出屋面。', [-330, 95, 300], [-110, 10, 70]),
-    S('校内河道', '河道两岸是深灰面砖的学院科研楼群，白色步行桥跨河而过。', [10, 22, 170], [120, 8, -110]),
+    S('中心广场与图书馆', '图书馆主楼 7 层，楼顶北侧立着“中国药科大学”红字；柱廊裙房前是宽阔台阶，西侧是药学博物馆的深灰石墙。', lib ? [lib.front.x * 0.4 + lib.c[0] * 0.6 - 25, 14, lib.front.z * 0.4 + lib.c[1] * 0.6 + 55] : [-240, 12, 40], lib ? [lib.c[0], 16, lib.c[1]] : [-160, 14, -60]),
+    S('教学楼 A–E', '求知、求实、求真、求新、求同五栋教学楼沿镜湖东侧一字排开，中间的求真楼面朝校内河道，临河的白顶楼梯塔高出屋面。', [-330, 95, 300], [-110, 10, 70]),
+    S('校内河道', '河道两岸是深灰面砖的学院科研楼群，石拱桥跨河而过，东岸有木平台和灯柱。', [10, 22, 170], [120, 8, -110]),
     S('明湖', '带状湖泊自西北向东南蜿蜒，湖心有岛，北岸蓝色健身步道。', [80, 80, -170], [-120, 0, -360]),
     S('兴药楼（新大楼）', '两个“A”形翼楼在西侧交汇，中庭分别覆盖玻璃天窗与光伏板；东侧三条白色弧形楼面向明湖与卵石纹广场。', [110, 150, -520], [-145, 0, -585]),
     ...(coasterOpen() ? [coasterStop(S)] : []),
@@ -7216,8 +6947,11 @@ function updateLabels() {
   for (const L of LABELS) { const on = !!L.vis; if (on !== L.shown) { L.shown = on; L.el.classList.toggle('off', !on); } }
 }
 const _sm = new THREE.Matrix4();
+const SUN_DUSK = new THREE.Vector3(0.3, 0.6, 0.2).normalize();
 function updateShadowCam() {
-  if (!sunLight.castShadow) return;
+  if (!sunLight.castShadow) { // no shadows on phones, but the light must still come from the sun
+    sunLight.target.position.set(0, 0, 0); sunLight.position.copy(SUN.y > 0.02 ? SUN : SUN_DUSK); return;
+  }
   const c = mode === 'walk' ? camera.position : controls.target;
   const r = mode === 'walk' ? 120 : Math.min(700, 90 * Math.pow(1.2, Math.round(Math.log(clamp(camera.position.distanceTo(controls.target) * 0.8, 90, 700) / 90) / Math.log(1.2))));
   const cam = sunLight.shadow.camera;
@@ -7227,7 +6961,7 @@ function updateShadowCam() {
   const texel = (2 * r) / sunLight.shadow.mapSize.x, sx = Math.round(c.x / texel) * texel, sz = Math.round(c.z / texel) * texel;
   const slack = DRIVE.on || RIDE.on ? texel : r * 0.08; // your own car's or bike's shadow must not lag behind it
   if (Math.abs(SHADOW_AT.x - sx) > slack || Math.abs(SHADOW_AT.z - sz) > slack) shadowDirty = true;
-  const dir = SUN.y > 0.02 ? SUN : new THREE.Vector3(0.3, 0.6, 0.2).normalize();
+  const dir = SUN.y > 0.02 ? SUN : SUN_DUSK;
   sunLight.target.position.set(sx, 0, sz); sunLight.position.set(sx + dir.x * 1500, dir.y * 1500, sz + dir.z * 1500);
 }
 let FILMING = false, REVIEW_PAUSED = false, FRAME_SAMPLE = null;
@@ -7301,7 +7035,7 @@ async function boot() {
       ['载入校徽与字体',async()=>{await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);await imgReady(CALLI);}],
       ['准备材质',initMaterials],['绘制周边地表',paintOuter],['规划周边道路',()=>inLegacyWorld(buildOuterMask)],['建造周边建筑',()=>{inLegacyWorld(buildCity);OUT_BLD=LEGACY.OUT_BLD.filter((p)=>!CITY_GONE.has(p));}],
       ['绘制校园与施工区',paintGround],['规划步道与绿地',()=>{inLegacyWorld(buildMask);buildMask();}],['建造校园建筑',buildBuildings],
-      ['建造校门与施工设施',()=>{buildGate();buildNortheastSite();buildCorrections();}],
+      ['建造校门与施工设施',()=>{buildNortheastSite();buildCorrections();}],
       ['布置湖岸景观',()=>{lakeSteps();buildFlags();pavilion(-10,-150);pavilion(-38,-297);pavilion(-124,-274,2.6);pavilion(300,-760,2.8);pavilion(-268,45,2.2);}],
       ['建造桥梁与围栏',()=>{buildBridges();buildShoreline();buildFence();buildCurbs();}],['建造轨道与高架',buildRail],
       ['布置体育设施',()=>{buildSports();buildCourtFences();}],['构建远景',buildHills],['合并建筑与贴图',flushBuffers],['生成水面',buildWater],

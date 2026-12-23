@@ -24,7 +24,8 @@ const STYLES = [
   [/综合研发楼/, { type: 'research', skin: 'roof:slab' }],
   [/化学楼/, { type: 'lab', arms: 7.2 }],
   [/实训楼/, { type: 'lab', at: [0.42, 0.71] }],
-  [/分析楼|安评中心/, { type: 'lab' }],
+  [/安评中心/, { type: 'lab', at: [0, 0.48] }], // the ducts of the east half are in corrections/research.js
+  [/分析楼/, { type: 'lab' }],
   [/理学楼|经管文楼|科学楼|同位素楼/, { type: 'light' }],
   [/教学楼|求.楼/, { type: 'teach' }],
   [/食堂/, { type: 'canteen' }],
@@ -312,7 +313,7 @@ export function createRoofKit(ctx) {
   function bake() {
     if (!LIST.length) return [];
     PARTS ||= makeParts(low);
-    const cells = new Map(), cell = (x, z) => { const k = Math.floor((x + 760) / 430) + ',' + Math.floor((z + 1160) / 430); if (!cells.has(k)) cells.set(k, { p: [], n: [], u: [], c: [] }); return cells.get(k); };
+    const size = low ? 1060 : 430, cells = new Map(), cell = (x, z) => { const k = Math.floor((x + 760) / size) + ',' + Math.floor((z + 1160) / size); if (!cells.has(k)) cells.set(k, { p: [], n: [], u: [], c: [] }); return cells.get(k); };
     const tri = (B, P, N, U, tint) => {
       const [a, b, c] = P, x = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), z = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), l = Math.hypot(x, y, z);
       if (l < 1e-6) return; // a face without area turns into black blocks in the bloom

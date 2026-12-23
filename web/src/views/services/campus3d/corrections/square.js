@@ -1,0 +1,118 @@
+// 1936广场 and the forecourt of the museum: flagpole, landscape rock, walled beds and steps along 以诚路, tree pits, hedges.
+// Positions from satellite imagery (December 2026) and a camera fit of the aerial photo s15, good to about 2 m.
+import { at, FRAME } from './library.js';
+
+const ANG = FRAME.ang, turn = [FRAME.dx, FRAME.dz];
+// Clipped hedges in three colours on one leaf texture. Walls are mapped at 4 m to the tile, caps at 8 m.
+export function hedge(K, tint = 'green') {
+  const key = 'hedge:' + tint, { MAT } = K; if (MAT[key]) return key;
+  MAT.hedgeTex ||= (() => {
+    const c = K.mkCanvas(256, 256), g = c.getContext('2d'), rn = K.mulberry(77); g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 5200; i++) { const v = Math.round(110 + rn() * 145); g.fillStyle = `rgba(${v},${v},${Math.round(v * 0.9)},.75)`; g.fillRect(rn() * 256, rn() * 256, 2 + rn() * 4, 2 + rn() * 3); }
+    return K.canvasTex(c);
+  })();
+  return K.mat(key, { green: '#5f7a3c', lime: '#a9ab3f', red: '#8e2a3a' }[tint], { map: MAT.hedgeTex, roughness: 1 });
+}
+// A short fan palm, as they stand in the beds here.
+export function palm(K, x, z, y = 0, h = 2.2) {
+  K.addCyl('wood', x, y, z, 0.16, h, 6, 0.13);
+  const B = K.buf(hedge(K, 'green')), rn = K.mulberry(Math.round(x * 31 + z * 17) >>> 0), n = K.low ? 7 : 12;
+  for (let i = 0; i < n; i++) {
+    const a = (i + rn() * 0.6) / n * Math.PI * 2, lift = 0.25 + (i % 3) * 0.38, c = Math.cos(a), s = Math.sin(a), L = 1.15 + rn() * 0.35, w = 0.42, top = y + h;
+    const m = [x + c * L * 0.6, top + lift * 0.8, z + s * L * 0.6], e = [x + c * L, top + lift * 0.35 - 0.15, z + s * L], l = [m[0] - s * w, m[1] - 0.12, m[2] + c * w], r = [m[0] + s * w, m[1] - 0.12, m[2] - c * w], o = [x, top, z];
+    for (const t of [[o, l, m], [o, m, r], [l, e, m], [m, e, r]]) { B.tri(...t.map((q) => [...q, q[0] / 2, q[2] / 2])); B.tri(...[t[0], t[2], t[1]].map((q) => [...q, q[0] / 2, q[2] / 2])); }
+  }
+}
+
+export const FLAG = [-213.5, 35.5], ROCK = [-202, 40];
+// Tree pits: two rows of three on each side of the great steps (small trees in the outer row), six round trees at the west end.
+export const STEP_PITS = [[-210.8, -28.5], [-204.5, -24.3], [-198.3, -19.9], [-166.3, 0.8], [-159.7, 5.1], [-153.3, 9.6]];
+export const OUTER_PITS = [[-217.5, -19.5], [-211.5, -15.5], [-205, -11], [-172.4, 10.4], [-166, 14.7], [-159, 19.3]];
+export const PLAZA_PITS = [[-246, -6], [-240, -2], [-234, 2], [-251, 0], [-245, 5], [-238, 9]];
+// Walled beds between the square and 以诚路, long side along the street; inner edge first.
+const BEDS = [
+  { p: [[-153.6, 26.9], [-146.8, 31.1], [-135.7, 13.2], [-142.5, 9]], rows: ['green', 'green', 'lime'] },
+  { p: [[-161.7, 40.7], [-155.7, 44.5], [-150.9, 36.8], [-156.9, 33.1]], rows: ['lime', 'lime', 'green'] },
+  { p: [[-170.3, 53.6], [-163.9, 57.6], [-159.4, 50.4], [-165.8, 46.4]], rows: ['lime', 'red'] },
+];
+const FLIGHTS = [[-152.4, 32], [-160.4, 45.2], [-169.8, 58.6]];
+const PLANTER = [[-181, 55.8], [-169.1, 63.2]];
+
+// ---- museum forecourt ----
+const PAVE = '#c9c5bb', STRIP = [[-269, -62], [-226, -62], [-226, -57], [-269, -57]];
+export const FORECOURT = [[-251, -57], [-240, -55], [-240, -50], [-226, -40], [-231, -32], [-236, -35.5], [-246, -41.5], [-262, -44], [-262, -46.5], [-252, -48]];
+const PALM_BED = [[-271, -58], [-252, -57], [-252, -48], [-262, -47], [-271, -51]];
+const HEDGED_LAWN = [[-261, -42], [-246, -41], [-236, -35], [-246, -17.5], [-257, -23]];
+const EDGE_STRIP = [[-234.5, -35.2], [-229, -31.8], [-240.7, -13], [-246.1, -16.5]];
+export const MUSEUM_WOOD = [[-300, -60], [-281, -52], [-263, -46], [-261, -30], [-268, -26], [-284, -34], [-298, -46]];
+export const BEDS_CLEAR = [[-157, 24], [-142, 3], [-131, 12], [-160, 64], [-175, 55]];
+export const FORECOURT_CLEAR = [[-271, -62], [-226, -62], [-224, -40], [-230, -31], [-241, -12], [-258, -20], [-262, -43], [-272, -50]];
+
+export const squareGround = [
+  { p: STRIP, fill: PAVE, tex: 'pave', hard: true }, { p: FORECOURT, fill: PAVE, tex: 'pave', edge: ['#e4e1d8', 0.4], hard: true },
+  { p: PALM_BED, fill: '#5f7a3c', tex: 'grass', edge: ['#c4c1b8', 0.3] }, { p: HEDGED_LAWN, fill: '#74934a', tex: 'grass' }, { p: EDGE_STRIP, fill: '#5d6f3c', tex: 'grass', edge: ['#c4c1b8', 0.3] },
+  { line: [[-257, -21], [-247, -15]], w: 2.4, fill: PAVE, hard: true }, { line: [[-277, -62], [-276.5, -53], [-277, -46]], w: 3, fill: '#c2bdb2', hard: true },
+  { at: 'road', draw(g, P) { for (const [x, z] of [...PLAZA_PITS, ...STEP_PITS, ...OUTER_PITS]) { const s = OUTER_PITS.some((q) => q[0] === x) ? 0.7 : 1; P.fillPoly(g, P.rectPoly(x, z, 3 * s, 3 * s, ANG), '#8f8a7e'); P.fillPoly(g, P.rectPoly(x, z, 2.4 * s, 2.4 * s, ANG), '#5d6b3c'); } } },
+];
+
+export function buildSquare(K) {
+  const { addBox, addPrism, addCyl, addDisc, addBeam, addGeo, rectPoly, insetPoly, THREE, FLAGS } = K, lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const wall = K.mat('bedWall', '#86888a', { map: K.MAT.stone.map });
+  { // National flag on the axis of the great steps, at the lake edge.
+    const [x, z] = FLAG, h = 16.8, s = 2.2;
+    addBox('stoneWarm', x, 0, z, 4.4, 4.4, 0.16, ANG, 'deck'); addBox('stoneWarm', x, 0.16, z, 1.5, 1.5, 0.34, ANG, 'stoneWarm');
+    addCyl('metal', x, 0.5, z, 0.13, h - 0.5, 12, 0.07); addDisc('gold', x, h, z, 0.13, 0.24, 10);
+    const q = rectPoly(x, z, s * 2 - 0.3, s * 2 - 0.3, ANG);
+    q.forEach((a, i) => {
+      const b = q[(i + 1) % 4]; for (const y of [0.36, 0.72, 1.02]) addBeam('metal', [a[0], y, a[1]], [b[0], y, b[1]], 0.05);
+      for (let k = 0; k < 3; k++) { const c = lerp(a, b, k / 3); addCyl('metal', c[0], 0.16, c[1], 0.035, 0.9, 6); }
+    });
+    FLAGS.push({ x, z, top: h - 0.15, ang: ANG });
+  }
+  { // Landscape rock: a broad block with a flat top, long side parallel to the library.
+    const rock = new THREE.IcosahedronGeometry(1, K.low ? 1 : 2), p = rock.attributes.position, seen = new Map(), rn = K.mulberry(1936);
+    for (let i = 0; i < p.count; i++) {
+      const id = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(); if (!seen.has(id)) seen.set(id, 0.9 + rn() * 0.22);
+      const k = seen.get(id), sq = (v) => Math.sign(v) * Math.abs(v) ** 0.62; p.setXYZ(i, sq(p.getX(i)) * k, sq(p.getY(i)) * k * (0.92 + 0.12 * p.getX(i)), sq(p.getZ(i)) * k);
+    }
+    rock.scale(2.05, 1.4, 1.05); rock.rotateY(-ANG); rock.translate(ROCK[0], 1.15, ROCK[1]); rock.deleteAttribute('uv'); addGeo(K.mat('rock', '#a69d90', { roughness: 0.95 }), rock); rock.dispose();
+    K.recWall?.(ROCK[0] - 2 * turn[0], ROCK[1] - 2 * turn[1], ROCK[0] + 2 * turn[0], ROCK[1] + 2 * turn[1], 0, 2.6);
+    for (const [a, o, r] of [[-2.6, 1.3, 0.5], [-0.8, 1.7, 0.6], [1.2, 1.6, 0.55], [2.7, 1.1, 0.45]]) addCyl(hedge(K, a > 0 ? 'red' : 'green'), ROCK[0] + turn[0] * a - turn[1] * o, 0, ROCK[1] + turn[1] * a + turn[0] * o, r, 0.55, 8, r * 0.6);
+  }
+  // Beds: grey walls, clipped rows stepping down to the street.
+  for (const { p: [a, b, c, d], rows } of BEDS) {
+    const n = rows.length;
+    rows.forEach((tint, k) => {
+      const q = [lerp(a, d, 0), lerp(b, c, 0), lerp(b, c, 1), lerp(a, d, 1)], t0 = k / n, t1 = (k + 1) / n, s = [lerp(q[0], q[1], 0), q[1], q[2], q[3]];
+      // a-b runs across the bed (west to east), a-d along the street
+      const ring = [lerp(s[0], s[1], t0), lerp(s[0], s[1], t1), lerp(s[3], s[2], t1), lerp(s[3], s[2], t0)], h = 0.95 - k * 0.24;
+      addPrism(wall, ring, 0, h); addPrism(hedge(K, tint), insetPoly(ring, 0.22), h, h + 0.5);
+    });
+  }
+  // Steps between them. The ground is level in this model, so only low treads mark the change of level.
+  for (const [x, z] of FLIGHTS) for (let k = 0; k < 5; k++) { const u = (k - 2) * 0.62; addBox('stone', x + turn[0] * u, 0, z + turn[1] * u, 0.56, 7, 0.1 - k * 0.018, ANG, k % 2 ? 'stone' : 'stoneWarm'); }
+  for (const [p, q] of [[[-274, -1], [-265, -4]], [[-265, -4], [-258, -1]]]) addBox('stone', (p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, Math.hypot(q[0] - p[0], q[1] - p[1]), 0.5, 0.1, Math.atan2(q[1] - p[1], q[0] - p[0]), 'stoneWarm'); // low step along the quay
+  { const [a, b] = PLANTER, m = lerp(a, b, 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[1] - a[1], b[0] - a[0]); addBox(wall, m[0], 0, m[1], L, 1.8, 0.7, yaw); addBox(hedge(K, 'lime'), m[0], 0.7, m[1], L - 0.4, 1.35, 0.5, yaw); }
+  const pot = (x, z) => { addCyl('redcol', x, 0, z, 0.42, 0.7, 8, 0.52); addCyl(hedge(K, 'lime'), x, 0.7, z, 0.5, 0.4, 7, 0.3); };
+  for (const q of [[-90, -50], [-87, -49], [-84.4, -47.3], [-81.7, -45.3]]) pot(...q);
+  K.lamp(-237, 8, 0.6); K.lamp(-244, -23, 0.6); K.lamp(-176, 69, 1, { h: 7, double: true });
+  for (const q of [[-171.4, 57.7], [-170.2, 57.3], [-169.2, 55.8], [-163.5, 45.2], [-162.4, 44.4], [-161.2, 43], [-154.8, 31.3], [-153.4, 30.2]]) pot(...q);
+  for (const q of [[-176.3, 55.5], [-158, 31.6], [-156, 30.2]]) palm(K, ...q, 0, 2.6);
+  // Hedges at the feet of the colonnades, around the lawns and by the notice panel.
+  const run = (tint, pts, w, h) => { for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; addBox(hedge(K, tint), (a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1]) + w * 0.6, w, h, Math.atan2(b[1] - a[1], b[0] - a[0])); } };
+  run('green', [at(76, -5), at(104, -5)], 1.4, 0.6); run('lime', [at(76, -6.3), at(104, -6.3)], 0.9, 0.42); run('green', [at(4, -6.5), at(43, -6.5)], 1.3, 0.55);
+  run('lime', HEDGED_LAWN.slice(0, 4), 0.8, 0.55); run('lime', [HEDGED_LAWN[3], [-250, -19.6]], 0.8, 0.55); run('lime', [[-255, -22], HEDGED_LAWN[4], HEDGED_LAWN[0]], 0.8, 0.55); run('lime', [[-235, -34.8], [-245.6, -17.4]], 0.7, 0.5);
+  run('red', [[-270, -56.6], [-253, -55.8]], 2.4, 0.5); run('green', [[-270, -53.8], [-253, -52.6]], 1.8, 0.6); run('lime', [[-268, -51], [-253, -49.6]], 1.3, 0.45);
+  for (const q of [[-267, -54.8], [-261.5, -54.6], [-256, -54.2]]) palm(K, ...q, 0, 1.6);
+  run('green', [[-221.7, 26.4], [-215.4, 33.3]], 0.9, 0.6);
+  { const [x, z] = [-218.5, 30.5]; addBox('metal', x, 0, z, 0.12, 0.12, 0.5, ANG); addBox('white', x, 0.5, z, 1.5, 0.12, 1.3, ANG); } // notice panel, contents not known
+}
+
+export function plantSquare(A) {
+  for (const [x, z] of STEP_PITS) A.put('camphor', x, z, 0.5);
+  for (const [x, z] of OUTER_PITS) A.put('camphor', x, z, 0.32);
+  for (const [x, z] of PLAZA_PITS) A.put('camphor', x, z, 0.55);
+  A.fill(MUSEUM_WOOD, 6.2, [['camphor', 3], ['cherry', 2], ['maple', 1], ['shrub', 3]], { s: 0.75 });
+  for (const [x, z] of [[-238.5, -52], [-235, -49], [-231, -46.5], [-227.5, -43]]) A.put('camphor', x, z, 0.45);
+  for (const [x, z] of [[-255, -37], [-248, -30], [-251, -24]]) A.put('maple', x, z, 0.5);
+}

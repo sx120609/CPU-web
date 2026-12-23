@@ -76,7 +76,7 @@ export function buildingFacts(place, buildings) {
   if (buildings[0].cls.special === 'activityConstruction') return [
     ['项目状态', '在建（2026-10 核对）'],
     ['公告进度', '三层楼面浇筑（2026-09）'],
-    ['模型说明', '施工结构与防护通道示意'],
+    ['模型说明', '施工围挡与结构示意'],
   ];
   const facts = [];
   const research = buildings.length === 1 && RESEARCH_CENTERS[buildings[0].extra?.researchId];

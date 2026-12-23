@@ -17,15 +17,15 @@ const outer=JSON.parse(readFileSync(new URL('osm-outer.json',base),'utf8'));
 const fn=name=>{const s=source.indexOf(`function ${name}(`),e=source.indexOf('\nfunction ',s+1);return source.slice(s,e);};
 const ctx=vm.createContext({
   THREE,...metadata,...construction,...research,...access,...corrections,...graduate,opts:{data,outer},root:{querySelector(){}},matchMedia:()=>({matches:false}),navigator:{hardwareConcurrency:8},
-  MAT:{stoneWarm:{},'roof:light':{}},plainMat:()=>({}),baseAO:x=>x,
+  MAT:{stone:{},stoneWarm:{},'roof:light':{}},plainMat:()=>({}),baseAO:x=>x,
   // Roof clutter and lettering do not affect eye-level wall crossings; ground
   // walls, portico, terraces, columns, flags and rock geometry execute unchanged.
-  roofClutter(){},addSign(){},mkCanvas:()=>({getContext:()=>({fillRect(){}})}),canvasTex:()=>({repeat:{set(){}}}),FLAGS:[],LIB_PLAZA:{},LIB_TREES:[],STEP_SURF:[],
+  roofClutter(){},addSign(){},addImageSign(){},NIGHT_MATS:[],mkCanvas:()=>({getContext:()=>({fillRect(){}})}),canvasTex:()=>({repeat:{set(){}}}),FLAGS:[],LIB_PLAZA:{},LIB_TREES:[],STEP_SURF:[],
 });
 vm.runInContext([
   source.slice(source.indexOf('const D ='),source.indexOf('const stage =')),
   source.slice(source.indexOf('class GB {'),source.indexOf('function textCanvas(')),
-  fn('framedUpper'),fn('addGeo'),fn('addDisc'),
+  fn('framedUpper'),fn('addGeo'),source.slice(source.indexOf('function addDisc('),source.indexOf('const STEP_SURF =')),
   source.slice(source.indexOf('const correctionKit ='),source.indexOf('function buildCorrections(')),
   'const addFenceRect=0,inCoasterWay=0,boardwalk=0,pavilion=0,roadBridge=0,groundAt=0,inWater=0; const library=BLD.find(b=>b.name==="图书馆"); library.raise(correctionKit(),library);',
 ].join('\n'),ctx);
@@ -52,7 +52,13 @@ test('the former manual Yicheng line crosses actual library walls at pedestrian 
 
 test('Yicheng uses the image-supported source centerline without crossing library walls',()=>{
   const road=model.D.r.find(r=>r.n==='以诚路'),original=data.r.find(r=>r.n==='以诚路');
-  assert.deepEqual(Array.from(road.p,p=>Array.from(p)),original.p);
+  // The paving ends square at 济群路, 14 m short of the junction node; the rest of the line is the source's, and so is
+  // the direction of the shortened end. A bare link joins the two for walking.
+  assert.deepEqual(Array.from(road.p,p=>Array.from(p)).slice(1),original.p.slice(1));
+  const [[x,z],[x0,z0],[x1,z1]]=[road.p[0],...original.p],l=Math.hypot(x1-x0,z1-z0);
+  assert.ok(Math.abs((x-x0)*(z1-z0)-(z-z0)*(x1-x0))/l<.1);
+  assert.ok(Math.abs(Math.hypot(x-x0,z-z0)-13.7)<.3);
+  assert.ok(model.D.r.some(r=>r.bare&&r.p.length===2&&Math.hypot(r.p[0][0]-x0,r.p[0][1]-z0)<.01&&Math.hypot(r.p[1][0]-x,r.p[1][1]-z)<.01));
   assert.equal(wallHits(road.p).length,0);
   assert.equal(road.wide,24,'retains the paved boulevard, not a newly narrowed road');
 });
