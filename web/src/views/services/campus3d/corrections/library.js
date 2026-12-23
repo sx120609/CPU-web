@@ -1,5 +1,5 @@
 // 图书馆 and 药学博物馆: massing read off satellite imagery (December 2026), faces from site photos. Heights are estimates.
-import { libBrick, libPane, libStrip } from './facades-centre.js';
+import { greyBrick, libPane, libStrip } from './facades-centre.js';
 export const FRAME = { x: -228.2, z: -50.1, dx: 0.849, dz: 0.528, nx: -0.528, nz: 0.849, ang: Math.atan2(0.528, 0.849) };
 // a runs east along the front, d inwards from the line of the colonnades.
 export const at = (a, d) => [FRAME.x + FRAME.dx * a - FRAME.nx * d, FRAME.z + FRAME.dz * a - FRAME.nz * d];
@@ -34,7 +34,7 @@ export function raiseLibrary(K, b) {
   const { dx, dz, nx, nz } = FRAME, fang = FRAME.ang, hi = !K.low;
   const box = (key, a0, a1, d0, d1, y0, h, cap) => { const [x, z] = at((a0 + a1) / 2, (d0 + d1) / 2); addBox(key, x, y0, z, a1 - a0, d1 - d0, h, fang, cap); };
   const P3 = (a, d, y) => { const [x, z] = at(a, d); return [x, y, z]; };
-  frameStone(K); const brick = libBrick(K), pane = libPane(K), strip = libStrip(K);
+  frameStone(K); const brick = greyBrick(K), pane = libPane(K), strip = libStrip(K);
   MAT.libTerrace ||= plainMat('#ffffff', { map: slabs(K), roughness: 0.92 });
   MAT.libSkylight ||= plainMat('#27364d', { roughness: 0.18, metalness: 0.35 });
   K.mat('libStep', '#6d6a6a', { map: MAT.stone.map });

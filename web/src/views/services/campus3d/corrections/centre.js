@@ -2,7 +2,7 @@
 // See index.js for what a zone may export (data, layout, ground, build, clear, clearCity, plant).
 // Outlines are read off satellite imagery (0.54 m to the pixel, December 2026): good to 1.5-3 m, heights are estimates.
 import { LIBRARY, GREEN_COURT, BACK_YARD, MUSEUM, raiseLibrary, raiseMuseum } from './library.js';
-import { TEACHING, teachingGround, buildPlanters, plantTeaching } from './teaching.js';
+import { TEACHING, teachingGround, teachingClear, buildPlanters, plantTeaching } from './teaching.js';
 import { squareGround, buildSquare, plantSquare, FORECOURT_CLEAR, BEDS_CLEAR } from './square.js';
 import { labs } from './labs.js';
 import { lake } from './lake.js';
@@ -35,7 +35,7 @@ const MUSEUM_TERRACE = [[-296, -30], [-286, -34], [-273, -20], [-263, -3], [-274
 
 export default {
   id: 'centre',
-  clear: [...GEZHI_WOODS, NORTH_BED, FORECOURT_CLEAR, BEDS_CLEAR, ...labs.clear, ...river.clear],
+  clear: [...GEZHI_WOODS, NORTH_BED, FORECOURT_CLEAR, BEDS_CLEAR, ...teachingClear, ...labs.clear, ...river.clear],
   data(T) {
     const lane = (i, patch) => {
       const r = T.D.r.find((q) => q.ix === i); if (!r || r.col) return; // taken over by the zone it lies in
