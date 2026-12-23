@@ -501,14 +501,14 @@ const INFO = {
   [GRADUATE_PHASE_FIVE.name]: { d: GRADUATE_PHASE_FIVE.description, s: '施工通知附图与 OSM 步道交点配准。独立步道检查差约 2–4 米，北侧道路检查差约 13 米；不据此生成围挡或建筑碰撞。资料核对：2026-10-23。', links: GRADUATE_PHASE_FIVE.sources },
   '图书馆': { d: '江宁校区的中心建筑，正对中心广场与镜湖。主楼地上 7 层，前部为两层白色柱廊裙房与宽阔台阶，立面为灰色石材配白色边框与横向带窗。江宁校区馆面积约 2.3 万平方米，二层设借阅室与学术报告厅。', s: '层数：OpenStreetMap；面积与楼层功能：百度百科“中国药科大学图书馆”；立面：公开照片' },
   '药学博物馆': { d: '紧邻图书馆西侧的三层展馆，一面深灰石墙竖向镌刻馆名，主体为玻璃幕墙与悬挑灰色框架。馆内陈列药材标本、制药器具与药学史料。', s: '层数：OpenStreetMap；外观：百度百科配图' },
-  '行政楼': { d: '位于正门内西侧，镜湖西岸。深炭灰墙板、端墙和檐口配蓝色窗带，南侧连接大礼堂与学术报告厅。', s: '位置：OpenStreetMap；外观：校园航拍与公开实景照片' },
-  '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。中部高起的方形浅色体量是大礼堂观众厅；西南两层楼沿一道大弧线展开，底层退进为玻璃，上方挑出白色檐口；东侧朝广场是一排锯齿形玻璃门厅，东南角伸出三角形入口雨棚。体量与位置按卫星影像建模。', s: '位置：OpenStreetMap；外观：校园全景照片' },
+  '行政楼': { d: '位于正门内西侧，镜湖西岸。深炭灰墙板、端墙和檐口配蓝色窗带，南侧连接大礼堂与学术报告厅。', s: '位置：OpenStreetMap；屋面轮廓：卫星影像量测（2026-12）；外观：校园航拍与公开实景照片' },
+  '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。中部高起的方形浅色体量是大礼堂观众厅；西南两层楼沿一道大弧线展开，底层退进为玻璃，上方挑出白色檐口；东侧朝广场是一排锯齿形玻璃门厅，东南角伸出三角形入口雨棚。体量与位置按卫星影像建模。', s: '轮廓：卫星影像量测（2026-12），误差约 1.5 米；外观：校园全景照片；高度为估计' },
   '学院实验楼': { d: '位于校园西北角，东临明湖，北依药用植物园西区，因两翼平面呈“A”形，常被称作“双 A 楼”。由美国 HDR 公司方案设计、南京大学建筑设计研究院完成施工图；建筑面积约 36991 平方米，地上 5 层、地下 1 层。东侧科研办公室呈弧形面向明湖，白色水平遮阳带与玻璃幕墙层层叠退；中庭有螺旋原木雕塑与竖琴形天窗。二期大楼于 2021 年 2 月通过竣工验收。', s: '搜狐《匠心独具｜探秘中国药科大学江宁校区学院实验楼》；学校基建处“已建项目”；外观：学校官网航拍' },
   '文德苑': {d:'文德苑（G11）位于文思苑北侧。国际教育学院的公开资料使用“G11（文德苑）”这一楼名。2026年校方电梯采购资料列为7层7站、提升高度20米；提升高度是电梯行程。此处采用独立的OSM轮廓，建筑总高、屋面和立面仍为近似模型。',s:'名称与楼号：国际教育学院公开资料（2023-06-20）；轮廓：OSM way 553917100。研究生公寓四期与G11不是同一项目，四期交付照片不作为此楼外观依据。',links:[{title:'国际教育学院：G11（文德苑）',url:'https://gjc.cpu.edu.cn/79/59/c317a96601/page.htm'},{title:'OSM：文德苑独立轮廓',url:'https://www.openstreetmap.org/way/553917100'},{title:'学校2024建设检查：四期建设与G11修缮',url:'https://www.cpu.edu.cn/_t858/30/f7/c9617a209143/page.htm'},{title:'2026电梯采购资料（印刷第31页）',url:'https://cgzx.cpu.edu.cn/cms/contentwh/download.htm?attachmentid=2db5d59a73c94612be63edef668d4280'}],nameConfirmed:true},
   '一食堂': { d: '学生第一食堂，位于学生公寓区西侧。四层，深灰面砖墙面，窗间饰白色竖向条板。', s: '名称与位置：OpenStreetMap；外观参照二食堂实景照片' },
   '二食堂': { d: '学生第二食堂，四层，深灰面砖墙面配白色窗下板，转角立面有竖排“二食堂”字样；楼前常停满自行车。', s: '名称与位置：OpenStreetMap；外观：实景照片' },
-  '体育馆': { d: '校园南部的综合体育馆，银灰色金属拱形屋面，正立面为带菱形桁架的玻璃幕墙。', s: '位置：OpenStreetMap；外观：实景照片；屋面轮廓：卫星影像（2026-12 量测），高度为估计' },
-  '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：2025-04-06 影像；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
+  '体育馆': { d: '校园南部的综合体育馆，由东西两片拱形金属屋面拼成，西侧较高、偏灰，东侧较低、偏白，端面为带菱形桁架的玻璃幕墙。馆前是铺装广场和两片草坪。', s: '屋面轮廓与场地：卫星影像量测（2026-12）；外观：实景照片；高度为估计' },
+  '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：卫星影像量测（2026-12）；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
   '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓仍为旧泳池位置上的近似重建。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
   '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；简介：去哪儿网游记' },
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。2025影像尚不能消除屋顶侧向偏移，不据此调整地面边界。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
@@ -1143,13 +1143,13 @@ function addSlopedPrism(key, poly, y0, hf, capKey) {
 const WSEG = [], WCAPS = [], WCYL = [];
 // Run a builder for its side effects on the random stream and the planting lists only: everything it adds is taken back.
 let DRY = false;
-function dryRun(fn) {
+function dryRun(fn, keep = false) {
   const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES], sizes = lists.map((l) => l.length);
   const bufs = new Map(Object.entries(BUFS).map(([k, B]) => [k, [B.p.length, B.n.length, B.u.length, B.o.length]]));
   DRY = true;
   try { return fn(); } finally {
     DRY = false; lists.forEach((l, i) => { l.length = sizes[i]; });
-    for (const [k, B] of Object.entries(BUFS)) { const n = bufs.get(k); if (n) [B.p, B.n, B.u, B.o].forEach((l, i) => { l.length = n[i]; }); else delete BUFS[k]; }
+    for (const [k, B] of Object.entries(BUFS)) { const n = bufs.get(k); if (n) [B.p, B.n, B.u, B.o].forEach((l, i) => { l.length = n[i]; }); else if (keep) B.p.length = B.n.length = B.u.length = B.o.length = 0; else delete BUFS[k]; }
   }
 }
 let WGRID = null, CGRID = null;
@@ -2927,7 +2927,7 @@ function buildCity() {
   const g = OUTER.g, rn = mulberry(9090), R = (a, b) => a + (b - a) * rn(), P = (a) => a[Math.floor(rn() * a.length)];
   const foot = (p, col) => { g.beginPath(); tracePoly(g, p); g.fillStyle = col; g.fill(); };
   // A block in the way of a correction still takes its turn (and its random numbers) but is not built.
-  const put = (p, fn, col = '#6c6e70', pad = 3) => { const c=pCentroid(p);if(NE.patches.some(q=>pip(...c,q.p))||NE.reserves.some(p=>pip(...c,p)))return false;const q = insetPoly(p, -pad); if (!oFree(q)) return false; oMark(q); OUT_BLD.push(p); if (CORR.cityGone(p)) { CITY_GONE.add(p); g.save(); g.beginPath(); g.clip(); dryRun(() => fn(p)); g.restore(); return true; } fn(p); foot(p, col); return true; };
+  const put = (p, fn, col = '#6c6e70', pad = 3) => { const c=pCentroid(p);if(NE.patches.some(q=>pip(...c,q.p))||NE.reserves.some(p=>pip(...c,p)))return false;const q = insetPoly(p, -pad); if (!oFree(q)) return false; oMark(q); OUT_BLD.push(p); if (CORR.cityGone(p)) { CITY_GONE.add(p); g.save(); g.beginPath(); g.clip(); dryRun(() => fn(p), true); g.restore(); return true; } fn(p); foot(p, col); return true; };
   const flatRoof = (p, h, roof = 'roof:light') => { addCap(roof, p, h); };
   for (const b of O.b) {
     if (b.p.length < 3 || Math.abs(pArea(b.p)) < 25) continue;

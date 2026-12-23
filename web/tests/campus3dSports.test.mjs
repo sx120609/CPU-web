@@ -15,11 +15,13 @@ test('six missing volleyball bays fit the photographed parcel without replacing 
   assert.equal(m.COURTS.filter(c=>c.type==='tennis').length,6);
   assert.equal(m.COURTS.filter(c=>c.type==='basketball').length,23);
   assert.equal(sportsPitches(m.SPORTS_PITCHES).length,m.SPORTS_PITCHES.length,'supplementing twice is idempotent');
-  for(const q of VOLLEYBALL_PITCHES){
-    const bb=m.pBox(q.p);assert.ok(bb[0]>=348&&bb[2]<=386.1&&bb[1]>=257&&bb[3]<=308);
+  // corrections/south.js moves the six bays to their places in the satellite measurement of 2026-12.
+  const live=m.D.pi.filter(p=>p.s==='volleyball');assert.deepEqual(live.map(p=>p.id),VOLLEYBALL_PITCHES.map(p=>p.id));
+  for(const q of live){
+    const bb=m.pBox(q.p);assert.ok(bb[0]>=350&&bb[2]<=388&&bb[1]>=256&&bb[3]<=308);
     const center=[(bb[0]+bb[2])/2,(bb[1]+bb[3])/2];
     assert.ok(!m.BLD.some(b=>m.pip(...center,b.p)),'not inside a building');
-    assert.ok(!m.D.pi.some(p=>p.k==='pitch'&&m.pip(...center,p.p)),'no duplicate or overlapping source court');
+    assert.ok(!m.D.pi.some(p=>p!==q&&p.k==='pitch'&&m.pip(...center,p.p)),'no duplicate or overlapping source court');
   }
 });
 

@@ -283,8 +283,8 @@ export default {
     const E = [0.96, 0.279], ang = Math.atan2(E[1], E[0]), at = (u, v) => [9.5 + E[0] * u - E[1] * v, 480 + E[1] * u + E[0] * v];
     for (const u of [-3.8, 0, 3.8]) for (const v of [-3.9, 0, 3.9]) { const [x, z] = at(u, v); K.addBox('stoneWarm', x, 0, z, 2.4, 2.4, 0.45, ang, 'garden'); }
     for (const [x, z] of [[27.5, 485.5], [44.5, 490]]) K.addBox('granite', x, 0, z, 13, 1.2, 0.45, ang);
-    // Landing behind the stand, reached by four steps.
-    for (let k = 0; k < 4; k++) { const p = rect(112.6 + k * 1.1, 128.5, 543.5, 559); K.addPrism('stoneWarm', p, k * 0.3, (k + 1) * 0.3, 'deck'); K.walk(p, (k + 1) * 0.3); }
+    // Landing behind the stand, reached by four steps; the first surface that fits counts, so the top one goes in first.
+    for (let k = 3; k >= 0; k--) { const p = rect(112.6 + k * 1.1, 128.5, 543.5, 559); K.addPrism('stoneWarm', p, k * 0.3, (k + 1) * 0.3, 'deck'); K.walk(p, (k + 1) * 0.3); }
     for (const z of [543.8, 558.7]) { K.addBeam('metal', [117, 2.2, z], [128, 2.2, z], 0.07); for (let x = 117; x <= 128; x += 2.2) K.addCyl('metal', x, 1.2, z, 0.035, 1, 5); }
     // South-east gate: guard room, low wall and a folding gate drawn half open.
     const ga = Math.atan2(8.5, 14); K.addBox('stoneFacade', 56.5, 0, 599.5, 4.5, 4.5, 3, ga, 'roof:light'); K.addBox('trim:white', 56.5, 3, 599.5, 5.4, 5.4, 0.3, ga, 'trim:white'); K.addBox('f:ribbonGlass', 56.5, 1, 599.5, 4.56, 3.4, 1.3, ga);

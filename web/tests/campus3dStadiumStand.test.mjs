@@ -11,15 +11,15 @@ const m=world.run('({STADIUM,BUFS,WCYL,INFO,walkResolve,walkSpot,pip})'),layout=
 test('fifteen narrower canopy bays follow the dated roof silhouette instead of a straight oversized rectangle',()=>{
   assert.equal(spec.bays,15);
   const backMid=layout.roof(7,.5,0),backEnd=layout.roof(0,0,0),frontMid=layout.roof(7,.5,1),frontEnd=layout.roof(0,0,1);
-  assert.ok(backEnd[0]-backMid[0]>15,'rear outline curves east at the end');
-  assert.ok(frontEnd[0]-frontMid[0]>5,'front edge also tapers');
+  assert.ok(backEnd[0]-backMid[0]>11,'rear outline curves east at the end');
+  assert.ok(frontEnd[0]-frontMid[0]>1,'front edge also tapers');
   assert.ok(frontMid[0]-backMid[0]>frontEnd[0]-backEnd[0]+8);
-  // Independent pixel observations converted with the saved mosaic's georeference.
+  // Read off the satellite measurement of 2026-12 (about 1.5 m).
   // This verifies the chosen projected silhouette, not its true ground footprint.
-  assert.ok(Math.abs(backMid[0]-122.87)<1);
-  assert.ok(Math.abs(frontMid[0]-141.37)<2);
-  assert.ok(Math.abs(layout.roof(0,0,0)[2]-490.85)<1);
-  assert.ok(Math.abs(layout.roof(14,1,0)[2]-610.95)<1);
+  assert.ok(Math.abs(backMid[0]-131.2)<1.5);
+  assert.ok(Math.abs(frontMid[0]-154.7)<1.5);
+  assert.ok(Math.abs(layout.roof(0,0,0)[2]-491.7)<1.5);
+  assert.ok(Math.abs(layout.roof(14,1,0)[2]-612.7)<1.5);
 });
 
 test('generated membrane triangles cover each bay and stay finite within the declared model height envelope',()=>{
