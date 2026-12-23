@@ -5,6 +5,7 @@ import {
   buildSponsorRanking,
   buildSponsorCategoryStats,
   formatSponsorOrder,
+  formatSponsorWallOrder,
   isSponsorCategoryAccepting,
   normalizeSponsorCategories,
   normalizeSponsorConfig,
@@ -150,4 +151,17 @@ test("sponsor ranking breaks ties by who sponsored first", () => {
   ], users, 1);
 
   assert.deepEqual(ranking.map((entry) => entry.key), ["u2"]);
+});
+
+test("sponsor payloads replace inline avatars with the avatar URL", () => {
+  const user = { id: 5, nickname: "青柠", username: "u5", avatar: "data:image/png;base64,AAAA" };
+  const expected = /^\/api\/user-avatars\/5\?v=[0-9a-f]{16}$/;
+  const order = { id: 1, amountCents: 1000, status: "paid", displayMode: "public", user };
+  const ranking = buildSponsorRanking([
+    { userId: 5, displayMode: "public", amountCents: 1000, orderCount: 1, firstOrderId: 1, lastPaidAt: null },
+  ], new Map([[5, user]]));
+
+  assert.match(formatSponsorOrder(order).user?.avatar ?? "", expected);
+  assert.match(formatSponsorWallOrder(order).user?.avatar ?? "", expected);
+  assert.match(ranking[0].user?.avatar ?? "", expected);
 });

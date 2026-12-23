@@ -178,7 +178,7 @@ searchRouter.get("/", async (req, res, next) => {
     if (!servicesOnly && forumAccessEnabled && features.coursereview) searchableBoardTypes.push("coursereview");
 
     const cacheParts = [
-      "retired-boards-v2",
+      "retired-boards-v3",
       schoolId,
       q,
       servicesOnly ? "services-only" : "all-content",
@@ -188,13 +188,14 @@ searchRouter.get("/", async (req, res, next) => {
       features.coursereview ? "course-on" : "course-off",
       features.electric ? "electric-on" : "electric-off",
     ];
+    const like = { contains: q, mode: "insensitive" as const };
     const { topics, courses, services } = await withCache("search", cacheParts, 60_000, async () => {
       const [topics, courses, services] = await Promise.all([
         servicesOnly ? Promise.resolve([]) : prisma.topic.findMany({
           where: {
             hidden: false,
             board: { schoolId, type: { in: searchableBoardTypes }, ...visibleBoardSlugFilter() },
-            OR: [{ title: { contains: q } }, { content: { contains: q } }],
+            OR: [{ title: like }, { content: like }],
           },
           orderBy: { lastReplyAt: "desc" },
           take: 10,
@@ -208,10 +209,10 @@ searchRouter.get("/", async (req, res, next) => {
           where: {
             schoolId,
             OR: [
-              { name: { contains: q } },
-              { code: { contains: q } },
-              { teacher: { contains: q } },
-              { courseTeachers: { some: { teacher: { name: { contains: q } } } } },
+              { name: like },
+              { code: like },
+              { teacher: like },
+              { courseTeachers: { some: { teacher: { name: like } } } },
             ],
           },
           take: 5,
@@ -222,10 +223,10 @@ searchRouter.get("/", async (req, res, next) => {
         prisma.serviceCard.findMany({
           where: visibleServiceWhere(schoolId, {
             OR: [
-              { name: { contains: q } },
-              { category: { contains: q } },
-              { owner: { contains: q } },
-              { description: { contains: q } },
+              { name: like },
+              { category: like },
+              { owner: like },
+              { description: like },
             ],
           }),
           take: 8,
