@@ -1790,7 +1790,7 @@ function academicRoof(p, h) {
   }
 }
 function buildAcademic(b) {
-  const h = /教学楼C/.test(b.name) ? 16.5 : b.h, parts = b.parts || [b.p];
+  const h = /教学楼C/.test(b.name) ? 16.5 : b.h, parts = b.parts || [b.front?.length ? b.front : b.p], body = b.parts?.body || 4, roof = b.parts?.roof || [];
   // Stair tower rising above the roof: stone shaft, a glazed top storey in a white frame (r38).
   // The corner towers of 求实楼 and 求新楼 are whole bays, so they keep the window grid below the roof line.
   const glassTop = (tp, ang, big) => {
@@ -1804,9 +1804,9 @@ function buildAcademic(b) {
   };
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i], ob = obb(p);
-    if (i >= 4) { glassTop(p, ob.ang, true); continue; }
+    if (i >= body) { glassTop(p, ob.ang, true); continue; }
     addWalls(b.parts ? 'f:teach' : 'stoneFacade', p, 0, h); addWalls('plinth', p, 0, 0.5);
-    addCap('roof:dark', p, h); addParapet('trim:grey', p, h, 0.6, 0.3);
+    addCap(roof[i] || 'roof:dark', p, h); addParapet('trim:grey', p, h, 0.6, 0.3);
     if (b.parts && i < 2) academicRoof(p, h);
     roofClutter(p, h, i < 2 ? 3 : 1);
     // Wings without a corner tower get a stair tower with a glazed top at the avenue end.
@@ -1816,15 +1816,22 @@ function buildAcademic(b) {
       glassTop(rectPoly(x, z, 6.4, ob.W + 0.5, ob.ang), ob.ang);
     }
   }
-  if (b.parts) {
-    // Garden court inside the ring.
-    const oc = obb(b.parts.court);
-    addCap('garden', insetPoly(b.parts.court, 0.6), 0.03);
+  for (const [p, lh] of b.low || b.parts?.low || []) {
+    addWalls(b.parts ? 'f:teach' : 'stoneFacade', p, 0, lh); addWalls('plinth', p, 0, 0.5); addCap('roof:dark', p, lh); addParapet('trim:grey', p, lh, 0.6, 0.3);
+    if (!b.parts && lh > 6) for (let i = 0; i < p.length; i++) { const e = edgeOutward(p, i), a = Math.atan2(e.dz, e.dx); if (e.len > 12) for (const y of [1.1, 5]) addBox('f:ribbonGlass', e.mx + e.nx * 0.06, y, e.mz + e.nz * 0.06, e.len - 3, 0.12, 2.2, a); }
+  }
+  for (const p of b.parts?.bare || []) addCap('deck', insetPoly(p, 0.5), 0.03);
+  // Garden courts inside the ring.
+  if (b.parts) for (const court of b.parts.courts || [b.parts.court]) {
+    const oc = obb(court);
+    addCap('garden', insetPoly(court, 0.6), 0.03);
     addBox('deck', oc.cx, 0.02, oc.cz, oc.L - 1.2, 2.6, 0.04, oc.ang); addBox('deck', oc.cx, 0.02, oc.cz, 2.6, oc.W - 1.2, 0.04, oc.ang);
     for (const su of [-1, 1]) for (const sv of [-1, 1]) {
       const u = su * oc.L / 4, v = sv * oc.W / 4;
       TEACH_TREES.push(['camphor', oc.cx + oc.ux * u - oc.uz * v, oc.cz + oc.uz * u + oc.ux * v, 0.72]);
     }
+  }
+  if (b.parts) {
     b.area = b.parts.reduce((sum, p) => sum + Math.abs(pArea(p)), 0);
     b.h = h + 5.4;
     return;
