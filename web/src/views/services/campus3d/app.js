@@ -4469,6 +4469,7 @@ const SEASONS = {
 const LEAF_AMB = { value: 0.12 }, SHADE_AMB = { value: 0 }; // SHADE_AMB: what the sky-only light and the occlusion pass leave out on the ground under trees
 const SEASON_U = { uSnow: { value: 0 }, uGrass: { value: new THREE.Color('#4c7c30') }, uGrassAmt: { value: 0.6 } };
 const LAMP_U = { uLampMap: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uLamps: { value: 0 } };
+const SNOW_SPOT = '// snow lies on what is above this line';
 function seasonPatch(mat) {
   if (!mat || !mat.isMeshStandardMaterial || mat.userData.seasonPatched) return;
   mat.userData.seasonPatched = true;
@@ -4489,7 +4490,7 @@ function seasonPatch(mat) {
       uniform float uSnow; varying vec3 vSnN; varying vec3 vSnP;
       float snH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float snN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snH(i), snH(i + vec2(1, 0)), f.x), mix(snH(i + vec2(0, 1)), snH(i + vec2(1, 1)), f.x), f.y); }`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace(sh.fragmentShader.includes(SNOW_SPOT) ? SNOW_SPOT : '#include <map_fragment>', (spot) => `${spot}
       if (uSnow > 0.0) {
         float up = smoothstep(0.3, 0.8, normalize(vSnN).y);
         float nz = snN(vSnP.xz * 0.3) * 0.6 + snN(vSnP.xz * 1.9) * 0.4;
@@ -4753,7 +4754,9 @@ function buildGround() {
           }
           diffuseColor.rgb = mix(diffuseColor.rgb, mean, near2);
         }
-        vec3 flatc = diffuseColor.rgb; float turf = clamp((flatc.g - max(flatc.r, flatc.b)) * 9.0, 0.0, 1.0);
+        vec3 bare = diffuseColor.rgb;
+        ${SNOW_SPOT}
+        vec3 flatc = diffuseColor.rgb; float drift = clamp(distance(bare, flatc) * 5.0, 0.0, 1.0); float turf = clamp((flatc.g - max(flatc.r, flatc.b)) * 9.0, 0.0, 1.0);
         float det = texture2D(uDetail, vWP.xz * 0.23).r * 0.55 + texture2D(uDetail, vWP.xz * 0.047).r * 0.45, broad = texture2D(uDetail, vWP.xz * 0.0031).r;
         diffuseColor.rgb *= mix(1.0, 1.0 + (det - 0.5) * mix(0.2, 0.52, turf), kk) * (1.0 + (broad - 0.5) * mix(0.12, 0.4, turf));
         vec2 courtUv=(vWP.xz-vec2(${REG.x0.toFixed(1)},${REG.z0.toFixed(1)}))/vec2(${REGW.toFixed(1)},${REGH.toFixed(1)});
@@ -4774,7 +4777,7 @@ function buildGround() {
           // light paving: 0.6 m slabs with thin joints; the darker avenues: courses of 0.3 by 0.6 m, no two slabs quite alike
           float lum0 = dot(flatc, vec3(0.3, 0.59, 0.11)); vec2 sz = lum0 > 0.31 ? vec2(0.6) : vec2(0.6, 0.3), sp = vWP.xz / sz; if (lum0 <= 0.31) sp.x += 0.5 * mod(floor(sp.y), 2.0);
           vec2 jd = min(fract(sp), 1.0 - fract(sp)) * sz; float joint = 1.0 - smoothstep(0.0, 0.02 + dd * 0.0008, min(jd.x, jd.y)), slab = fract(sin(dot(floor(sp), vec2(12.9898, 78.233))) * 43758.5) - 0.5;
-          float pave = smoothstep(0.205, 0.25, lum0) * (1.0 - gm) * (1.0 - smoothstep(18.0, 40.0, dd)) * (1.0 - hardCourt) * (1.0 - min(brick, 1.0)) * (1.0 - busy * (1.0 - smoothstep(0.31, 0.38, lum0)));
+          float pave = smoothstep(0.205, 0.25, lum0) * (1.0 - gm) * (1.0 - smoothstep(18.0, 40.0, dd)) * (1.0 - hardCourt) * (1.0 - min(brick, 1.0)) * (1.0 - busy * (1.0 - smoothstep(0.31, 0.38, lum0))) * (1.0 - drift);
           diffuseColor.rgb *= 1.0 + kn * (gm * blade + (1.0 - gm) * grain);
           diffuseColor.rgb *= 1.0 + pave * (slab * mix(0.16, 0.07, smoothstep(0.3, 0.42, lum0)) - joint * 0.18);
           if (brick > 0.0) {
