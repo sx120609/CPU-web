@@ -77,7 +77,7 @@ const cells = (P, [x, y, w, h], o) => P.cell((cx, cy) => P.win(cx + x + 2, cy + 
 export function dormFacades({ facade }) {
   const T = { c1: '#262d33', c2: '#4d5a64' };
   // 文萃/文轩/文菁/文澜: taupe tiles, single windows (s24, r02). 文枢/文昌: clay tiles, dark frames (r03, r24).
-  facade('dormTile', { bw: 3.6, fh: 3.2, lit: 0.6, room: 1, warm: 0.6, grain: 0.55 }, (P) => { P.wall('#8e8170'); cells(P, WIN.tile, { ...T, frame: '#5a5550', mull: '#5a5550', mn: 2 }); });
+  facade('dormTile', { bw: 3.6, fh: 3.2, lit: 0.6, room: 1, warm: 0.6, grain: 0.55 }, (P) => { P.wall('#a19480'); cells(P, WIN.tile, { ...T, frame: '#5a5550', mull: '#5a5550', mn: 2 }); });
   facade('dormClay', { bw: 3.15, fh: 3.2, lit: 0.6, room: 1, warm: 0.6, grain: 0.75 }, (P) => { P.wall('#bf8a6c'); cells(P, WIN.clay, { ...T, frame: '#3f3c39', mull: '#3f3c39', mn: 2, tr: 0.28 }); });
   // 文思苑: grey-taupe brick with narrow windows (background of t23)
   facade('dormBrick', { bw: 3.6, fh: 3.3, lit: 0.55, room: 1, warm: 0.6, grain: 0.7 }, (P) => { P.wall('#a39c90'); cells(P, WIN.wensi, { ...T, frame: '#6e6a63', mull: '#737a7d', mn: 2, tr: 0.3 }); });
@@ -113,9 +113,10 @@ export function dormMats(K) {
     }
   }) });
   // north face of a stair tower: two columns of 3 x 3 holes on its left half, 1.6 m to the repeat, the face 8 m wide (r02)
-  const c = K.mkCanvas(512, 128), g = c.getContext('2d'), rn = K.mulberry(12); g.fillStyle = '#8e8170'; g.fillRect(0, 0, 512, 128);
-  for (let x = 0; x < 512; x += 6) { const v = rn(); g.fillStyle = `rgba(${v < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + rn() * 0.05})`; g.fillRect(x, 0, 6, 128); g.fillStyle = 'rgba(48,40,32,.2)'; g.fillRect(x, 0, 1, 128); }
-  g.fillStyle = 'rgba(48,40,32,.22)'; for (const y of [0, 64]) g.fillRect(0, y, 512, 1.5);
+  const c = K.mkCanvas(512, 128), g = c.getContext('2d'), rn = K.mulberry(12); g.fillStyle = '#a19480'; g.fillRect(0, 0, 512, 128);
+  // small tiles, 8 by 8 px: every one a little different, thin joints both ways
+  for (let y = 0; y < 128; y += 8) for (let x = 0; x < 512; x += 8) { const v = rn(); g.fillStyle = `rgba(${v < 0.5 ? '0,0,0' : '255,255,255'},${rn() * 0.04})`; g.fillRect(x, y, 8, 8); }
+  g.fillStyle = 'rgba(48,40,32,.13)'; for (let x = 0; x < 512; x += 8) g.fillRect(x, 0, 1, 128); for (let y = 0; y < 128; y += 8) g.fillRect(0, y, 512, 1);
   for (const x0 of [84, 172]) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const x = x0 + i * 22, y = 32 + j * 25; g.fillStyle = '#22211f'; g.fillRect(x, y, 12, 15); g.fillStyle = '#b9ad9b'; g.fillRect(x, y + 13, 12, 2); }
   wallMat(K, 'dorm:perf', '#ffffff', { map: K.canvasTex(c), roughness: 0.8 });
 }

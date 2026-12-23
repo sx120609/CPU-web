@@ -47,6 +47,7 @@
 //               { type, skin }) chooses both before K.block or K.addCap draws that very ring, K.roofKit.skinKey('roof:slab') is a
 //               roof surface by itself (roofKit.js). K.lamp(x, z, yaw, { h, double, y }) sets a street lamp; it leans towards +z at
 //               yaw 0; h 4 is a slim post with a blue-white strip, h up to 1.2 a bollard. K.bikes([[x, z, yaw], ...]) parks
+//               K.light(from, to, { r, k, soft, high, cool, wall }) lights the ground and walls around a spot or a line at night (nightLight.js).
 //               bicycles (about 480 triangles each), K.noBikes(ring) takes away the scattered ones in a ring.
 //               Walls, posts and tops collide by themselves. Whole buildings belong in data(): they get picking and labels.
 //   clear       Rings (or { p, only: ['camphor'] }) whose old trees go. Trees standing in changed water, roads, paths,

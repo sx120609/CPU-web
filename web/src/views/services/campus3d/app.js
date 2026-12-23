@@ -24,6 +24,10 @@ import { createRoofKit } from './roofKit.js';
 import { createRibbonWall } from './ribbonWall.js';
 import { mergePlain, mergeSigns } from './mergePlain.js';
 import { lampParts, lampHeads } from './streetLamps.js';
+import { separateCoplanar } from './coplanar.js';
+import { createNightLight, lampPool, NIGHT_GLSL, NIGHT_GLSL_HEAD } from './nightLight.js';
+import { NIGHT_PLACES } from './corrections/nightPlaces.js';
+import { hedge } from './corrections/square.js';
 
 export function mountCampus3D(root, opts) {
 let DISPOSED = false, RAF = 0;
@@ -1169,6 +1173,7 @@ function initMaterials() {
   NIGHT_MATS.push({ m: MAT.lamp, k: 3.0 });
   MAT.lampCool = new THREE.MeshStandardMaterial({ color: '#dfe8f6', emissive: 0x8fb4ff, emissiveIntensity: 0, roughness: 0.4 });
   NIGHT_MATS.push({ m: MAT.lampCool, k: 3.4 });
+  MAT.lamp.userData.rooms = MAT.lampCool.userData.rooms = true; // on together with the windows
   const gh = mkCanvas(64, 64), gg = gh.getContext('2d'); gg.fillStyle = 'rgba(220,236,232,.35)'; gg.fillRect(0, 0, 64, 64); gg.fillStyle = '#f4f6f4'; gg.fillRect(0, 0, 64, 3); gg.fillRect(0, 0, 3, 64); gg.fillRect(30, 0, 2, 64);
   MAT.greenhouse = new THREE.MeshStandardMaterial({ map: canvasTex(gh), transparent: true, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
 }
@@ -1256,9 +1261,10 @@ const WSEG = [], WCAPS = [], WCYL = [];
 // Run a builder for its side effects on the random stream and the planting lists only: everything it adds is taken back.
 let DRY = false;
 const LAMPS_SET = []; // street lamps placed by hand: [x, z, yaw, height, double, foot]
+const LIGHTS_SET = []; // spots lit at night besides the lamps: [from, to, options of spread() in nightLight.js]
 const BIKES_SET = [], NO_BIKES = []; // parked bikes placed by hand: [x, z, yaw], and rings that lose the strewn ones
 function dryRun(fn) {
-  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES, LAMPS_SET, BIKES_SET, NO_BIKES, ...(ROOF ? [ROOF.LIST] : [])], sizes = lists.map((l) => l.length);
+  const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES, LAMPS_SET, LIGHTS_SET, BIKES_SET, NO_BIKES, ...(ROOF ? [ROOF.LIST] : [])], sizes = lists.map((l) => l.length);
   const bufs = new Map(Object.entries(BUFS).map(([k, B]) => [k, [B.p.length, B.n.length, B.u.length, B.o.length]]));
   DRY = true;
   try { return fn(); } finally {
@@ -1363,7 +1369,49 @@ function addCap(key, poly, y, down = false, holes = []) {
     if ((cy > 0) !== down) B.tri(P(A), P(Bp), P(C)); else B.tri(P(A), P(C), P(Bp));
   }
 }
-function addPrism(key, poly, y0, y1, capKey, uvm) { addWalls(key, poly, y0, y1, uvm); addCap(capKey || key, poly, y1); }
+function addPrism(key, poly, y0, y1, capKey, uvm) { if (LEAFY.test(key) && y1 - y0 > 0.15 && (!capKey || capKey === key)) { addHedge(leafKey(key), poly, y0, y1); return; } addWalls(key, poly, y0, y1, uvm); addCap(capKey || key, poly, y1); }
+const LEAFY = /^(hedge:|garden$|redPlant$)/, leafKey = (key) => (key.startsWith('hedge:') ? key : hedge(correctionKit(), key, '#' + MAT[key].color.getHexString()));
+// Clipped hedges: every prism, box or cylinder with a key from hedge() in corrections/square.js, and the older plain greens
+// 'garden' and 'redPlant', which keep their colour. Leafy sides round off into
+// an uneven top; collision stays that of the plain block. `crown` is the outline at the top, if it differs.
+function addHedge(key, poly, y0, y1, crown = poly, solid = true) {
+  const n = poly.length, B = buf(key), h = y1 - y0, out = pArea(poly) > 0 ? 1 : -1, low = QUALITY === 'low', TILE = 1.1; B.cur = OWNER;
+  let len = 0; for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; len += Math.hypot(b[0] - a[0], b[1] - a[1]); if (solid) recWall(a[0], a[1], b[0], b[1], y0, y1); }
+  if (solid && y1 <= 14) WCAPS.push({ p: poly, h: [], y: y1 });
+  const half = Math.abs(pArea(crown)) / len, r = Math.min(0.14, h * 0.35, half * 0.6), inner = insetPoly(crown, r), core = insetPoly(crown, Math.min(r * 2.6, half * 0.84)), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const side = poly.map((a, i) => { const b = poly[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l * out, -(b[0] - a[0]) / l * out, l]; });
+  const face = (P, N) => { // three corners with normals of their own, wound to face them
+    const [a, b, c] = P, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    if (Math.hypot(x, y, z) < 1e-5) return;
+    const m = N.reduce((s, q) => s + q[0] * x + q[1] * y + q[2] * z, 0) < 0 ? [0, 2, 1] : [0, 1, 2];
+    for (const k of m) { const l = Math.hypot(...N[k]); B.p.push(P[k][0], P[k][1], P[k][2]); B.n.push(N[k][0] / l, N[k][1] / l, N[k][2] / l); B.u.push(P[k][3], P[k][4]); }
+    B.o.push(OWNER);
+  };
+  const rows = []; let dist = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, e = side[i], before = side[(i + n - 1) % n], m = Math.max(1, Math.round(e[2] / (low ? 5 : 0.8)));
+    for (let k = 0; k < m; k++) {
+      const t = k / m, a = mix(poly[i], poly[j], t), top = mix(crown[i], crown[j], t), c = mix(inner[i], inner[j], t), b = mix(a, top, 1 - r / h), N = k ? e : [e[0] + before[0], e[1] + before[1]], q = Math.hypot(N[0], N[1]) || 1, nx = N[0] / q, nz = N[1] / q;
+      const J = (w) => grassHash(Math.round(a[0] * 40), Math.round(a[1] * 40), w) - 0.5, amp = Math.min(1, h * 2) * (low ? 0.5 : 1), o1 = J(11) * 0.07 * amp, o2 = J(12) * 0.06 * amp, u = dist + e[2] * t;
+      const yb = y1 - r + J(13) * 0.05 * amp, yc = y1 - 0.01 + J(14) * 0.09 * amp, cx = c[0] + nx * o2, cz = c[1] + nz * o2;
+      const d = mix(core[i], core[j], t); rows.push({ u, nx, nz, a: [a[0], y0, a[1]], b: [b[0] + nx * o1, yb, b[1] + nz * o1], c: [cx, yc, cz], d: [d[0], y1, d[1]] });
+    }
+    dist += e[2];
+  }
+  const R = rows.length, v1 = h / TILE, v2 = v1 + r * 1.4 / TILE, lid = (P) => [...P, P[0] / TILE, P[2] / TILE], UP = [0, 1, 0];
+  for (let i = 0; i < R; i++) {
+    const p = rows[i], q = rows[(i + 1) % R], up = i + 1 < R ? q.u : dist, S = (o, y = 0.05) => [o.nx, y, o.nz], uv = (P, u, v) => [...P, u / TILE, v];
+    face([uv(p.a, p.u, 0), uv(q.a, up, 0), uv(q.b, up, v1)], [S(p), S(q), S(q, 0.5)]); face([uv(p.a, p.u, 0), uv(q.b, up, v1), uv(p.b, p.u, v1)], [S(p), S(q, 0.5), S(p, 0.5)]);
+    face([uv(p.b, p.u, v1), uv(q.b, up, v1), uv(q.c, up, v2)], [S(p, 0.5), S(q, 0.5), S(q, 2.4)]); face([uv(p.b, p.u, v1), uv(q.c, up, v2), uv(p.c, p.u, v2)], [S(p, 0.5), S(q, 2.4), S(p, 2.4)]);
+    face([lid(p.c), lid(q.c), lid(q.d)], [S(p, 2.4), S(q, 2.4), UP]); face([lid(p.c), lid(q.d), lid(p.d)], [S(p, 2.4), UP, UP]);
+    // single twigs that the shears missed, along the shoulder
+    for (let k = 0; k < (low ? 0 : 2); k++) {
+      const J = (w) => grassHash(Math.round(p.b[0] * 40), Math.round(p.b[2] * 40), 20 + k * 5 + w), t = (k + J(0)) / 2, e = J(1), l = 0.03 + 0.04 * J(2), a = J(3) * 6.3, m = (v) => (p.b[v] + (q.b[v] - p.b[v]) * t) * (1 - e) + (p.c[v] + (q.c[v] - p.c[v]) * t) * e, x = m(0), y = m(1) - 0.012, z = m(2), wx = Math.cos(a) * 0.022, wz = Math.sin(a) * 0.022, U = J(4), N = [p.nx, 1.2, p.nz];
+      face([[x - wx, y, z - wz, U, 0], [x + wx, y, z + wz, U + 0.04, 0], [x + p.nx * l * 0.6 - wz, y + l, z + p.nz * l * 0.6 + wx, U + 0.02, 0.06]], [N, N, N]);
+    }
+  }
+  for (const t of THREE.ShapeUtils.triangulateShape(core.map((c) => new THREE.Vector2(...c)), [])) face(t.map((i) => lid([core[i][0], y1, core[i][1]])), [UP, UP, UP]);
+}
 const PROPS = [];
 function addBox(key, cx, y0, cz, L, W, H, ang = 0, capKey) {
   const poly = rectPoly(cx, cz, L, W, ang);
@@ -1384,8 +1432,10 @@ function addBeam(key, a, b, width = 0.18) {
   g.tri(...[q[2], q[1], q[0]]); g.tri(q[3], q[2], q[0]); g.tri(r[0], r[1], r[2]); g.tri(r[0], r[2], r[3]);
 }
 function addCyl(key, x, y0, z, r, h, seg = 10, r2) {
-  const B = buf(key); B.cur = OWNER; r2 = r2 ?? r;
+  r2 = r2 ?? r;
   if (h > 0.3 && y0 <= 14) WCYL.push([x, z, Math.max(r, r2), y0, y0 + h]);
+  if (LEAFY.test(key)) { addHedge(leafKey(key), circlePoly(x, z, r, Math.max(seg, 8)), y0, y0 + h, circlePoly(x, z, Math.max(r2, 0.12), Math.max(seg, 8)), false); return; }
+  const B = buf(key); B.cur = OWNER;
   for (let i = 0; i < seg; i++) {
     const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2, am = (a0 + a1) / 2;
     B.quadO([x + Math.cos(a0) * r, y0, z + Math.sin(a0) * r, i / seg, 0], [x + Math.cos(a1) * r, y0, z + Math.sin(a1) * r, (i + 1) / seg, 0],
@@ -1556,8 +1606,8 @@ function* paintGround() {
   for (const r of roads) lay(r, '#b8b5ad', roadW(r) + 1.4);
   for (const r of roads) { lay(r, r.col ? r.col : r.wide ? '#c5c0b6' : RCOL[r.t] || '#57595b', roadW(r)); if (r.wide) lay(r, paveP, roadW(r)); }
   g.lineCap = 'butt';
-  for (const r of roads) {
-    const w = roadW(r); if (r.plain) continue;
+  const marks = (r) => {
+    const w = roadW(r); if (r.plain) return;
     if (['primary', 'secondary', 'tertiary', 'motorway'].includes(r.t)) {
       g.strokeStyle = 'rgba(235,235,230,.85)'; g.lineWidth = 0.18; g.setLineDash([]);
       traceLine(g, offsetLine(r.p, w / 2 - 0.6)); g.stroke(); traceLine(g, offsetLine(r.p, -w / 2 + 0.6)); g.stroke();
@@ -1567,7 +1617,8 @@ function* paintGround() {
       g.strokeStyle = 'rgba(235,235,230,.75)'; g.lineWidth = 0.15; g.setLineDash([3, 4]); traceLine(g, r.p); g.stroke();
     }
     g.setLineDash([]);
-  }
+  };
+  for (const r of roads) marks(r);
   if (CORR.kept('rondoIsland')) {
     // Roundabout island: lawn inside the kerb line with a band of bedding flowers; the shrub ring and the tree in the
     // middle are planted in placeTrees. It used to be a pink paved plaza 9 m off the ring, spilling over the road.
@@ -1606,6 +1657,12 @@ function* paintGround() {
     g.beginPath(); for (const o of w.outer) tracePoly(g, o); for (const i of w.inner) tracePoly(g, i);
     g.strokeStyle = '#8c8877'; g.lineWidth = 2.6; g.stroke(); g.fillStyle = '#243837'; g.fill('evenodd');
   }
+  // Roads are carried on over the water: the bridge decks are drawn with this picture, so street and deck are one surface.
+  for (const r of roads) for (const [s0, s1, cum] of wetRuns(r.p)) {
+    const L = cum[cum.length - 1], a = Math.max(0, s0 - 5), b = Math.min(L, s1 + 5), n = Math.max(1, Math.ceil((b - a) / 1.5)), p = Array.from({ length: n + 1 }, (_, i) => { const q = sampleAt(r.p, cum, a + (b - a) * i / n); return [q.x, q.z]; }), part = { ...r, p, butt: undefined };
+    traceLine(g, p); g.strokeStyle = '#b8b5ad'; g.lineWidth = roadW(r) + 1.4; g.stroke(); traceLine(g, p); g.strokeStyle = r.col || (r.wide ? '#c5c0b6' : RCOL[r.t] || '#57595b'); g.lineWidth = roadW(r); g.stroke();
+    if (r.wide) { g.strokeStyle = paveP; g.stroke(); } marks(part);
+  }
   for (const b of BLD) { if (b.cls.special === 'station' || b.extra?.special === 'xueyuan') continue; for (const p of groundFootprints(b)) fillPoly(g, p, '#6c6e70'); }
   for (const pod of XY_PODS) fillPoly(g, pod.p, '#6c6e70');
   for (const l of XY_LINKS) fillPoly(g, l, '#6c6e70');
@@ -1642,6 +1699,12 @@ function* paintGround() {
   dry(); GROUND = { canvas: cv, s, W, H };
 }
 
+// The stretches of a line that lie over water: [from, to, lengths along the line].
+function wetRuns(p) {
+  const cum = cumLen(p), L = cum[cum.length - 1], out = []; let run = null;
+  for (let s = 0; s <= L; s += 0.8) { const q = sampleAt(p, cum, s); if (inWater(q.x, q.z)) { if (run) run[1] = s; else out.push(run = [s, s, cum]); } else run = null; }
+  return out;
+}
 // Lay a shade that was drawn k times smaller over the ground, softened by `blur` pixels of the ground canvas.
 function spreadShade(g, shade, k, blur, alpha) {
   const soft = cpuCanvas(shade.width, shade.height), sg = soft.getContext('2d'); sg.filter = `blur(${(blur / k).toFixed(2)}px)`; sg.drawImage(shade, 0, 0);
@@ -1958,7 +2021,7 @@ function entranceSpot(b) {
 }
 function addEntrance(b) {
   const spot = entranceSpot(b); if (!spot) return;
-  const { e, a, P } = spot;
+  const { e, a, P } = spot; LIGHTS_SET.push([P(-1.4, 1.8), P(1.4, 1.8), { r: 8, k: 0.6, soft: 3.4, high: 4.6 }]);
   if (/^实训楼/.test(b.name)) { // glass canopy on raked steel arms, a display strip and two plaques on grey-green brick (photo of 2024)
     const box = (key, u, v, y, L, W, H, cap) => { const [x, z] = P(u, v); addBox(key, x, y, z, L, W, H, a, cap); };
     box('stone', 0, 0.08, 0.1, 9, 0.12, 4, 'stone'); box('f:ribbonGlass', 0, 0.16, 0.12, 4.2, 0.1, 2.5); box('metal', 0, 0.2, 2.62, 4.5, 0.12, 0.14, 'metal');
@@ -2242,6 +2305,7 @@ const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox,
     facade, addFaces, facadeLine, framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
     // roofs, ribbon walls and lamps: roofKit.js, ribbonWall.js, buildLamps
     roofKit: ROOF, ribbonWall, lamp: (x, z, yaw = 0, { h = 6.5, double = false, y = 0 } = {}) => { LAMPS_SET.push([x, z, yaw, h, double, y]); },
+    light: (from, to = from, o = {}) => { LIGHTS_SET.push([from, to, o]); },
     bikes: (list) => { BIKES_SET.push(...list); }, noBikes: (ring) => { NO_BIKES.push(ring); },
     inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; },
@@ -3049,20 +3113,22 @@ function treeGeometry(sp, seed, low) {
   };
   const quad = (P, N, U, C) => { push(Lf, [...P[0], ...P[1], ...P[2]], [...N, ...N, ...N], [U[0], U[1], U[2], U[3], U[4], U[5]], C); push(Lf, [...P[0], ...P[2], ...P[3]], [...N, ...N, ...N], [U[0], U[1], U[4], U[5], U[6], U[7]], C); };
   const base = S.base, C = S.shrub ? [0, S.ry * 0.95, 0] : [0, base + S.ry, 0];
+  // The leaves fill an ellipsoid; branches end inside it, or they stand out of the crown as bare sticks.
+  const inside = (p, k) => { const l = Math.hypot(p[0] / S.rx, (p[1] - C[1]) / S.ry, p[2] / S.rx); return l > k ? [p[0] * k / l, C[1] + (p[1] - C[1]) * k / l, p[2] * k / l] : p; }, reach = S.weep ? 0.6 : S.leaf === 'ginkgo' ? 0.55 : 0.7;
   if (!S.shrub) {
     if (S.cone) {
-      const topY = base + 2 * S.ry * 1.02;
+      const topY = base + 2 * S.ry * 0.93;
       tube([0, 0, 0], [R(-0.1, 0.1), topY, R(-0.1, 0.1)], S.tr, S.tr * 0.12, low ? 4 : 7);
-      if (!low) for (let k = 0; k < 10; k++) { const t = 0.06 + k / 10 * 0.86, y = base + 2 * S.ry * t, len = S.rx * Math.pow(1 - t, 0.85) * R(0.75, 1.05); for (let j = 0; j < 4; j++) { const a = R(0, 6.28); tube([0, y, 0], [Math.cos(a) * len, y - len * 0.18, Math.sin(a) * len], Math.max(0.03, S.tr * 0.25 * (1 - t)), 0.015, 3); } }
+      if (!low) for (let k = 0; k < 10; k++) { const t = 0.06 + k / 10 * 0.86, y = base + 2 * S.ry * t, len = S.rx * Math.pow(1 - t, 0.85) * R(0.75, 1.05) * 0.78; for (let j = 0; j < 4; j++) { const a = R(0, 6.28); tube([0, y, 0], [Math.cos(a) * len, y - len * 0.18, Math.sin(a) * len], Math.max(0.03, S.tr * 0.25 * (1 - t)), 0.015, 3); } }
     } else {
       const top = [R(-0.3, 0.3), base + S.ry * (S.weep ? 0.55 : 0.7), R(-0.3, 0.3)];
       tube([0, 0, 0], top, S.tr, S.tr * 0.55, low ? 4 : 7);
       if (!low) for (let i = 0; i < S.br; i++) {
         const a = i / S.br * Math.PI * 2 + R(-0.35, 0.35);
         const st = [top[0] * 0.8, base + R(0.1, S.ry * 0.55), top[2] * 0.8];
-        const en = [Math.cos(a) * S.rx * R(0.5, 0.82), C[1] + S.ry * R(-0.05, 0.6) + (S.weep ? S.ry * 0.25 : 0), Math.sin(a) * S.rx * R(0.5, 0.82)];
-        tube(st, en, S.tr * 0.5, S.tr * 0.1, 4);
-        for (let j = 0; j < 3; j++) { const t = R(0.35, 0.75), m = [st[0] + (en[0] - st[0]) * t, st[1] + (en[1] - st[1]) * t, st[2] + (en[2] - st[2]) * t]; const e2 = [en[0] + R(-1, 1) * S.rx * 0.45, en[1] + R(-0.4, 0.9), en[2] + R(-1, 1) * S.rx * 0.45]; tube(m, e2, S.tr * 0.16, 0.015, 3); }
+        const en = inside([Math.cos(a) * S.rx * R(0.5, 0.82), C[1] + S.ry * R(-0.05, 0.6) + (S.weep ? S.ry * 0.25 : 0), Math.sin(a) * S.rx * R(0.5, 0.82)], reach);
+        tube(st, en, S.tr * 0.42, S.tr * 0.07, 4);
+        for (let j = 0; j < 3; j++) { const t = R(0.35, 0.75), m = [st[0] + (en[0] - st[0]) * t, st[1] + (en[1] - st[1]) * t, st[2] + (en[2] - st[2]) * t]; const e2 = inside([en[0] + R(-1, 1) * S.rx * 0.45, en[1] + R(-0.4, 0.9), en[2] + R(-1, 1) * S.rx * 0.45], reach + 0.08); tube(m, e2, S.tr * 0.16, 0.012, 3); }
       }
     }
   }
@@ -3422,16 +3488,37 @@ function buildGrass() {
   scene.add(mesh);
   GRASS = { mesh, R, S, cx: 1e9, cz: 1e9, mask: null };
 }
+// Where no grass grows: half-metre cells, one bit each. Paving, steps, beds and hedges are often laid as slabs over a green
+// ground picture, so their own faces are drawn in here before the buffers go.
+const TUFTS = { n: 2, W: Math.round(REGW) * 2, H: Math.round(REGH) * 2, cover: null };
+function coverGrass() {
+  const { n, W, H } = TUFTS, m = TUFTS.cover = new Uint8Array(W * H + 7 >> 3), PAD = 0.14 * n;
+  for (const [k, { p, n: N }] of Object.entries(BUFS)) {
+    if (k === 'paint') continue; const lawn = k === 'garden'; // a lawn laid as a sheet keeps its blades
+    for (let o = 0; o < p.length; o += 9) {
+      if (N[o + 1] < 0.7 || Math.max(p[o + 1], p[o + 4], p[o + 7]) > 0.75 || Math.max(p[o + 1], p[o + 4], p[o + 7]) < (lawn ? 0.15 : 0.005)) continue;
+      const X = [0, 3, 6].map((v) => (p[o + v] - REG.x0) * n), Z = [0, 3, 6].map((v) => (p[o + v + 2] - REG.z0) * n), s = Math.sign((X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]));
+      const E = [0, 1, 2].map((i) => { const j = (i + 1) % 3, a = -(Z[j] - Z[i]) * s, b = (X[j] - X[i]) * s, l = Math.hypot(a, b) || 1; return [a / l, b / l, PAD - (a * X[i] + b * Z[i]) / l]; });
+      const i0 = Math.max(0, Math.floor(Math.min(...X) - PAD)), i1 = Math.min(W - 1, Math.ceil(Math.max(...X) + PAD)), j0 = Math.max(0, Math.floor(Math.min(...Z) - PAD)), j1 = Math.min(H - 1, Math.ceil(Math.max(...Z) + PAD));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (E.every(([a, b, c]) => a * (i + 0.5) + b * (j + 0.5) + c >= 0)) { const q = j * W + i; m[q >> 3] |= 1 << (q & 7); }
+    }
+  }
+}
+// Is the ground picture green here? Read once in strips, to spare phones a copy of the whole campus.
+function greenMask(over) {
+  const { n, W, H } = TUFTS, m = new Uint8Array(W * H + 7 >> 3), rows = 256, c = cpuCanvas(W, rows), g = c.getContext('2d'), size = GROUND.canvas.width / W;
+  for (let top = 0; top < H; top += rows) {
+    const k = Math.min(rows, H - top); g.clearRect(0, 0, W, rows); g.drawImage(GROUND.canvas, 0, top * size, W * size, k * size, 0, 0, W, k); if (over) g.drawImage(over, 0, -top, W, H);
+    const d = g.getImageData(0, 0, W, k).data;
+    for (let o = 0, q = top * W; o < d.length; o += 4, q++) if (d[o + 1] > d[o] * 1.1 && d[o + 1] > d[o + 2] * 1.2) m[q >> 3] |= 1 << (q & 7);
+  }
+  return (x, z) => { const i = Math.floor((x - REG.x0) * n), j = Math.floor((z - REG.z0) * n), q = j * W + i; return i >= 0 && j >= 0 && i < W && j < H && (m[q >> 3] >> (q & 7) & 1) === 1; };
+}
 function grassMaskBuild() {
-  const W = Math.round(REGW), H = Math.round(REGH), c = cpuCanvas(W, H), g = c.getContext('2d');
-  g.drawImage(GROUND.canvas, 0, 0, W, H);
   // Green rubber/acrylic paint is not vegetation. White mask pixels fail the
   // grass-color test, while transparent surroundings retain the original lawn.
-  g.drawImage(courtMaskCanvas(),0,0,W,H);
-  const d = g.getImageData(0, 0, W, H).data, m = new Uint8Array(W * H);
-  for (let i = 0, o = 0; i < W * H; i++, o += 4) { const r = d[o], gg = d[o + 1], b = d[o + 2]; m[i] = gg > r * 1.06 && gg > b * 1.12 ? 1 : 0; }
-  const fb = pBox(STATION_FOOTPRINT); for (let z = Math.floor(fb[1] - REG.z0); z < fb[3] - REG.z0; z++) m.fill(0, z * W + Math.floor(fb[0] - REG.x0), z * W + Math.ceil(fb[2] - REG.x0));
-  return { m, W, H };
+  const green = greenMask(courtMaskCanvas()), { n, W, cover } = TUFTS, [x0, z0, x1, z1] = pBox(STATION_FOOTPRINT);
+  return (x, z) => { if (!green(x, z) || (x > x0 && x < x1 && z > z0 && z < z1)) return false; const q = Math.floor((z - REG.z0) * n) * W + Math.floor((x - REG.x0) * n); return !cover || !(cover[q >> 3] >> (q & 7) & 1); };
 }
 function updateGrass() {
   if (!GRASS) return;
@@ -3439,14 +3526,13 @@ function updateGrass() {
   GRASS.mesh.visible = on; if (!on) return;
   if (Math.abs(cp.x - GRASS.cx) < 1.2 && Math.abs(cp.z - GRASS.cz) < 1.2) return;
   GRASS.cx = cp.x; GRASS.cz = cp.z;
-  const M = GRASS.mask ||= grassMaskBuild(), { R, S, mesh } = GRASS;
+  const grows = GRASS.mask ||= grassMaskBuild(), { R, S, mesh } = GRASS;
   let n = 0;
   const i0 = Math.floor((cp.x - R) / S), i1 = Math.ceil((cp.x + R) / S), j0 = Math.floor((cp.z - R) / S), j1 = Math.ceil((cp.z + R) / S);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const x = (i + grassHash(i, j, 1)) * S, z = (j + grassHash(i, j, 2)) * S, d = Math.hypot(x - cp.x, z - cp.z);
     if (d > R) continue;
-    const mx = Math.floor(x - REG.x0), mz = Math.floor(z - REG.z0);
-    if (mx < 0 || mz < 0 || mx >= M.W || mz >= M.H || !M.m[mz * M.W + mx]) continue;
+    if (!grows(x, z)) continue;
     const fade = 1 - smooth(R * 0.62, R, d), sc = (0.75 + grassHash(i, j, 3) * 0.6) * fade;
     if (sc < 0.05) continue;
     _e.set(0, grassHash(i, j, 4) * 6.283, 0); _q.setFromEuler(_e);
@@ -3476,7 +3562,7 @@ function buildHedges() {
     for (let i = 0; i < pa.count; i++) {
       let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
       const top = smooth(0.5, 0.88, y);
-      z *= 1 - top * 0.22; x *= 1 - top * 0.02;
+      z *= 1 - top * top * 0.3; x *= 1 - top * top * 0.06;
       const lump = Math.sin(x * 5.3 + z * 3.1) * Math.sin(y * 6.7 + x * 2.3) * 0.045 + Math.sin(x * 13.1 + y * 9.7 + z * 7.3) * 0.022;
       const dx = x, dy = y - 0.35, dz = z * 1.6, l = Math.hypot(dx * 0.35, dy, dz) || 1;
       if (y > 0.02) { x += dx * 0.35 / l * lump; y += dy / l * lump; z += dz / l * lump; }
@@ -3484,10 +3570,14 @@ function buildHedges() {
       const v = 0.62 + 0.48 * smooth(0, 0.9, y) + Math.sin(x * 7.7 + z * 5.1) * 0.06; cols.push(v, v, v);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    geo.computeVertexNormals(); return geo;
+    geo.computeVertexNormals();
+    const na = geo.attributes.normal, at = new Map(), key = (i) => [pa.getX(i), pa.getY(i), pa.getZ(i)].map((v) => Math.round(v * 500)).join(); // one normal per corner: soft edges
+    for (let i = 0; i < pa.count; i++) { const k = key(i), q = at.get(k) || [0, 0, 0]; q[0] += na.getX(i); q[1] += na.getY(i); q[2] += na.getZ(i); at.set(k, q); }
+    for (let i = 0; i < pa.count; i++) { const q = at.get(key(i)), l = Math.hypot(...q) || 1; na.setXYZ(i, q[0] / l, q[1] / l, q[2] / l); }
+    return geo;
   };
-  const lt = LEAF_TEX.broad ? LEAF_TEX.broad.map.clone() : ht; lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(4.6, 1.4); lt.needsUpdate = true;
-  const im = new THREE.InstancedMesh(bush(16, 5, 6), new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 2.5, vertexColors: true, roughness: 0.9 }), segs.length);
+  hedge(correctionKit()); const lt = MAT.hedgeTex.clone(); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(3, 0.95); lt.needsUpdate = true; // the leaves of the clipped beds
+  const im = new THREE.InstancedMesh(bush(16, 5, 6), new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 0.8, vertexColors: true, roughness: 1 }), segs.length);
   const COL = { green: ['#4c7a33', '#56853a', '#45702f'], red: ['#4c7a33', '#56853a', '#7d3328'], gold: ['#56853a', '#6d8a38', '#8f8a3a'] };
   const looks = carry(segs, (q) => [rr(0.9, 1.1), pick(COL[q[3]])]);
   segs.forEach(([x, z, a], i) => {
@@ -3533,21 +3623,26 @@ function buildCurbs() {
   const onOther = (x, z, r, pad) => G.at(x, z).some((k) => { const [a, b, w, rr2] = segs[k]; return rr2 !== r && segD(x, z, a, b) < w + pad && !beyond(x, z, a, b, rr2); });
   const paved = HARD_GROUND.filter((q) => q.at === 'road' && q.p);   // squares laid over a road have a kerb of their own
   const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05 && !paved.some((q) => { const b = boxOf(q.p); return x > b[0] && x < b[2] && z > b[1] && z < b[3] && pip(x, z, q.p); });
+  // A pale yard lane has an edge only where lawn begins: between paved aprons a kerb would lie loose in the middle of the yard.
+  const green = greenMask();
   for (const r of roads) {
-    const w = roadW(r);
+    const w = roadW(r), pale = r.plain && r.col;
     for (const side of [-1, 1]) {
       const line = offsetLine(r.p, side * (w / 2 + 0.08)), cum = cumLen(line), L = cum[cum.length - 1];
       let run = null;
       const flush = (end) => {
-        if (!run) return;
+        if (run == null) return;
+        if (end - run < 2.5) { run = null; return; } // a stump, not an edge
         for (let s0 = run; s0 < end - 0.2; s0 += 6) {
           const s1 = Math.min(end, s0 + 6), q0 = sampleAt(line, cum, s0), q1 = sampleAt(line, cum, s1);
           addBox('curb', (q0.x + q1.x) / 2, 0, (q0.z + q1.z) / 2, Math.hypot(q1.x - q0.x, q1.z - q0.z) + 0.04, 0.16, 0.13, Math.atan2(q1.z - q0.z, q1.x - q0.x), 'curb');
         }
         run = null;
       };
+      const free = (q) => okAt(q.x, q.z) && !onOther(q.x, q.z, r, 0.3);
+      if (free(sampleAt(line, cum, 0))) continue; // not off a junction but out of a square or a yard: no kerb across that
       for (let t = 0; t <= L; t += 1) {
-        const q = sampleAt(line, cum, t), ok = okAt(q.x, q.z) && !onOther(q.x, q.z, r, 0.3);
+        const q = sampleAt(line, cum, t), ok = free(q) && (!pale || green(q.x - q.dz * side * 0.35, q.z + q.dx * side * 0.35));
         if (ok && run == null) run = t; else if (!ok) flush(t);
       }
       flush(L);
@@ -3617,6 +3712,13 @@ function seatLamps(poles, placed = []) {
 function buildLamps() {
   const poles = lampPoles();
   for (const [x, z] of poles) LAMP_POS.push([x, z]);
+  { // the picture of lamp light on the campus
+    const bb = pBox(CAMPUS), N = createNightLight([bb[0] - 40, bb[1] - 40, bb[2] + 40, bb[3] + 40], QUALITY === 'low' ? 0.5 : 1);
+    for (const [x, z, a, h, , foot = 0] of poles) { const o = h > 5 ? 2 : 0; if (foot < 6) N.pool(x + Math.sin(a) * o, z + Math.cos(a) * o, lampPool(h)); }
+    for (const [from, to, o] of [...NIGHT_PLACES, ...LIGHTS_SET]) N.spread(from, to, o);
+    const t = new THREE.DataTexture(N.pixels(), N.W, N.H); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
+    LAMP_U.uLampMap.value = t; LAMP_U.uLampBox.value.set(...N.box); CLEANUP.push(() => t.dispose());
+  }
   const byKind = new Map(), glow = [], tone = [];
   for (const q of poles) { const k = q[3] + (q[4] ? 'd' : ''); if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(q); }
   MAT.lampPole = plainMat('#e6e8e8', { roughness: 0.5 });
@@ -3629,7 +3731,7 @@ function buildLamps() {
     for (const c of [...chunkify(pm, far, cell), ...chunkify(hm, far, cell)]) NO_AO.push(c);
   }
   const gc = mkCanvas(64, 64), gx = gc.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,230,180,1)'); gr.addColorStop(0.25, 'rgba(255,200,130,.5)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
+  gr.addColorStop(0, 'rgba(255,232,190,1)'); gr.addColorStop(0.1, 'rgba(255,214,150,.62)'); gr.addColorStop(0.28, 'rgba(255,200,130,.2)'); gr.addColorStop(0.6, 'rgba(255,192,120,.05)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
   const gp = Float32Array.from(glow);
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(tone), 3));
   LAMP_GLOW = new THREE.Points(gg, new THREE.PointsMaterial({ map: canvasTex(gc, true, false), size: 9, vertexColors: true, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: true }));
@@ -4278,6 +4380,7 @@ const SEASONS = {
 };
 const LEAF_AMB = { value: 0.12 };
 const SEASON_U = { uSnow: { value: 0 }, uGrass: { value: new THREE.Color('#4c7c30') }, uGrassAmt: { value: 0.6 } };
+const LAMP_U = { uLampMap: { value: null }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uLamps: { value: 0 } };
 function seasonPatch(mat) {
   if (!mat || !mat.isMeshStandardMaterial || mat.userData.seasonPatched) return;
   mat.userData.seasonPatched = true;
@@ -4304,7 +4407,9 @@ function seasonPatch(mat) {
         float nz = snN(vSnP.xz * 0.3) * 0.6 + snN(vSnP.xz * 1.9) * 0.4;
         float sk = uSnow * up * smoothstep(0.18, 0.5, nz + uSnow * 0.3 - 0.12);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.95), sk);
-      }`);
+      }`)
+      .replace('#include <common>', '#include <common>\n' + NIGHT_GLSL_HEAD).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + NIGHT_GLSL);
+    Object.assign(sh.uniforms, LAMP_U);
   };
   mat.customProgramCacheKey = () => key + '|snow';
 }
@@ -4412,8 +4517,9 @@ function applyTime() {
   scene.fog.color.copy(fog); scene.fog.density = lerp(season === 'winter' ? 0.00034 : season === 'autumn' ? 0.0002 : 0.00016, 0.00026, NIGHT);
   renderer.toneMappingExposure = lerp(S.expo * 0.82, 1.25, NIGHT);
   stars.material.opacity = NIGHT * (season === 'winter' ? 0.25 : 0.9);
-  if (LAMP_GLOW) LAMP_GLOW.material.opacity = smooth(0.35, 0.9, NIGHT);
-  const rooms = 1 - smooth(-2, 9, el); // people switch their lights on well before it is dark
+  const rooms = 1 - smooth(-2, 9, el); // people switch their lights on well before it is dark, and the street lamps go with them
+  if (LAMP_GLOW) LAMP_GLOW.material.opacity = smooth(0.3, 1, rooms) * lerp(0.6, 1, NIGHT);
+  LAMP_U.uLamps.value = LAMP_U.uLampMap.value ? rooms * 0.85 : 0;
   for (const { m, k } of NIGHT_MATS) {const on=m.userData.facade||m.userData.rooms?rooms:NIGHT;m.emissiveIntensity = on * k;if(m.userData.nightMap){const map=on>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
   if (waterObj) {
     waterObj.material.uniforms.sunDirection.value.copy(SUN.y > 0 ? SUN : new THREE.Vector3(0.3, 0.4, 0.2).normalize());
@@ -4553,6 +4659,12 @@ function buildGround() {
           }
         }`);
   };
+  if (DECKS) { // the ground picture, lifted onto the bridges
+    const G = geo.attributes, Q = DECKS.attributes, n = G.position.count, uv = new Float32Array(Q.position.count * 2), join = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+    for (let i = 0; i < Q.position.count; i++) { uv[i * 2] = (Q.position.getX(i) - REG.x0) / REGW; uv[i * 2 + 1] = 1 - (Q.position.getZ(i) - REG.z0) / REGH; }
+    const idx = [...geo.index.array, ...Array.from(DECKS.index.array, (i) => i + n)];
+    geo.setAttribute('uv', new THREE.BufferAttribute(join(G.uv.array, uv), 2)); geo.setAttribute('normal', new THREE.BufferAttribute(join(G.normal.array, Q.normal.array), 3)); geo.setAttribute('position', new THREE.BufferAttribute(join(G.position.array, Q.position.array), 3)); geo.setIndex(idx);
+  }
   const mesh = new THREE.Mesh(geo, groundMat); mesh.receiveShadow = true; scene.add(mesh);
   { const ot = new THREE.CanvasTexture(OUTER.canvas); ot.colorSpace = THREE.SRGBColorSpace; ot.anisotropy = MAXANI;
     const og2 = new THREE.PlaneGeometry(OREG.x1 - OREG.x0, OREG.z1 - OREG.z0); og2.rotateX(-Math.PI / 2); og2.translate((OREG.x0 + OREG.x1) / 2, -0.12, (OREG.z0 + OREG.z1) / 2);
@@ -4702,44 +4814,6 @@ function buildBuildings() {
     addSign(m[1], e.a[0] + e.dx * 3 + e.nx * 0.1, Math.min(b.h - 5, (b.cls.fl || 5) * 4 - 4), e.a[1] + e.dz * 3 + e.nz * 0.1, e.nx, e.nz, 6, { vertical: true, color: '#f2efe6', metal: 0.1, glow: '#fff3d6' });
   }
 }
-function separateCoplanar() {
-  const still = Object.keys(BUFS).map((k) => /^bridge/.test(k)); // a curved deck lies above everything; lifting one of its strips would open a slit
-  const bufs = Object.values(BUFS), first = new Map(), clash = new Set();
-  const keyOf = (B, o) => {
-    const nx = B.n[o], ny = B.n[o + 1], nz = B.n[o + 2], d = nx * B.p[o] + ny * B.p[o + 1] + nz * B.p[o + 2];
-    return ((Math.round(nx * 40) + 40) * 81 + Math.round(ny * 40) + 40) * 81 + Math.round(nz * 40) + 40 + 531441 * (Math.round(d * 40) + 400000);
-  };
-  bufs.forEach((B, bi) => {
-    if (still[bi]) return;
-    for (let i = 0, o = 0; o < B.p.length; i++, o += 9) {
-      const k = keyOf(B, o), sub = bi * 100000 + B.o[i] + 1, f = first.get(k);
-      if (f === undefined) first.set(k, sub); else if (f !== sub) clash.add(k);
-    }
-  });
-  const groups = new Map();
-  bufs.forEach((B, bi) => {
-    const P = B.p;
-    for (let i = 0, o = 0; o < P.length; i++, o += 9) {
-      if (B.n[o + 1] > 0.99 && Math.abs(P[o + 1]) < 0.05 && Math.abs(P[o + 4]) < 0.05 && Math.abs(P[o + 7]) < 0.05) { P[o + 1] += 0.05; P[o + 4] += 0.05; P[o + 7] += 0.05; continue; }
-      if (still[bi]) continue;
-      const k = keyOf(B, o); if (!clash.has(k)) continue;
-      let g = groups.get(k); if (!g) groups.set(k, g = new Map());
-      const sub = bi * 100000 + B.o[i] + 1; let e = g.get(sub); if (!e) g.set(sub, e = { area: 0, tris: [] });
-      const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
-      e.area += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); e.tris.push(B, o);
-    }
-  });
-  for (const g of groups.values()) {
-    [...g.values()].sort((a, b) => b.area - a.area).forEach((e, r) => {
-      if (!r) return;
-      const off = 0.035 * r;
-      for (let t = 0; t < e.tris.length; t += 2) {
-        const B = e.tris[t], o = e.tris[t + 1];
-        for (let v = 0; v < 9; v += 3) { B.p[o + v] += B.n[o] * off; B.p[o + v + 1] += B.n[o + 1] * off; B.p[o + v + 2] += B.n[o + 2] * off; }
-      }
-    });
-  }
-}
 // The largest merged meshes reach across campus and city, so they were never culled. Draw them by district instead:
 // the parts share the vertex buffers and own a slice of the triangles. Picking and highlighting keep the whole mesh.
 function splitMesh(mesh) {
@@ -4757,8 +4831,11 @@ function splitMesh(mesh) {
     const m = new THREE.Mesh(part, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = true; m.layers.mask = mesh.layers.mask; m.userData.owner = mesh.userData.owner; return m;
   });
 }
+let DECKS = null; // carriageways of the bridges
 function flushBuffers() {
-  separateCoplanar();
+  const keys = Object.keys(BUFS);
+  separateCoplanar(Object.values(BUFS), (i) => /^(bridge|hedge:)/.test(keys[i])); // a curved deck lies above everything; lifting one of its strips would open a slit
+  coverGrass();
   const meshes = [];
   for (const [k, B] of Object.entries(BUFS)) {
     if (!B.p.length) continue;
@@ -4775,7 +4852,7 @@ function flushBuffers() {
     mesh.userData.owner = Int32Array.from(B.o);
     // flat on the ground or facing the sky: never in the lake's reflection, which renders layer 0 only
     if (k === 'curb' || k === 'paint' || k === 'seatRed' || k === 'seatBlue') mesh.layers.set(1);
-    PICKABLE.push(mesh); meshes.push(mesh);
+    PICKABLE.push(mesh); if (k === 'bridgeRoad') DECKS = mesh.geometry; else meshes.push(mesh); // decks are drawn with the ground, see buildGround
   }
   // materials that are lit at night, reflect the sky or carry a shader of their own are drawn by themselves
   const own = new Set([...NIGHT_MATS.map((q) => q.m), MAT.solar, MAT.gold, MAT.poolWater]), dim = new Set(SHADED.map((k) => MAT[k]));

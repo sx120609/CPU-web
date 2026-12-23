@@ -3,15 +3,19 @@
 import { at, FRAME } from './library.js';
 
 const ANG = FRAME.ang, turn = [FRAME.dx, FRAME.dz];
-// Clipped hedges in three colours on one leaf texture. Walls are mapped at 4 m to the tile, caps at 8 m.
-export function hedge(K, tint = 'green') {
-  const key = 'hedge:' + tint, { MAT } = K; if (MAT[key]) return key;
-  MAT.hedgeTex ||= (() => {
-    const c = K.mkCanvas(256, 256), g = c.getContext('2d'), rn = K.mulberry(77); g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 5200; i++) { const v = Math.round(110 + rn() * 145); g.fillStyle = `rgba(${v},${v},${Math.round(v * 0.9)},.75)`; g.fillRect(rn() * 256, rn() * 256, 2 + rn() * 4, 2 + rn() * 3); }
+// Clipped hedges on one leaf texture, 1.1 m to the tile. addPrism, addBox, addCyl and addRibbon give everything with this
+// key leafy sides and an uneven top (addHedge in app.js). `color` replaces the usual tone, e.g. hedge(K, 'red', '#6a4636');
+// hedge(K, '#6a4636') does the same. All tones share the texture and end up in one draw call.
+const TONES = { green: '#6d8a45', lime: '#9ea34a', red: '#7d3a3c' };
+export function hedge(K, tint = 'green', color = TONES[tint] || tint) {
+  const key = 'hedge:' + (color === TONES[tint] ? tint : color), { MAT } = K; if (MAT[key]) return key;
+  MAT.hedgeTex ||= (() => { // 512 px: leaves of 2 to 4 cm in three layers, dark gaps between them
+    const S = K.low ? 0.5 : 1, N = 512, c = K.mkCanvas(N * S, N * S), g = c.getContext('2d'), rn = K.mulberry(77); g.scale(S, S); g.fillStyle = '#4e514a'; g.fillRect(0, 0, N, N);
+    const leaf = (x, y, l, w, a, v) => { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { const X = x + dx, Y = y + dy; if (X < -20 || Y < -20 || X > N + 20 || Y > N + 20) continue; g.fillStyle = `rgb(${v},${v},${Math.round(v * 0.86)})`; g.beginPath(); g.ellipse(X, Y, l, w, a, 0, 6.3); g.fill(); } };
+    for (const [n, lo, hi, l] of [[2100, 90, 150, 7.5], [2400, 135, 205, 7], [1400, 185, 255, 6]]) for (let i = 0; i < n; i++) { const v = Math.round(lo + rn() * (hi - lo)), s = l * (0.65 + rn() * 0.6); leaf(rn() * N, rn() * N, s, s * (0.42 + rn() * 0.16), rn() * 3.15, v); }
     return K.canvasTex(c);
   })();
-  return K.mat(key, { green: '#5f7a3c', lime: '#a9ab3f', red: '#8e2a3a' }[tint], { map: MAT.hedgeTex, roughness: 1 });
+  return K.mat(key, color, { map: MAT.hedgeTex, roughness: 1 });
 }
 // A short fan palm, as they stand in the beds here.
 export function palm(K, x, z, y = 0, h = 2.2) {
