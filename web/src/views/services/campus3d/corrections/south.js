@@ -3,7 +3,7 @@
 // Positions and outlines: satellite measurement 2026-12 (about 1.5 m); heights and finishes from site photos.
 
 // The buildings themselves: southCivic.js (行政楼, 会议中心), southGym.js, southStation.js (station, viaduct), southGate.js.
-import { curve, tint } from './southKit.js';
+import { curve, tint, hedgeRow, hedgeBed, hedgeKey, solidRing } from './southKit.js';
 import { raiseAdmin, raiseConference, hallRing, southGlass } from './southCivic.js';
 import { raiseGym } from './southGym.js';
 import { raiseStation, dressMetro } from './southStation.js';
@@ -291,7 +291,7 @@ export default {
   ],
   build(K) {
     buildGate(K); dressMetro(K, MAP.rl, K.rectPoly(-325.35, 403.2, 144.5, 21.2, Math.atan2(0.5577, 0.83))); stripedPath(K);
-    for (const [x, z, r] of ROUND_BEDS) { const n = 14; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * 6.2832; K.addBox('garden', x + Math.cos(a) * r, 0, z + Math.sin(a) * r, 2 * r * Math.sin(Math.PI / n) + 0.3, 0.8, 0.7, a + Math.PI / 2); } }
+    for (const [x, z, r] of ROUND_BEDS) { const n = 14, p = []; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * 6.2832; p.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); } hedgeRow(K, hedgeKey(K, 'deep'), [...p, p[0]], 0.8, 0.7); solidRing(K, p, 0, 0.7); }
     const rn = K.rnd('blocks'), pick = (a) => a[Math.floor(rn() * a.length)], roads = MAP.r.filter((r) => r.p.some(([x, z]) => x < -350 && z < 0 && x > -900));
     // Housing across the river: five and six storeys, tiled roofs.
     const c = Math.cos(0.08), s = Math.sin(0.08), clearOf = (p, x, z, L) => p.every((q) => K.pip(...q, HOUSING)) && ![...p, [x, z], [x - L / 4, z], [x + L / 4, z]].some(([qx, qz]) => roads.some((r) => r.p.some((e, i) => i && near({ x: qx, z: qz }, r.p[i - 1], e, 7))));
@@ -310,9 +310,9 @@ export default {
     for (const [a, b, c, d] of TRAIN_SHEDS) { const on = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; K.addPrism('roof:mid', [on(a, d, 0.36), on(b, c, 0.36), on(b, c, 0.67), on(a, d, 0.67)], 9, 9.25, 'roof:mid'); }
     for (const p of [LAWN_N, LAWN_S]) kerb(K, ringOf(p));
     kerb(K, AVENUE.slice(0, 13)); kerb(K, [...AVENUE.slice(17)]);
-    for (const p of STRIPS) { K.addPrism('curb', p, 0, 0.2); K.addPrism('garden', K.insetPoly(p, 0.5), 0.2, 0.9); }
+    for (const p of STRIPS) { K.addPrism('curb', p, 0, 0.2); const q = K.insetPoly(p, 0.5); hedgeBed(K, hedgeKey(K, 'deep'), q, 0.2, 0.9); solidRing(K, q, 0, 0.9); }
     const E = [0.96, 0.279], ang = Math.atan2(E[1], E[0]), at = (u, v) => [9.5 + E[0] * u - E[1] * v, 480 + E[1] * u + E[0] * v];
-    for (const u of [-3.8, 0, 3.8]) for (const v of [-3.9, 0, 3.9]) { const [x, z] = at(u, v); K.addBox('stoneWarm', x, 0, z, 2.4, 2.4, 0.45, ang, 'garden'); }
+    for (const u of [-3.8, 0, 3.8]) for (const v of [-3.9, 0, 3.9]) { const [x, z] = at(u, v); K.addBox('stoneWarm', x, 0, z, 2.4, 2.4, 0.45, ang); hedgeBed(K, hedgeKey(K, 'deep'), K.rectPoly(x, z, 1.9, 1.9, ang), 0.45, 0.78); }
     for (const [x, z] of [[27.5, 485.5], [44.5, 490]]) K.addBox('granite', x, 0, z, 13, 1.2, 0.45, ang);
     // Landing behind the stand, reached by four steps; the first surface that fits counts, so the top one goes in first.
     for (let k = 3; k >= 0; k--) { const p = rect(112.6 + k * 1.1, 128.5, 543.5, 559); K.addPrism('stoneWarm', p, k * 0.3, (k + 1) * 0.3, 'deck'); K.walk(p, (k + 1) * 0.3); }

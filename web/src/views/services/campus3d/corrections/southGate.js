@@ -1,7 +1,7 @@
 // The main gate: name wall, seven light columns, guard houses, folding gates, the pool with its three ring walls and the
 // garden along it. Sizes and places: satellite tiles and the photographs s30, r08, s48, t05 (gate) and r25, r27 (pool).
 // Frame: a runs along the wall towards the metro end of the campus, b outward to 龙眠大道; gateAt(0, 0) is the gate.
-import { tint, panels, leafKey } from './southKit.js';
+import { tint, panels, granite as graniteKey, slab, leafKey, hedgeRow, hedgeBed, hedgeKey, solidRing } from './southKit.js';
 import { southGlass } from './southCivic.js';
 
 export const GATE_AT = [-382, 296.5], gateAt = (a, b) => [GATE_AT[0] + 0.837 * a - 0.548 * b, GATE_AT[1] + 0.548 * a + 0.837 * b];
@@ -34,15 +34,17 @@ export function paintGate(g, P2, { a0, a1 }) {
 }
 
 // ---- parts used at both gates ----
-// Hooped bars on a scissor frame, black, with a striped foot.
+// Black hoops one behind the other, a hand apart, each on a short yellow foot (s30).
 export function foldingGate(K, from, to, h = 1.45) {
-  const { t } = tint(K), dx = to[0] - from[0], dz = to[1] - from[1], len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len, ang = Math.atan2(dz, dx), step = K.low ? 0.42 : 0.28, n = Math.round(len / step);
+  const { t } = tint(K), dx = to[0] - from[0], dz = to[1] - from[1], len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len, ang = Math.atan2(dz, dx), step = K.low ? 0.3 : 0.15, n = Math.round(len / step);
+  const post = (col, x, z, l, w, y0, y1) => { const p = K.rectPoly(x, z, l, w, ang); p.forEach((a, i) => { const b = p[(i + 1) % 4]; t.quad(col, [a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], [(a[0] + b[0]) / 2 - x, 0, (a[1] + b[1]) / 2 - z]); }); };
   for (let i = 0; i <= n; i++) {
-    const d = i * len / n, x = from[0] + ux * d, z = from[1] + uz * d, bar = i % 3 ? '#1d2022' : '#5d6266';
-    if (K.low) t.box(bar, x, 0.2, z, 0.06, 0.5, h - 0.2, ang); else { for (const s of [-0.25, 0.25]) t.box(bar, x - uz * s, 0.2, z + ux * s, 0.05, 0.05, h - 0.2, ang); t.box(bar, x, h, z, 0.05, 0.46, 0.05, ang); }
-    t.box(i % 2 ? '#1d2022' : '#e0b23c', x, 0.03, z, 0.09, 0.56, 0.18, ang);
+    const d = i * len / n, x = from[0] + ux * d, z = from[1] + uz * d, bar = i % 2 ? '#191b1d' : '#2b2f32';
+    if (K.low) { t.box(bar, x, 0.17, z, 0.07, 0.5, h - 0.17, ang); post('#d9a83a', x, z, 0.08, 0.52, 0.02, 0.17); continue; }
+    for (const s of [-0.25, 0.25]) { post(bar, x - uz * s, z + ux * s, 0.055, 0.05, 0.17, h - 0.09); post('#d9a83a', x - uz * s, z + ux * s, 0.065, 0.07, 0.02, 0.17); }
+    const V = (s, y, e) => [x - uz * s + ux * e, y, z + ux * s + uz * e]; // the hoop: rounded shoulders, so that the row ends in a dark ridge
+    for (const [s0, y0, s1, y1] of [[-0.275, h - 0.09, -0.17, h], [-0.17, h, 0.17, h], [0.17, h, 0.275, h - 0.09]]) t.quad(bar, V(s0, y0, -0.05), V(s1, y1, -0.05), V(s1, y1, 0.05), V(s0, y0, 0.05), [-uz * (s0 + s1), 1, ux * (s0 + s1)]);
   }
-  for (const s of [-1, 1]) { const q = (d, y) => [from[0] + ux * d - uz * s * 0.27, y, from[1] + uz * d + ux * s * 0.27]; t.beam('#33383b', q(0, h - 0.28), q(len, h - 0.28), 0.05); t.beam('#33383b', q(0, 0.36), q(len, 0.36), 0.05); if (!K.low) for (let d = 0; d + 1.1 < len; d += 1.12) { t.beam('#33383b', q(d, 0.36), q(d + 1.12, h - 0.28), 0.035); t.beam('#33383b', q(d, h - 0.28), q(d + 1.12, 0.36), 0.035); } }
   K.recWall(...from, ...to, 0, h);
 }
 
@@ -100,19 +102,21 @@ function ringWall(K, granite, b) {
 }
 
 export function buildGate(K) {
-  const { t, gl } = tint(K), low = K.low, rn = K.rnd('main gate');
-  const granite = panels(K, 'south:granite', { colour: '#c3c6c4', joint: '#989c9a', w: 1.1, h: WALL.h / 3, shade: 5, stain: 0.13, line: 0.014 });
+  const { t, sh } = tint(K), low = K.low, rn = K.rnd('main gate');
+  const granite = graniteKey(K);
+  // the same stone lying flat: rain and soles have made it the tone of the fronts, and it takes the sun full on
+  const ledge = slab(K, 'south:ledge', '#93968f');
   const stone = panels(K, 'south:stone', { colour: '#ebeae6', joint: '#bcbbb7', w: 1.25, h: 0.62, shade: 4, stain: 0.05 });
-  const box = (key, a0, a1, b0, b1, y0, y1) => { const [x, z] = gateAt((a0 + a1) / 2, (b0 + b1) / 2); K.addBox(key, x, y0, z, a1 - a0, b1 - b0, y1 - y0, ANG); };
+  const box = (key, a0, a1, b0, b1, y0, y1, cap) => { const [x, z] = gateAt((a0 + a1) / 2, (b0 + b1) / 2); K.addBox(key, x, y0, z, a1 - a0, b1 - b0, y1 - y0, ANG, cap); };
   // ---- name wall: ends and front lean in a little ----
   { const { a0, a1, b0, b1, h } = WALL, G = K.buf(granite), e = 0.25, V = (a, b, y) => [...P(a, b, y), (a - a0) / 4, y / 4], U = (a, b, y) => [...P(a, b, y), (b - b0) / 4, y / 4];
     G.quadO(V(a0, b1, 0), V(a1, b1, 0), V(a1 - e, b1 - 0.08, h), V(a0 + e, b1 - 0.08, h), ...N); G.quadO(V(a0, b0, 0), V(a1, b0, 0), V(a1 - e, b0, h), V(a0 + e, b0, h), ...S);
     G.quadO(U(a0, b0, 0), U(a0, b1, 0), U(a0 + e, b1 - 0.08, h), U(a0 + e, b0, h), ...LEFT); G.quadO(U(a1, b0, 0), U(a1, b1, 0), U(a1 - e, b1 - 0.08, h), U(a1 - e, b0, h), ...RIGHT);
     G.quadO(...[[a0 + e, b0], [a1 - e, b0], [a1 - e, b1 - 0.08], [a0 + e, b1 - 0.08]].map(([a, b]) => [...P(a, b, h), a / 4, b / 4]), 0, 1, 0);
     const p = rect(a0, a1, b0, b1); p.forEach((q, i) => K.recWall(...q, ...p[(i + 1) % 4], 0, h)); }
-  box(granite, -10.4, -8.45, 2.15, 3, 0, 1.6); box(granite, 6.85, 8.7, 2.15, 3, 0, 1.6);
+  box(granite, -10.4, -8.45, 2.15, 3, 0, 1.6, ledge); box(granite, 6.85, 8.7, 2.15, 3, 0, 1.6, ledge);
   // bed with blade plants in a granite kerb, two shallow steps beside it at both ends
-  for (const [a0, a1, b0, b1, h] of [[-8.3, 6.6, 5.35, 5.9, 0.55], [-8.3, -7.6, 3.3, 5.35, 0.55], [5.9, 6.6, 3.3, 5.35, 0.55], [-10.4, -8.3, 3.3, 5.9, 0.32], [6.6, 8.7, 3.3, 5.9, 0.32], [-10.8, -10.4, 3.2, 6, 0.16], [8.7, 9.1, 3.2, 6, 0.16]]) box(granite, a0, a1, b0, b1, 0, h);
+  for (const [a0, a1, b0, b1, h] of [[-8.3, 6.6, 5.35, 5.9, 0.55], [-8.3, -7.6, 3.3, 5.35, 0.55], [5.9, 6.6, 3.3, 5.35, 0.55], [-10.4, -8.3, 3.3, 5.9, 0.32], [6.6, 8.7, 3.3, 5.9, 0.32], [-10.8, -10.4, 3.2, 6, 0.16], [8.7, 9.1, 3.2, 6, 0.16]]) box(granite, a0, a1, b0, b1, 0, h, ledge);
   t.on('#4f5a36', (k) => K.addCap(k, rect(-7.6, 5.9, 3.3, 5.35), 0.46));
   { const leaf = K.buf(leafKey(K)), n = low ? 420 : 1500;
     for (let i = 0; i < n; i++) { const [x, z] = gateAt(-7.4 + rn() * 13.1, 3.5 + rn() * 1.75), q = rn() * 6.283, h = 0.42 + rn() * 0.34, w = 0.045 + rn() * 0.04, bend = 0.08 + rn() * 0.2, c = Math.cos(q), s = Math.sin(q); leaf.tri([x - s * w, 0.44, z + c * w, 0, 0], [x + s * w, 0.44, z - c * w, 1, 0], [x + c * bend, 0.44 + h, z + s * bend, 0.5, 0.75 + rn() * 0.25]); } }
@@ -120,9 +124,13 @@ export function buildGate(K) {
   kerbLine(K, t, APRON.map(([a, b]) => gateAt(a, b)));
   // floodlights on their brackets
   for (const a of [-4, -2.05, 0, 1.95]) {
-    const at = (da, b) => gateAt(a + da, b), box = (col, da, b, w, d, y, h) => { const [x, z] = at(da, b); t.box(col, x, y, z, w, d, h, ANG); };
-    box('#eee7d8', 0, 7.2, 0.42, 0.3, 0.12, 0.42); box('#d9d1bf', 0, 7.2, 0.46, 0.34, 0.54, 0.05); box('#8f8a80', 0, 7.03, 0.32, 0.03, 0.17, 0.3); box('#cfc7b5', 0, 7.2, 0.52, 0.06, 0, 0.04);
-    for (const s of [-1, 1]) box('#cfc7b5', s * 0.25, 7.2, 0.03, 0.12, 0, 0.42);
+    // a cream housing that widens towards the top and leans back from the road; its glass faces the wall
+    const C = '#f2ecdc', y0 = 0.15, y1 = 0.7, V = (da, db, y) => P(a + da, 7.2 + db, y), low4 = [[-0.21, -0.12], [0.21, -0.12], [0.21, 0.13], [-0.21, 0.13]], top4 = [[-0.27, -0.24], [0.27, -0.24], [0.27, 0.1], [-0.27, 0.1]];
+    low4.forEach((p, i) => { const k = (i + 1) % 4, q = low4[k], u = top4[k], v = top4[i], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - 0.005], d = [0.837 * m[0] - 0.548 * m[1], 0, 0.548 * m[0] + 0.837 * m[1]]; sh.quad(i === 0 ? '#59636a' : C, V(...p, y0), V(...q, y0), V(...u, y1), V(...v, y1), d); });
+    sh.quad('#e6dfcc', ...top4.map((p) => V(...p, y1)), [0, 1, 0]); sh.quad('#4a5052', V(-0.1, -0.14, y1 + 0.006), V(0.1, -0.14, y1 + 0.006), V(0.1, 0.02, y1 + 0.006), V(-0.1, 0.02, y1 + 0.006), [0, 1, 0]);
+    if (!low) for (let k = -3; k <= 3; k++) { const x0 = k * 0.056, x1 = k * 0.07; sh.quad('#c9c2af', V(x0 - 0.009, 0.137, y0 + 0.04), V(x0 + 0.009, 0.137, y0 + 0.04), V(x1 + 0.009, 0.109, y1 - 0.05), V(x1 - 0.009, 0.109, y1 - 0.05), N); }
+    for (const s of [-1, 1]) { sh.beam(C, V(s * 0.27, 0.02, 0.02), V(s * 0.28, -0.04, 0.46), 0.045); sh.beam(C, V(s * 0.27, -0.2, 0.025), V(s * 0.27, 0.22, 0.025), 0.05); }
+    K.recWall(...gateAt(a - 0.27, 7.15), ...gateAt(a + 0.27, 7.15), 0, 0.7);
   }
   // the six characters of the school's name, silver with a dark edge
   { const img = K.calli, cuts = [0, 150, 280, 455, 633, 805, 980], sx = (img?.naturalWidth || 980) / 980, ih = img?.naturalHeight || 155;
@@ -151,9 +159,9 @@ export function buildGate(K) {
   for (const [a, m] of [[-5.4, 1], [4.4, -1]]) t.quad('#2a3033', P(a + m * 0.01, -70, 0.1), P(a + m * 0.01, -14.6, 0.1), P(a + m * 0.01, -14.6, 0.21), P(a + m * 0.01, -70, 0.21), m > 0 ? RIGHT : LEFT);
   RINGS.forEach((b) => ringWall(K, granite, b));
   for (const [b0, b1, y0, y1] of [[-29.35, -27.2, 0.1, 0.36], [-29.35, -28.2, 0.36, 0.6]]) { const [x, z] = gateAt(-0.5, (b0 + b1) / 2); t.box('#565b5e', x, y0, z, 9.7, b1 - b0, y1 - y0, ANG); }
-  for (const [a0, a1] of [[-4.5, -1.8], [2, 5]]) { box('garden', a0 + 0.2, a1 - 0.2, -80.3, -74.2, 0, 0.6); }
-  // clipped red hedges outside the paths
-  for (const [side, out] of [[0, -1.75], [1, 1.75]]) { const p = PATHS[side].slice(1).map(([a, b]) => gateAt(a + out, b)), cum = K.cumLen(p), len = cum[cum.length - 1]; for (let d = 0.6; d < len - 2; d += 5.4) { if (Math.abs(d - 15.8) < 2.4) continue; const q = K.sampleAt(p, cum, d + 2.2); K.addBox('redPlant', q.x, 0, q.z, 4.4, 1.7, 0.8, Math.atan2(q.dz, q.dx)); } }
+  for (const [a0, a1] of [[-4.5, -1.8], [2, 5]]) { const p = rect(a0 + 0.2, a1 - 0.2, -80.3, -74.2); hedgeBed(K, hedgeKey(K, 'deep'), p, 0, 0.6); solidRing(K, p, 0, 0.6); }
+  // clipped hedges outside the paths, brown-red all year (s30, r25)
+  for (const [side, out] of [[0, -1.75], [1, 1.75]]) { const p = PATHS[side].slice(1).map(([a, b]) => gateAt(a + out, b)), cum = K.cumLen(p), len = cum[cum.length - 1]; for (let d = 0.6; d < len - 2; d += 5.4) { if (Math.abs(d - 15.8) < 2.4) continue; const q = K.sampleAt(p, cum, d), r = K.sampleAt(p, cum, d + 4.4), line = [[q.x, q.z], [r.x, r.z]]; hedgeRow(K, hedgeKey(K, 'brown'), line, 1.7, 0.8); solidRing(K, [...K.offsetLine(line, 0.8), ...K.offsetLine(line, -0.8).reverse()], 0, 0.8); } }
   // whitewashed trunks
   for (const a of GINKGO) for (const b of ROW) if (RING_GAP(b)) { const [x, z] = gateAt(a, b); if (!K.inCoasterWay(x, z, 11.4, 4.25)) whitewash(K, x, z, 0.21); } // no tree grows under the coaster
 }
