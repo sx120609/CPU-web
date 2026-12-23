@@ -1269,13 +1269,13 @@ function addWalls(key, poly, y0, y1, uvm, flip) {
 // Walls with a window grid. Every face carries a whole number of bays and storeys, so no window is cut by a corner or the
 // roof line; short steps that turn gently (a round corner) count as one face. What is left over, above the last storey or
 // on faces under 0.6 of a bay, is bare wall: all four corners sit on one texel of it (`at` in FAC), which costs no material.
-function facadeWalls(edges, y0, y1, abs) {
+function facadeWalls(edges, y0, y1, abs, open) {
   const n = edges.length; if (!n) return;
   const joined = (p, q) => {
     if (p.key !== q.key || Math.abs(p.b[0] - q.a[0]) + Math.abs(p.b[1] - q.a[1]) > 0.05 || p.key.startsWith('f:dorm')) return false;
     const c = p.nx * q.nx + p.nz * q.nz; return c > 0.995 || c > 0.9 && Math.min(p.len, q.len) < 3 * FAC[p.key.slice(2)].bw;
   };
-  let first = 0; for (let i = 0; i < n; i++) if (!joined(edges[(i + n - 1) % n], edges[i])) { first = i; break; }
+  let first = 0; if (!open) for (let i = 0; i < n; i++) if (!joined(edges[(i + n - 1) % n], edges[i])) { first = i; break; }
   for (let i = 0; i < n;) {
     const run = [edges[(first + i++) % n]]; while (i < n && joined(run[run.length - 1], edges[(first + i) % n])) run.push(edges[(first + i++) % n]);
     const { key } = run[0], f = FAC[key.slice(2)], B = buf(key), L = run.reduce((s, e) => s + e.len, 0), H = y1 - y0; B.cur = OWNER;
@@ -1293,6 +1293,17 @@ function facadeWalls(edges, y0, y1, abs) {
       if (top < H) quad(e, y0 + top, y1, pu, pu, pv, pv);
     }
   }
+}
+// The same along an open line. Outside is on the left hand walking it, or on the right with `back`; `hit: false` leaves out
+// the collision, `abs` counts storeys from the ground instead of from y0.
+function facadeLine(key, line, y0, y1, { back = false, hit = true, abs = false } = {}) {
+  const s = back ? -1 : 1, edges = [];
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 0.02) continue;
+    if (hit) recWall(a[0], a[1], b[0], b[1], y0, y1);
+    edges.push({ a, b, len, nx: dz / len * s, nz: -dx / len * s, key });
+  }
+  facadeWalls(edges, y0, y1, abs, true);
 }
 // Walls whose material follows the face and the storey: `long` faces run along the building, `gable` ones across it (as do
 // returns shorter than two bays). `ground` and `top` replace the first and the last storey, whole or as { long, gable }.
@@ -2512,7 +2523,7 @@ const STEP_SURF = [];
 // K.walk registers a raised surface people can stand on, K.buf the raw buffer of a material key.
 const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox, pArea, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, insetPoly, clamp,
     block: (b, q) => buildGeneric(outlineBuilding({ ...b, raise: undefined, parts: undefined, ...q, cls: { ...b.cls, ...q.cls } })), // one volume of a composed building
-    facade, addFaces, framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
+    facade, addFaces, facadeLine, framedUpper, roofClutter, addDisc, recWall, FAC, FLAGS, STEP_SURF, MAT, plainMat, baseAO, buf: (key) => { const B = buf(key); B.cur = OWNER; return B; },
     inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
 function buildCorrections() {
@@ -4577,7 +4588,8 @@ function applyTime() {
   renderer.toneMappingExposure = lerp(S.expo * 0.82, 1.25, NIGHT);
   stars.material.opacity = NIGHT * (season === 'winter' ? 0.25 : 0.9);
   if (LAMP_GLOW) LAMP_GLOW.material.opacity = smooth(0.35, 0.9, NIGHT);
-  for (const { m, k } of NIGHT_MATS) {m.emissiveIntensity = (m.userData.facade ? smooth(0.02, 0.45, NIGHT) : NIGHT) * k;if(m.userData.nightMap){const map=NIGHT>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
+  const rooms = 1 - smooth(-2, 9, el); // people switch their lights on well before it is dark
+  for (const { m, k } of NIGHT_MATS) {const on=m.userData.facade?rooms:NIGHT;m.emissiveIntensity = on * k;if(m.userData.nightMap){const map=on>.001?m.userData.nightMap:null;if(m.emissiveMap!==map){m.emissiveMap=map;m.needsUpdate=true;}}}
   if (waterObj) {
     waterObj.material.uniforms.sunDirection.value.copy(SUN.y > 0 ? SUN : new THREE.Vector3(0.3, 0.4, 0.2).normalize());
     waterObj.material.uniforms.sunColor.value.copy(sunLight.color).multiplyScalar(day * 0.8 * S.sunK + 0.04);

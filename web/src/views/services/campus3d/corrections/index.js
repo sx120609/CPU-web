@@ -40,7 +40,8 @@
 //               brown), deck (pale slabs), garden, roof:light, roof:mid, roof:metal, roof:metalBlue, roof:tileGrey, f:plain, f:shed, f:labw, glassClear.
 //               K.facade(name, { bw, fh, lit, ... }, (P) => ...) defines a window grid of your own and returns its key 'f:name'
 //               (see facade() in app.js; T.facade when a building is given it as `st`). K.addFaces(b, { long, gable, ground,
-//               top }, y0, y1, { pick, groundH, topH }) gives long sides, ends, ground floor and top storey their own.
+//               top }, y0, y1, { pick, groundH, topH }) gives long sides, ends, ground floor and top storey their own;
+//               K.facadeLine(key, line, y0, y1, { back, hit, abs }) runs a window grid along an open or curved line.
 //               Walls, posts and tops collide by themselves. Whole buildings belong in data(): they get picking and labels.
 //   clear       Rings (or { p, only: ['camphor'] }) whose old trees go. Trees standing in changed water, roads, paths,
 //               buildings and hard ground go without being listed, as do hedges, benches, bikes and cars.

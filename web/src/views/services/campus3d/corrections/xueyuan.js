@@ -50,6 +50,7 @@ export function raiseXueyuan(K, b) {
   const { runs, east, outline } = xueyuanShape(K), { buf, recWall, FAC, low } = K, rn = K.mulberry(20261223);
   // Upright strip along an open line. Outside is on the left hand walking the outline, hence the default normal.
   const wall = (key, line, y0, y1, { v0 = 0, back = false, hit = true } = {}) => {
+    if (key.startsWith('f:')) { K.facadeLine(key, line, y0, y1, { back, hit, abs: v0 > 0 }); return; }
     const B = buf(key), f = FAC[key.slice(2)], su = f ? f.bw * 8 : 4, sv = f ? f.fh * 4 : 4; let d = 0;
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i], c = line[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz); if (l < 0.02) continue;
