@@ -1,0 +1,48 @@
+// Window grids of the centre: library, teaching buildings, labs. Colours and proportions are read off site photos.
+// Each one is drawn on first use; see facade() in app.js for the canvas (eight bays by four storeys of 64 px).
+
+const BRICK = '#8b8883';
+// Lighter bricks scattered over the wall; they still show from a distance, where the brick pattern of the shader has faded.
+const fleck = (P, n = 900) => { const { g } = P; for (let i = 0; i < n; i++) { const k = Math.imul(i + 1, 2654435761) >>> 0; g.fillStyle = k & 1024 ? 'rgba(214,212,206,.22)' : 'rgba(40,40,42,.14)'; g.fillRect(k % 509, (k >>> 9) % 253, 4, 1); } };
+const GLASS = { c1: '#26394a', c2: '#62798a', mull: '#a9b2b6' };
+
+// 图书馆 and 教学楼: grey brick without windows; 图书馆: the blue-grey curtain panes of the upper block, and the paired tall strips between the podium piers.
+export const greyBrick = (K) => K.facade('greyBrick', { bw: 4, fh: 4, lit: 0, grain: 0.8, mottle: 0.05, solid: 1 }, (P) => { P.wall(BRICK, 0, 2600); fleck(P); });
+export const libPane = (K) => K.facade('libPane', { bw: 1.45, fh: 3.3, lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 24] }, (P) => {
+  P.wall('#33434f', 0, 100); P.cell((x, y) => { P.win(x + 1, y + 1, 62, 62, { ...GLASS, mn: 1, tr: 0.7 }); P.g.fillStyle = '#a9b2b6'; P.g.fillRect(x, y, 3, 64); });
+});
+export const libStrip = (K) => K.facade('libStrip', { bw: 3.55, fh: 4.1, lit: 0.5, fit: 1, grain: 0.8, mottle: 0.05, at: [3, 30] }, (P) => {
+  P.wall('#827e7a', 0, 2600);
+  P.cell((x, y, b, f) => { for (const u of [9, 37]) { P.win(x + u, f % 2 ? y : y + 6, 18, f % 2 ? 60 : 58, { ...GLASS, mull: '#8d979b', mn: 1, tr: 0.62 }); P.band(x + u, y + (f % 2 ? 58 : 62), 18, 3, '#4a4f54'); } });
+});
+
+// Pale glass with thin mullions: the front of 药学博物馆 (r46) and the end tower of 临床中心.
+export const paleGlass = (K) => K.facade('paleGlass', { bw: 1.35, fh: 4.31, lit: 0.45, warm: 0.3, fit: 1, relief: 0, at: [30, 20] }, (P) => {
+  P.wall('#7ba3a2', 0, 60); P.cell((x, y, b, f) => { P.win(x + 1, y + 1, 62, 62, { c1: '#4b6a6e', c2: '#98babb', mull: '#718687', mn: 1, tr: 0 }); if ((b * 3 + f * 5) % 7 === 0) { P.g.fillStyle = 'rgba(190,220,226,.35)'; P.g.fillRect(x + 5, y + 5, 54, 54); } });
+});
+
+// 教学楼: warm grey brick. Body: a slot and a three-pane window to the bay (r38). Top storey towards 求真楼: a deep band of tall
+// panes between pale piers. Top storey elsewhere: narrow windows in threes (r20). Lake ends: a white grid over dark glass (s02).
+const PANES = { c1: '#2b3942', c2: '#6d818b', mull: '#dcdcd6' };
+export const teachBody = (K) => K.facade('teachBody', { bw: 4.1, fh: 4, lit: 0.3, room: 1, warm: 0.2, grain: 0.9, mottle: 0.1, at: [3, 3] }, (P) => {
+  P.wall(BRICK, 0, 2600); fleck(P); P.cell((x, y) => { P.win(x + 5, y + 14, 8, 38, { ...PANES, mn: 1, tr: 0.5 }); P.win(x + 24, y + 13, 31, 39, { ...PANES, frame: '#c9cac5', fw: 1, mn: 3, tr: 0.33 }); });
+});
+export const teachBand = (K) => K.facade('teachBand', { bw: 4.1, fh: 4, lit: 0.3, room: 1, warm: 0.2, grain: 0.9, mottle: 0.1, at: [3, 62] }, (P) => {
+  P.wall(BRICK, 0, 1200); fleck(P); P.cell((x, y) => { P.recess(x, y, 64, 52, '#8d8e8b', 0.8); P.win(x + 12, y + 3, 26, 47, { ...PANES, mn: 2, tr: 0.36 }); P.win(x + 44, y + 3, 15, 47, { ...PANES, mn: 1, tr: 0.36 }); P.g.fillStyle = '#e4e4df'; P.g.fillRect(x, y, 7, 52); P.hh.fillStyle = '#c8c8c8'; P.hh.fillRect(x, y, 7, 52); });
+});
+export const teachSlots = (K) => K.facade('teachSlots', { bw: 4.1, fh: 4, lit: 0.3, room: 1, warm: 0.2, grain: 0.9, mottle: 0.1, at: [3, 3] }, (P) => {
+  P.wall(BRICK, 0, 2600); fleck(P); P.cell((x, y) => { for (const u of [8, 27, 46]) P.win(x + u, y + 12, 10, 36, { ...PANES, frame: '#d5d5cf', fw: 1, mn: 1, tr: 0.5 }); });
+});
+export const teachGrid = (K) => K.facade('teachGrid', { bw: 3.6, fh: 3.6, lit: 0.35, room: 1, warm: 0.2, fit: 1, at: [3, 3] }, (P) => {
+  P.wall('#e9e9e4', 0, 500); P.cell((x, y) => { P.recess(x + 9, y, 55, 47, '#9ea3a3', 0.7); P.win(x + 11, y + 3, 51, 42, { ...PANES, mn: 3, tr: 0.62 }); P.g.fillStyle = 'rgba(0,0,0,.12)'; P.g.fillRect(x + 9, y + 47, 55, 2); });
+});
+
+// 化学楼, 分析楼, 理学楼 and 经管文楼: rows of dark windows between short white piers under a thin shelf (s15).
+export const labRow = (K) => K.facade('labRow', { bw: 4, fh: 4, lit: 0.32, room: 1, warm: 0.2, grain: 0.8, mottle: 0.05, at: [3, 3] }, (P) => {
+  P.wall('#7a7774', 0, 2600); fleck(P); P.cell((x, y, b) => { for (const u of [0, 32]) { P.win(x + u + 4, y + 18, 27, 25, { ...GLASS, mull: '#8d979b', mn: 2, tr: 0.4 }); P.g.fillStyle = '#dededa'; P.g.fillRect(x + u, y + 17, 4, 27); P.hh.fillStyle = '#c0c0c0'; P.hh.fillRect(x + u, y + 17, 4, 27); } if (b % 4 !== 3) P.band(x, y + 14, 64, 3, '#dcdcd8'); });
+});
+// Curved wall before the labs: seven metres to the canvas height, groups of slots below and a long opening near the top (r16).
+export const slotWall = (K) => K.facade('slotWall', { bw: 3, fh: 1.75, lit: 0, relief: 0, solid: 1 }, (P) => {
+  P.wall('#dcdcd7', 0, 300); const { g } = P; g.fillStyle = 'rgba(120,122,120,.35)'; for (const y of [68, 136, 204]) g.fillRect(0, y, 512, 1);
+  for (let b = 0; b < 8; b++) { for (const u of [5, 22, 39]) { g.fillStyle = '#3c444a'; g.fillRect(b * 64 + u, 160, 9, 76); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(b * 64 + u, 236, 9, 2); } g.fillStyle = '#59646a'; g.fillRect(b * 64, 44, 64, 28); g.fillStyle = '#e3e3de'; g.fillRect(b * 64 + 30, 44, 3, 28); g.fillStyle = 'rgba(20,24,28,.35)'; g.fillRect(b * 64, 44, 64, 5); }
+});

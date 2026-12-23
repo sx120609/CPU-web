@@ -17,7 +17,7 @@ const outer=JSON.parse(readFileSync(new URL('osm-outer.json',base),'utf8'));
 const fn=name=>{const s=source.indexOf(`function ${name}(`),e=source.indexOf('\nfunction ',s+1);return source.slice(s,e);};
 const ctx=vm.createContext({
   THREE,...metadata,...construction,...research,...access,...corrections,...graduate,opts:{data,outer},root:{querySelector(){}},matchMedia:()=>({matches:false}),navigator:{hardwareConcurrency:8},
-  MAT:{stoneWarm:{},'roof:light':{}},plainMat:()=>({}),baseAO:x=>x,
+  MAT:{stone:{},stoneWarm:{},'roof:light':{}},plainMat:()=>({}),baseAO:x=>x,
   // Roof clutter and lettering do not affect eye-level wall crossings; ground
   // walls, portico, terraces, columns, flags and rock geometry execute unchanged.
   roofClutter(){},addSign(){},addImageSign(){},NIGHT_MATS:[],mkCanvas:()=>({getContext:()=>({fillRect(){}})}),canvasTex:()=>({repeat:{set(){}}}),FLAGS:[],LIB_PLAZA:{},LIB_TREES:[],STEP_SURF:[],

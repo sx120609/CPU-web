@@ -24,7 +24,8 @@ const STYLES = [
   [/综合研发楼/, { type: 'research', skin: 'roof:slab' }],
   [/化学楼/, { type: 'lab', arms: 7.2 }],
   [/实训楼/, { type: 'lab', at: [0.42, 0.71] }],
-  [/分析楼|安评中心/, { type: 'lab' }],
+  [/安评中心/, { type: 'lab', at: [0, 0.48] }], // the ducts of the east half are in corrections/research.js
+  [/分析楼/, { type: 'lab' }],
   [/理学楼|经管文楼|科学楼|同位素楼/, { type: 'light' }],
   [/教学楼|求.楼/, { type: 'teach' }],
   [/食堂/, { type: 'canteen' }],

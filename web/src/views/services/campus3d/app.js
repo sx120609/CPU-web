@@ -537,8 +537,8 @@ const INFO = {
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。外墙位置与屋顶分区按2026-12卫星影像量取，误差约2–3米，高度为估算。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
   '综合研发楼': { d: '位于实训楼南侧，沿精业路布置的科研楼。西段是长条主楼，东端几段较矮的楼围出一个小内院。', s: '位置：OpenStreetMap；轮廓与屋顶：卫星影像（2026-12），各段高度为估算' },
 };
-const TEACH_DESC = '教学楼 A–E（求知、求实、求真、求新、求同）沿镜湖东侧一字排开，是公共课与考试的主要场所，也是全国硕士研究生招生考试中国药科大学考点的考场所在地。居中的求真楼面朝湖边大道，白色柱廊前立着雕像、摆着红色花箱；求实楼与求新楼的长翼在两侧夹出前院，端部楼梯塔高出屋面，三层连廊把它们和求真楼连在一起。求知、求实、求新、求同四栋中间各有一段横楼，围出前后两个内院。灰色立面、白色楼层线。';
-const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，长排窗之间是白色横带，倒映在河道中。';
+const TEACH_DESC = '教学楼 A–E（求知、求实、求真、求新、求同）沿镜湖东侧一字排开，是公共课与考试的主要场所，也是全国硕士研究生招生考试中国药科大学考点的考场所在地。居中的求真楼面朝校内河道，白色柱廊前立着雕像，路边摆着一排红色花箱；求实楼与求新楼临河一端各有两座白顶楼梯塔，几层敞开的连廊把它们和求真楼连在一起。求知、求实、求新、求同四栋中间各有一段横楼，围出前后两个内院。外墙是灰色面砖。';
+const LAB_DESC = '沿校内河道西岸排列的学院科研楼，深灰色面砖墙面，一排排深色窗之间立着白色短柱，两端山墙正中各有一道竖向窗缝。';
 const DORM_DESC = '学生公寓按“文”字组团命名：文萃、文轩、文菁、文澜、文枢、文昌、文思、文德等苑。文萃、文轩、文菁、文澜是灰褐面砖配白色阳台框，文枢、文昌的山墙是陶土色面砖，文思苑为灰褐砖墙。没有拍到的立面和层数为近似。';
 
 const stage = $('#stage');
@@ -1900,15 +1900,12 @@ function buildGeneric(b, idx) {
 // White ribbons over a closed ground floor (t24 and the school's photographs of March 2026). Floor count and, for the
 // clinical centre, the height are published; the split into panels and glass is read off the pictures.
 function buildResearchCenter(b) {
-  const clinical = b.extra.researchId === 'clinical', band = clinical ? 3.15 : 2.4, fh = b.cls.h ? (b.cls.h - band) / b.cls.fl : b.cls.fh, roof = fh * b.cls.fl;
-  const w = ribbonWall(b.p, 0, b.cls.fl, { closed: true, round: clinical ? 0 : 3.5, fh, sill: 1.15, head: clinical ? 0.85 : 1, band, finDrop: 0.32, ground: 'solid', panel: '#f6f6f3', bw: 1.1, transom: 0.3, mull: '#2f373c',
-    glass: clinical ? ['#2f5659', '#7fa9a8'] : ['#22364a', '#55788e'], lit: 0.34 });
+  const clinical = b.extra.researchId === 'clinical', band = clinical ? 4 : 3.6, fh = b.cls.h ? (b.cls.h - band) / b.cls.fl : b.cls.fh, roof = fh * b.cls.fl;
+  const w = ribbonWall(b.p, 0, b.cls.fl, { closed: true, round: clinical ? 0 : 3.5, fh, sill: 1.1, head: clinical ? 0.85 : 0.95, band, finDrop: 0.32, ground: 'solid', panel: '#f6f6f3', bw: 1.1, transom: 0.3, mull: '#2f373c',
+    glass: clinical ? ['#2f5f57', '#83aca5'] : ['#2f4a5c', '#6c8ea2'], lit: 0.34 });
   addCap(ROOF.skinKey('roof:slab'), w.line, roof); ROOF(w.line, roof, clinical ? {} : { zones: CHEMISTRY_ROOF.map((q, i) => ({ p: researchGroundTrace(RESEARCH_CENTERS.chemistry, q), ...(i ? {} : { arms: 4.6, armSides: [-1], stairs: 0 }) })) });
-  if (b.extra.researchId === 'chemistry') {
-    NO_TREE.push(CHEMISTRY_COURT);
-    addCap('garden', CHEMISTRY_COURT, 0.04);
-  }
-  b.h = w.top;
+  if (b.extra.researchId === 'chemistry') NO_TREE.push(CHEMISTRY_COURT);
+  b.h = w.top; b.finish?.(correctionKit(), b);
 }
 function buildCoveredLab(b) {
   const h=b.h,clearance=b.coveredPassage.modelClearance,key='f:'+b.cls.st;
@@ -1935,6 +1932,13 @@ function entranceSpot(b) {
 function addEntrance(b) {
   const spot = entranceSpot(b); if (!spot) return;
   const { e, a, P } = spot;
+  if (/^实训楼/.test(b.name)) { // glass canopy on raked steel arms, a display strip and two plaques on grey-green brick (photo of 2024)
+    const box = (key, u, v, y, L, W, H, cap) => { const [x, z] = P(u, v); addBox(key, x, y, z, L, W, H, a, cap); };
+    box('stone', 0, 0.08, 0.1, 9, 0.12, 4, 'stone'); box('f:ribbonGlass', 0, 0.16, 0.12, 4.2, 0.1, 2.5); box('metal', 0, 0.2, 2.62, 4.5, 0.12, 0.14, 'metal');
+    box('dark', 0, 0.2, 2.95, 8.4, 0.16, 0.62, 'dark'); for (const u of [2.75, 3.95]) box('gold', u, 0.17, 2.05, 1, 0.05, 0.5, 'gold'); box('stoneWarm', 0, 1.6, 0, 9.4, 3.2, 0.14, 'stoneWarm');
+    box('glassClear', 0, 1.6, 4.35, 9.2, 3.1, 0.05, 'glassClear'); for (let k = -2; k <= 2; k++) { const f = (v, y) => { const [x, z] = P(k * 2.2, v); return [x, y, z]; }; addBeam('dark', f(0.1, 4.3), f(3.1, 4.3), 0.13); addBeam('dark', f(0.1, 3.75), f(1.9, 4.25), 0.09); }
+    NO_TREE.push(spot.clear); return;
+  }
   { const [x, z] = P(0, 0.07); addBox('f:ribbonGlass', x, 0.12, z, 4.2, 0.1, 2.85, a); }
   for (const u of [-2.17, 2.17]) { const [x, z] = P(u, 0.1); addBox('metal', x, 0.12, z, 0.14, 0.2, 3.0, a); }
   for (const u of [-0.7, 0.7]) { const [x, z] = P(u, 0.13); addBox('metal', x, 0.12, z, 0.06, 0.08, 2.85, a); }
@@ -2189,10 +2193,10 @@ function buildFlags() {
   const star = (cx, cy, r, rot) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? r * 0.382 : r; g.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2); } g.closePath(); g.fill(); };
   star(50, 50, 30, 0); for (const [x, y] of [[100, 20], [120, 40], [120, 70], [100, 90]]) star(x, y, 10, Math.atan2(50 - y, 50 - x) + Math.PI / 2);
   const tex = canvasTex(c, true, false);
-  const geo = new THREE.PlaneGeometry(4.8, 3.2, 24, 8); geo.translate(2.4, 0, 0);
+  const geo = new THREE.PlaneGeometry(2.9, 1.93, 20, 6); geo.translate(1.45, 0, 0);
   const mat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.8 });
-  mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fx = position.x / 4.8; transformed.z += sin(position.x * 1.6 - uTime * 6.0) * 0.32 * fx + sin(position.x * 3.1 - uTime * 9.0 + position.y) * 0.08 * fx; transformed.y -= fx * fx * 0.25;'); };
-  for (const f of FLAGS) { const m2 = new THREE.Mesh(geo, mat); m2.position.set(f.x, f.top - 1.6, f.z); m2.rotation.y = -f.ang + Math.PI * 0.85; m2.castShadow = true; scene.add(m2); }
+  mat.onBeforeCompile = (sh) => { sh.uniforms.uTime = uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float fx = position.x / 2.9; transformed.z += sin(position.x * 2.4 - uTime * 6.0) * 0.2 * fx + sin(position.x * 4.6 - uTime * 9.0 + position.y) * 0.05 * fx; transformed.y -= fx * fx * 0.18;'); };
+  for (const f of FLAGS) { const m2 = new THREE.Mesh(geo, mat); m2.position.set(f.x, f.top - 1.0, f.z); m2.rotation.y = -f.ang + Math.PI * 0.85; m2.castShadow = true; scene.add(m2); }
 }
 function addGeo(key, geo) {
   const B = buf(key); B.cur = OWNER;
@@ -2260,7 +2264,7 @@ function pavilion(x, z, r = 3.2) {
 const BRIDGES = [];
 const BRIDGE_SPEC = [
   { x: 102.5, z: -2.5, W: 12, sw: 2.6, rail: 'baluster', fascia: 'stoneWarm', H: 0.95, lamps: 'ends' },
-  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeConcrete', rail: 'steel', railKey: 'dark', fascia: 'concrete', H: 0.8, lamps: 'poles' },
+  { x: -1.5, z: 161.5, W: 18, sw: 0, road: 'bridgeSlab', rail: 'panel', fascia: 'rubble', H: 2.8, ramp: 11.5, open: 9 }, // one stone arch, humped (r32, s29, r38)
   { x: -83.5, z: 325.5, W: 11, sw: 1.6, rail: 'wall', fascia: 'white', H: 1.05, lamps: 'mid' },
   { x: 259, z: -241, W: 13, walk: true, flare: 3.5, rail: 'low', fascia: 'stoneWarm', H: 0.75, ramp: 6 },
   { x: -472.5, z: -334.5, W: 6, walk: true, rail: 'steel', railKey: 'metal', fascia: 'concrete', beam: true, spans: 3, H: 0.55, ramp: 3 },
@@ -2269,20 +2273,22 @@ function roadBridge(a, b, s) {
   const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, ang = Math.atan2(dz, dx);
   const ramp = s.ramp ?? 5, Lt = l + 2 * ramp, H = s.H, sw = s.walk ? 0 : s.sw, ew = s.rail === 'low' ? 0.55 : 0.32, rb = s.rail === 'steel' ? 0.3 : 0.18, kerb = sw ? 0.15 : 0;
   const P = (u, v, y) => [mx + ux * u - uz * v, y, mz + uz * u + ux * v, u / 4, v / 4];
-  const top = (u) => 0.04 + H * Math.max(0, 1 - (u / (Lt / 2)) ** 2);
+  const top = s.open ? (u) => 0.04 + H * (0.5 + 0.5 * Math.cos(Math.PI * clamp(u / (Lt / 2), -1, 1))) : (u) => 0.04 + H * Math.max(0, 1 - (u / (Lt / 2)) ** 2);
   const half = (u) => s.W / 2 + (s.flare || 0) * smooth(l / 2 - 1, Lt / 2, Math.abs(u));
   const spans = s.spans || 1, sl = l / spans;
   const under = (u) => {
+    if (s.open) return Math.abs(u) >= s.open ? (Math.abs(u) < l / 2 + 1 ? -1.2 : -0.05) : -0.3 + (top(u) - 0.35) * (1 - (u / s.open) ** 2) ** 0.7;
     if (Math.abs(u) >= l / 2) return -0.05;
     if (s.beam) return top(u) - 0.75;
     const i = Math.min(spans - 1, Math.floor((u + l / 2) / sl)), t = ((u + l / 2) - i * sl) / sl * 2 - 1;
     return 0.1 + (top(u) - 0.65 - 0.1) * Math.sqrt(Math.max(0, 1 - t * t));
   };
   const B = (k) => { const g = buf(k); g.cur = OWNER; return g; };
-  const road = B(s.walk ? 'deck' : s.road || 'bridgeRoad'), walk = B('deck'), fas = B(s.fascia), cop = B(s.rail === 'wall' ? 'white' : s.rail === 'steel' ? s.fascia : 'stoneWarm'), und = B('concrete'), curb = B('stoneWarm');
-  const N = Math.ceil(Lt / 0.8);
+  const road = B(s.walk ? 'deck' : s.road || 'bridgeRoad'), walk = B('deck'), fas = B(s.fascia), cop = B(s.rail === 'wall' || s.rail === 'panel' ? 'white' : s.rail === 'steel' ? s.fascia : 'stoneWarm'), und = B('concrete'), curb = B('stoneWarm'), cop2 = B('stoneWarm');
+  const N = s.open ? 2 * Math.ceil(Lt / 1.6) : Math.ceil(Lt / 0.8), us = Array.from({ length: N + 1 }, (_, i) => -Lt / 2 + Lt * i / N);
+  if (s.open) for (const g of [-1, 1]) { const u = g * s.open; let k = 0; us.forEach((q, i) => { if (Math.abs(q - u) < Math.abs(us[k] - u)) k = i; }); us[k] = u; } // a cut exactly at each foot of the arch
   for (let i = 0; i < N; i++) {
-    const u0 = -Lt / 2 + Lt * i / N, u1 = -Lt / 2 + Lt * (i + 1) / N, t0 = top(u0), t1 = top(u1), h0 = half(u0), h1 = half(u1), c = s.W / 2 - sw;
+    const u0 = us[i], u1 = us[i + 1], open = s.open && Math.abs((u0 + u1) / 2) < s.open, foot = (u) => (s.open && Math.abs(u) >= s.open - 1e-6 && open ? -0.3 : under(u)), t0 = top(u0), t1 = top(u1), h0 = half(u0), h1 = half(u1), c = s.W / 2 - sw;
     if (sw) {
       road.quadO(P(u0, -c, t0), P(u1, -c, t1), P(u1, c, t1), P(u0, c, t0), 0, 1, 0);
       for (const g of [-1, 1]) {
@@ -2294,11 +2300,14 @@ function roadBridge(a, b, s) {
       const nx = -uz * g, nz = ux * g, y0 = t0 + kerb, y1 = t1 + kerb;
       cop.quadO(P(u0, g * (h0 - ew), y0 + rb), P(u1, g * (h1 - ew), y1 + rb), P(u1, g * h1, y1 + rb), P(u0, g * h0, y0 + rb), 0, 1, 0);
       cop.quadO(P(u0, g * (h0 - ew), y0), P(u1, g * (h1 - ew), y1), P(u1, g * (h1 - ew), y1 + rb), P(u0, g * (h0 - ew), y0 + rb), -nx, 0, -nz);
-      fas.quadO(P(u0, g * h0, under(u0)), P(u1, g * h1, under(u1)), P(u1, g * h1, y1 + rb), P(u0, g * h0, y0 + rb), nx, 0, nz);
+      const face = (u, y) => [...P(u, g * half(u), y).slice(0, 4), y / 4];
+      fas.quadO(face(u0, foot(u0)), face(u1, foot(u1)), face(u1, y1 + rb), face(u0, y0 + rb), nx, 0, nz);
+      if (open) { const o = g * 0.07, a = foot(u0), b = foot(u1); cop2.quadO(P(u0, g * h0 + o, a), P(u1, g * h1 + o, b), P(u1, g * h1 + o, b + 0.55), P(u0, g * h0 + o, a + 0.55), nx, 0, nz); }
     }
-    if (Math.abs((u0 + u1) / 2) < l / 2) und.quadO(P(u0, -h0, under(u0)), P(u1, -h1, under(u1)), P(u1, h1, under(u1)), P(u0, h0, under(u0)), 0, -1, 0);
+    if (s.open ? open : Math.abs((u0 + u1) / 2) < l / 2) und.quadO(P(u0, -h0, foot(u0)), P(u1, -h1, foot(u1)), P(u1, h1, foot(u1)), P(u0, h0, foot(u0)), 0, -1, 0);
   }
-  if (!s.beam) for (const u of [-l / 2, l / 2]) { const [x, , z] = P(u, 0, 0); addBox('granite', x, -0.5, z, 1.4, s.W + 1.6, 0.9, ang); }
+  if (s.open) ; // the arch stands on its own rubble walls
+  else if (!s.beam) for (const u of [-l / 2, l / 2]) { const [x, , z] = P(u, 0, 0); addBox('granite', x, -0.5, z, 1.4, s.W + 1.6, Math.min(0.9, 0.42 + top(l / 2 + 0.7)), ang); } // stays below the falling deck
   else for (let k = 1; k < spans; k++) {
     const u = -l / 2 + k * sl;
     for (const v of [-s.W * 0.28, s.W * 0.28]) { const [x, , z] = P(u, v, 0); addCyl('concrete', x, -0.4, z, 0.42, top(u) - 0.35, 12); }
@@ -2321,6 +2330,14 @@ function roadBridge(a, b, s) {
           addBeam('stoneWarm', at(u, railY(u) + 0.1), at(un, railY(un) + 0.1), 0.13);
           for (let j = 1; j <= 5; j++) { const ub = u + (un - u) * j / 6, [bx, by, bz] = at(ub, railY(ub)); addBox('stoneWarm', bx, by + 0.16, bz, 0.08, 0.08, 0.64, ang); }
         }
+      }
+    } else if (s.rail === 'panel') { // white stone: capped posts, a hand rail and a pierced slab between them (r38)
+      const n = Math.max(2, Math.round((u1 - u0) / 2.2));
+      for (let k = 0; k <= n; k++) {
+        const u = u0 + (u1 - u0) * k / n, [x, y, z] = at(u, railY(u)); addBox('white', x, y - 0.1, z, 0.26, 0.26, 1.35, ang, 'white'); addBox('white', x, y + 1.29, z, 0.2, 0.2, 0.14, ang, 'white');
+        if (k === n) break;
+        const un = u0 + (u1 - u0) * (k + 1) / n, bar = (t, w) => addBeam('white', at(u, railY(u) + t), at(un, railY(un) + t), w); bar(0.92, 0.17); bar(0.55, 0.13); bar(0.2, 0.26);
+        for (const f of QUALITY === 'low' ? [0.5] : [0.25, 0.5, 0.75]) { const ub = u + (un - u) * f, [bx, by, bz] = at(ub, railY(ub)); addBox('white', bx, by + 0.3, bz, 0.22, 0.1, 0.58, ang); }
       }
     } else if (s.rail === 'steel') {
       const key = s.railKey || 'dark', n = Math.max(2, Math.round((u1 - u0) / 2));
@@ -2370,6 +2387,11 @@ function boardwalk(pts, w, y) {
 function buildBridges() {
   OWNER = -1;
   MAT.bridgeRoad ||= plainMat('#4f5255', { roughness: 0.93 });
+  if (!MAT.bridgeSlab) { // uneven grey-beige slabs and rubble walls of the middle bridge
+    const draw = (size, fn) => { const c = mkCanvas(size, size), g = c.getContext('2d'), rn = mulberry(4711); fn(g, rn); return canvasTex(c); };
+    MAT.bridgeSlab = plainMat('#cfcabb', { roughness: 0.92, map: draw(256, (g, rn) => { for (let r = 0; r < 5; r++) for (let x = 0; x < 256;) { const w = Math.min(256 - x, 44 + rn() * 70), v = 205 + rn() * 46 | 0, h = 256 / 5; g.fillStyle = `rgb(${v},${v - 3 - rn() * 8 | 0},${v - 14 - rn() * 14 | 0})`; g.fillRect(x, r * h, w, h); g.fillStyle = 'rgba(70,66,56,.45)'; g.fillRect(x, r * h, w, 1.6); g.fillRect(x, r * h, 1.6, h); x += w; } }) });
+    MAT.rubble = plainMat('#ffffff', { roughness: 0.95, map: draw(256, (g, rn) => { g.fillStyle = '#5f5b54'; g.fillRect(0, 0, 256, 256); for (let r = 0; r < 14; r++) for (let k = 0; k < 13; k++) { const v = 112 + rn() * 62 | 0, x = k * 19.7 + (r % 2) * 9 + rn() * 5, y = r * 18.3 + rn() * 4; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; for (const dx of [0, -256]) { g.beginPath(); g.ellipse(x + dx + 9, y + 9, 8.5 + rn() * 2.5, 7 + rn() * 2, rn() * 3, 0, 7); g.fill(); } } }) });
+  }
   MAT.bridgeConcrete ||= plainMat('#a8a49b', { map: MAT['roof:light'].map, roughness: 0.92 });
   const items = D.r.map((r) => ({ p: r.p, w: roadW(r), path: false })).concat(D.pa.map((r) => ({ p: r.p, w: pathW(r) + 0.6, path: true })));
   for (const it of items) {
@@ -3493,7 +3515,7 @@ function buildLamps() {
   const pair = [[...gateP(0, -6), 34], [BRIDGE_SPEC[1].x, BRIDGE_SPEC[1].z, 34]], doubled = (x, z) => pair.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
   for (const r of D.r) {
     const inside = inCampus(r.p[0][0], r.p[0][1]) || inCampus(r.p[r.p.length - 1][0], r.p[r.p.length - 1][1]);
-    if (!inside && !['primary', 'secondary', 'tertiary'].includes(r.t)) continue;
+    if (r.noLamps || !inside && !['primary', 'secondary', 'tertiary'].includes(r.t)) continue;
     const w = roadW(r), line = offsetLine(r.p, w / 2 + 0.9), cum = cumLen(line), sp = inside ? 28 : 36;
     for (let s = 10; s < cum[cum.length - 1]; s += sp) { const q = sampleAt(line, cum, s); if (q.x < REG.x0 || q.x > REG.x1 || q.z < REG.z0 || q.z > REG.z1 || inWater(q.x, q.z)) continue; poles.push([q.x, q.z, Math.atan2(q.dz, -q.dx), inside ? 6.5 : 10, inside && doubled(q.x, q.z)]); } // the arm reaches over the carriageway
   }
@@ -4510,7 +4532,7 @@ function buildLotus() {
   const greens = carry(pads, () => pick(['#36602a', '#3f6a2f', '#4a7534', '#2f5a28']));
   const pg = new THREE.CircleGeometry(1, 14, 0.25, Math.PI * 2 - 0.5); pg.rotateX(-Math.PI / 2);
   const pm = new THREE.InstancedMesh(pg, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 }), pads.length);
-  pads.forEach(([x, z, r, a], i) => { _e2.set(0, a, 0); _q2.setFromEuler(_e2); _m2.compose(_v2.set(x, 0.42, z), _q2, _s2.set(r, 1, r)); pm.setMatrixAt(i, _m2); pm.setColorAt(i, _c3.set(greens[i])); });
+  pads.forEach(([x, z, r, a], i) => { _e2.set(0, a, 0); _q2.setFromEuler(_e2); _m2.compose(_v2.set(x, 0.42, z), _q2, _s2.set(r * 0.62, 1, r * 0.62)); pm.setMatrixAt(i, _m2); pm.setColorAt(i, _c3.set(greens[i])); });
   const fg = new THREE.ConeGeometry(0.22, 0.32, 6, 1, true); fg.translate(0, 0.16, 0);
   const fm = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ color: '#f2a6c2', roughness: 0.6, side: THREE.DoubleSide }), Math.max(1, flowers.length));
   flowers.forEach(([x, z, h], i) => { _m2.compose(_v2.set(x, 0.42 + h * 0.2, z), _q2.identity(), _s2.set(1, 1, 1)); fm.setMatrixAt(i, _m2); });
@@ -4564,18 +4586,20 @@ function buildBuildings() {
     b.label = `${m[1]}食堂`;
   }
   for (const b of BLD) {
-    const m = b.name.match(/^(求.楼)/); if (!m) continue;
+    const m = b.name.match(/^(求.楼)/); if (!m || b.signed) continue;
     const e = (b.parts ? b.parts.slice(0, 2) : [b.p]).map((q) => edgeFacing(q, -300, -190, 10)).filter(Boolean).sort((u, v) => Math.hypot(u.mx + 300, u.mz + 190) - Math.hypot(v.mx + 300, v.mz + 190))[0]; if (!e) continue;
     addSign(m[1], e.a[0] + e.dx * 3 + e.nx * 0.1, Math.min(b.h - 5, (b.cls.fl || 5) * 4 - 4), e.a[1] + e.dz * 3 + e.nz * 0.1, e.nx, e.nz, 6, { vertical: true, color: '#f2efe6', metal: 0.1, glow: '#fff3d6' });
   }
 }
 function separateCoplanar() {
+  const still = Object.keys(BUFS).map((k) => /^bridge/.test(k)); // a curved deck lies above everything; lifting one of its strips would open a slit
   const bufs = Object.values(BUFS), first = new Map(), clash = new Set();
   const keyOf = (B, o) => {
     const nx = B.n[o], ny = B.n[o + 1], nz = B.n[o + 2], d = nx * B.p[o] + ny * B.p[o + 1] + nz * B.p[o + 2];
     return ((Math.round(nx * 40) + 40) * 81 + Math.round(ny * 40) + 40) * 81 + Math.round(nz * 40) + 40 + 531441 * (Math.round(d * 40) + 400000);
   };
   bufs.forEach((B, bi) => {
+    if (still[bi]) return;
     for (let i = 0, o = 0; o < B.p.length; i++, o += 9) {
       const k = keyOf(B, o), sub = bi * 100000 + B.o[i] + 1, f = first.get(k);
       if (f === undefined) first.set(k, sub); else if (f !== sub) clash.add(k);
@@ -4586,6 +4610,7 @@ function separateCoplanar() {
     const P = B.p;
     for (let i = 0, o = 0; o < P.length; i++, o += 9) {
       if (B.n[o + 1] > 0.99 && Math.abs(P[o + 1]) < 0.05 && Math.abs(P[o + 4]) < 0.05 && Math.abs(P[o + 7]) < 0.05) { P[o + 1] += 0.05; P[o + 4] += 0.05; P[o + 7] += 0.05; continue; }
+      if (still[bi]) continue;
       const k = keyOf(B, o); if (!clash.has(k)) continue;
       let g = groups.get(k); if (!g) groups.set(k, g = new Map());
       const sub = bi * 100000 + B.o[i] + 1; let e = g.get(sub); if (!e) g.set(sub, e = { area: 0, tris: [] });
@@ -4682,7 +4707,7 @@ function buildPlaces() {
   const wc = (w) => pCentroid(w.outer[0]);
   if (jing) { const [x, z] = wc(jing); PLACES.push({ name: '镜湖', cat: 'scenic', x, z, h: 2, water: true, sub: '正门内的景观湖', desc: '进入正门即可看到镜湖。湖面倒映着图书馆与行政楼，岸边遍植垂柳与樱花，西岸平台铺着环形石材，散着几座圆花坛；南侧湖湾有成排的石阶座位和一道贴水的窄步道，湖中三座小岛。', src: '水体与岛屿：OpenStreetMap；岸线与铺装：卫星影像（2026-12）；景观：去哪儿网游记、校园航拍', area: Math.abs(pArea(jing.outer[0])) }); }
   if (ming) { const [x, z] = wc(ming); PLACES.push({ name: '明湖', cat: 'scenic', x, z, h: 2, water: true, sub: '学院实验楼东侧的带状湖', desc: '自西北向东南蜿蜒的带状湖泊，东临实训楼与综合研发楼，西接学院实验楼的弧形办公翼；湖中有一座林木茂密的长岛，北岸有一条蓝色健身步道。', src: '岸线、岛与步道：卫星影像测量（2026-12）', area: Math.abs(pArea(ming.outer[0])) }); }
-  PLACES.push({ name: '校内河道', cat: 'scenic', x: 58.5, z: 60, h: 2, sub: '贯穿校园的景观河', desc: '河道分隔教学区与学生公寓区，两岸是科研楼群与垂柳，车行桥和白色步行桥跨河而过。', src: '水体：OpenStreetMap；景观：去哪儿网实拍' });
+  PLACES.push({ name: '校内河道', cat: 'scenic', x: 58.5, z: 60, h: 2, sub: '贯穿校园的景观河', desc: '河道分隔教学区与学生公寓区，两岸是科研楼群与垂柳，车行桥和石拱桥跨河而过，东岸有木平台和灯柱。', src: '水体：OpenStreetMap；景观：去哪儿网实拍' });
   PLACES.push({ name: '正门', cat: 'gate', x: GATE.x, z: GATE.z, h: 6, major: true, sub: '龙眠大道 639 号', desc: '面向龙眠大道的主入口，门外即南京地铁 1 号线终点站“中国药科大学”站。校名石墙刻官方书法“中国药科大学”，墙后七根灯柱高低错落；两条车道夹着中轴，三座方框圆洞景墙“连中三元”沿中轴通向镜湖与图书馆。', src: '闸机与大门位置：OpenStreetMap；外观：去哪儿网实拍、“学习强国”图片' });
   const garden = D.g.filter((q) => q.k === 'grass' || q.k === 'meadow').map((q) => ({ q, c: pCentroid(q.p) })).filter(({ c }) => c[0] > 150 && c[1] < -600)[0];
   PLACES.push({ name: '药用植物园', cat: 'scenic', x: garden ? garden.c[0] : 320, z: garden ? garden.c[1] : -720, h: 4, major: true, sub: '校园北部，分东、西两区', desc: '药大最具特色的校园景观，栽培多种药用植物，东区有展示温室与管理用房，园内水塘曲径相连。', src: '位置：OpenStreetMap；简介：去哪儿网游记' });
@@ -4740,7 +4765,7 @@ function mapNames() {
   pt('警务室', 'life', 330, -82, 6, '校园警务室 · 文枢苑与文昌苑之间');
   pt('樱花大道', 'scenic', 340, -505, 4, '河畔樱花步道');
   pt('旧馆', 'sport', 150, 590, 10, '体育场西看台');
-  pt('1936广场', 'scenic', LIB_PLAZA.x, LIB_PLAZA.z, 3, '图书馆前广场', { major: true, desc: '图书馆正前方的大广场，以建校的 1936 年命名。大方格石材铺装，西侧临草坪处立有一根国旗旗杆，裙楼前一排方形树池，临湖一侧有景观石。' });
+  pt('1936广场', 'scenic', LIB_PLAZA.x, LIB_PLAZA.z, 3, '图书馆前广场', { major: true, desc: '图书馆正前方的大广场，以建校的 1936 年命名。大方格石材铺装，临湖一侧、正对图书馆大台阶处立着国旗旗杆，旁边有一块景观石，台阶两侧各有两排方形树池。' });
   const lib = BLD.findIndex((b) => b.name === '图书馆');
   if (lib >= 0) pt('药大文创', 'life', BLD[lib].c[0] - 16, BLD[lib].c[1] + 4, 6, '图书馆二楼', { bld: [lib], desc: '药大文创位于图书馆二楼。' });
 }
@@ -6586,9 +6611,9 @@ function tourStops() {
   return [
     S('正门 · 龙眠大道 639 号', '地铁 1 号线终点站就在门外。校名石墙刻着官方书法校名，墙后七根灯柱高低错落，三座圆洞景墙沿中轴通向镜湖。', [-403.4, 5, 316.3], [-382.2, 8, 289.5]),
     S('镜湖', '进门第一眼看到的湖。西岸是行政楼与会议中心，湖心三座小岛，岸边垂柳与樱花。', [-470, 48, 210], [-300, 4, 20]),
-    S('中心广场与图书馆', '图书馆主楼 7 层，楼顶立着“中国药科大学”红字；柱廊裙房前是宽阔台阶，西侧是药学博物馆的深灰石墙。', lib ? [lib.front.x * 0.4 + lib.c[0] * 0.6 - 25, 14, lib.front.z * 0.4 + lib.c[1] * 0.6 + 55] : [-240, 12, 40], lib ? [lib.c[0], 16, lib.c[1]] : [-160, 14, -60]),
-    S('教学楼 A–E', '求知、求实、求真、求新、求同五栋教学楼沿镜湖东侧一字排开，塔楼高出屋面。', [-330, 95, 300], [-110, 10, 70]),
-    S('校内河道', '河道两岸是深灰面砖的学院科研楼群，白色步行桥跨河而过。', [10, 22, 170], [120, 8, -110]),
+    S('中心广场与图书馆', '图书馆主楼 7 层，楼顶北侧立着“中国药科大学”红字；柱廊裙房前是宽阔台阶，西侧是药学博物馆的深灰石墙。', lib ? [lib.front.x * 0.4 + lib.c[0] * 0.6 - 25, 14, lib.front.z * 0.4 + lib.c[1] * 0.6 + 55] : [-240, 12, 40], lib ? [lib.c[0], 16, lib.c[1]] : [-160, 14, -60]),
+    S('教学楼 A–E', '求知、求实、求真、求新、求同五栋教学楼沿镜湖东侧一字排开，中间的求真楼面朝校内河道，临河的白顶楼梯塔高出屋面。', [-330, 95, 300], [-110, 10, 70]),
+    S('校内河道', '河道两岸是深灰面砖的学院科研楼群，石拱桥跨河而过，东岸有木平台和灯柱。', [10, 22, 170], [120, 8, -110]),
     S('明湖', '带状湖泊自西北向东南蜿蜒，湖心有岛，北岸蓝色健身步道。', [80, 80, -170], [-120, 0, -360]),
     S('兴药楼（新大楼）', '两个“A”形翼楼在西侧交汇，中庭分别覆盖玻璃天窗与光伏板；东侧三条白色弧形楼面向明湖与卵石纹广场。', [110, 150, -520], [-145, 0, -585]),
     ...(coasterOpen() ? [coasterStop(S)] : []),
