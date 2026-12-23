@@ -7,12 +7,13 @@ import { southGlass } from './southCivic.js';
 export const GATE_AT = [-382, 296.5], gateAt = (a, b) => [GATE_AT[0] + 0.837 * a - 0.548 * b, GATE_AT[1] + 0.548 * a + 0.837 * b];
 const ANG = Math.atan2(0.548, 0.837), N = [-0.548, 0, 0.837], S = [0.548, 0, -0.837], RIGHT = [0.837, 0, 0.548], LEFT = [-0.837, 0, -0.548];
 const rect = (a0, a1, b0, b1) => [gateAt(a0, b0), gateAt(a1, b0), gateAt(a1, b1), gateAt(a0, b1)], P = (a, b, y) => { const [x, z] = gateAt(a, b); return [x, y, z]; };
-const WALL = { a0: -8.6, a1: 7, b0: 2, b1: 3.3, h: 2.15 }, RINGS = [-30, -50, -70], RING_A = -0.7, POOL = { a0: -5.4, a1: 4.4, b0: -14.6, b1: -70 };
+const WALL = { a0: -8.6, a1: 7, b0: 2, b1: 3.3, h: 2.15 };
+export const RINGS = [-30, -50, -70], RING_A = -0.7, RING = { W: 3.5, H: 5.6, R: 2.15, Y: 2.85, D: 0.65 }, POOL = { a0: -5.4, a1: 4.4, b0: -14.6, b1: -70 }, POOL_Y = 0.12;
 const APRON = [[-14, 2.2], [-13.7, 5.6], [-12.4, 7.6], [-10.2, 8.45], [8.6, 8.45], [10.6, 7.6], [11.8, 5.6], [12.1, 2.2]];
 export const PATHS = [[[-11, -14], [-11, -16], [-12.4, -30], [-14, -42]], [[9, -14], [9, -16], [11.2, -30], [13.7, -42]], [[-12.7, -32], [-5.8, -32]], [[4.8, -32], [11.6, -32]]];
 const WEST_HOUSE = { a: -32, b: 6.7, L: 12, s: 1 }, EAST_HOUSE = { a: 31.05, b: 6.3, L: 13, s: -1 };
 const MASTS = [[-360.7, 322.8, 12.3], [-359.3, 323.7, 13.8], [-357.9, 324.6, 12.8], [-415.9, 285.6, 12.3], [-417.2, 284.7, 13.8], [-418.5, 283.8, 12.8]];
-const GINKGO = [-9.3, 7.7], ROW = Array.from({ length: 14 }, (_, i) => -17.4 - i * 4), RING_GAP = (b) => Math.abs(b + 32) > 1.4;
+export const GINKGO = [-9.3, 7.7], ROW = Array.from({ length: 14 }, (_, i) => -17.4 - i * 4), RING_GAP = (b) => Math.abs(b + 32) > 1.4;
 
 // ---- paint ----
 // The forecourt between the wall and 龙眠大道, called by app.js under the roads.
@@ -80,7 +81,7 @@ function guardHouse(K, stone, { a, b, L, s }) {
 
 // A square slab of granite with a round opening: the band between the circle and the outline, cut at the same angles.
 function ringWall(K, granite, b) {
-  const { t } = tint(K), W = 3.5, H = 5.6, R = 2.15, Y = 2.85, D = 0.65, n = K.low ? 28 : 48, G = K.buf(granite), ang = [];
+  const { t } = tint(K), { W, H, R, Y, D } = RING, n = K.low ? 28 : 48, G = K.buf(granite), ang = [];
   for (let i = 0; i < n; i++) ang.push(i / n * Math.PI * 2); for (const [x, y] of [[W, H - Y], [-W, H - Y], [-W, -Y], [W, -Y]]) ang.push((Math.atan2(y, x) + Math.PI * 2) % (Math.PI * 2));
   ang.sort((x, y) => x - y); const list = ang.filter((x, i) => !i || x - ang[i - 1] > 1e-3);
   const rim = (q) => { const c = Math.cos(q), s = Math.sin(q), k = Math.min(Math.abs(c) > 1e-6 ? W / Math.abs(c) : 1e9, Math.abs(s) > 1e-6 ? (s > 0 ? H - Y : Y) / Math.abs(s) : 1e9); return [c * k, s * k + Y]; }, hole = (q) => [Math.cos(q) * R, Math.sin(q) * R + Y];
@@ -153,9 +154,8 @@ export function buildGate(K) {
   // rail between the eastern carriageway and the blue cycle lane
   { const line = [[23.3, -34], [23.5, -12], [23.8, 1.5]].map(([a, b]) => gateAt(a, b)), cum = K.cumLen(line), len = cum[2]; for (const y of [0.45, 0.85]) for (let i = 0; i < 2; i++) t.beam('#dd9a3c', [line[i][0], y, line[i][1]], [line[i + 1][0], y, line[i + 1][1]], 0.09); for (let d = 0; d <= len; d += low ? 4 : 2) { const q = K.sampleAt(line, cum, d); t.box('#dd9a3c', q.x, 0, q.z, 0.08, 0.08, 0.95, ANG); } }
   // ---- pool, ring walls, beds ----
-  K.MAT.poolWater ||= K.plainMat('#1f3335', { roughness: 0.04, metalness: 0.05 });
-  K.addCap('poolWater', rect(POOL.a0, POOL.a1, POOL.b0, POOL.b1), 0.12);
-  for (const [a0, a1, b0, b1] of [[-6, -5.4, -70.6, -14], [4.4, 5, -70.6, -14], [-5.4, 4.4, -14.6, -14]]) { const [x, z] = gateAt((a0 + a1) / 2, (b0 + b1) / 2); t.box('#a4a6a3', x, 0.02, z, a1 - a0, b1 - b0, 0.22, ANG); }
+  // the water itself: gatePool.js
+  for (const [a0, a1, b0, b1] of [[-6, -5.4, -70.6, -14], [4.4, 5, -70.6, -14], [-5.4, 4.4, -14.6, -14]]) { const [x, z] = gateAt((a0 + a1) / 2, (b0 + b1) / 2); t.box('#868a89', x, 0.02, z, a1 - a0, b1 - b0, 0.22, ANG); }
   for (const [a, m] of [[-5.4, 1], [4.4, -1]]) t.quad('#2a3033', P(a + m * 0.01, -70, 0.1), P(a + m * 0.01, -14.6, 0.1), P(a + m * 0.01, -14.6, 0.21), P(a + m * 0.01, -70, 0.21), m > 0 ? RIGHT : LEFT);
   RINGS.forEach((b) => ringWall(K, granite, b));
   for (const [b0, b1, y0, y1] of [[-29.35, -27.2, 0.1, 0.36], [-29.35, -28.2, 0.36, 0.6]]) { const [x, z] = gateAt(-0.5, (b0 + b1) / 2); t.box('#565b5e', x, y0, z, 9.7, b1 - b0, y1 - y0, ANG); }
