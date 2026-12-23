@@ -2714,7 +2714,8 @@ const OMS = 0.5;
 function inZone(x, z) { for (const Z of ZONES) if (pip(x, z, Z.p)) return Z; return null; }
 function paintOuter() {
   const N = QUALITY === 'low' ? 2048 : 4096, sc = N / (OREG.x1 - OREG.x0);
-  const cv = mkCanvas(N, N), g = cv.getContext('2d');
+  // kept off the GPU: with this many shapes Chrome sometimes dropped the early ones there and the city lost its ground
+  const cv = mkCanvas(N, N), g = cv.getContext('2d', { willReadFrequently: true });
   g.setTransform(sc, 0, 0, sc, -OREG.x0 * sc, -OREG.z0 * sc); g.lineJoin = g.lineCap = 'round';
   g.fillStyle = '#8f9871'; g.fillRect(OREG.x0, OREG.z0, OREG.x1 - OREG.x0, OREG.z1 - OREG.z0);
   const rn = mulberry(4242), R = (a, b) => a + (b - a) * rn();
