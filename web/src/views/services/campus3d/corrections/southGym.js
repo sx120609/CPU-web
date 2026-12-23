@@ -74,7 +74,8 @@ export function raiseGym(K, b) {
   }
   // flank of the taller hall where it runs past the other: glass to the north, sheet to the south
   { const q = (u, y) => gl2(u, vj, y, u - w0); quad('gymGlass', q(w0, 0), q(e0, 0), q(e0, yLow), q(w0, yLow), [E[0], 0, E[1]]); const r = (u, y) => [...P(u, vj, y), u / 4, y / 4]; quad('roof:metal', r(e1, 0), r(w1, 0), r(w1, yLow), r(e1, yLow), [E[0], 0, E[1]]); }
-  for (const [ua, ub] of [[w0, e0], [e1, w1]]) K.recWall(...at(ua, vj), ...at(ub, vj), 0, yLow);
+  gl.quad('#20262a', P(e0, vj, 0), P(e0 + BACK, vj, 0), P(e0 + BACK, vj, FOOT), P(e0, vj, FOOT), [E[0], 0, E[1]]); // up to the recessed foot of the lower hall
+  for (const [ua, ub] of [[w0, e0 + BACK], [e1, w1]]) K.recWall(...at(ua, vj), ...at(ub, vj), 0, yLow);
   // dark clerestory between the two roofs under a pale fascia whose overhang runs out towards the south
   gl.quad('#374555', P(w0, vj, yLow - 0.1), P(w1, vj, yLow - 0.1), P(w1, vj, yHigh), P(w0, vj, yHigh), [E[0], 0, E[1]]);
   { const over = (u) => 0.12 + 1.5 * (w1 + 1 - u) / (w1 - w0 + 2), h = (u) => 0.35 + 0.95 * (w1 + 1 - u) / (w1 - w0 + 2), a = w0 - 1, c = w1 + 1, y1 = yHigh + 0.05, F = '#c3c7ca', S = low ? 1 : Math.round((c - a) / 3);

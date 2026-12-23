@@ -167,6 +167,8 @@ export const teachingGround = [
   { p: BED_GARDEN, fill: PAVE, tex: 'pave', edge: ['#dedbd2', 0.4], hard: true },
   { draw(g, P) { for (const p of [...STRIPS, ...SIDE_BEDS]) { P.fillPoly(g, p, '#6b7f45'); } } },
   { p: [[-107, 82], [-103, 84], [-120, 106], [-124, 101]], fill: PAVE, tex: 'pave', hard: true },
+  // paved strips from the east doors of 求同楼 and 求知楼 to the riverside road
+  ...[[[14.5, 13.5], [18.5, 12], [43, 27], [38.5, 33.5], [13, 21]], [[-126, 236], [-122, 229], [-93, 246.5], [-97.5, 254], [-123, 239.5]]].map((p) => ({ p, fill: PAVE, tex: 'pave', hard: true })),
   { p: GROVE, fill: '#567140', tex: 'grass' },
 ];
 export const teachingClear = [court(17, KERB + 1, -15, 15), BED_GARDEN, [[-92, 60], [-104, 72], [-124, 104], [-108, 112]]];

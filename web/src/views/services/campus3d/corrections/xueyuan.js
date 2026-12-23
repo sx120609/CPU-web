@@ -112,15 +112,16 @@ export function raiseXueyuan(K, b) {
   wall(PANEL, back, H, TOP, { hit: false }); const inBack = inward(back, T); wall(PANEL, inBack, H, TOP, { back: true, hit: false }); shelf('trim:white', back, inBack, TOP);
   // both ends of the wall: a slab half a metre thick with the dark recess behind it
   for (const [p, s] of [[tipS, 1], [tipN, -1]]) {
-    const q = [p[0], p[1] - s * 0.5], e = [p[0] + s * 1.3, p[1] - s * 0.5]; upright(PANEL, s > 0 ? q : p, s > 0 ? p : q, 0, TOP);
+    const q = [p[0], p[1] - s * 0.5], e = [p[0] + 1.3, p[1] - s * 0.5]; upright(PANEL, s > 0 ? q : p, s > 0 ? p : q, 0, TOP);
     const m = [p[0], p[1] - s * 1.6], w = [e[0], p[1] - s * 1.6]; wall(DARK, s > 0 ? [w, m] : [m, w], 0, TOP - 0.4, { hit: false }); upright(DARK, ...(s > 0 ? [m, q] : [q, m]), 0, TOP - 0.4); upright(DARK, ...(s > 0 ? [e, w] : [w, e]), 0, TOP - 0.4);
+    recWall(...p, ...m, 0, TOP); recWall(...m, ...w, 0, TOP);
   }
   K.addCap(ROOF, outline, H, false, []);
 
   // ---- pods and glazed fronts over the open ground floor ----
   const inner = inward(east, 4.6), close = (p, axis, v) => { const q = [...p]; q[axis] = v; return q; };
   const ground = [close(inner[0], 1, -676), ...inner, close(inner[inner.length - 1], 1, -473.6)];
-  wall(FINS, ground, 0, FH - 0.4);
+  wall(FINS, ground, 0, FH - 0.28);
   for (const [kind, line] of runs) {
     if (kind === 'fins') {
       const fascia = inward(line, -1.1), cap = inward(line, 0.4), foot = inward(line, 4.7), [ux, uz, L] = unit(...line);
@@ -132,7 +133,7 @@ export function raiseXueyuan(K, b) {
     // the bands turn the corner at the two tips and run on for 3.5 m
     const tip = line === runs[0][1] ? [[-47.6, -677], ...line] : line === runs[4][1] ? [...line, [-117, -472.6]] : line;
     const pod = K.ribbonWall(tip, 0, 5, { fh: FH, sill: 1.35, head: 0.4, ground: 'open', band: 1.4, recess: 0.3, roofY: H, transom: 0.5, panel: '#dbe2e1', glass: ['#36454f', '#71828b'], mull: '#aeb9bd', lit: 0.3, fin: 0.12, lip: 0.1 }); lit(K, 'rw:panel#dbe2e1');
-    shelf('trim:white', pod.inner, inward(tip, 4.7), FH - 0.4, -1);
+    shelf('trim:white', pod.inner, inward(tip, 4.7), FH - 0.29, -1);
     if (!low) { const rail = inward(line, 1.1); for (let i = 0; i < rail.length - 1; i++) { K.addBeam('white', [rail[i][0], H + 1.9, rail[i][1]], [rail[i + 1][0], H + 1.9, rail[i + 1][1]], 0.05); if (i % 2) K.addBeam('white', [rail[i][0], H, rail[i][1]], [rail[i][0], H + 1.9, rail[i][1]], 0.05); } }
   }
   const feet = inward(east, 1.5), cum = K.cumLen(feet), L0 = cum[cum.length - 1];

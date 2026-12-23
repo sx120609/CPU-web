@@ -144,7 +144,7 @@ function northWest(K) {
   // garden building: a dark hall round a planted court, white entrance bar with a porch, pale wing beside it
   K.addWalls('f:plain', HALL, 0, 4.5); K.addWalls('trim:white', HALL, 3.9, 4.75); K.addCap('trim:dark', HALL, 4.5, false, [HALL_COURT]); K.addWalls('f:plain', HALL_COURT, 0, 4.5, undefined, true); K.addParapet('trim:white', K.insetPoly(HALL_COURT, -0.3), 4.4, 0.35, 0.3);
   for (let x = -110.5; x < -104; x += 3) K.addBox('glass:roof', x, 4.5, -806, 1.5, 8, 0.25, 0); for (const x of [-98, -91]) K.addBox('equip', x, 4.5, -806, 2.6, 1.6, 1.1, 0);
-  K.addPrism('trim:white', HALL_BAR, 0, 4.9); for (let x = -111; x < -86; x += 3) if (Math.abs(x + 99) > 2.4) { K.addBox('trim:grey', x, 0.9, -780.97, 1.9, 0.1, 2.6, 0); K.addBox('glassTint', x, 1, -780.93, 1.7, 0.1, 2.4, 0); }
+  K.addPrism('trim:white', HALL_BAR, 0, 4.9); K.recWall(-84, -781, -82.57, -775, 0, 3.5); /* the wedge beside the wing is too narrow to stand in */ for (let x = -111; x < -86; x += 3) if (Math.abs(x + 99) > 2.4) { K.addBox('trim:grey', x, 0.9, -780.97, 1.9, 0.1, 2.6, 0); K.addBox('glassTint', x, 1, -780.93, 1.7, 0.1, 2.4, 0); }
   K.addPrism('trim:white', PORCH, 3.4, 3.7); K.addCap('trim:white', PORCH, 3.4, true); for (const x of [-100.6, -97.4]) K.addCyl('white', x, 0, -777.5, 0.14, 3.4, 8); K.addBox('glassTint', -99, 0, -780.9, 2.4, 0.12, 2.6, 0);
   K.addWalls('f:plain', HALL_WING, 0, 3.5); K.addPrism('trim:white', HALL_WING, 3.3, 3.75, 'roof:light');
 }

@@ -3200,11 +3200,31 @@
     "checkedOn": "2026-12-23",
     "status": "plan_measured_heights_estimated",
     "method": "Satellite measurement 2026-12: outlines read by eye off georeferenced tiles kept outside the repository. Acquisition date of the tiles is unknown.",
-    "data": ["web/src/views/services/campus3d/corrections/north.js", "web/src/views/services/campus3d/corrections/xueyuan.js", "web/src/views/services/campus3d/corrections/northSites.js", "web/src/views/services/campus3d/corrections/northGarden.js"],
-    "accuracyMeters": { "groundSurfacesAndWater": 1.5, "collegeLaboratoryBuilding": 3 },
-    "replaces": ["Minghu shoreline and island", "college laboratory building, plaza and ponds", "north wood between Yaoyuan Road and Yushu Road", "north gate road", "botanical garden pond, greenhouse plan and plots"],
+    "data": [
+      "web/src/views/services/campus3d/corrections/north.js",
+      "web/src/views/services/campus3d/corrections/xueyuan.js",
+      "web/src/views/services/campus3d/corrections/northSites.js",
+      "web/src/views/services/campus3d/corrections/northGarden.js"
+    ],
+    "accuracyMeters": {
+      "groundSurfacesAndWater": 1.5,
+      "collegeLaboratoryBuilding": 3
+    },
+    "replaces": [
+      "Minghu shoreline and island",
+      "college laboratory building, plaza and ponds",
+      "north wood between Yaoyuan Road and Yushu Road",
+      "north gate road",
+      "botanical garden pond, greenhouse plan and plots"
+    ],
     "facades": "Slotted white walls, banded pods on columns, finned atrium fronts and roof plant of the college laboratory building follow the aerial photographs already used for this model.",
-    "estimated": ["all heights", "tower crane size and jib direction", "columns, piers and gatehouses of the north gate", "crops on the plots", "bays and planting inside the greenhouse"],
+    "estimated": [
+      "all heights",
+      "tower crane size and jib direction",
+      "columns, piers and gatehouses of the north gate",
+      "crops on the plots",
+      "bays and planting inside the greenhouse"
+    ],
     "deliberateOffset": "The western tower crane stands 24 m south of its place in the imagery, clear of the fictional roller coaster."
   },
   "eastZoneCorrections": {
@@ -3268,6 +3288,129 @@
     ],
     "limits": [
       "Ground under tree canopy and in building shadow is not visible; nothing was removed only because it is hidden."
+    ]
+  },
+  "buildingDetailFromPhotographs": {
+    "checkedOn": "2026-12-24",
+    "status": "looks_from_photographs_plan_from_satellite_rest_estimated",
+    "sources": {
+      "photographs": "Site and aerial photographs of the campus, named by a letter and a number in the code comments (for example r14, s30, t05, u01). They are kept outside the repository and are not embedded or used as textures.",
+      "satellite": "Satellite measurement 2026-12, about 0.54 m per pixel, plus an older finer image for the ground; also kept outside the repository. Plan positions are good to about 1.5-2 m unless said otherwise.",
+      "dronePlan": "Official plan of July 2026 for the ways round the activity centre site (activity-safety-plan.jpg in artifactsDirectory)."
+    },
+    "method": "Heights and distances were read with cameras fitted to single photographs, otherwise counted in storeys. A face that no photograph shows is kept plain and listed below.",
+    "areas": {
+      "north": {
+        "code": [
+          "web/src/views/services/campus3d/corrections/xueyuan.js",
+          "web/src/views/services/campus3d/corrections/northGrounds.js",
+          "web/src/views/services/campus3d/corrections/northSites.js",
+          "web/src/views/services/campus3d/corrections/northGarden.js",
+          "web/src/views/services/campus3d/corrections/facades-north.js"
+        ],
+        "changed": [
+          "学院实验楼: ribbon walls of the pods, finned atrium fronts, tall white parapets hiding the roof plant, paved plaza",
+          "two underground garage ramps, one of them formerly drawn as a bicycle shelter",
+          "药苑路 in full width past 学院实验楼, service lane and bays north of the building",
+          "one paved walk across the meadow, ring path, deck and boulders of the east pond, platform, bridge and wooded point of the west pond",
+          "roundabout islands of 8 m radius",
+          "phase-five site: crane 1, huts, lane end",
+          "white stone sculpture in a neutral shape, because one photograph shows it only from afar"
+        ],
+        "basis": "r14, u01, r07, s21 and the satellite measurement",
+        "estimated": [
+          "ramps are painted level: their depth cannot be measured",
+          "container, silo and sheds of the phase-five site",
+          "position of the round garden and of the sculpture, about 5 m"
+        ]
+      },
+      "east": {
+        "code": [
+          "web/src/views/services/campus3d/corrections/east.js",
+          "web/src/views/services/campus3d/corrections/eastDorms.js",
+          "web/src/views/services/campus3d/corrections/eastHigh.js",
+          "web/src/views/services/campus3d/corrections/eastSites.js",
+          "web/src/views/services/campus3d/corrections/eastKit.js",
+          "web/src/views/services/campus3d/constructionSites.js"
+        ],
+        "changed": [
+          "dormitories with balconies, stair towers and slab ends by group",
+          "文华苑 and 文正苑 6, 7 with cream bands and teal frames, low halls between them",
+          "游泳馆 with its white frames, collectors and forecourt",
+          "both canteens, the tree plaza and the open light court of 一食堂",
+          "活动中心 site behind its real hoarding; the canopy over the passage beside 二食堂 is gone because the drone plan shows none",
+          "以仁路 entrance, east gate without a hut, crossings"
+        ],
+        "basis": "s22, s24, r02, r03, r04, r24, the school's aerial photograph of the pool, the drone plan and the satellite measurement",
+        "estimated": [
+          "heights of the low halls and four storeys of the canteens",
+          "south and east faces of 游泳馆",
+          "shape of the east gate",
+          "slab levels, crane and scaffolding of the activity centre",
+          "south hoarding, kept at the kerb"
+        ]
+      },
+      "south": {
+        "code": [
+          "web/src/views/services/campus3d/corrections/southGate.js",
+          "web/src/views/services/campus3d/corrections/southCivic.js",
+          "web/src/views/services/campus3d/corrections/southGym.js",
+          "web/src/views/services/campus3d/corrections/southStation.js",
+          "web/src/views/services/campus3d/corrections/southKit.js",
+          "web/src/views/services/campus3d/corrections/south.js"
+        ],
+        "changed": [
+          "main gate: wall 15.6 m long and 2.2 m high, seven columns of 11.7-14.8 m right behind it, three ring walls 7 m wide, folding gates and guard houses",
+          "行政楼 and 会议中心 with their real massing",
+          "体育馆 with two ribbed shells and a glass front",
+          "metro station cladding, piers, footbridge and train",
+          "roundabout island of 8.8 m radius, striped path south of 济群路"
+        ],
+        "basis": "s30, r08, s48, t05, r25, r27, s19, s27, u01 and the satellite measurement",
+        "estimated": [
+          "south face and storey heights of 行政楼",
+          "west side of 会议中心",
+          "west and south sides of 体育馆"
+        ]
+      },
+      "centre": {
+        "code": [
+          "web/src/views/services/campus3d/corrections/library.js",
+          "web/src/views/services/campus3d/corrections/square.js",
+          "web/src/views/services/campus3d/corrections/teaching.js",
+          "web/src/views/services/campus3d/corrections/labs.js",
+          "web/src/views/services/campus3d/corrections/research.js",
+          "web/src/views/services/campus3d/corrections/river.js",
+          "web/src/views/services/campus3d/corrections/lake.js",
+          "web/src/views/services/campus3d/corrections/timber.js",
+          "web/src/views/services/campus3d/corrections/facades-centre.js"
+        ],
+        "changed": [
+          "flagpole of 1936广场 moved from the west side to the lake edge at (-213.5, 35.5), on the axis of the great steps; four sources agree",
+          "landscape rock at (-202, 40), walled beds and three flights of steps along 以诚路, twelve trees before the library, forecourt of the museum",
+          "求真楼 turned to the river: portico, court and statue lie on that side, the planters stand in one row at the kerb, a formal garden lies on the lake side",
+          "library: a pale frame round the upper block with a recessed storey below; back yard and ramp",
+          "labs: brick gables with one slot, canopies, paved yards at the ends of the blocks",
+          "临床药学研究中心 and 成药性评价中心: entrances, glass end, stacks and roof plant",
+          "the humped stone bridge is the middle one, not the bridge of 以仁路",
+          "timber decks with lantern pillars on the east bank; the pavilion on the north islet is removed because no picture shows one"
+        ],
+        "basis": "s15, s06, r49, r46, r38, r21, r20, r23, r16, r32, s29, s47, t24, t26, the school's photographs of March 2026 and the satellite measurement",
+        "estimated": [
+          "height of the steps to 以诚路, drawn as low risers",
+          "height of the ramp and of the viewing deck",
+          "shaded part of the canopy north of 化学楼",
+          "white stepped seats in one photograph of the east bank are not drawn: their place cannot be derived",
+          "notice panel by the flagpole stays blank"
+        ]
+      }
+    },
+    "deviationsForTheFictionalCoaster": [
+      "The meadow walk goes round the station instead of crossing the track.",
+      "One ginkgo at the gate garden and a few treetops are left out."
+    ],
+    "notChanged": [
+      "文德苑 stays as described in eastZoneCorrections.photosOverImagery."
     ]
   }
 }

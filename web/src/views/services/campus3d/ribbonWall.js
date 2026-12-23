@@ -106,7 +106,7 @@ export function createRibbonWall(ctx) {
     for (let f = 0; f < floors; f++) {
       const y = y0 + f * o.fh, next1 = y + o.fh;
       if (!f && o.ground === 'solid') { strip(groundMat(o.panel, o.fh), p, y, next1 - o.head, scale(12), 0, 1 - o.head / o.fh); from = next1 - o.head; continue; }
-      if (!f && o.ground === 'open') { from = next1 - o.head; ledge(panel, p, inner, from, -1); continue; }
+      if (!f && o.ground === 'open') { from = next1 - o.head; ledge(panel, p, inner, from + 0.06, -1); continue; } // off the level of the soffit, or separateCoplanar() sets it far below the band
       const sill = !f && o.ground === 'glass' ? y + 0.25 : y + o.sill, head = next1 - o.head;
       band(from, sill); ledge(panel, p, inner, sill, 1); ledge(panel, p, inner, head, -1); ends(sill, head);
       strip(glassKey(head - sill), inner, sill, head, scale(o.bw * 8), f / 2 + 0.004, f / 2 + 0.496, 1, start);

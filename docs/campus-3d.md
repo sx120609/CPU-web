@@ -39,14 +39,18 @@
 ## 代码组织
 
 - `web/src/views/services/Campus3D.vue` 建一个 Shadow DOM，把场景挂进去并传入联机适配器；站点样式和场景样式互不影响。
-- `web/src/views/services/campus3d/` 下的 `app.js`、`ui.js`、`style.css`、`images.js`、`osm-data.json`、`osm-outer.json` 由独立的建模工程（cpu-jiangning-3d，不在本仓库）用 `tools/export_cpuweb.py` 生成，**不要手改**，改模型后重新导出。
+- `web/src/views/services/campus3d/` 下的 `app.js`、`ui.js`、`style.css`、`images.js`、`osm-data.json`、`osm-outer.json` 最初由独立的建模工程（cpu-jiangning-3d，不在本仓库）用 `tools/export_cpuweb.py` 导出，此后直接在这里修改，**不要再用旧工程导出覆盖**。`osm-data.json` 是冻结的底稿，不改。
 - 这样生成是为了过站点的 CSP：不允许内联脚本、启用 Trusted Types（`innerHTML` 经过 DOMPurify，会剥掉 SVG），所以界面全部用 DOM 调用搭建；构建产物可能从 CDN 域名加载，所以要上传到 WebGL 的图片都内联成 data URL，避免画布被污染。
 - 依赖 npm 的 `three@0.160.0`。
+- 实景修正放在 `corrections/`，按北、东、南、中四个分区写（`north.js`、`east.js`、`south.js`、`centre.js`，写法见 `index.js` 开头）。`osm-data.json` 和 `app.js` 里的初始数据只用来保证树木、自行车的随机布置不变，要挪动或重做什么都写在分区里。
+- 楼面、旗杆、校门、桥和场地的依据记在 `docs/campus3d-spatial-sources.json`（建筑细节见 `buildingDetailFromPhotographs`）；照片和卫星图只在本地用，不进仓库。没有照片的立面做得简单，高度多为估计。
+- `docs/campus3d-spatial-inventory.json` 由 `node tools/campus3d-spatial-inventory.mjs` 生成，改过位置后要重跑。
 
 ## 性能
 
 - 画面在 GPU 上用 WebGL2 渲染。电脑上：场景 4 倍 MSAA、半分辨率 GTAO、4096 阴影贴图（约每 120 ms 更新）、水面反射、夜间泛光，最后在调色锐化 pass 里完成色调映射和 sRGB 输出。帧率持续偏低时依次关 GTAO、降阴影分辨率、关水面反射。手机默认低画质：2 倍 MSAA，不开阴影、GTAO 和水面反射。
 - 只有场景本身走 MSAA，后面的全屏 pass 都写普通目标；GTAO 直接乘进当前帧，不再先复制一份。
-- 建筑合并成按材质分的大网格，顶点做了索引；行人和汽车只把视野（放宽 40°，并检查影子落点）里的实例交给 GPU。
+- 建筑合并成按材质分的大网格，顶点做了索引；颜色、粗糙度不同但没有专用贴图的材质再合并成一次绘制，颜色和光泽写进顶点（`mergePlain.js` 的 `mergePlain`）；所有招牌拼进同一张图（`mergeSigns`）。夜里会亮、透明或自带着色代码的材质不参与合并。
+- 行人和汽车只把视野（放宽 40°，并检查影子落点）里的实例交给 GPU。
 - 准星、悬停、点击和落脚点检测用 16 m 网格索引做射线检测，不对全部约 60 万个建筑三角形逐个求交。
 - 树、行人、车辆按距离和视野分级；近处草丛只在镜头低时生成。
