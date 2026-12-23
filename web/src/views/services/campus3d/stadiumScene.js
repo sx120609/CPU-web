@@ -247,7 +247,7 @@ export function createStadium(ob, ctx) {
   add('truss', B.geometry(), steel); add('web', web.geometry(), steel, { shadow: false, layer: 1 });
 
   // ---- lettering ----
-  const text = (w, h, px, draw, bg) => { const c = mkCanvas(Math.round(w * px), Math.round(h * px)), g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); draw(g, c.width, c.height); return new THREE.MeshStandardMaterial({ map: canvasTex(c, true, false), roughness: 0.75 }); };
+  const text = (w, h, px, draw, bg) => { const c = mkCanvas(Math.round(w * px), Math.round(h * px)), g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); draw(g, c.width, c.height); const map = canvasTex(c, true, false), m = new THREE.MeshStandardMaterial({ map, roughness: 0.75, emissive: 0xfff1d8, emissiveMap: map, emissiveIntensity: 0 }); ctx.nightMats?.push({ m, k: 0.4 }); return m; };
   const spread = (g, s, W, y, pad) => { const ch = [...s], step = (W - pad * 2) / ch.length; ch.forEach((q, i) => g.fillText(q, pad + (i + 0.5) * step, y)); };
   const sign = text(7.7, 2.75, 96, (g, W, h) => { g.fillStyle = '#f4efe6'; g.font = `500 ${h * 0.5}px "STXingkai", "Xingkai SC", "STKaiti", "KaiTi", "Noto Serif SC", serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; spread(g, '精业济群', W, h * 0.52, W * 0.07); }, '#c0232b');
   { const l = Math.hypot(zb1 - zb0 + 0.5, yt - yb), geo = new THREE.PlaneGeometry(7.7, l); geo.rotateX(-Math.PI / 2 + Math.atan2(yt - yb, zb1 - zb0 + 0.5)); geo.rotateY(Math.PI); geo.translate(0, (yb + yt) / 2 + 0.12, (zb0 - 0.5 + zb1) / 2); add('sign', geo, sign, { layer: 1, shadow: false }); }
