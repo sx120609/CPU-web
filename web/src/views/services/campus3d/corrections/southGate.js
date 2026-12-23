@@ -30,7 +30,7 @@ export function paintGate(g, P2, { a0, a1 }) {
   fill(rect(-6, 5.5, -70, -88), '#cbc6bb'); pave(); for (const [x0, x1] of [[-4.5, -1.8], [2, 5]]) fill(rect(x0, x1, -74, -80.5), '#5f6d3d');
   fill(rect(-6.1, 5.1, -13.9, -70.6), '#9b9c99'); fill(rect(POOL.a0, POOL.a1, POOL.b0, POOL.b1), '#1f3133');
   // blue cycle lane beside the eastern carriageway
-  fill([gateAt(23.6, -34), gateAt(26, -34), gateAt(26.4, 3.4), gateAt(24, 3.4)], '#3d5f9e');
+  fill([gateAt(23.6, -34), gateAt(26, -34), gateAt(26.4, 2.6), gateAt(24, 2.6)], '#3d5f9e');
 }
 
 // ---- parts used at both gates ----

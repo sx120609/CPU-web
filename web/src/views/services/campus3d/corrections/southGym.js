@@ -109,10 +109,15 @@ export function raiseGym(K, b) {
   const leaf = leafKey(K), rn = K.rnd ? K.rnd('gym palms') : K.mulberry(77), palm = (u, v, s) => {
     const [x, z] = at(u, v), stems = low ? 2 : 3;
     for (let k = 0; k < stems; k++) {
-      const px = x + (rn() - 0.5) * 0.9 * s, pz = z + (rn() - 0.5) * 0.9 * s, h = (0.7 + rn() * 0.7) * s, n = low ? 8 : 14; t.cyl('#6d6252', px, 0, pz, 0.09, h, 5);
+      const px = x + (rn() - 0.5) * 0.9 * s, pz = z + (rn() - 0.5) * 0.9 * s, h = (0.35 + rn() * 0.5) * s, n = low ? 8 : 13, B = K.buf(leaf), rays = low ? 4 : 8; t.cyl('#6d6252', px, 0, pz, 0.13, h, 6);
+      // each leaf is a stalk with a fan of narrow blades that droop at their tips
       for (let i = 0; i < n; i++) {
-        const a = i / n * 6.283 + rn() * 0.4, lift = 0.15 + rn() * 1.1, r = (0.75 + rn() * 0.35) * s, tip = [px + Math.cos(a) * Math.cos(lift) * r, h + Math.sin(lift) * r - 0.1, pz + Math.sin(a) * Math.cos(lift) * r], half = 0.34 * s, sx = -Math.sin(a) * half, sz = Math.cos(a) * half, mid = tip.map((c, j) => c * 0.72 + [px, h, pz][j] * 0.28);
-        const B = K.buf(leaf); B.tri([px, h, pz, 0.5, 0.05], [mid[0] - sx, mid[1], mid[2] - sz, 0.2, 0.75], [tip[0], tip[1], tip[2], 0.5, 1]); B.tri([px, h, pz, 0.5, 0.05], [tip[0], tip[1], tip[2], 0.5, 1], [mid[0] + sx, mid[1], mid[2] + sz, 0.8, 0.75]);
+        const a = i / n * 6.283 + rn() * 0.5, lift = 0.05 + rn() * 1.15, c = Math.cos(lift), e = [Math.cos(a) * c, Math.sin(lift), Math.sin(a) * c], w = [-Math.sin(a), 0, Math.cos(a)], r = (0.42 + rn() * 0.14) * s, hub = e.map((q, m) => q * r + [px, h, pz][m]), at2 = (q, m) => [px, h, pz][m] + q;
+        B.tri([at2(-w[0] * 0.02, 0), h, at2(-w[2] * 0.02, 2), 0.5, 0.2], [at2(w[0] * 0.02, 0), h, at2(w[2] * 0.02, 2), 0.5, 0.2], [...hub, 0.5, 0.3]);
+        for (let m = 0; m < rays; m++) {
+          const q = (m / (rays - 1) - 0.5) * 2.7, dir = e.map((v2, d) => v2 * Math.cos(q) + w[d] * Math.sin(q)), side = e.map((v2, d) => w[d] * Math.cos(q) - v2 * Math.sin(q)), l = (0.52 - 0.08 * Math.abs(q)) * s, half = (low ? 0.085 : 0.05) * s, tip = dir.map((v2, d) => hub[d] + v2 * l - (d === 1 ? 0.12 * s : 0)), mid = dir.map((v2, d) => hub[d] + v2 * l * 0.55);
+          B.tri([...hub, 0.5, 0.35], mid.map((v2, d) => v2 - side[d] * half).concat([0, 0.75]), [...tip, 0.5, 1]); B.tri([...hub, 0.5, 0.35], [...tip, 0.5, 1], mid.map((v2, d) => v2 + side[d] * half).concat([1, 0.6]));
+        }
       }
     }
   };

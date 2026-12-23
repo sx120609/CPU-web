@@ -4142,7 +4142,7 @@ function buildTrains() {
       const g = new THREE.BoxGeometry(len - 0.6, h, w); g.translate(0, h / 2 + 0.5, 0);
       if (metro) metroCar(g); else { g.clearGroups(); g.addGroup(0, 24, 0); g.addGroup(24, 12, 1); }
       const m = new THREE.Mesh(g, metro ? side : [plain, side]); m.castShadow = true;
-      if (i === 0 || i === n - 1) { const cap = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), nose = new THREE.Mesh(cap, metro ? side : plain); if (metro) { const q = cap.attributes.uv, p = cap.attributes.position; for (let k = 0; k < q.count; k++) q.setXY(k, 0.8125 + p.getX(k) * 0.18, 0.25 + p.getY(k) * 0.24); } nose.scale.set(metro ? 1.2 : 4.5, h / 2, w / 2); nose.rotation.y = i === 0 ? Math.PI / 2 : -Math.PI / 2; nose.position.set((i === 0 ? 1 : -1) * (len / 2 - 0.3), h / 2 + 0.5, 0); m.add(nose); }
+      if (i === 0 || i === n - 1) { const cap = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), nose = new THREE.Mesh(cap, metro ? side : plain); if (metro) { const q = cap.attributes.uv, p = cap.attributes.position; for (let k = 0; k < q.count; k++) { const x = p.getX(k), y = p.getY(k), e = 0.12 + 0.88 * (Math.hypot(x, y) / Math.max(Math.abs(x), Math.abs(y), 1e-6)); p.setXY(k, x * e, y * e); q.setXY(k, 0.8125 + x * e * 0.18, 0.25 + y * e * 0.24); } cap.computeVertexNormals(); } nose.scale.set(metro ? 1.5 : 4.5, h / 2, w / 2); nose.rotation.y = i === 0 ? Math.PI / 2 : -Math.PI / 2; nose.position.set((i === 0 ? 1 : -1) * (len / 2 - 0.3), h / 2 + 0.5, 0); m.add(nose); }
       scene.add(m); cars.push(m);
     }
     tr.cum = cumLen(tr.p); tr.L = tr.cum[tr.cum.length - 1];
