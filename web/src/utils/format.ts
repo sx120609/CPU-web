@@ -26,12 +26,3 @@ export function fmtRelative(d: string | Date | null | undefined) {
     return target.format("YYYY-MM-DD");
   }
 }
-
-export function fmtMoney(cents: number | string) {
-  if (typeof cents === "string") return `¥${cents}`;
-  return `¥${(cents / 100).toFixed(2)}`;
-}
-
-export function fmtKWh(v: number) {
-  return `${v.toFixed(1)} 度`;
-}

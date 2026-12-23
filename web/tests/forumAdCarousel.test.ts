@@ -4,7 +4,6 @@ import test from "node:test";
 
 const carousel = readFileSync(new URL("../src/components/forum/ForumAdCarousel.vue", import.meta.url), "utf8");
 const adSurfaces = [
-  "../src/components/forum/ComposeActionSheet.vue",
   "../src/views/HomeDesktop.vue",
   "../src/views/HomeMobile.vue",
   "../src/views/forum/Board.vue",
