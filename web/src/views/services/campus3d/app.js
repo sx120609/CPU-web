@@ -3510,15 +3510,19 @@ function buildGrass() {
 // ground picture, so their own faces are drawn in here before the buffers go.
 const TUFTS = { n: 2, W: Math.round(REGW) * 2, H: Math.round(REGH) * 2, cover: null };
 function coverGrass() {
-  const { n, W, H } = TUFTS, m = TUFTS.cover = new Uint8Array(W * H + 7 >> 3), PAD = 0.14 * n;
+  const { n, W, H } = TUFTS, m = TUFTS.cover = new Uint8Array(W * H + 7 >> 3), PAD = 0.14 * n, X = [0, 0, 0], Z = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
   for (const [k, { p, n: N }] of Object.entries(BUFS)) {
-    if (k === 'paint') continue; const lawn = k === 'garden'; // a lawn laid as a sheet keeps its blades
+    if (k === 'paint') continue; const least = k === 'garden' ? 0.15 : 0.005; // a lawn laid as a sheet keeps its blades
     for (let o = 0; o < p.length; o += 9) {
-      if (N[o + 1] < 0.7 || Math.max(p[o + 1], p[o + 4], p[o + 7]) > 0.75 || Math.max(p[o + 1], p[o + 4], p[o + 7]) < (lawn ? 0.15 : 0.005)) continue;
-      const X = [0, 3, 6].map((v) => (p[o + v] - REG.x0) * n), Z = [0, 3, 6].map((v) => (p[o + v + 2] - REG.z0) * n), s = Math.sign((X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]));
-      const E = [0, 1, 2].map((i) => { const j = (i + 1) % 3, a = -(Z[j] - Z[i]) * s, b = (X[j] - X[i]) * s, l = Math.hypot(a, b) || 1; return [a / l, b / l, PAD - (a * X[i] + b * Z[i]) / l]; });
-      const i0 = Math.max(0, Math.floor(Math.min(...X) - PAD)), i1 = Math.min(W - 1, Math.ceil(Math.max(...X) + PAD)), j0 = Math.max(0, Math.floor(Math.min(...Z) - PAD)), j1 = Math.min(H - 1, Math.ceil(Math.max(...Z) + PAD));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (E.every(([a, b, c]) => a * (i + 0.5) + b * (j + 0.5) + c >= 0)) { const q = j * W + i; m[q >> 3] |= 1 << (q & 7); }
+      if (N[o + 1] < 0.7) continue; const top = Math.max(p[o + 1], p[o + 4], p[o + 7]); if (top > 0.75 || top < least) continue;
+      for (let v = 0; v < 3; v++) { X[v] = (p[o + v * 3] - REG.x0) * n; Z[v] = (p[o + v * 3 + 2] - REG.z0) * n; }
+      const s = Math.sign((X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]));
+      for (let v = 0; v < 3; v++) { const w = (v + 1) % 3, a = -(Z[w] - Z[v]) * s, b = (X[w] - X[v]) * s, l = Math.hypot(a, b) || 1; A[v] = a / l; B[v] = b / l; C[v] = PAD - (a * X[v] + b * Z[v]) / l; }
+      const i0 = Math.max(0, Math.floor(Math.min(X[0], X[1], X[2]) - PAD)), i1 = Math.min(W - 1, Math.ceil(Math.max(X[0], X[1], X[2]) + PAD)), j0 = Math.max(0, Math.floor(Math.min(Z[0], Z[1], Z[2]) - PAD)), j1 = Math.min(H - 1, Math.ceil(Math.max(Z[0], Z[1], Z[2]) + PAD));
+      for (let j = j0; j <= j1; j++) {
+        const c0 = B[0] * (j + 0.5) + C[0], c1 = B[1] * (j + 0.5) + C[1], c2 = B[2] * (j + 0.5) + C[2];
+        for (let i = i0, q = j * W + i0; i <= i1; i++, q++) { const x = i + 0.5; if (A[0] * x + c0 >= 0 && A[1] * x + c1 >= 0 && A[2] * x + c2 >= 0) m[q >> 3] |= 1 << (q & 7); }
+      }
     }
   }
 }
