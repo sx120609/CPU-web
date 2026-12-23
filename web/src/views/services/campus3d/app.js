@@ -507,7 +507,7 @@ const INFO = {
   '文德苑': {d:'文德苑（G11）位于文思苑北侧。国际教育学院的公开资料使用“G11（文德苑）”这一楼名。2026年校方电梯采购资料列为7层7站、提升高度20米；提升高度是电梯行程。此处采用独立的OSM轮廓，建筑总高、屋面和立面仍为近似模型。',s:'名称与楼号：国际教育学院公开资料（2023-06-20）；轮廓：OSM way 553917100。研究生公寓四期与G11不是同一项目，四期交付照片不作为此楼外观依据。',links:[{title:'国际教育学院：G11（文德苑）',url:'https://gjc.cpu.edu.cn/79/59/c317a96601/page.htm'},{title:'OSM：文德苑独立轮廓',url:'https://www.openstreetmap.org/way/553917100'},{title:'学校2024建设检查：四期建设与G11修缮',url:'https://www.cpu.edu.cn/_t858/30/f7/c9617a209143/page.htm'},{title:'2026电梯采购资料（印刷第31页）',url:'https://cgzx.cpu.edu.cn/cms/contentwh/download.htm?attachmentid=2db5d59a73c94612be63edef668d4280'}],nameConfirmed:true},
   '一食堂': { d: '学生第一食堂，位于学生公寓区西侧。四层，深灰面砖墙面，窗间饰白色竖向条板。', s: '名称与位置：OpenStreetMap；外观参照二食堂实景照片' },
   '二食堂': { d: '学生第二食堂，四层，深灰面砖墙面配白色窗下板，转角立面有竖排“二食堂”字样；楼前常停满自行车。', s: '名称与位置：OpenStreetMap；外观：实景照片' },
-  '体育馆': { d: '校园南部的综合体育馆，银灰色金属拱形屋面，正立面为带菱形桁架的玻璃幕墙。', s: '位置：OpenStreetMap；外观：实景照片' },
+  '体育馆': { d: '校园南部的综合体育馆，银灰色金属拱形屋面，正立面为带菱形桁架的玻璃幕墙。', s: '位置：OpenStreetMap；外观：实景照片；屋面轮廓：卫星影像（2026-12 量测），高度为估计' },
   '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：2025-04-06 影像；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
   '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓仍为旧泳池位置上的近似重建。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
   '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；简介：去哪儿网游记' },
@@ -2178,56 +2178,61 @@ function buildConference(b) {
 }
 function buildGym(b) {
   MAT.gymRib ||= (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 2); return plainMat('#b4b9bd', { map: canvasTex(c), roughness: 0.45, metalness: 0.55 }); })();
-  const O = [-55, 465], E = [0.989, 0.152], A = [-0.152, 0.989], ang = Math.atan2(A[1], A[0]);
+  // Two painted shells, the taller western one longer than the other and bowed out at both ends.
+  MAT.gymWest ||= plainMat('#aab5b3', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.2 }); MAT.gymEast ||= plainMat('#dcdfd6', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.15 });
+  const O = [-47, 468], E = [0.960, 0.279], A = [-0.279, 0.960], ang = Math.atan2(A[1], A[0]);
   const P = (u, v, y) => [O[0] + A[0] * u + E[0] * v, y, O[1] + A[1] * u + E[1] * v];
-  const L = 90, v0 = -47, vj = 4, v1 = 44, eave = 2.6;
-  const wc = -16, wTop = 21.5, wR = ((wc - v0) ** 2 + (wTop - eave) ** 2) / (2 * (wTop - eave)), wcy = wTop - wR;
-  const ec = 14, eR = 44.8, ecy = 14.1 - eR;
+  const v0 = -40, vj = 10, v1 = 38, eave = 2.6, L = 76;
+  const end = (v, m) => (v > vj ? (m < 0 ? -36.6 : 39.4) : m < 0 ? -50 + 17 * smooth(6, v0, v) : 46 - 10 * smooth(6, v0, v));
+  const wc = -9, wTop = 21.5, wR = ((wc - v0) ** 2 + (wTop - eave) ** 2) / (2 * (wTop - eave)), wcy = wTop - wR;
+  const ec = 12, eR = 36.2, ecy = 13.6 - eR;
   const hW = (v) => wcy + Math.sqrt(Math.max(0, wR * wR - (v - wc) ** 2));
   const hE = (v) => ecy + Math.sqrt(Math.max(0, eR * eR - (v - ec) ** 2));
-  const top = buf('roof:metal'), under = buf('trim:white'), endG = buf('f:glass'), endM = buf('roof:metal'), band = buf('f:ribbonGlass');
-  top.cur = under.cur = endG.cur = endM.cur = band.cur = OWNER;
-  const NU = 30, parts = [[v0, vj, hW, 30], [vj, v1, hE, 24]];
-  for (const [a, bnd, h, n] of parts) {
-    let arc = 0;
+  const under = buf('trim:white'), endG = buf('f:glass'), endM = buf('roof:metal'), band = buf('f:ribbonGlass');
+  under.cur = endG.cur = endM.cur = band.cur = OWNER;
+  const NU = 30, parts = [[v0, vj, hW, 30, 'gymWest'], [vj, v1, hE, 24, 'gymEast']];
+  for (const [a, bnd, h, n, key] of parts) {
+    let arc = 0; const top = buf(key); top.cur = OWNER;
+    const at = (m, v) => end(Math.min(v, bnd) + (a === vj ? 0.01 : 0), m);
     for (let j = 0; j < n; j++) {
       const va = a + (bnd - a) * j / n, vb = a + (bnd - a) * (j + 1) / n, ya = h(va), yb = h(vb), seg = Math.hypot(vb - va, yb - ya);
       for (let i = 0; i < NU; i++) {
-        const ua = -L / 2 - 1 + (L + 2) * i / NU, ub = -L / 2 - 1 + (L + 2) * (i + 1) / NU;
+        const U = (v, k) => { const e0 = at(-1, v) - 1; return e0 + (at(1, v) + 1 - e0) * k / NU; }, a0 = U(va, i), a1 = U(va, i + 1), b0 = U(vb, i), b1 = U(vb, i + 1);
         const q = (u, v, y, t) => [...P(u, v, y), u / 4, t / 4];
-        top.quadO(q(ua, va, ya, arc), q(ub, va, ya, arc), q(ub, vb, yb, arc + seg), q(ua, vb, yb, arc + seg), -(yb - ya) * E[0], vb - va, -(yb - ya) * E[1]);
-        under.quadO(q(ua, va, ya - 0.3, 0), q(ub, va, ya - 0.3, 0), q(ub, vb, yb - 0.3, 0), q(ua, vb, yb - 0.3, 0), (yb - ya) * E[0], -(vb - va), (yb - ya) * E[1]);
+        top.quadO(q(a0, va, ya, arc), q(a1, va, ya, arc), q(b1, vb, yb, arc + seg), q(b0, vb, yb, arc + seg), -(yb - ya) * E[0], vb - va, -(yb - ya) * E[1]);
+        under.quadO(q(a0, va, ya - 0.3, 0), q(a1, va, ya - 0.3, 0), q(b1, vb, yb - 0.3, 0), q(b0, vb, yb - 0.3, 0), (yb - ya) * E[0], -(vb - va), (yb - ya) * E[1]);
       }
-      for (const [u, g, m] of [[-L / 2, endG, -1], [L / 2, endM, 1]]) {
-        const q = (v, y) => g === endG ? [...P(u, v, y), v / 12.8, y / 16] : [...P(u, v, y), v / 4, y / 4];
+      for (const [g, m] of [[endG, -1], [endM, 1]]) {
+        const q = (v, y) => g === endG ? [...P(at(m, v), v, y), v / 12.8, y / 16] : [...P(at(m, v), v, y), v / 4, y / 4];
+        { const a = P(at(m, va), va, 0), b2 = P(at(m, vb), vb, 0); recWall(a[0], a[2], b2[0], b2[2], 0, Math.min(ya, yb)); }
         g.quadO(q(va, 0), q(vb, 0), q(vb, yb), q(va, ya), A[0] * m, 0, A[1] * m);
       }
       arc += seg;
     }
   }
-  for (const u of [-L / 2, L / 2]) { const a = P(u, v0, 0), b2 = P(u, v1, 0); recWall(a[0], a[2], b2[0], b2[2], 0, 12); }
   const yLow = hE(vj), yHigh = hW(vj);
+  // Where the taller shell runs past the other its flank stands free down to the ground.
+  const w0 = end(vj, -1), w1 = end(vj, 1), e0 = end(vj + 1, -1), e1 = end(vj + 1, 1);
+  for (const [ua, ub] of [[w0, e0], [e1, w1]]) { const q = (u, y) => [...P(u, vj, y), u / 4, y / 4], a = P(ua, vj, 0), b2 = P(ub, vj, 0); endM.quadO(q(ua, 0), q(ub, 0), q(ub, yLow), q(ua, yLow), E[0], 0, E[1]); recWall(a[0], a[2], b2[0], b2[2], 0, yLow); }
   for (let i = 0; i < 18; i++) {
-    const ua = -L / 2 + L * i / 18, ub = ua + L / 18, q = (u, y) => [...P(u, vj, y), u / 12.8, (y - yLow) / 16];
+    const ua = w0 + (w1 - w0) * i / 18, ub = ua + (w1 - w0) / 18, q = (u, y) => [...P(u, vj, y), u / 12.8, (y - yLow) / 16];
     band.quadO(q(ua, yLow), q(ub, yLow), q(ub, yHigh), q(ua, yHigh), E[0], 0, E[1]);
   }
-  for (let u = -L / 2; u <= L / 2 + 0.1; u += 4.5) { const [x, , z] = P(u, vj + 0.1, 0); addBox('trim:white', x, yLow, z, 0.18, 0.2, yHigh - yLow, ang); }
-  { const [x, , z] = P(0, vj + 0.5, 0); addBox('trim:white', x, yHigh - 0.1, z, L + 2, 1.2, 0.35, ang, 'trim:white'); }
+  for (let u = w0; u <= w1 + 0.1; u += 4.8) { const [x, , z] = P(u, vj + 0.1, 0); addBox('trim:white', x, yLow, z, 0.18, 0.2, yHigh - yLow, ang); }
+  { const [x, , z] = P((w0 + w1) / 2, vj + 0.5, 0); addBox('trim:white', x, yHigh - 0.1, z, w1 - w0 + 2, 1.2, 0.35, ang, 'trim:white'); }
   for (const m of [-1, 1]) for (let v = v0 + 3; v < v1; v += 3.2) {
-    const h = v < vj ? hW(v) : hE(v), [x, , z] = P(m * (L / 2 + 0.08), v, 0);
+    const h = v < vj ? hW(v) : hE(v), [x, , z] = P(end(v, m) + m * 0.08, v, 0);
     addBox(m < 0 ? 'metal' : 'trim:grey', x, 0, z, 0.15, m < 0 ? 0.14 : 0.3, h - 0.4, ang);
   }
-  for (const m of [-1, 1]) { const [x, , z] = P(m * (L / 2 + 1.2), 0, 0); addBox('trim:grey', x, 0, z, 2.2, v1 - v0, 0.25, ang); }
-  { const [x, , z] = P(0, v0 + 0.2, 0); addBox('gymRib', x, 0, z, L, 0.5, eave + 0.2, ang, 'trim:grey'); }
-  { const [x, , z] = P(0, v1 + 1.6, 0); addBox('gymRib', x, 0, z, L + 1, 3.4, 3.2, ang, 'trim:white'); }
-  for (const u of [-18, 14]) {
-    const [x, , z] = P(u, v1 + 4.1, 0), [dx, , dz] = P(u, v1 + 3.45, 0);
+  { const [x, , z] = P(1.5, v0 + 0.2, 0); addBox('gymRib', x, 0, z, 69, 0.5, eave + 0.2, ang, 'trim:grey'); }
+  { const [x, , z] = P(1.4, v1 + 1.4, 0); addBox('gymRib', x, 0, z, L, 3, 3.2, ang, 'trim:white'); }
+  for (const u of [-26, 18.8]) {
+    const [x, , z] = P(u, v1 + 4.4, 0), [dx, , dz] = P(u, v1 + 3, 0);
     addBox('dark', dx, 0, dz, 4.2, 0.2, 2.6, ang);
-    addBox('trim:white', x, 2.9, z, 5.6, 2.2, 0.28, ang, 'trim:white');
-    for (const s2 of [-2.4, 2.4]) { const [px, , pz] = P(u + s2, v1 + 4.9, 0); addBox('trim:white', px, 0, pz, 0.18, 0.18, 2.9, ang); }
+    addBox('trim:white', x, 2.9, z, 10, 3, 0.28, ang, 'trim:white');
+    for (const s2 of [-4.6, 4.6]) { const [px, , pz] = P(u + s2, v1 + 5.6, 0); addBox('trim:white', px, 0, pz, 0.18, 0.18, 2.9, ang); }
   }
-  { const [x, , z] = P(-10, v1 + 3.35, 0); addSign('体育馆', x, 1.9, z, E[0], E[1], 0.9, { color: '#f4f2ec', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0.1, glow: '#ffffff' }); }
-  { const [x, , z] = P(0, v1 + 9.5, 0); addBox('garden', x, 0, z, L - 12, 1.4, 1.0, ang); }
+  { const [x, , z] = P(-3.6, v1 + 2.95, 0); addSign('体育馆', x, 1.9, z, E[0], E[1], 0.9, { color: '#f4f2ec', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0.1, glow: '#ffffff' }); }
   b.h = wTop + 0.5;
 }
 function buildGreenhouse(b) {

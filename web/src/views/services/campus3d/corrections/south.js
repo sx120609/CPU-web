@@ -125,10 +125,36 @@ function paintField(g, P) {
   }
 }
 
+// ---- gym and the south-east avenue ----
+const AVENUE = [[99, 394], [95, 405], [92, 418], [88, 440], [84, 460], [79, 484], [70, 512], [67, 535], [63, 550], [57, 560], [49, 572], [42, 582], [38, 589], [53, 598], [62, 590], [67, 580], [74, 570], [78, 568], [91, 568], [93, 533], [93, 520], [98, 500], [103, 480], [108, 460], [112, 440], [114, 420], [119, 398]];
+const STAND_PLAZA = [[78, 568], [66, 550], [78, 535], [93, 533.5], [131, 535], [131, 568], [91, 568]], GATE_APRON = [[18, 585], [28, 583], [38, 589], [56, 601], [62, 612], [61, 628], [30, 612], [12, 600]];
+const GYM_YARD = [[-24, 421], [5, 416], [20, 419], [46, 421], [36, 458], [29, 468], [21, 503], [12, 533], [8, 536], [-12, 530], [-46, 517], [-20, 517], [2.7, 443.7]], GYM_CROSS = [[28, 470], [79, 484], [83, 510], [70, 513], [20, 498], [0, 491], [1, 470]];
+const NORTH_YARD = [[-60, 404], [-5, 405], [20, 414], [42, 420], [12, 424], [-27, 420], [-62, 410]];
+const LAWN_N = [[46, 421], [91, 415], [79, 483], [29, 468], [36, 458]], LAWN_S = [[21, 503], [70, 514], [66, 540], [57, 556], [47, 572], [8, 536], [12, 533]];
+const STRIPS = [[[24, 424], [30, 427], [22, 455], [16, 453]], [[2, 502], [6.5, 504], [0, 530.5], [-7, 528]]];
+const GYM_WOODS = [[[-135, 474], [-122, 478], [-107, 480], [-100, 497], [-72, 510], [-48, 523], [-20, 526], [-8, 534], [6, 541], [20, 555], [38, 575], [38, 586], [25.9, 581.5], [6.7, 590], [-64.5, 543.5], [-136, 495]],
+  [[-4, 388], [5, 374], [45, 391], [98, 401], [94, 414], [45, 418], [15, 412], [-4, 403]], [[-10, 357], [47, 380], [47, 372], [20, 360], [-5, 350]], [[201, 379], [235, 379], [262, 370], [288, 360], [262, 381], [202, 392]],
+  [[120, 403], [200, 401], [262, 391], [272, 388], [272, 398], [262, 404], [132, 408], [121, 408]]];
+const HUT = [[-110.5, 447.5], [-101.5, 450], [-109, 475.5], [-119.5, 472]], QUADRANT = 554190481;
+
+function paintGym(g, P) {
+  const bays = (a, b, dx, dz, step) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); g.strokeStyle = 'rgba(245,245,240,.85)'; g.lineWidth = 0.2; for (let t = 0; t <= l; t += step) { const x = a[0] + (b[0] - a[0]) * t / l, z = a[1] + (b[1] - a[1]) * t / l; P.traceLine(g, [[x, z], [x + dx, z + dz]]); g.stroke(); } };
+  bays([45, 421.5], [35, 457], -5, -1.4, 2.6); bays([20, 503.5], [11, 532], -5, -1.5, 2.6); bays([-22, 406.5], [36, 419.5], -1.4, 5, 2.7); bays([69.5, 515], [65.5, 540], 5, 1.4, 2.7);
+  // Trodden and paved lines across the lawns.
+  g.lineCap = 'round'; g.strokeStyle = '#bcb3a0'; g.lineWidth = 1.2;
+  for (const l of [[[57, 419.5], [54, 452]], [[34, 457.5], [83.5, 463]], [[17, 511], [40, 522], [62, 533], [67, 533.5]]]) { P.traceLine(g, l); g.stroke(); }
+}
+
 export default {
   id: 'south',
   data(T) {
     MAP = T.D;
+    // The avenue and the gym forecourt are paved from the outlines above; the lines stay for walking and driving.
+    T.road(18, { bare: true, w: 21, p: [[109.6, 398.6], [101, 430], [95, 460], [87.5, 494.3], [83.8, 510.5], [77, 545], [62, 572], [46.4, 595.1], [30.1, 622]] });
+    T.road(149, { bare: true }); T.road(150, { p: [[-60.5, 411.3], [-63.7, 409.9], [-64.5, 406.2], [-48.4, 345.4]] });
+    T.addRoad({ bare: true, p: [[83.8, 510.5], [2.3, 491.2], [-1.2, 488], [-1.6, 480.9], [1.1, 471.1], [9.6, 444.4], [8.2, 430.8], [3, 425.4], [-60.5, 411.3]] });
+    T.building(QUADRANT, { fl: 2, h: 6.5, st: 'plain', roof: 'roof:dark', hip: 0, towers: 0 });
+    T.addBuilding({ name: '体育馆西侧平房', p: HUT, fl: 1, h: 3, st: 'shed', roof: 'roof:light', nolabel: 1 });
     T.pitch(1, { p: rect(181.3, 250.6, 499.1, 605.4) }); T.pitch(0, { p: FOOTBALL }); T.pitch(5, { p: rect(143.2, 257.2, 412.5, 451) });
     for (const [i, [x, z]] of Object.entries(HOOPS)) T.pitch(+i, { p: rect(x - 8.5, x + 8.5, z - 15.4, z + 15.4) });
     // The six volleyball bays of sportsGrounds.js, on their measured places.
@@ -153,6 +179,9 @@ export default {
     L.bridge([102.5, -2.5], { W: 16, sw: 2.3 });
   },
   ground: [
+    ...GYM_WOODS.map((p) => ({ at: 'lawn', p, fill: '#4f6a3e', tex: 'grass' })), ...[LAWN_N, LAWN_S].map((p) => ({ at: 'lawn', p, fill: '#7f9455', tex: 'grass' })),
+    ...[[NORTH_YARD, '#b9ad9b'], [GYM_YARD, '#c3c1bd'], [GYM_CROSS, '#c3c1bd'], [AVENUE, '#cfcac0'], [STAND_PLAZA, '#cfcac0'], [GATE_APRON, '#c6c1b7']].map(([p, fill]) => ({ at: 'road', p, fill, tex: 'pave', hard: true })),
+    { at: 'road', draw: paintGym },
     { at: 'lawn', p: YARD, fill: '#c9c5bb', tex: 'pave', hard: true }, { at: 'lawn', line: OVAL_PATH, w: 6, fill: '#c9c5bb', tex: 'pave', hard: true },
     { at: 'lawn', p: TURF, fill: '#2f5a42', turf: 1, hard: true }, { at: 'lawn', p: YARD_BED, fill: '#6b8a4c', tex: 'grass' },
     { at: 'lawn', p: rect(134.7, 262.5, 412.5, 451), fill: '#88a4cd', hard: true }, { at: 'lawn', p: rect(283.5, 295, 401, 524), fill: '#c98a77', hard: true },
@@ -173,6 +202,20 @@ export default {
     { at: 'road', draw: paintBrick },
   ],
   build(K) {
+    for (const p of [LAWN_N, LAWN_S]) kerb(K, ringOf(p));
+    kerb(K, AVENUE.slice(0, 13)); kerb(K, [...AVENUE.slice(17)]);
+    for (const p of STRIPS) { K.addPrism('curb', p, 0, 0.2); K.addPrism('garden', K.insetPoly(p, 0.5), 0.2, 0.9); }
+    const E = [0.96, 0.279], ang = Math.atan2(E[1], E[0]), at = (u, v) => [9.5 + E[0] * u - E[1] * v, 480 + E[1] * u + E[0] * v];
+    for (const u of [-3.8, 0, 3.8]) for (const v of [-3.9, 0, 3.9]) { const [x, z] = at(u, v); K.addBox('stoneWarm', x, 0, z, 2.4, 2.4, 0.45, ang, 'garden'); }
+    for (const [x, z] of [[27.5, 485.5], [44.5, 490]]) K.addBox('granite', x, 0, z, 13, 1.2, 0.45, ang);
+    // Landing behind the stand, reached by four steps.
+    for (let k = 0; k < 4; k++) { const p = rect(112.6 + k * 1.1, 128.5, 543.5, 559); K.addPrism('stoneWarm', p, k * 0.3, (k + 1) * 0.3, 'deck'); K.walk(p, (k + 1) * 0.3); }
+    for (const z of [543.8, 558.7]) { K.addBeam('metal', [117, 2.2, z], [128, 2.2, z], 0.07); for (let x = 117; x <= 128; x += 2.2) K.addCyl('metal', x, 1.2, z, 0.035, 1, 5); }
+    // South-east gate: guard room, low wall and a folding gate drawn half open.
+    const ga = Math.atan2(8.5, 14); K.addBox('stoneFacade', 56.5, 0, 599.5, 4.5, 4.5, 3, ga, 'roof:light'); K.addBox('trim:white', 56.5, 3, 599.5, 5.4, 5.4, 0.3, ga, 'trim:white'); K.addBox('f:ribbonGlass', 56.5, 1, 599.5, 4.56, 3.4, 1.3, ga);
+    K.addBox('stoneFacade', 62, 0, 602.6, 9, 0.5, 1.6, ga); K.addBox('stoneFacade', 38, 0, 588.6, 1, 1, 2.4, ga);
+    for (let k = 0; k < 9; k++) { const x = 45.6 + k * 0.92, z = 593.5 + k * 0.56; K.addBox('metal', x, 0, z, 0.06, 0.5, 1.4, ga); if (k) K.addBeam('metal', [x - 0.92, 0.2, z - 0.56], [x, 1.3, z], 0.04); }
+    K.addBox('roof:metalBlue', -20, 6.55, 397.4, 7.5, 12.5, 0.12, 0.02);
     kerb(K, ringOf(YARD_BED), { piece: 2 });
     K.addFenceRect([[295, 440], [295, 402.5], [351.3, 402.5], [351.3, 491], [295, 491], [295, 444]], 4, true);
     K.addFenceRect([[369, 255.8], [354, 255.8], [354, 230], [388.5, 230], [388.5, 255.8], [373, 255.8]], 3, true);
@@ -187,8 +230,11 @@ export default {
     const arc = (a0, a1) => Array.from({ length: 25 }, (_, i) => { const a = a0 + (a1 - a0) * i / 24; return [RONDO[0] + Math.cos(a) * RONDO_R, RONDO[1] + Math.sin(a) * RONDO_R]; });
     kerb(K, arc(-2.2, -0.12)); kerb(K, arc(0.85, 2.95));
   },
-  clear: [MEADOW, WEST_MARSH, EAST_MARSH, [gateAt(-15, -14), gateAt(14, -14), gateAt(14, -80), gateAt(-15, -80)], disc(-451, 113, 1), disc(-432, 151, 1), disc(...RONDO, RONDO_R + 1)],
+  clear: [LAWN_N, LAWN_S, MEADOW, WEST_MARSH, EAST_MARSH, [gateAt(-15, -14), gateAt(14, -14), gateAt(14, -80), gateAt(-15, -80)], disc(-451, 113, 1), disc(-432, 151, 1), disc(...RONDO, RONDO_R + 1)],
   plant(G) {
+    G.area('gym lawns', (A) => { for (const [x, z] of [[32, 469.5], [38.5, 472], [45, 473], [51, 475], [57, 477], [63, 478.5], [69, 480], [75, 481.5], [23, 499.5], [29.5, 501], [36, 503.5], [42, 505], [48, 507], [54, 508.5], [60, 511], [66, 513]]) A.put('camphor', x, z, 0.42); A.fill([[30, 536], [58, 545], [47, 568], [24, 547]], 6, [['cherry', 2], ['camphor', 1]], { s: 0.6 }); });
+    GYM_WOODS.forEach((p, i) => G.area('gym wood ' + i, (A) => A.fill(p, 6.5, [['camphor', 5], ['metasequoia', 1], ['shrub', 2]], { s: 0.92 })));
+    G.area('avenue', (A) => { A.row([[122, 408], [114, 450], [104, 490], [97, 530]], 7, 'camphor', { off: -2, s: 0.8 }); });
     G.area('stadium wood', (A) => { for (let d = 6; d < 60; d += 7) A.row(A.offsetLine(curve([[60, 560], [128, 596], [140, 612], [158, 634], [190, 650], [216, 655], [244, 649], [268, 632]]), d).filter((q) => A.pip(q[0], q[1], STADIUM_WOOD)), 6.5, ['camphor', 'camphor', 'metasequoia']); });
     G.area('stadium scrub', (A) => A.fill(SCRUB, 6, [['shrub', 3], ['camphor', 1]]));
     G.area('stadium grove', (A) => A.fill(GROVE, 6, [['camphor', 3], ['cherry', 1]], { s: 0.85 }));
