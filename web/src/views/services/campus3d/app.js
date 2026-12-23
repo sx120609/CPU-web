@@ -1742,7 +1742,7 @@ function paintSports(g) {
       // Synthetic surfaces: the home straight and its apron up to the stand are one deep blue field, the ends paler.
       track(r1 + 0.7); g.fillStyle = '#7f86c9'; g.fill();
       track(r0); g.fillStyle = '#7178c0'; g.fill();
-      g.fillStyle = '#4d52a3'; g.fillRect(-67.5, 34.6, 135, STADIUM_STAND.frontOffset - 36);
+      g.fillStyle = '#4d52a3'; g.fillRect(-67.5, 34.6, 135, STADIUM_STAND.frontOffset - 32.2);
       g.fillStyle = '#565cad'; for (const sg of [-1, 1]) g.fillRect(sg > 0 ? 53.2 : -68.2, -34.6, 15, 69.2);
       g.fillStyle = '#24386a'; g.fillRect(-L / 2 - 1, -W / 2 - 1, L + 2, W + 2);
       for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#1f4f2d' : '#275a36'; g.fillRect(-L / 2 + i * L / 12, -W / 2, L / 12 + 0.05, W); }

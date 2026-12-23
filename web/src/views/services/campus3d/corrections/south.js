@@ -331,8 +331,10 @@ export default {
     kerb(K, ringOf(YARD_BED), { piece: 2 });
     K.addFenceRect([[295, 440], [295, 402.5], [351.3, 402.5], [351.3, 491], [295, 491], [295, 444]], 4, true);
     K.addFenceRect([[369, 255.8], [354, 255.8], [354, 230], [388.5, 230], [388.5, 255.8], [373, 255.8]], 3, true);
-    // Canopy over the west end of the tennis courts.
-    K.addPrism('membrane', rect(135, 142, 420.5, 444.5), 3, 3.18); for (let z = 421.5; z < 445; z += 7.3) for (const x of [135.6, 141.4]) K.addCyl('metal', x, 0, z, 0.07, 3, 6);
+    // Small concrete stand at the west end of the tennis courts: seven steps down to the east under a white back wall (r44,
+    // stadium-2026-school-2). Plan from the satellite tile, heights read off the photographs.
+    K.addPrism('trim:white', rect(135, 135.3, 420.5, 444.5), 0, 4.1);
+    for (let i = 0; i < 7; i++) { const e = 142 - i * 0.92; K.addPrism('concrete', rect(135.3, e, 420.5, 444.5), i * 0.4, i * 0.4 + 0.4); K.walk(rect(i < 6 ? e - 0.92 : 135.3, e, 420.5, 444.5), i * 0.4 + 0.4); }
     for (const p of FORUM_BEDS) kerb(K, ringOf(p), { h: 0.35, w: 0.45, key: 'stoneWarm' });
     kerb(K, [...JUNCTION.slice(1, 8)]); kerb(K, JUNCTION.slice(9, 16));
     reeds(K, WEST_MARSH, 1.9); reeds(K, EAST_MARSH, 1.5);
