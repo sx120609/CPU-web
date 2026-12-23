@@ -164,7 +164,12 @@ const quoting = ref<TreeholeRoomMessage | null>(null);
 const flashId = ref<number | null>(null);
 const composer = ref<{ focus: () => void } | null>(null);
 
-const lastId = computed(() => messages.value.reduce((max, message) => Math.max(max, message.id), 0));
+// 轮询用的进度：只跟着服务端给的批次走。自己刚发出的消息不算，否则夹在上次轮询和它之间的对方消息会被跳过。
+let syncedId = 0;
+function advanceSynced(list: Array<{ id: number }>) {
+  for (const message of list) if (message.id > syncedId) syncedId = message.id;
+}
+
 // 群管理员（洞主）之间不能互相移出，核心管理员可以。
 const canRemoveHosts = computed(() => Boolean(detail.value?.isCoreAdmin));
 
@@ -265,6 +270,8 @@ async function load() {
     const result = await treeholeApi.room(roomId.value);
     detail.value = result;
     messages.value = result.messages;
+    syncedId = 0;
+    advanceSynced(result.messages);
     hasMore.value = result.hasMore;
     loading.value = false;
     await scrollToBottom();
@@ -279,7 +286,10 @@ async function load() {
 async function poll() {
   if (!detail.value || loading.value) return;
   const settle = scroller.beforeIncoming();
-  const result = await treeholeApi.roomMessages(roomId.value, { after: lastId.value });
+  const id = roomId.value;
+  const result = await treeholeApi.roomMessages(id, { after: syncedId });
+  if (id !== roomId.value) return;
+  advanceSynced(result.messages);
   detail.value.room = result.room;
   if (!result.memberActive && detail.value.me) {
     detail.value.me = null;

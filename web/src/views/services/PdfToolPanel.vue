@@ -334,10 +334,12 @@ function moveFile(index: number, direction: -1 | 1) {
 async function inspectPdfPages(item: LocalFile) {
   try {
     const pdf = await loadPdfJs(item.file);
-    item.pages = pdf.numPages;
+    // 写到列表里的响应式对象上，页数才会马上显示；读取期间可能已被移除。
+    const target = files.value.find((entry) => entry.id === item.id);
+    if (target) target.pages = pdf.numPages;
     await pdf.destroy();
   } catch {
-    item.pages = undefined;
+    /* 读不出页数就不显示 */
   }
 }
 
@@ -585,10 +587,11 @@ async function renderPdfPage(page: Awaited<ReturnType<Awaited<ReturnType<typeof 
 }
 
 function parsePageSelection(input: string, total: number) {
-  const text = input.trim();
+  // 中文输入法下的逗号、顿号和各种横线都认。
+  const text = input.trim().replace(/[－–—~～]/g, "-");
   if (!text) return Array.from({ length: total }, (_, index) => index);
   const selected = new Set<number>();
-  for (const part of text.split(",")) {
+  for (const part of text.split(/[,，、]/)) {
     const token = part.trim();
     if (!token) continue;
     const range = token.match(/^(\d+)\s*-\s*(\d+)$/);

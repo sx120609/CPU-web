@@ -229,7 +229,7 @@ function setSep(sep: string) {
   padding: 0 2px 0 10px;
   border-radius: var(--cpu-radius-pill);
   background: var(--cpu-primary);
-  color: #fff;
+  color: var(--cpu-on-primary);
   font-size: var(--cpu-fs-s);
   cursor: grab;
   user-select: none;

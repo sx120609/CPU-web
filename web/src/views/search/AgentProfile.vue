@@ -146,7 +146,7 @@ defineExpose({ scrollIntoView: () => rootRef.value?.scrollIntoView({ block: "sta
 .pf-source { color: var(--el-color-warning); }
 .pf-actions { display: flex; flex: none; gap: 4px; }
 .pf-list .pf-btn { height: 26px; padding: 0 10px; border-radius: 7px; color: var(--cpu-text); background: var(--sj-fill); font-size: 12px; }
-.pf-list .pf-btn.is-primary { color: #fff; background: var(--cpu-primary); }
+.pf-list .pf-btn.is-primary { color: var(--cpu-on-primary); background: var(--cpu-primary); }
 .pf-list .pf-btn:disabled { opacity: 0.55; }
 .pf-input { width: 100%; height: 30px; padding: 0 8px; border: 0.5px solid var(--cpu-border); border-radius: 8px; color: var(--cpu-text); background: var(--cpu-card); font-size: 13px; }
 .pf-input:focus { outline: 2px solid color-mix(in srgb, var(--cpu-primary) 35%, transparent); outline-offset: 0; }

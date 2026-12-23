@@ -426,6 +426,7 @@ let listTimer = 0;
 let clockTimer = 0;
 let copiedTimer = 0;
 let nodeSyncTimer = 0;
+let disposed = false;
 /** 做完时还排着话的任务，自动接着做过一次就不再自动。 */
 const autoResumed = new Set<string>();
 
@@ -1418,12 +1419,21 @@ watch(() => current.value?.status, (status, previous) => {
   }
 });
 
+/** 有在做的任务或开着的定时才刷新列表；页面在后台时不刷，切回来补一次。 */
+function refreshList() {
+  if (document.visibilityState !== "visible") return;
+  if (schedules.value.some((item) => item.enabled) || tasks.value.some((task) => isActive(task.status) || (task.status === "paused" && task.pauseReason === "node"))) {
+    void loadList().catch(() => undefined);
+  }
+}
+
 onMounted(async () => {
   document.addEventListener("pointerdown", closeMenuOnOutside, true);
   clockTimer = window.setInterval(() => {
     if (current.value && isActive(current.value.status)) now.value = Date.now();
   }, 1000);
   await reload();
+  if (disposed) return;
   if (props.initialTaskId && tasks.value.some((task) => task.id === props.initialTaskId)) {
     void openTask(props.initialTaskId);
   } else {
@@ -1433,15 +1443,14 @@ onMounted(async () => {
     if (active && !handedOver) void openTask(active.id);
     else void nextTick(() => { resizeInput(); focusComposer(); });
   }
-  listTimer = window.setInterval(() => {
-    if (schedules.value.some((item) => item.enabled) || tasks.value.some((task) => isActive(task.status) || (task.status === "paused" && task.pauseReason === "node"))) {
-      void loadList().catch(() => undefined);
-    }
-  }, 10_000);
+  listTimer = window.setInterval(refreshList, 10_000);
+  document.addEventListener("visibilitychange", refreshList);
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   document.removeEventListener("pointerdown", closeMenuOnOutside, true);
+  document.removeEventListener("visibilitychange", refreshList);
   stopFollow();
   window.clearInterval(listTimer);
   window.clearInterval(clockTimer);
