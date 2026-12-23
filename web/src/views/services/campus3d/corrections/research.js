@@ -23,7 +23,8 @@ function buildCourt(K) {
     g.computeVertexNormals(); g.rotateY(seed); g.translate(x, h * 0.3, z); K.addGeo(key, g); g.dispose(); if (r > 0.5) K.recWall(x - r * 0.6, z, x + r * 0.6, z, 0, h);
   };
   const cum = K.cumLen(STREAM), L = cum.at(-1);
-  for (let d = 0.5; d < L; d += K.low ? 4 : 1.7) { const q = K.sampleAt(STREAM, cum, d), s = rnd() < 0.5 ? -1 : 1, o = 1.1 + rnd() * 0.9; stone(q.x - q.dz * o * s, q.z + q.dx * o * s, 0.3 + rnd() * 0.45, 0.25 + rnd() * 0.5, rnd() < 0.5 ? 'granite' : 'stoneWarm'); }
+  const rock = K.mat('rock', '#a69d90', { roughness: 0.95 });
+  for (let d = 0.5; d < L; d += K.low ? 4 : 1.7) { const q = K.sampleAt(STREAM, cum, d), s = rnd() < 0.5 ? -1 : 1, o = 1.1 + rnd() * 0.9; stone(q.x - q.dz * o * s, q.z + q.dx * o * s, 0.3 + rnd() * 0.45, 0.25 + rnd() * 0.5, rnd() < 0.3 ? 'granite' : rock); }
   // bust on a black plinth, facing the street
   const [x, z] = [-202.5, -448.5], S = 'dark'; K.addBox('stoneWarm', x, 0, z, 2.2, 1.8, 0.14, 0, 'stoneWarm'); K.addBox('dark', x, 0.14, z, 1.15, 0.8, 1.6, 0, 'dark'); K.addBox('dark', x, 0.14, z, 1.35, 1, 0.16, 0, 'dark');
   K.addCyl(S, x, 1.74, z, 0.36, 0.34, 10, 0.3); K.addCyl(S, x, 2.08, z, 0.3, 0.1, 10, 0.12); K.addCyl(S, x, 2.16, z, 0.1, 0.12, 8); K.addCyl(S, x, 2.26, z, 0.13, 0.14, 10, 0.17); K.addCyl(S, x, 2.4, z, 0.17, 0.14, 10, 0.08);
