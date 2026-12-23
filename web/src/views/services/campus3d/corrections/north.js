@@ -6,6 +6,7 @@ import { xueyuanShape, raiseXueyuan, xueyuanBoxes, plazaRing, plazaIslands, buil
 import { smoothLine, siteData, siteGround, siteClear, buildSites, plantSites } from './northSites.js';
 import { WEST_POND, EAST_DECK, groundsData, groundsGround, groundsClear, paintGrounds, buildGrounds, placeBikes, plantGrounds } from './northGrounds.js';
 import { gardenData, gardenGround, gardenClear, buildGarden, plantGarden } from './northGarden.js';
+import { researchClear } from './research.js';
 import * as THREE from 'three';
 
 // ---- 明湖 ----
@@ -100,7 +101,7 @@ export default {
     { const { runs } = xueyuanShape(K); placeBikes(K, [runs[0][1], runs[2][1], runs[4][1]]); }
     lakePath(K);
   },
-  clear: [...siteClear, ...gardenClear, ...groundsClear, LAKE, ISLAND, [[16.5, -712.1], [99.5, -703.4], [146.4, -692.1], [194.4, -673.4], [234.6, -653.7], [214.5, -629.7], [155.1, -591.5], [108.2, -572.7], [64, -564.3], [33.4, -538], [15.9, -475.8], [7.6, -462.6], [4.5, -453.8], [-36, -423.9], [-70.2, -407.4], [-93.3, -399.1], [-127.1, -392.2], [-140, -470], [-60, -475]],
+  clear: [...researchClear, ...siteClear, ...gardenClear, ...groundsClear, LAKE, ISLAND, [[16.5, -712.1], [99.5, -703.4], [146.4, -692.1], [194.4, -673.4], [234.6, -653.7], [214.5, -629.7], [155.1, -591.5], [108.2, -572.7], [64, -564.3], [33.4, -538], [15.9, -475.8], [7.6, -462.6], [4.5, -453.8], [-36, -423.9], [-70.2, -407.4], [-93.3, -399.1], [-127.1, -392.2], [-140, -470], [-60, -475]],
     [[-228, -690], [-172, -688], [-118, -692], [-40, -712], [-30, -640], [-190, -640], [-228, -640]]],
   plant(G) {
     plantSites(G); plantGarden(G); plantGrounds(G);
