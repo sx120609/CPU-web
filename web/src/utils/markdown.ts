@@ -215,10 +215,15 @@ function filterContentClasses(root: ParentNode) {
   });
 }
 
+/** 处理 HTML 用的容器。放在惰性文档里，图片不会在加上 loading=lazy 之前就开始下载。 */
+export function inertContainer() {
+  return document.implementation.createHTMLDocument("").createElement("div");
+}
+
 /** 去掉用户正文里不属于内容本身的类名。 */
 export function stripForeignContentClasses(html: string) {
   if (!html || typeof document === "undefined" || !/\b(?:class|data-v-)/.test(html)) return html;
-  const container = document.createElement("div");
+  const container = inertContainer();
   container.innerHTML = html;
   filterContentClasses(container);
   return container.innerHTML;
@@ -226,7 +231,7 @@ export function stripForeignContentClasses(html: string) {
 
 export function normalizeSafeBlankTargets(html: string) {
   if (!html || typeof document === "undefined") return html;
-  const container = document.createElement("div");
+  const container = inertContainer();
   container.innerHTML = html;
   container.querySelectorAll<HTMLAnchorElement>("a[target]").forEach((anchor) => {
     if (anchor.getAttribute("target")?.toLowerCase() !== "_blank") return;
@@ -238,29 +243,12 @@ export function normalizeSafeBlankTargets(html: string) {
   return container.innerHTML;
 }
 
-/** 从 Markdown 提取纯文本摘要 */
-export function mdSummary(md: string, max = 80): string {
-  const text = md
-    .replace(/<img\b[^>]*>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/[#*`>_~\-]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return text.length > max ? text.slice(0, max) + "…" : text;
-}
-
 function normalizeRenderedMarkup(html: string) {
   if (!html) return html;
   if (typeof document === "undefined") {
     return html.replace(/\salign=(['"]?)(left|center|right)\1/gi, (_match, _quote, align) => ` data-align="${String(align).toLowerCase()}"`);
   }
-  const container = document.createElement("div");
+  const container = inertContainer();
   container.innerHTML = html;
   container.querySelectorAll<HTMLElement>("[align]").forEach((element) => {
     const align = String(element.getAttribute("align") || "").trim().toLowerCase();

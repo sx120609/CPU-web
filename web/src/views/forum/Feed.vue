@@ -136,6 +136,8 @@ const forumAds = ref<ForumAd[]>([]);
 let loadMoreObserver: IntersectionObserver | null = null;
 let pendingRestoreState: LatestFeedRestoreState | null = null;
 let loadSeq = 0;
+// A background refresh rewrites the list from page 1, so loadMore() must wait for it.
+let refreshing = false;
 
 watch(() => route.fullPath, () => {
   resetState();
@@ -180,20 +182,23 @@ onBeforeUnmount(() => {
 
 async function load() {
   const seq = ++loadSeq;
+  refreshing = true;
   const scope = forumCacheScope(auth.user);
   const cachedHot = isHot.value ? readForumHotFeed(scope) : null;
   const cachedLatest = !isHot.value ? readForumLatestFeed(scope, "forum") : null;
   if (cachedHot?.length) hotList.value = cachedHot;
   if (cachedLatest) {
     pinnedList.value = cachedLatest.pins;
-    latestList.value = cachedLatest.list;
+    latestList.value = cachedLatest.list.slice(0, latestPage.value * latestSize.value);
     latestTotal.value = cachedLatest.total;
-    latestPage.value = Math.max(latestPage.value, cachedLatest.page);
   }
   const hasCached = Boolean(cachedHot?.length || cachedLatest);
   loading.value = !hasCached;
   error.value = "";
   loadMoreError.value = "";
+  // Cached rows reaching the last restored page are enough to put the page back now;
+  // waiting for the refresh would pull the user back after they started scrolling.
+  if (pendingRestoreState && latestList.value.length > (latestPage.value - 1) * latestSize.value) void nextTick(restoreScrollIfNeeded);
   try {
     if (isHot.value) {
       const nextHotList = await homeApi.hotRanking({ stream: "forum" }, { suppressErrorMessage: true });
@@ -238,6 +243,7 @@ async function load() {
   } finally {
     if (seq !== loadSeq) return;
     loading.value = false;
+    refreshing = false;
     if (!isHot.value && !error.value) {
       await nextTick();
       await restoreScrollIfNeeded();
@@ -270,7 +276,7 @@ function resetState() {
 }
 
 async function loadMore() {
-  if (!canLoadMore.value || loading.value || loadingMore.value) return;
+  if (!canLoadMore.value || loading.value || loadingMore.value || refreshing) return;
   const seq = loadSeq;
   loadingMore.value = true;
   loadMoreError.value = "";

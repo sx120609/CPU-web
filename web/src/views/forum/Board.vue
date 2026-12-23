@@ -137,6 +137,8 @@ async function reload(options: { scrollToTop?: boolean } = {}) {
   }
   loading.value = !cached;
   error.value = "";
+  // Cached rows are already painted; waiting for the refresh would pull the user back after they started scrolling.
+  if (cached) void restoreScrollIfNeeded();
   try {
     const nextBoard = await boardApi.detail(slug, { suppressErrorMessage: true });
     const [pins, normal] = await Promise.all([

@@ -58,7 +58,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, nextTick, watch, onBeforeUnmount, useAttrs } from "vue";
-import { renderMarkdown } from "@/utils/markdown";
+import { inertContainer, renderMarkdown } from "@/utils/markdown";
 import { createSharedImageViewer, type SharedImageViewer } from "@/utils/imageViewer";
 import { fileNameFromUrl, getNativeBridge, hasNativeImagePreviewBridge, previewNativeImages } from "@/utils/nativeBridge";
 
@@ -369,7 +369,7 @@ function syncAlbumCount(album: HTMLElement) {
 
 function enhanceRenderedHtml(raw: string, mediaLoading: "lazy" | "eager") {
   if (!raw || typeof document === "undefined") return raw;
-  const container = document.createElement("div");
+  const container = inertContainer();
   container.innerHTML = raw;
   container.querySelectorAll<HTMLImageElement>("img").forEach((img, index) => {
     primeImageElement(img, index, mediaLoading);
@@ -814,6 +814,7 @@ onMounted(() => {
 }
 .md :deep(.md-image-shell.is-ready .md-image-shell__placeholder) {
   opacity: 0;
+  animation: none;
   transition: opacity 0.18s ease;
 }
 .md :deep(.md-image-shell.is-error .md-image-shell__placeholder) {
@@ -822,6 +823,9 @@ onMounted(() => {
 }
 .md :deep(.md-image-shell.is-error .md-image-shell__state) {
   display: flex;
+}
+@media (prefers-reduced-motion: reduce) {
+  .md :deep(.md-image-shell__placeholder) { animation: none; }
 }
 .md :deep(.md-video-shell) {
   display: flex;
@@ -870,7 +874,6 @@ onMounted(() => {
     linear-gradient(110deg, rgba(255, 255, 255, 0) 24%, rgba(255, 255, 255, 0.78) 48%, rgba(255, 255, 255, 0) 72%),
     linear-gradient(135deg, #eef2f7 0%, #e2e8f0 100%);
   background-size: 220% 100%, 100% 100%;
-  animation: md-image-shimmer 1.15s linear infinite;
 }
 .md :deep(.md-video-thumb__overlay) {
   position: absolute;

@@ -19,6 +19,7 @@ function filterHomeStreamTopics<T extends { board?: { slug?: string; type?: stri
   return items.filter((item) => item.board?.type !== "market" && item.board?.type !== "announce" && item.board?.slug !== "lost-found");
 }
 
+// 首页、论坛列表各有自己的页面缓存，这里再回旧副本会让新帖要多刷一次才出现。
 export const homeApi = {
   summary: async (options?: RequestOptions, servicesOnly = false): Promise<HomeSummary> => {
     if (!servicesOnly) return request.get<HomeSummary>("/home/summary", undefined, options);
@@ -27,11 +28,11 @@ export const homeApi = {
       services: services.filter((service) => !isForumDestination(String(service?.url || ""))) };
   },
   hotRanking: async (params?: { stream?: HomeFeedStream }, options?: RequestOptions) => {
-    const list = await request.get<any[]>("/home/hot-ranking", params, options);
+    const list = await request.get<any[]>("/home/hot-ranking", params, { cacheTtlMs: 0, ...options });
     return filterHomeStreamTopics(list, params?.stream);
   },
   latestFeed: async (params?: { page?: number; size?: number; stream?: HomeFeedStream }, options?: RequestOptions) => {
-    const result = await request.get<{ page: number; size: number; total: number; pins: any[]; list: any[] }>("/home/latest-feed", params, options);
+    const result = await request.get<{ page: number; size: number; total: number; pins: any[]; list: any[] }>("/home/latest-feed", params, { cacheTtlMs: 0, ...options });
     return {
       ...result,
       pins: filterHomeStreamTopics(result.pins, params?.stream),

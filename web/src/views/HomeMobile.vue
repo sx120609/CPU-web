@@ -224,6 +224,8 @@ const homeCacheScope = computed(() => {
 });
 let loadSequence = 0;
 const feedSequences: Record<MobileHomeFeedStream, number> = { forum: 0, market: 0, "lost-found": 0 };
+// A background refresh rewrites the list from page 1, so loadMore() must wait for it.
+const feedRefreshing: Record<MobileHomeFeedStream, boolean> = { forum: false, market: false, "lost-found": false };
 let adSequence = 0;
 let mounted = false;
 let disposed = false;
@@ -383,8 +385,10 @@ async function loadFeedPages(stream: MobileHomeFeedStream) {
   ) return;
   const state = feedStates[stream];
   const sequence = ++feedSequences[stream];
+  feedRefreshing[stream] = true;
   const targetPage = state.page;
   state.loading = !state.list.length;
+  state.loadingMore = false;
   state.error = "";
   state.loadMoreError = "";
   try {
@@ -411,6 +415,7 @@ async function loadFeedPages(stream: MobileHomeFeedStream) {
   } finally {
     if (!disposed && sequence === feedSequences[stream]) {
       state.loading = false;
+      feedRefreshing[stream] = false;
       await nextTick();
       if (stream === activeFeedStream.value) {
         observeLoadMore();
@@ -422,7 +427,7 @@ async function loadFeedPages(stream: MobileHomeFeedStream) {
 async function loadMore() {
   const stream = activeFeedStream.value;
   const state = feedStates[stream];
-  if (!canLoadMore.value || state.loadingMore || state.loading) return;
+  if (!canLoadMore.value || state.loadingMore || state.loading || feedRefreshing[stream]) return;
   const sequence = feedSequences[stream];
   const nextPage = state.page + 1;
   state.loadingMore = true;

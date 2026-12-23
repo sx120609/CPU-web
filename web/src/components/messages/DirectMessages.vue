@@ -399,6 +399,15 @@ let refreshTimer = 0;
 let routeSeq = 0;
 let messageSeq = 0;
 
+// 换到另一个会话时先清掉上一个会话的消息；还是同一个会话（如发送后路由回填）则保留。
+function activateConversation(conversation: DirectConversation) {
+  if (activeConversation.value?.id !== conversation.id) {
+    messages.value = [];
+    nextCursor.value = null;
+  }
+  activeConversation.value = conversation;
+}
+
 const activeCounterpart = computed(() => activeConversation.value?.counterpart || pendingTarget.value);
 // 窄屏上会话列表和聊天窗口二选一：打开会话后聊天窗口铺满屏幕
 const floatChat = computed(() => isNarrow.value
@@ -583,6 +592,7 @@ async function applyRouteTarget() {
   if (disposed || route.query.tab !== "private") return;
   const seq = ++routeSeq;
   targetError.value = "";
+  targetLoading.value = false;
   const conversationId = positiveQueryId(route.query.conversation);
   const userId = positiveQueryId(route.query.user);
   const forumKind = forumKindQuery(route.query.forumKind);
@@ -602,7 +612,7 @@ async function applyRouteTarget() {
     pendingTarget.value = null;
     pendingTargetRemark.value = null;
     pendingForumTarget.value = null;
-    activeConversation.value = conversation;
+    activateConversation(conversation);
     await loadMessages(true);
     return;
   }
@@ -617,7 +627,7 @@ async function applyRouteTarget() {
       if (disposed || seq !== routeSeq) return;
       if (result.conversation) {
         upsertConversation(result.conversation);
-        activeConversation.value = result.conversation;
+        activateConversation(result.conversation);
         pendingTarget.value = null;
         pendingTargetRemark.value = null;
         pendingForumTarget.value = null;
@@ -651,7 +661,7 @@ async function applyRouteTarget() {
       if (disposed || seq !== routeSeq) return;
       if (result.conversation) {
         upsertConversation(result.conversation);
-        activeConversation.value = result.conversation;
+        activateConversation(result.conversation);
         pendingTarget.value = null;
         pendingTargetRemark.value = null;
         pendingForumTarget.value = null;
@@ -737,12 +747,13 @@ async function loadOlderMessages() {
       cacheTtlMs: 0,
       suppressErrorMessage: true,
     });
+    if (disposed || activeConversation.value?.id !== conversationId) return;
     const existing = new Set(messages.value.map((item) => item.id));
     messages.value = [...result.messages.filter((item) => !existing.has(item.id)), ...messages.value];
     nextCursor.value = result.nextCursor;
     activeConversation.value = result.conversation;
   } catch (error) {
-    ElMessage.error(errorMessage(error, "更早消息加载失败"));
+    if (!disposed && activeConversation.value?.id === conversationId) ElMessage.error(errorMessage(error, "更早消息加载失败"));
   } finally {
     olderLoading.value = false;
   }
@@ -763,31 +774,36 @@ async function sendMessage() {
       : forumTarget
         ? await directMessageApi.sendToForumPost(forumTarget.kind, forumTarget.postId, content, { suppressErrorMessage: true })
         : await directMessageApi.sendToUser(counterpart.id, content, { suppressErrorMessage: true });
+    // 等待期间可能已换到别的会话，草稿键能认出对象，新私聊还没有会话 id 时也一样。
+    const stillHere = !disposed && composerDraftKey.value === draftKey;
     clearComposerDraft(draftKey);
-    pendingTarget.value = null;
-    pendingTargetRemark.value = null;
-    pendingForumTarget.value = null;
-    activeConversation.value = result.conversation;
-    mergeMessages([result.message]);
     upsertConversation(result.conversation);
     if (result.message.aiReviewStatus === "checking") ElMessage.info("消息已提交后台审核，通过后会自动发送给对方");
-    await router.replace({
-      query: {
-        ...route.query,
-        tab: "private",
-        conversation: String(result.conversation.id),
-        user: undefined,
-        forumKind: undefined,
-        forumId: undefined,
-      },
-    }).catch(() => null);
-    await scrollToBottom();
+    if (stillHere) {
+      pendingTarget.value = null;
+      pendingTargetRemark.value = null;
+      pendingForumTarget.value = null;
+      activeConversation.value = result.conversation;
+      mergeMessages([result.message]);
+      await router.replace({
+        query: {
+          ...route.query,
+          tab: "private",
+          conversation: String(result.conversation.id),
+          user: undefined,
+          forumKind: undefined,
+          forumId: undefined,
+        },
+      }).catch(() => null);
+      await scrollToBottom();
+    }
     void loadConversationList();
   } catch (error) {
     const message = errorMessage(error, "消息发送失败");
     ElMessage.error(message);
-    if (!draft.value && composerDraftKey.value === draftKey) draft.value = content;
-    if (/等待对方回复|最多发送两条/.test(message) && activeConversation.value) {
+    const stillHere = composerDraftKey.value === draftKey;
+    if (!draft.value && stillHere) draft.value = content;
+    if (stillHere && /等待对方回复|最多发送两条/.test(message) && activeConversation.value) {
       activeConversation.value.sendState = {
         limitedUntilReply: true,
         canSend: false,
@@ -871,7 +887,8 @@ function onComposerKeydown(event: Event | KeyboardEvent) {
 async function refreshVisibleConversation() {
   if (disposed || route.query.tab !== "private") return;
   await loadConversationList();
-  if (activeConversation.value) await loadMessages(false);
+  // 首次加载还没回来时不插入轮询：它会作废那次加载，把结果并进旧消息里。
+  if (activeConversation.value && !messageLoading.value) await loadMessages(false);
 }
 
 function mergeMessages(next: DirectMessageItem[]) {
