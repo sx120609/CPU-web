@@ -3182,5 +3182,34 @@
     "facades": "Slotted white walls, banded pods on columns, finned atrium fronts and roof plant of the college laboratory building follow the aerial photographs already used for this model.",
     "estimated": ["all heights", "tower crane size and jib direction", "columns, piers and gatehouses of the north gate", "crops on the plots", "bays and planting inside the greenhouse"],
     "deliberateOffset": "The western tower crane stands 24 m south of its place in the imagery, clear of the fictional roller coaster."
+  },
+  "eastZoneCorrections": {
+    "source": "satellite measurement 2026-12",
+    "checkedOn": "2026-12-23",
+    "module": "web/src/views/services/campus3d/corrections/east.js, eastDorms.js; graduateResidences.js (GRADUATE_PARTS)",
+    "accuracy": "Outlines and ground surfaces read off zoom-18 tiles to about 1.5 m. Roofs lean with their height, so ground positions carry that extra offset.",
+    "measured": [
+      "Student dorms A-G as bars 8.5-15 m deep; the former outlines traced roof and shadow together",
+      "文正苑6、7号楼 as two straight slabs, a one-storey hall, a stair and a low wing; replaces the curved envelope of graduateResidenceMassing",
+      "博爱路 north of z -243 back on its mapped line, the perimeter road, cross lanes and east gate",
+      "Basketball and violet courts, car park, service yard, storage compound",
+      "游泳馆 outline, loop road, parking, buildings beside 以仁路",
+      "一食堂 and 二食堂 outlines, roof plant and tree-grid plaza",
+      "Outlines of 综合门诊楼, 后勤保卫楼 and the unnamed 医学楼"
+    ],
+    "estimated": [
+      "All building heights and floor counts not listed elsewhere, above all sheds (3.4-4.4 m), the halls between the high dorms and the two-floor annexes of 文思苑",
+      "Facades: balcony frames, stair towers and slab ends follow single site photos and are repeated on their dorm groups",
+      "Species, number and size of the new trees",
+      "Course of the east fence south of z 235"
+    ],
+    "photosOverImagery": [
+      "文德苑 keeps its mapped outline and seven floors: the imagery reads as a ring block with a court, which is not confirmed by a photo or notice",
+      "The roof of 游泳馆 keeps its collectors and open white frames: an aerial photo taken after opening shows them, the older imagery does not"
+    ],
+    "deviationsForTheFictionalCoaster": [
+      "The white building at (394..439, 95..113) is 5 m high instead of about 7 m while the track crosses it at a height of 8.9 m",
+      "The east fence runs about 5 m further east than read for z 235..418 and joins the former line there"
+    ]
   }
 }

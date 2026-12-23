@@ -1,15 +1,12 @@
 // H6/H7 stays one selectable compound until north/south building numbers are verified.
 // The dated imagery supports two tall end blocks and a low connecting volume.
-// Keep the existing approximate ground envelope: roof parallax is not a surveyed offset.
 export const GRADUATE_RESIDENCE = Object.freeze({
   name: '文正苑6、7号楼',
   modelTowerRoof: 25.6,
   modelTowerParapet: 0.9,
   modelLinkRoof: 4.5,
   modelLinkParapet: 0.55,
-  modelNorthCut: -366.8,
-  modelSouthCut: -324.2,
-  checkedOn: '2026-10-23',
+  checkedOn: '2026-12-23',
   sources: [
     { title: '学工处：文正苑·经纬社区（H4–H7）', url: 'https://xgc.cpu.edu.cn/81/3f/c18000a229695/page.htm' },
     { title: '学校：研究生公寓四期交付与实景照片（2024-08-23）', url: 'https://www.cpu.edu.cn/32/b3/c4132a209587/page.htm' },
@@ -17,26 +14,20 @@ export const GRADUATE_RESIDENCE = Object.freeze({
   ],
 });
 
-// Clip the current model envelope, not an image roof outline. Cut positions and
-// all heights above are modeling estimates; the source verifies only the massing relationship.
-export function graduateVolumes(polygon) {
-  const clip = (poly, z, sign) => {
-    const out = [];
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length];
-      const da = (a[1] - z) * sign, db = (b[1] - z) * sign;
-      if (da >= 0) out.push(a);
-      if ((da >= 0) !== (db >= 0)) {
-        const t = da / (da - db);
-        out.push([a[0] + t * (b[0] - a[0]), z]);
-      }
-    }
-    return out;
-  };
+// Roof outlines: satellite measurement 2026-12, +-1.5 m. Two straight slabs and a one-storey hall that curves along the
+// forecourt between them; its depth, the stair and every height are modeling estimates.
+export const GRADUATE_PARTS = Object.freeze([
+  { role: 'north', p: [[507, -372], [574, -372], [574, -352], [507, -352]] },
+  { role: 'link', p: [[511, -352], [527, -352], [529, -343], [537, -336], [545, -329], [563, -316], [566, -314], [566, -302], [556, -307], [541, -318], [529, -328], [518, -339], [512.5, -346]] },
+  { role: 'south', p: [[566, -314], [630, -314], [630, -293], [566, -293]] },
+  { role: 'stair', p: [[574, -373], [577, -373], [577, -362], [574, -362]] },
+  { role: 'wing', p: [[630, -319], [637, -319], [637, -303], [630, -303]] },
+]);
+
+export function graduateVolumes(parts = GRADUATE_PARTS) {
   const c = GRADUATE_RESIDENCE;
-  return [
-    { role: 'north', p: clip(polygon, c.modelNorthCut, -1), roof: c.modelTowerRoof, parapet: c.modelTowerParapet },
-    { role: 'link', p: clip(clip(polygon, c.modelNorthCut, 1), c.modelSouthCut, -1), roof: c.modelLinkRoof, parapet: c.modelLinkParapet },
-    { role: 'south', p: clip(polygon, c.modelSouthCut, 1), roof: c.modelTowerRoof, parapet: c.modelTowerParapet },
-  ].map(v => ({ ...v, minY: 0, maxY: v.roof + v.parapet }));
+  return parts.map(({ role, p }) => {
+    const low = role === 'link' || role === 'wing', roof = low ? c.modelLinkRoof : c.modelTowerRoof, parapet = low ? c.modelLinkParapet : c.modelTowerParapet;
+    return { role, p, roof, parapet, minY: 0, maxY: roof + parapet };
+  });
 }

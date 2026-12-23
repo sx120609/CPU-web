@@ -48,7 +48,7 @@ export const gardenGround = [
 export const gardenClear = [SOIL, PLOTS, LAWN, FIELD, CHERRIES, ORCHARD, RIVERSIDE, COURT, ARM, [[408, -737], [424, -737], [440, -716], [428, -704]], ...DOTS.map(([x, z]) => [[x - 7, z - 7], [x + 7, z - 7], [x + 7, z + 7], [x - 7, z + 7]]), [[194, -778], [219, -778], [219, -752], [194, -752]], [[526, -616], [554, -616], [554, -588], [526, -588]]];
 
 // L-shaped show house: a white-ribbed wing, a dark one, and a dome over the corner between them.
-function raiseGreenhouse(b, K) {
+function raiseGreenhouse(K, b) {
   const [A, B, C, D, E, F] = b.p, plus = (p, q, r) => [p[0] + q[0] - r[0], p[1] + q[1] - r[1]], G = plus(A, E, F), H = plus(C, E, D), h = 4.8, { buf } = K;
   const at = (p, q, t, y) => [K.lerp(p[0], q[0], t), y, K.lerp(p[1], q[1], t)];
   const wing = (p0, p1, q0, q1, n, keys, rise) => {                                    // p0-p1 and q0-q1 are the long sides

@@ -26,8 +26,8 @@ function check(a,b,expected,own=[]) {
 test('labels can be seen above the low residence link, but remain hidden behind its solid walls',()=>{
   check([500,12,-336],[565,12,-336],false);
   check([500,1.65,-336],[565,1.65,-336],true);
-  check([500,12,-375],[590,12,-375],true);
-  check([500,12,-375],[590,12,-375],false,[m.BLD.indexOf(m.graduate)]);
+  check([500,12,-366],[590,12,-366],true);
+  check([500,12,-366],[590,12,-366],false,[m.BLD.indexOf(m.graduate)]);
 });
 
 test('labels remain visible through the ground passage and hidden by its upper connection',()=>{

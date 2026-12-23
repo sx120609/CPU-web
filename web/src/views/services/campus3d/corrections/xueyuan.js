@@ -46,7 +46,7 @@ export function xueyuanShape(K) {
 }
 
 // K here is the kit of buildXueyuan in app.js: buffers, collision and the usual builders, with the building as owner.
-export function raiseXueyuan(b, K) {
+export function raiseXueyuan(K, b) {
   const { runs, east, outline } = xueyuanShape(K), { buf, recWall, FAC, low } = K, rn = K.mulberry(20261223);
   // Upright strip along an open line. Outside is on the left hand walking the outline, hence the default normal.
   const wall = (key, line, y0, y1, { v0 = 0, back = false, hit = true } = {}) => {
