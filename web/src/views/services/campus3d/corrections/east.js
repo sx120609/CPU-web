@@ -2,6 +2,7 @@
 // See index.js for what a zone may export (data, layout, ground, build, clear, clearCity, plant).
 // Outlines and ground surfaces: satellite measurement 2026-12, +-1.5 m. Heights of sheds and links are estimates.
 import { dormData } from './eastDorms.js';
+import { wendeData, wendeGround } from './wende.js';
 import { graduateHouse, highDorm, highFacades, linkHall, waveFront } from './eastHigh.js';
 import { activitySite, canteenOne, canteenTwo, COURT, natatorium, notched, poolPaint, sitePaint } from './eastSites.js';
 import { crane } from './northSites.js';
@@ -127,7 +128,7 @@ function sheds(T, list) { for (const [p, o] of list) T.addBuilding({ name: '', p
 export default {
   id: 'east',
   data(T) {
-    dormData(T);
+    dormData(T); wendeData(T);
     // 福英路 side of the north-east quarter: the construction site of the first model has gone.
     T.northEast({ site: null, parking: null, wenzhengYard: null });
     T.road(13, { p: BOAI_NORTH });
@@ -171,6 +172,7 @@ export default {
     for (const i of [19, 21]) T.green(i, { k: 'wood' });
   },
   ground: [
+    ...wendeGround,
     { at: 'lawn', draw: gravel }, { at: 'lawn', p: ROADSIDE, fill: '#7d8459', tex: 'grass' },
     { at: 'lawn', p: YARD, fill: SOIL, tex: 'grass', edge: ['#8a9a62', 1.6] },
     { at: 'lawn', p: VERGE, fill: '#93866a', tex: 'grass' },
