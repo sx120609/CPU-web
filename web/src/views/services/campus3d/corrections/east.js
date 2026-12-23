@@ -2,6 +2,7 @@
 // See index.js for what a zone may export (data, layout, ground, build, clear, clearCity, plant).
 // Outlines and ground surfaces: satellite measurement 2026-12, +-1.5 m. Heights of sheds and links are estimates.
 import { dormData } from './eastDorms.js';
+import { graduateHouse, highDorm, highFacades, linkHall, waveFront } from './eastHigh.js';
 import { GRADUATE_PARTS } from '../graduateResidences.js';
 
 const r4 = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -26,10 +27,11 @@ const SERVICE_YARD = [[658, -289], [691, -289], [691, -263], [675, -263], [658, 
 // ---- High-rise dorms, east gate, clinic ----
 const PERIMETER = [[404.2, 1.9], [420, -4.4], [500, -6], [519, -30], [531, -52], [543, -76], [573, -118], [590, -138], [618, -166], [638, -188], [655, -213], [669, -230], [674, -245], [671, -260], [658, -267], [646, -271], [580, -271], [552, -268]];
 const HIGH = ['文华苑1号楼', '文华苑2号楼', '文华苑3号楼', '文正苑4号楼', '文正苑5号楼'];
-// The low community buildings between the slabs (photo r04 shows the one of 文华苑): brown panels and glass under a cream fascia.
+// The low community buildings between the slabs; photo r04 shows the one between 文华苑 2 and 3, its front in an S-curve.
+const HALL_FRONT = waveFront([455, -71.2], [434, -36.8], 1);
 const LINKS = [
-  { p: [[488, -124.6], [505, -124.6], [490, -101], [482, -91], [463, -91], [470.5, -101], [478, -114]], sign: '文华苑' },
-  { p: [[455, -71.2], [471, -71.2], [458, -46], [452, -36.8], [434, -36.8], [440.6, -46.3], [447, -58]] },
+  { p: [[488, -124.6], [505, -124.6], [490, -101], [482, -91], [463, -91], [470.5, -101], [478, -114]] },
+  { p: [[471, -71.2], [458, -46], [452, -36.8], ...[...HALL_FRONT].reverse()], front: HALL_FRONT },
   { p: [[575.5, -250.5], [576.2, -235], [561, -209.5], [553, -196.7], [541, -196.7], [550.5, -209.5], [566, -236]] },
 ];
 // The strip of that forecourt along 博爱路, 3 m wide.
@@ -110,38 +112,6 @@ function bays(g, a, b, d, step = 2.6) {
   for (let t = 0; t <= l; t += step) { g.beginPath(); g.moveTo(a[0] + ux * t, a[1] + uz * t); g.lineTo(a[0] + ux * t - uz * d, a[1] + uz * t + ux * d); g.stroke(); }
 }
 
-// Slab blocks H1-H5: banded sides, dark panelled ends with one stack of windows (photo r04), a pale roof with short racks.
-function highDorm(K, b) {
-  const fl = b.cls.fl, fh = 3.15, h = fl * fh, ob = K.obb(b.p), at = (u, v) => [ob.cx + ob.ux * u - ob.uz * v, ob.cz + ob.uz * u + ob.ux * v];
-  K.mat('hdorm:end', '#8f867d', { roughness: 0.82 }); K.mat('hdorm:cream', '#ddcba8', { roughness: 0.8 });
-  K.addWalls('f:beigeBand', b.p, 0, h); K.addWalls('plinth', K.insetPoly(b.p, -0.05), 0, 0.8);
-  for (const e of [-1, 1]) {
-    const [x, z] = at(e * (ob.L / 2 + 0.05), 0), [wx, wz] = at(e * (ob.L / 2 + 0.12), ob.W * 0.12); K.addBox('hdorm:end', x, 0.8, z, 0.12, ob.W, h - 0.8, ob.ang);
-    for (let f = 0; f < fl; f++) { K.addBox('trim:grey', wx, f * fh + 0.9, wz, 0.1, 2.9, 1.65, ob.ang); K.addBox('f:ribbonGlass', wx, f * fh + 1, wz, 0.18, 2.6, 1.45, ob.ang); }
-  }
-  for (let f = 1; f <= fl; f++) { const p = K.insetPoly(b.p, -0.26); K.addWalls('hdorm:cream', p, f * fh - 0.62, f * fh + 0.28); }
-  K.addCap('roof:light', b.p, h); K.addParapet('stoneWarm', b.p, h, 0.7, 0.3);
-  K.addWalls('metal', K.insetPoly(b.p, 0.3), h + 1.1, h + 1.18);
-  const [sx, sz] = at((ob.ux >= 0 ? 1 : -1) * (ob.L / 2 - 4), 0); K.addBox('white', sx, h + 0.04, sz, 5.4, ob.W - 2, 0.1, ob.ang);
-  if (/文华/.test(b.name)) for (let v = -ob.W / 2 + 2.6; v < ob.W / 2 - 2; v += K.low ? 5.2 : 2.7) for (let u = -ob.L / 2 + 6; u < ob.L / 2 - 11; u += 6.6) { const [x, z] = at(u, v); K.addBox('equip', x, h + 0.55, z, 5.2, 1.1, 0.16, ob.ang, 'roof:dark'); }
-  else for (let u = -ob.L / 2 + 9; u < ob.L / 2 - 10; u += 9.5) { // white fan units along the south half
-    const [x, z] = at(u, ob.W * 0.2); K.addBox('white', x, h, z, 5.4, 4.2, 2.1, ob.ang); const [cx, cz] = at(u + 3.6, ob.W * 0.12); K.addBox('equip', cx, h, cz, 1.4, 2.6, 1.2, ob.ang);
-  }
-  for (const u of [-ob.L * 0.28, ob.L * 0.22]) { const [x, z] = at(u, -ob.W * 0.28); K.addBox('f:plain', x, h, z, 6, 4.4, 2.6, ob.ang, 'roof:light'); }
-  const e = K.edgeFacing(b.p, ob.cx, ob.cz + 80, 20), a = Math.atan2(e.dz, e.dx);
-  K.addBox('f:glassGrey', e.mx + e.nx * 0.2, 0, e.mz + e.nz * 0.2, 8, 0.4, 4.2, a); K.addBox('stoneWarm', e.mx + e.nx * 2, 4.2, e.mz + e.nz * 2, 11, 4, 0.35, a);
-  b.h = h + 2.7;
-}
-function linkHall(K, b) {
-  const p = b.p, h = 4.3, out = K.insetPoly(p, -0.7); K.mat('hdorm:panel', '#b9744a', { roughness: 0.55 }); K.mat('hdorm:cream', '#ddcba8', { roughness: 0.8 });
-  K.addWalls('f:glassGrey', p, 0, h); K.addWalls('plinth', K.insetPoly(p, -0.05), 0, 0.45);
-  for (let i = 0; i < p.length; i++) { const e = K.edgeOutward(p, i); if (e.len < 9 || i % 2) continue; const t = e.len * 0.28, w = Math.min(6, e.len * 0.42); K.addBox('hdorm:panel', e.a[0] + e.dx * t + e.nx * 0.08, 0.5, e.a[1] + e.dz * t + e.nz * 0.08, w, 0.2, h - 0.6, Math.atan2(e.dz, e.dx)); }
-  K.addWalls('hdorm:cream', out, h - 0.1, h + 1.25); K.addCap('hdorm:cream', out, h - 0.1, true); K.addCap('roof:light', out, h + 0.95); K.addWalls('metal', K.insetPoly(out, 0.15), h + 1.9, h + 1.98);
-  for (const [x, z] of out) K.addCyl('metal', x, h + 1.2, z, 0.05, 0.75, 5);
-  if (b.plan.sign) { const e = K.edgeFacing(p, b.c[0] - 60, b.c[1] - 10, 8); K.addSign(b.plan.sign, e.mx + e.nx * 0.75, h + 2.1, e.mz + e.nz * 0.75, e.nx, e.nz, 1.7, { color: '#c9a24a', metal: 0.6 }); K.addBox('museumGlass', e.mx + e.nx * 0.1, 0.1, e.mz + e.nz * 0.1, 5, 0.2, 3.2, Math.atan2(e.dz, e.dx)); }
-  b.h = h + 1.3;
-}
-
 function sheds(T, list) { for (const [p, o] of list) T.addBuilding({ name: '', p, st: 'shed', fl: 1, h: 3.4, roof: 'roof:light', cat: 'transit', nolabel: 1, src: 'sat', ...o }); }
 
 export default {
@@ -153,14 +123,14 @@ export default {
     T.road(13, { p: BOAI_NORTH });
     T.addGreen({ k: 'scrub', p: SCRUB });
     T.addRoad({ p: RING_ROAD, w: 6, col: LANE, plain: true });
-    T.building('文正苑6、7号楼', { p: [[507, -373], [577, -373], [577, -352], [529, -350], [566, -319], [637, -319], [637, -293], [560, -293], [511, -345]], parts: GRADUATE_PARTS.map((v) => v.p), src: 'sat', plan: {} });
+    T.building('文正苑6、7号楼', { p: [[507, -373], [577, -373], [577, -352], [529, -350], [566, -319], [637, -319], [637, -293], [560, -293], [511, -345]], parts: GRADUATE_PARTS.map((v) => v.p), src: 'sat', plan: {}, st: 'highDark', raise: graduateHouse });
     for (let i = 0; i < 4; i++) T.building((b) => b.extra?.st === 'shed' && b.extra.fl === 1 && b.src === 'sat' && Math.abs(b.c[0] - 566) < 1, null);
     sheds(T, COMPOUND.map((p) => [p, {}]));
     sheds(T, [[r4(613, -409, 665, -390), { h: 3.8, roof: 'roof:metalBlue', st: 'plain' }], [r4(605.5, -409, 613, -390), { h: 3.4, st: 'plain' }], [r4(672, -291, 689, -278), { h: 4, st: 'plain', roof: 'roof:dark' }]]);
     T.addLanduse({ k: 'parking', p: r4(574, -290, 642, -279.6) }); T.addLanduse({ k: 'parking', p: r4(578, -279.4, 642, -269) });
 
-    for (const name of HIGH) T.building(name, { raise: highDorm });
-    LINKS.forEach(({ p, sign }, i) => { T.addBuilding({ name: '', p, st: 'glassGrey', fl: 1, h: 5.6, cat: 'life', nolabel: 1, tag: 'link' + i }); T.building((b) => b.extra?.tag === 'link' + i, { raise: linkHall, plan: { sign } }); });
+    highFacades(T); for (const name of HIGH) T.building(name, { raise: highDorm, st: 'highTeal', fl: /文华/.test(name) ? 6 : 8 });
+    LINKS.forEach(({ p, front }, i) => { T.addBuilding({ name: '', p, st: 'hallTeal', fl: 1, h: 5.6, cat: 'life', nolabel: 1, tag: 'link' + i }); T.building((b) => b.extra?.tag === 'link' + i, { raise: linkHall, plan: { front, out: 1 } }); });
     T.addRoad({ n: '', p: PERIMETER, w: 6.5, col: LANE, plain: true });
     T.addRoad({ n: '', p: [[500, -6], [518, -3], [536, -1]], w: 8, col: LANE, plain: true });
     for (const p of [[[490.7, -161.7], [614, -162]], [[509, -119], [572, -119]], [[473, -64], [534, -64]], [[505, -42], [525, -42]]]) T.addRoad({ p, w: 5.5, col: LANE, plain: true });
