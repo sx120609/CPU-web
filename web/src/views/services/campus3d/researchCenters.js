@@ -71,6 +71,8 @@ export function researchBuildings() {
 }
 
 export const CHEMISTRY_COURT = researchGroundTrace(RESEARCH_CENTERS.chemistry,RESEARCH_CENTERS.chemistry.courtyardPixels);
+// The three wings of its roof, for the plant: west, south, east.
+export const CHEMISTRY_ROOF = [[[748,588],[824,588],[824,775],[748,775]], [[826,696],[968,696],[990,775],[826,775]], [[1006,588],[1100,588],[1040,762],[966,712]]];
 export const RESEARCH_TEMPORARY_FOOTPRINT = trace([[1221,641],[1294,684],[1243,851],[1138,821]]);
 
 // Road changes share the imagery reference with the roofs. The old service road
