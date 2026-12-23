@@ -145,6 +145,24 @@ function offsetLine(p, d) {
   }
   return out;
 }
+function insetPoly(p, d) {
+  const n = p.length, ccw = pArea(p) > 0, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = p[(i - 1 + n) % n], b = p[i], c = p[(i + 1) % n];
+    let e1x = b[0] - a[0], e1z = b[1] - a[1], l1 = Math.hypot(e1x, e1z) || 1; e1x /= l1; e1z /= l1;
+    let e2x = c[0] - b[0], e2z = c[1] - b[1], l2 = Math.hypot(e2x, e2z) || 1; e2x /= l2; e2z /= l2;
+    const n1x = ccw ? -e1z : e1z, n1z = ccw ? e1x : -e1x, n2x = ccw ? -e2z : e2z, n2z = ccw ? e2x : -e2x;
+    let mx = n1x + n2x, mz = n1z + n2z; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+    const k = d / Math.max(0.35, mx * n1x + mz * n1z);
+    out.push([b[0] + mx * k, b[1] + mz * k]);
+  }
+  return out;
+}
+function chaikin(pts, it = 2) {
+  let p = pts;
+  for (let k = 0; k < it; k++) { const q = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } p = q; }
+  return p;
+}
 function cumLen(p) { const c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return c; }
 function sampleAt(p, cum, s) {
   s = clamp(s, 0, cum[cum.length - 1]);
@@ -467,7 +485,7 @@ function joinStrewn(...lists) { const all = lists.flat(); all.was = lists.flatMa
 function seeded(text, fn) { const keep = RAND; RAND = seedOf(text) | 0; try { return fn(); } finally { RAND = keep; } }
 const CORR = applyCorrections(D, {
   world: Object.defineProperties({}, Object.fromEntries(Object.entries(ALL_VARS).map(([k, [get, set]]) => [k, { get, set }]))), legacy: LEGACY,
-  shapes: { rectPoly, circlePoly, roundedRect, offsetLine, obb, pip, pBox, pArea, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, chaikin: (...a) => chaikin(...a), insetPoly: (...a) => insetPoly(...a) },
+  shapes: { rectPoly, circlePoly, roundedRect, offsetLine, obb, pip, pBox, pArea, pCentroid, cumLen, sampleAt, edgeFacing, edgeOutward, chaikin, insetPoly },
   pip, pBox, pCentroid, mulberry, Grid, extraBuilding, measure: (b) => sizeBuilding(outlineBuilding(b)),
   segDist: (...a) => segDist(...a), nearestOnPoly: (...a) => nearestOnPoly(...a), roadW: (r) => roadW(r), pathW: (r) => pathW(r),
   footprints: (b) => solidFootprints(b), bridges: () => BRIDGE_SPEC, gateAreas: () => layoutGate(),
@@ -1088,19 +1106,6 @@ class GB {
 const BUFS = {};
 const buf = (k) => (BUFS[k] ||= new GB());
 let OWNER = -1;
-function insetPoly(p, d) {
-  const n = p.length, ccw = pArea(p) > 0, out = [];
-  for (let i = 0; i < n; i++) {
-    const a = p[(i - 1 + n) % n], b = p[i], c = p[(i + 1) % n];
-    let e1x = b[0] - a[0], e1z = b[1] - a[1], l1 = Math.hypot(e1x, e1z) || 1; e1x /= l1; e1z /= l1;
-    let e2x = c[0] - b[0], e2z = c[1] - b[1], l2 = Math.hypot(e2x, e2z) || 1; e2x /= l2; e2z /= l2;
-    const n1x = ccw ? -e1z : e1z, n1z = ccw ? e1x : -e1x, n2x = ccw ? -e2z : e2z, n2z = ccw ? e2x : -e2x;
-    let mx = n1x + n2x, mz = n1z + n2z; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
-    const k = d / Math.max(0.35, mx * n1x + mz * n1z);
-    out.push([b[0] + mx * k, b[1] + mz * k]);
-  }
-  return out;
-}
 function addParapet(key, poly, y, h, t = 0.32) {
   const inner = insetPoly(poly, t);
   addWalls(key, poly, y, y + h); addWalls(key, inner, y, y + h, undefined, true); addCap(key, poly, y + h, false, [inner]);
@@ -1571,11 +1576,6 @@ const blocked = (x, z) => { const ix = Math.floor(x - REG.x0), iz = Math.floor(z
 const inWater = (x, z) => { for (const w of WATERS) { if (x < w.bb[0] || x > w.bb[2] || z < w.bb[1] || z > w.bb[3]) continue; let ins = false; for (const o of w.outer) if (pip(x, z, o)) ins = true; for (const i of w.inner) if (pip(x, z, i)) ins = false; if (ins) return true; } return false; };
 const inCampus = (x, z) => pip(x, z, CAMPUS);
 
-function chaikin(pts, it = 2) {
-  let p = pts;
-  for (let k = 0; k < it; k++) { const q = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } p = q; }
-  return p;
-}
 let XY = (() => {
   const ribbon = (line, w) => { const curve = new THREE.CatmullRomCurve3(line.map(p => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal'); const p = curve.getPoints(36).map(p => [p.x, p.z]); return offsetLine(p, w / 2).concat(offsetLine(p, -w / 2).reverse()); };
   return {
@@ -2407,7 +2407,7 @@ const STEP_SURF = [];
 // Geometry of the corrections. K.walk registers a raised surface people can stand on.
 function buildCorrections() {
   OWNER = -1;
-  CORR.build({ addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
+  CORR.build({ addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; } });
   OWNER = -1;
 }

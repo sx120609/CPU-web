@@ -32,9 +32,10 @@
 //               anything people walk on: no trees, hedges, benches, bikes or grass blades there. Paint only, no collision.
 //   build(K)    Geometry: K.addPrism/addWalls/addCap/addBox/addCyl/addBeam/addRibbon/addParapet/addHipRoof/addSign/
 //               addFenceRect/boardwalk/pavilion, K.walk(ring, y) for a raised surface people stand on (rise <= 0.5 m, or
-//               steps), K.mat(key, colour, options) for a new material. Everything with one key is one draw call, so
-//               reuse keys: concrete, stone, stoneWarm, granite, trim:white, trim:grey, white, metal, dark, wood, deck,
-//               garden, roof:light, roof:mid, roof:metal, roof:metalBlue, roof:tileGrey, f:plain, f:shed, f:labw, glassClear.
+//               steps), K.mat(key, colour, options) for a new material
+//               (K.mkCanvas and K.canvasTex for a texture of your own; caps are mapped at 8 m to the tile). Everything with one key is one draw call, so
+//               reuse keys: concrete, stone, stoneWarm, granite, trim:white, trim:grey, white, metal, dark, wood (red-
+//               brown), deck (pale slabs), garden, roof:light, roof:mid, roof:metal, roof:metalBlue, roof:tileGrey, f:plain, f:shed, f:labw, glassClear.
 //               Walls, posts and tops collide by themselves. Whole buildings belong in data(): they get picking and labels.
 //   clear       Rings (or { p, only: ['camphor'] }) whose old trees go. Trees standing in changed water, roads, paths,
 //               buildings and hard ground go without being listed, as do hedges, benches, bikes and cars.
@@ -48,7 +49,10 @@
 //
 // Never call the shared rand()/rr()/pick(); K.rnd('name') and A.rnd are private generators. Shared helpers in T, K and A:
 // rectPoly circlePoly roundedRect chaikin offsetLine insetPoly obb pip pBox pArea pCentroid cumLen sampleAt edgeFacing.
-// tools: scenecheck.mjs writes every tree, bike and car after boot and diffs two builds.
+//
+// Checking an edit: scenecheck.mjs of the campus3d review kit (not in this repository) writes every tree, bike, car and
+// buffer after boot and diffs two builds; only things near the edit may show up. Two exceptions: the 250 walkers are dealt
+// out anew whenever the walkable network changes, and coaster columns look for free ground, which can fell a tree nearby.
 import north from './north.js';
 import east from './east.js';
 import south from './south.js';
