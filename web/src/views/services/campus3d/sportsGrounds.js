@@ -61,7 +61,7 @@ export function sportsPlaces(courts) {
     const kind=type==='tennis'?'网球':type==='volleyball'?'排球':'篮球';
     places.push({name,cat:'sport',x:group.x,z:group.z,h:3,sub:`${group.members.length} 片${kind}场 · 影像参考布局`,
       desc:`这组${kind}场按公开影像中的相邻场地单独定位。场地数量与布局用于校园浏览，尺寸、球网和设施为近似示意；后续改造及现场出入口仍需核对。`,
-      src:`轮廓：${type==='volleyball'?'卫星影像补绘':'OpenStreetMap'}；外观参考：${date} 影像。影像来源标称定位精度约 ${accuracy} 米，不能据此确认当前开放状态。`,
+      src:`轮廓：${north?'OpenStreetMap':'卫星影像量测（2026-12）'}；外观参考：${date} 影像。影像来源标称定位精度约 ${accuracy} 米，不能据此确认当前开放状态。`,
       links:SPORTS_SOURCE.links});
   }
   return places;

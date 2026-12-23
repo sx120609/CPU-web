@@ -103,10 +103,36 @@ function reeds(K, p, step, skip = () => false) {
   const g = new K.THREE.BufferGeometry(); g.setAttribute('position', new K.THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new K.THREE.Float32BufferAttribute(uv, 2)); K.addGeo(key, g); g.dispose();
 }
 
+// ---- stadium and courts ----
+const TURF = [[160.5, 458.5], [228, 458.5], [247, 465], [262, 480], [271, 500], [274.5, 520], [274.5, 590], [270, 610], [256, 630], [238, 641], [216, 645.5], [192, 641], [172, 633], [158, 627], [158, 459]];
+const OVAL_PATH = curve([[279, 583], [276, 605], [264, 627], [244, 642], [216, 648.5], [190, 643.5], [172, 635.5], [158, 628.5]]);
+const YARD = [[264, 400], [283.5, 400], [283.5, 525], [282.5, 585], [274.5, 585], [275, 510], [268, 483], [253, 467], [236, 459], [160, 458.6], [134, 458.6], [134, 451.4], [262, 451.4]];
+const YARD_BED = curve([[258, 458], [274, 458], [276.5, 461], [277, 472], [274, 474.5], [268, 471], [259, 462], [258, 458]], 3).slice(0, -1);
+const FOOTBALL = rect(295, 351.3, 402.5, 491);
+const HOOPS = { 16: [348.5, 323.9], 17: [365.4, 323.9], 18: [382.2, 323.9], 13: [339.5, 353.4], 14: [356.4, 353.4], 15: [373.6, 353.4], 19: [315.7, 384.7], 20: [332.7, 384.7], 21: [349.7, 384.7], 22: [366.7, 384.7],
+  23: [302.3, 507], 24: [319.5, 507], 25: [336.5, 507], 26: [292, 538.3], 27: [309, 538.3], 6: [292, 569.3], 28: [309, 569.3] };
+const COURT_GROUND = [rect(339, 391.3, 306, 339), rect(329.5, 391.3, 338.6, 368.6), rect(306, 376, 368.4, 401.4), rect(350.5, 396.5, 256.6, 306.4)];
+const SAND = rect(354, 388.5, 230, 255.8);
+const STADIUM_WOOD = [[68, 586], [76, 572], [92, 574], [122, 571], [131, 592], [140, 608], [155, 632], [168, 643], [190, 652], [216, 657.5], [243, 652], [262, 644], [272, 654], [262, 680], [245, 705], [228, 714], [210, 710], [170, 688], [130, 662], [100, 645], [86, 638], [68, 606]];
+const SCRUB = [[284, 588], [300, 582], [318, 584], [324, 585], [304, 627], [284, 662], [275, 655], [281, 620]], GROVE = [[353, 403], [376, 403], [373, 430], [367, 462], [359, 485], [353, 490]];
+
+function paintField(g, P) {
+  // Long jump beside the back straight; three badminton courts on the volleyball platform.
+  for (const [p, c] of [[rect(268.3, 271, 520, 584.5), '#4a72b6'], [rect(267.2, 272, 509.5, 520), '#cbb98f'], [rect(268, 272, 584.5, 594.5), '#cbb98f']]) { P.fillPoly(g, p, c); g.strokeStyle = 'rgba(240,240,235,.8)'; g.lineWidth = 0.2; g.beginPath(); P.tracePoly(g, p); g.stroke(); }
+  for (const z of [266, 281.8, 297.5]) {
+    P.fillPoly(g, rect(388.6, 393.8, z - 6.4, z + 6.4), '#5a94a8'); g.strokeStyle = 'rgba(245,245,240,.95)'; g.lineWidth = 0.1;
+    g.strokeRect(388.6, z - 6.4, 5.2, 12.8); for (const d of [0, -2, 2]) P.traceLine(g, [[388.6, z + d], [393.8, z + d]]), g.stroke();
+  }
+}
+
 export default {
   id: 'south',
   data(T) {
     MAP = T.D;
+    T.pitch(1, { p: rect(181.3, 250.6, 499.1, 605.4) }); T.pitch(0, { p: FOOTBALL }); T.pitch(5, { p: rect(143.2, 257.2, 412.5, 451) });
+    for (const [i, [x, z]] of Object.entries(HOOPS)) T.pitch(+i, { p: rect(x - 8.5, x + 8.5, z - 15.4, z + 15.4) });
+    // The six volleyball bays of sportsGrounds.js, on their measured places.
+    for (let i = 0; i < 6; i++) { const x = [357, 369.2, 381.2][i % 3], z = i < 3 ? 269.3 : 294.4; T.addPitch({ s: 'volleyball', n: '', id: `volleyball-${i + 1}`, p: rect(x - 6, x + 6, z - 12.4, z + 12.4) }); }
     // 会议中心 and 行政楼 stand further east and south than on the map; the ring road behind them is free again.
     T.building(548931192, { p: HALL_RING }); T.building(548931191, { p: rect(-540, -459, 87, 103) });
     T.square(2, null);
@@ -127,6 +153,13 @@ export default {
     L.bridge([102.5, -2.5], { W: 16, sw: 2.3 });
   },
   ground: [
+    { at: 'lawn', p: YARD, fill: '#c9c5bb', tex: 'pave', hard: true }, { at: 'lawn', line: OVAL_PATH, w: 6, fill: '#c9c5bb', tex: 'pave', hard: true },
+    { at: 'lawn', p: TURF, fill: '#2f5a42', turf: 1, hard: true }, { at: 'lawn', p: YARD_BED, fill: '#6b8a4c', tex: 'grass' },
+    { at: 'lawn', p: rect(134.7, 262.5, 412.5, 451), fill: '#88a4cd', hard: true }, { at: 'lawn', p: rect(283.5, 295, 401, 524), fill: '#c98a77', hard: true },
+    ...COURT_GROUND.map((p) => ({ at: 'lawn', p, fill: '#d3ab9a', hard: true })), { at: 'lawn', p: rect(283.5, 345.5, 491, 523), fill: '#c79888', hard: true }, { at: 'lawn', p: rect(283.5, 318, 522, 585.5), fill: '#c79888', hard: true },
+    { at: 'lawn', p: SAND, fill: '#cdc09a', hard: true }, { at: 'lawn', p: FOOTBALL, fill: '#1f4c2c', turf: 1, hard: true },
+    { at: 'lawn', p: STADIUM_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: SCRUB, fill: '#5d7845', tex: 'grass' }, { at: 'lawn', p: GROVE, fill: '#55713f', tex: 'grass' },
+    { draw: paintField },
     { at: 'lawn', draw: paintMeadow },
     { at: 'lawn', p: SOUTH_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: VERGE, fill: '#4f6a3e', tex: 'grass' },
     { at: 'lawn', p: WEST_MARSH, fill: '#7f9a63', tex: 'grass' }, { at: 'lawn', p: EAST_MARSH, fill: '#6b5a45' },
@@ -140,6 +173,11 @@ export default {
     { at: 'road', draw: paintBrick },
   ],
   build(K) {
+    kerb(K, ringOf(YARD_BED), { piece: 2 });
+    K.addFenceRect([[295, 440], [295, 402.5], [351.3, 402.5], [351.3, 491], [295, 491], [295, 444]], 4, true);
+    K.addFenceRect([[369, 255.8], [354, 255.8], [354, 230], [388.5, 230], [388.5, 255.8], [373, 255.8]], 3, true);
+    // Canopy over the west end of the tennis courts.
+    K.addPrism('membrane', rect(135, 142, 420.5, 444.5), 3, 3.18); for (let z = 421.5; z < 445; z += 7.3) for (const x of [135.6, 141.4]) K.addCyl('metal', x, 0, z, 0.07, 3, 6);
     for (const p of FORUM_BEDS) kerb(K, ringOf(p), { h: 0.42, w: 0.45, key: 'granite' });
     kerb(K, [...JUNCTION.slice(1, 8)]); kerb(K, JUNCTION.slice(9, 16));
     reeds(K, WEST_MARSH, 1.9); reeds(K, EAST_MARSH, 1.5);
@@ -151,6 +189,11 @@ export default {
   },
   clear: [MEADOW, WEST_MARSH, EAST_MARSH, [gateAt(-15, -14), gateAt(14, -14), gateAt(14, -80), gateAt(-15, -80)], disc(-451, 113, 1), disc(-432, 151, 1), disc(...RONDO, RONDO_R + 1)],
   plant(G) {
+    G.area('stadium wood', (A) => { for (let d = 6; d < 60; d += 7) A.row(A.offsetLine(curve([[60, 560], [128, 596], [140, 612], [158, 634], [190, 650], [216, 655], [244, 649], [268, 632]]), d).filter((q) => A.pip(q[0], q[1], STADIUM_WOOD)), 6.5, ['camphor', 'camphor', 'metasequoia']); });
+    G.area('stadium scrub', (A) => A.fill(SCRUB, 6, [['shrub', 3], ['camphor', 1]]));
+    G.area('stadium grove', (A) => A.fill(GROVE, 6, [['camphor', 3], ['cherry', 1]], { s: 0.85 }));
+    G.area('stand row', (A) => { for (const off of [0, 5]) A.row(curve([[143 - off, 477], [131 - off, 494], [123 - off, 512], [119 - off, 526]]), 4, 'camphor', { s: 0.7 }); });
+    G.area('yard bed', (A) => { for (const [x, z] of [[263, 461.5], [269, 463], [273.5, 468], [272, 461]]) A.put('camphor', x, z, 0.55); });
     G.area('gate garden', (A) => { for (let b = -17; b > -70; b -= 6.5) for (const a of [-9.6, 8.6]) A.put('ginkgo', ...gateAt(a, b), 1.05); for (let b = -18; b > -76; b -= 5) for (const a of [-12.5, 11.5]) A.put('ginkgo', ...gateAt(a, b), 0.85); });
     G.area('forum', (A) => { for (const p of FORUM_BEDS) for (const dx of [2.8, 7, 11.2, 15.4]) for (const dz of [3.2, 9]) A.put('camphor', p[0][0] + dx, p[0][1] + dz, 0.62); A.fill([[-450, 192], [-433, 180], [-433, 162], [-452, 170], [-440, 180]], 4, [['camphor', 1], ['shrub', 2]], { s: 0.7 }); });
     G.area('meadow clumps', (A) => { A.fill(A.circlePoly(-237, 301, 17, 20), 5.5, [['camphor', 4], ['metasequoia', 1]]); A.fill(A.circlePoly(-150, 335, 14, 20), 5.5, 'camphor'); });

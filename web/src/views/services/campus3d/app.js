@@ -1483,45 +1483,52 @@ function paintSports(g) {
     if (q === TRACK_FIELD) {
       STADIUM = ob;
       const st = 84.39 / 2, r0 = 36.5, r1 = r0 + 8 * 1.22;
-      // The dated image shows a paved apron between the west stand and track.
-      g.fillStyle='#b48372';g.fillRect(-STADIUM_STAND.bodyHalfLength,r1+.5,STADIUM_STAND.bodyHalfLength*2,STADIUM_STAND.frontOffset-r1-.5);
       const track = (r) => { g.beginPath(); g.moveTo(-st, -r); g.lineTo(st, -r); g.arc(st, 0, r, -Math.PI / 2, Math.PI / 2); g.lineTo(-st, r); g.arc(-st, 0, r, Math.PI / 2, Math.PI * 1.5); g.closePath(); };
-      track(r1 + 1.5); g.fillStyle = '#3f6aa6'; g.fill();
-      track(r0); g.fillStyle = '#6486b8'; g.fill();
-      for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#5c9a43' : '#66a64b'; g.fillRect(-52.5 + i * 8.75, -34, 8.75, 68); }
+      // Synthetic surfaces: the home straight and its apron up to the stand are one deep blue field, the ends paler.
+      track(r1 + 0.7); g.fillStyle = '#7a9ccf'; g.fill();
+      track(r0); g.fillStyle = '#6a90c8'; g.fill();
+      g.fillStyle = '#4066ac'; g.fillRect(-67.5, 34.6, 135, STADIUM_STAND.frontOffset - 36);
+      g.fillStyle = '#4a72b6'; for (const sg of [-1, 1]) g.fillRect(sg > 0 ? 53.2 : -68.2, -34.6, 15, 69.2);
+      g.fillStyle = '#24386a'; g.fillRect(-L / 2 - 1, -W / 2 - 1, L + 2, W + 2);
+      for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#1f4f2d' : '#275a36'; g.fillRect(-L / 2 + i * L / 12, -W / 2, L / 12 + 0.05, W); }
       line(0.1); for (let k = 0; k <= 8; k++) { track(r0 + k * 1.22); g.stroke(); }
       line(0.14); g.strokeRect(-52.5, -34, 105, 68); g.beginPath(); g.moveTo(0, -34); g.lineTo(0, 34); g.stroke(); g.beginPath(); g.arc(0, 0, 9.15, 0, 7); g.stroke();
       for (const sgn of [-1, 1]) { g.strokeRect(sgn > 0 ? 52.5 - 16.5 : -52.5, -20.15, 16.5, 40.3); g.strokeRect(sgn > 0 ? 52.5 - 5.5 : -52.5, -9.16, 5.5, 18.32); }
       g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(st - 0.1, r0, 0.2, 8 * 1.22);
     } else if (q.s === 'tennis') {
-      g.fillStyle = '#6684ad'; g.fillRect(-L / 2, -W / 2, L, W);
+      g.fillStyle = '#88a4cd'; g.fillRect(-L / 2, -W / 2, L, W);
       const along = W < 30; const n = along ? Math.max(1, Math.round(L / 36)) : Math.max(1, Math.floor(L / 18.3));
       for (let i = 0; i < n; i++) {
         g.save();
         if (along) g.translate(-L / 2 + (i + 0.5) * L / n, 0); else { g.translate(-L / 2 + (i + 0.5) * L / n, 0); g.rotate(Math.PI / 2); }
-        g.fillStyle = '#3d68a8'; g.fillRect(-11.885, -5.485, 23.77, 10.97); line(0.08);
+        g.fillStyle = '#4668a9'; g.fillRect(-11.885, -5.485, 23.77, 10.97); line(0.08);
         g.strokeRect(-11.885, -5.485, 23.77, 10.97); g.strokeRect(-11.885, -4.115, 23.77, 8.23);
         g.beginPath(); g.moveTo(-6.4, 0); g.lineTo(6.4, 0); g.moveTo(-6.4, -4.115); g.lineTo(-6.4, 4.115); g.moveTo(6.4, -4.115); g.lineTo(6.4, 4.115); g.stroke();
         g.restore();
         COURTS.push({ type: 'tennis', ob, i, n, along });
       }
     } else if (q.s === 'volleyball') {
-      g.fillStyle='#b87762';g.fillRect(-L/2,-W/2,L,W);
-      g.fillStyle='#4c9b83';g.fillRect(-9,-4.5,18,9);line(.08);g.strokeRect(-9,-4.5,18,9);
+      g.fillStyle='#d3ab9a';g.fillRect(-L/2,-W/2,L,W);
+      g.fillStyle='#5a94a8';g.fillRect(-9,-4.5,18,9);line(.08);g.strokeRect(-9,-4.5,18,9);
       g.beginPath();for(const u of [-3,0,3]){g.moveTo(u,-4.5);g.lineTo(u,4.5);}g.stroke();
       COURTS.push({type:'volleyball',ob});
     } else if (q.s === 'basketball') {
-      g.fillStyle = '#a5503f'; g.fillRect(-L / 2, -W / 2, L, W);
+      // North campus, the ten courts north of the football pitch, and the seven faded ones south of it.
+      const [border, court, key] = ob.cz < 0 ? ['#a5503f', '#6b77a6', '#bf696d'] : ob.cz < 450 ? ['#d3ab9a', '#5fa19f', '#cf9484'] : ['#c79888', '#748f78', '#c98a80'];
+      g.fillStyle = border; g.fillRect(-L / 2, -W / 2, L, W);
       const cl = Math.min(28, L - 2), cw = Math.min(15, W - 2);
-      g.fillStyle = ob.cz<0?'#6b77a6':'#3f7d5d'; g.fillRect(-cl / 2, -cw / 2, cl, cw);
-      if(ob.cz<0){g.fillStyle='#bf696d';for(const sg of [-1,1])g.fillRect(sg>0?cl/2-5.8:-cl/2,-2.45,5.8,4.9);}
+      g.fillStyle = court; g.fillRect(-cl / 2, -cw / 2, cl, cw);
+      g.fillStyle = key; for (const sg of [-1, 1]) g.fillRect(sg > 0 ? cl / 2 - 5.8 : -cl / 2, -2.45, 5.8, 4.9);
+      if (ob.cz > 0) { g.fillStyle = '#d9d4c4'; g.beginPath(); g.arc(0, 0, 1.8, 0, 7); g.fill(); }
       line(0.08); g.strokeRect(-cl / 2, -cw / 2, cl, cw);
       g.beginPath(); g.moveTo(0, -cw / 2); g.lineTo(0, cw / 2); g.stroke(); g.beginPath(); g.arc(0, 0, 1.8, 0, 7); g.stroke();
       for (const sg of [-1, 1]) { g.beginPath(); g.arc(sg * (cl / 2 - 1.575), 0, 6.75, sg > 0 ? Math.PI * 0.6 : -Math.PI * 0.4, sg > 0 ? Math.PI * 1.4 : Math.PI * 0.4); g.stroke(); g.strokeRect(sg > 0 ? cl / 2 - 5.8 : -cl / 2, -2.45, 5.8, 4.9); }
       COURTS.push({ type: 'basketball', ob, cl });
     } else if (q.s === 'soccer') {
-      for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#5b9643' : '#65a24a'; g.fillRect(-L / 2 + i * L / 12, -W / 2, L / 12 + 0.05, W); }
-      line(0.14); g.strokeRect(-L / 2 + 1.5, -W / 2 + 1.5, L - 3, W - 3); g.beginPath(); g.moveTo(0, -W / 2 + 1.5); g.lineTo(0, W / 2 - 1.5); g.stroke(); g.beginPath(); g.arc(0, 0, 9.15, 0, 7); g.stroke();
+      for (let i = 0; i < 18; i++) { g.fillStyle = i % 2 ? '#1f4c2c' : '#295a39'; g.fillRect(-L / 2 + i * L / 18, -W / 2, L / 18 + 0.05, W); }
+      g.fillStyle = '#3c4d96'; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill();
+      line(0.16); g.strokeRect(-L / 2 + 1.5, -W / 2 + 1.5, L - 3, W - 3); g.beginPath(); g.moveTo(0, -W / 2 + 1.5); g.lineTo(0, W / 2 - 1.5); g.stroke(); g.beginPath(); g.arc(0, 0, 7.3, 0, 7); g.stroke();
+      for (const sg of [-1, 1]) { g.strokeRect(sg > 0 ? L / 2 - 15.5 : -L / 2 + 1.5, -16.5, 14, 33); g.strokeRect(sg > 0 ? L / 2 - 6 : -L / 2 + 1.5, -7.5, 4.5, 15); }
       COURTS.push({ type: 'soccer', ob });
     } else {
       g.fillStyle = '#6e9d58'; g.fillRect(-L / 2, -W / 2, L, W);
@@ -1543,6 +1550,7 @@ function courtMaskCanvas() {
   g.translate(-REG.x0,-REG.z0);g.fillStyle=g.strokeStyle='#fff';g.lineWidth=.8;
   // Blue: brick paving, for the ground shader to lay setts on. White: courts.
   g.fillStyle='#00f';for(const q of HARD_GROUND)if(q.brick){g.beginPath();tracePoly(g,q.p);g.fill();}g.fillStyle='#fff';
+  for(const q of HARD_GROUND)if(q.turf){g.beginPath();tracePoly(g,q.p);g.fill();}   // synthetic turf keeps its colour all year
   const seen=new Set();
   for(const court of COURTS){
     if(court.type==='soccer'||seen.has(court.ob))continue;seen.add(court.ob);
@@ -2768,15 +2776,16 @@ function buildCourtNet(court) {
   const a=P(-half,0),b=P(half,0);recWall(a[0],a[2],b[0],b[2],low,top);
 }
 const FENCE_RECTS = [];
-function addFenceRect(p, h) { FENCE_RECTS.push({ p, h }); }
+function addFenceRect(p, h, open) { FENCE_RECTS.push({ p, h, open }); }
 function buildCourtFences() {
   if (!FENCE_RECTS.length) return;
-  const c = mkCanvas(64, 64), g = c.getContext('2d'); g.strokeStyle = '#2f5b46'; g.lineWidth = 1.4;
+  const c = mkCanvas(64, 64), g = c.getContext('2d'); g.strokeStyle = '#3d7159'; g.lineWidth = 1;
   for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke(); }
-  g.fillStyle = '#2f5b46'; g.fillRect(0, 0, 3, 64);
-  const m = new THREE.MeshStandardMaterial({ map: canvasTex(c), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.7 });
+  g.fillStyle = '#3d7159'; g.fillRect(0, 0, 2, 64); g.fillRect(0, 0, 64, 1);
+  // Blended, not cut out: far away the mesh thins to a veil instead of closing to a black wall.
+  const m = new THREE.MeshStandardMaterial({ map: canvasTex(c), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.7 });
   const pos = [], uv = [];
-  for (const { p, h } of FENCE_RECTS) for (let i = 0; i < p.length; i++) {
+  for (const { p, h, open } of FENCE_RECTS) for (let i = 0; i < p.length - (open ? 1 : 0); i++) {
     const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     pos.push(a[0], 0, a[1], b[0], 0, b[1], b[0], h, b[1], a[0], 0, a[1], b[0], h, b[1], a[0], h, a[1]); recWall(a[0], a[1], b[0], b[1], 0, h);
     uv.push(0, 0, l / 3, 0, l / 3, h / 3, 0, 0, l / 3, h / 3, 0, h / 3);

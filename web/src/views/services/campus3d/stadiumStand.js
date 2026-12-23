@@ -1,10 +1,10 @@
-// Horizontal silhouette: dated imagery with 15 separately visible membrane bays.
+// Horizontal silhouette: 15 separately visible membrane bays; offsets from the satellite measurement 2026-12.
 // Front treatment: school photographs from 2025-10 and 2026-03-29.
 // All elevations, row spacing and hidden structure remain illustrative estimates.
 export const STADIUM_STAND = Object.freeze({
-  bays:15,roofHalfLength:60,bodyHalfLength:74,
-  frontOffset:58.3,bodyDepth:33.5,
-  roofRearOffset:90,roofFrontOffset:70.5,rearCurve:16,frontCurve:6,
+  bays:15,roofHalfLength:60.5,bodyHalfLength:76,
+  frontOffset:58,bodyDepth:30,
+  roofRearOffset:84.7,roofFrontOffset:61.3,rearCurve:12.7,frontCurve:1.5,
   modelBaseHeight:3.2,modelRows:24,modelRowDepth:1.05,modelRowRise:.35,
   modelRoofRear:17,modelRoofFront:18.5,modelBayRise:1.7,
   imageryDate:'2025-04-06',photoDate:'2026-03-29',
