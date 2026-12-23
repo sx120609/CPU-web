@@ -4978,7 +4978,7 @@ function flushBuffers() {
   // materials that are lit at night, reflect the sky or carry a shader of their own are drawn by themselves
   const own = new Set([...NIGHT_MATS.map((q) => q.m), MAT.solar, MAT.gold]), dim = new Set(SHADED.map((k) => MAT[k]));
   for (const mesh of mergePlain(THREE, meshes, { keep: (m) => own.has(m), shaded: (m) => (dim.has(m) ? footShade : null) })) {
-    if (mesh.geometry.index.count > 90000) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
+    if (mesh.geometry.index.count > (QUALITY === 'low' ? 95000 : 115000)) for (const q of splitMesh(mesh)) scene.add(q); else scene.add(mesh);
   }
   // Facade textures are drawn on first use, just above. They used to spend 177856 draws of the shared stream here, in an
   // order that followed the buildings; each now has its own seed and the stream moves on by the old count.
