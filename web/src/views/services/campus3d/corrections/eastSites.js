@@ -43,6 +43,7 @@ export function natatorium(K, b) {
   w.box(W, 0, Lw, 0, 0.3, T, H, 'fd'); louvre(w, 0, 16.9, 6.6); w.box(W, 0, 13, 0, 0.3, G, B, 'fdt'); w.line(glass, 0, 13, 0.02, 0.7, G); w.line(glass, 13, Lw, 0.02, 0.7, T);
   const V = 0.75, bend = (x0, x1, x2, y, m) => Array.from({ length: m + 1 }, (_, i) => { const t = i / m, q = 1 - t, k = 0.62; return [q * q * x0 + 2 * q * t * x1 + t * t * x2, q * q * (y * k) + 2 * q * t * y + t * t * y]; });
   strip(w, W, [[10.6, 0, 19.3, 0], [18.6, T + 0.05, 27.9, T + 0.05]], 0, V); // main ribbon, two dark grooves in it
+  strip(w, W, [[10.2, B - 0.02, 15.6, B - 0.02], [16.9, T + 0.02, 19, T + 0.02]], 0, 0.3); // the white band turns up along the cut of the louvres
   strip(w, 'trim:dark', [[13.2, 0.4, 13.75, 0.4], [21.6, 12.8, 22.15, 12.8]], V - 0.02, V + 0.02); w.box(W, 18.4, 28, 0.3, V, T, H, 'flrd');
   const ribbon = (foot, foot1, knee, yTop, yLow, end, flare) => { // from the ground up and round into a horizontal band
     const o = bend(foot + (knee - foot) * 0.62, knee, knee + 4.2, yTop, cut), q = bend(foot1 + (knee - foot) * 0.62, knee + foot1 - foot - 0.4, knee + foot1 - foot + 3.2, yLow, cut), rows = [[foot, 0, foot1, 0]];
@@ -61,14 +62,16 @@ export function natatorium(K, b) {
   w.box(W, 1, Lw - 1, -11.6, -11, h, H - 0.15, 'fbt'); w.box('trim:dark', 1, Lw - 1, -10.6, -2, h + 0.02, h + 0.05, 't');
   for (let u = 6; u < Lw - 2; u += low ? 11 : 5.5) w.box(W, u - 0.25, u + 0.25, -11, -0.5, h + 0.3, H - 0.15, 'lrt');
   for (let v = -14; v > -Ln + 4; v -= low ? 12 : 6) w.box(W, Lw - 5.2, Lw - 0.6, v - 0.25, v + 0.25, h + 0.3, H - 0.15, 'fbt');
-  // two bent canopies on the forecourt
-  for (const u of [23, 38]) for (const d of [0, 2.1]) { // a pair of bent slabs each
-    const x = u + d, q = (a, c, v, y) => [a, v, y, 0, 0], z0 = 6, z1 = 11.5, t = x + 1.7;
-    for (const [ya, yb, k] of [[2.9, 2.9, 1], [2.68, 2.68, -1]]) n.quad(W, q(x, 0, z0, ya), q(t, 0, z0, ya), q(t, 0, z1, yb), q(x, 0, z1, yb), [0, 0, k]);
-    n.quad(W, q(x, 0, z1, 2.9), q(t, 0, z1, 2.9), q(t, 0, z1 + 1.7, 0), q(x, 0, z1 + 1.7, 0), [0, 1, 0.5]); n.quad(W, q(x, 0, z1, 2.68), q(t, 0, z1, 2.68), q(t, 0, z1 + 1.45, 0), q(x, 0, z1 + 1.45, 0), [0, -1, -0.5]);
-    for (const a of [x, t]) n.quad(W, q(a, 0, z0, 2.68), q(a, 0, z1, 2.68), q(a, 0, z1, 2.9), q(a, 0, z0, 2.9), [a > x ? 1 : -1, 0, 0]); n.box(W, x, t, z0 - 0.01, z0, 2.68, 2.9, 'b');
-    for (const a of [x + 0.15, t - 0.15]) { const [cx, cz] = n.at(a, z0 + 0.4); K.addCyl(W, cx, 0, cz, 0.09, 2.7, 6); } n.hit(x, t, z1 + 0.6, z1 + 1.6, 0, 1.2);
-  }
+  // Two bent canopies on the forecourt, lying along the front (camera fitted to the aerial photograph, +-1 m): a pair of flat
+  // slabs each, on thin leaning legs in the east; in the west they fold down to the ground.
+  const Y = 2.9, t = 0.2, bent = (u0, u1, foot, v0, v1) => { // flat from u0 to u1, down to the ground at `foot`
+    n.box(W, u0, u1, v0, v1, Y - t, Y, 'fbltd'); const q = foot - u1, l = Math.hypot(q, Y), k = t * l / Y, c = u1 - Math.min(0.12, t * q / (l + Y)); // k: thickness along the ground, c: inner corner
+    n.quad(W, [u1, v0, Y, 0, 0], [u1, v1, Y, 1, 0], [foot, v1, 0, 1, 1], [foot, v0, 0, 0, 1], [Y / l, 0, q / l]); n.quad(W, [c, v0, Y - t, 0, 0], [c, v1, Y - t, 1, 0], [foot - k, v1, 0, 1, 1], [foot - k, v0, 0, 0, 1], [-Y / l, 0, -q / l]);
+    for (const [v, s] of [[v0, -1], [v1, 1]]) n.quad(W, [c, v, Y - t, 0, 0], [u1, v, Y, 0.1, 0], [foot, v, 0, 0.1, 1], [foot - k, v, 0, 0, 1], [0, s, 0]);
+    n.hit(u1 + q * 0.45, foot, v0, v1, 0, Y * 0.6);
+  }, leg = (u, v, du, dv = 0) => { const a = n.at(u, v), b = n.at(u + du, v + dv); K.addBeam(W, [a[0], 0, a[1]], [b[0], Y - t + 0.02, b[1]], 0.17); K.recWall(a[0] - 0.1, a[1], a[0] + 0.1, a[1], 0, 1.8); };
+  n.box(W, 16, 21.4, 9.5, 10.9, Y - t, Y, 'fblrtd'); bent(15.2, 21.9, 22.3, 7.6, 9); leg(14.7, 10.7, 1.7); leg(15.2, 9.6, 1.2); leg(21.6, 10.7, -0.7); leg(20.2, 9.7, 0.1); leg(21.2, 9.3, -0.5); n.box(W, 22.3, 24, 7.6, 7.95, 0, 0.35, 'fbrt'); n.hit(22.3, 24, 7.6, 7.95, 0, 0.35);
+  bent(33.9, 38.2, 41.3, 9.5, 10.9); bent(32.8, 39.4, 41.9, 7.1, 8.6); leg(34.8, 10.7, -0.2); leg(35.4, 9.7, -0.1); leg(33.6, 8.4, -0.1); leg(33.6, 7.3, -0.1);
   b.h = H;
 }
 
@@ -175,8 +178,8 @@ export function poolPaint(g) {
   const BLUE = '#2c62a8', BED = '#6f6440', PATH = '#c8c2b4';
   at(422.5, 144, Math.atan2(-8, -53.5), () => {
     g.fillStyle = BLUE; g.beginPath(); g.roundRect(8, 4, 45, 10, 4); g.fill(); g.fillStyle = BED; g.fillRect(2, 0.6, 16, 3.2); g.fillRect(36, 0.6, 17, 3.2);
-    g.beginPath(); g.roundRect(13, 5, 15, 6.6, 3); g.fill(); g.beginPath(); g.roundRect(35.5, 5, 13, 6.6, 3); g.fill();
-    g.fillStyle = PATH; g.beginPath(); g.moveTo(19, 0.4); g.lineTo(34, 0.4); g.lineTo(34, 14); g.lineTo(28.5, 14); g.lineTo(28.5, 3.8); g.lineTo(19, 3.8); g.fill();
+    g.beginPath(); g.roundRect(10, 5, 12, 6.8, 3); g.fill(); g.beginPath(); g.roundRect(33.5, 5, 13.5, 6.8, 3); g.fill();
+    g.fillStyle = PATH; g.beginPath(); g.moveTo(24, 0.4); g.lineTo(31.6, 0.4); g.lineTo(33.4, 14); g.lineTo(21.8, 14); g.fill();
   });
   at(369, 136, Math.atan2(71.5, -13.5), () => {
     g.fillStyle = BED; g.fillRect(0, 1, 9, 8); g.fillStyle = PATH; g.fillRect(9, 0.4, 4.5, 10); g.fillStyle = BLUE; g.beginPath(); g.roundRect(13.5, 6, 26, 5, 2.4); g.fill(); g.beginPath(); g.roundRect(40, 3.5, 26, 7, 3); g.fill();
