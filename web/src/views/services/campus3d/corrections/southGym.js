@@ -11,9 +11,9 @@ function materials(K) {
   const canvas = (w, h, draw) => { const c = K.mkCanvas(w, h); draw(c.getContext('2d')); return c; };
   // standing ribs every half metre, from eave to eave
   const ribs = () => K.canvasTex(canvas(64, 8, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 8); for (let x = 0; x < 64; x += 8) { g.fillStyle = 'rgba(20,24,28,.34)'; g.fillRect(x, 0, 1.6, 8); g.fillStyle = 'rgba(20,24,28,.12)'; g.fillRect(x + 1.6, 0, 2, 8); } }));
-  make('gymWest', () => K.plainMat('#a6abac', { map: ribs(), roughness: 0.65, metalness: 0.08 }));
-  make('gymEast', () => K.plainMat('#b4b6b7', { map: M.gymWest.map, roughness: 0.65, metalness: 0.08 }));
-  make('gymLouvre', () => K.plainMat('#ffffff', { roughness: 0.7, map: K.canvasTex(canvas(8, 64, (g) => { for (let i = 0; i < 2; i++) { const y = i * 32; g.fillStyle = '#8f9399'; g.fillRect(0, y, 8, 21); g.fillStyle = '#a9adb2'; g.fillRect(0, y, 8, 3); g.fillStyle = '#5a5e65'; g.fillRect(0, y + 21, 8, 11); } })) }));
+  make('gymWest', () => K.plainMat('#b3b8b9', { map: ribs(), roughness: 0.65, metalness: 0.08 }));
+  make('gymEast', () => K.plainMat('#cbcdce', { map: M.gymWest.map, roughness: 0.65, metalness: 0.08 }));
+  make('gymLouvre', () => K.plainMat('#ffffff', { roughness: 0.7, map: K.canvasTex(canvas(8, 64, (g) => { for (let i = 0; i < 2; i++) { const y = i * 32; g.fillStyle = '#a6aaaf'; g.fillRect(0, y, 8, 21); g.fillStyle = '#c4c8cb'; g.fillRect(0, y, 8, 3); g.fillStyle = '#6b7077'; g.fillRect(0, y + 21, 8, 11); } })) }));
   // The glass end, 8 m by 24 m on the canvas: pale above, dark green below 6 m.
   make('gymGlass', () => {
     const S = K.low ? 0.5 : 1, W = 256, H = 768, rn = K.mulberry(619), y = (m) => H - m * 32, lights = K.mkCanvas(W * S, H * S), l = lights.getContext('2d'); l.scale(S, S); l.fillStyle = '#000'; l.fillRect(0, 0, W, H);
@@ -109,14 +109,14 @@ export function raiseGym(K, b) {
   const leaf = leafKey(K), rn = K.rnd ? K.rnd('gym palms') : K.mulberry(77), palm = (u, v, s) => {
     const [x, z] = at(u, v), stems = low ? 2 : 3;
     for (let k = 0; k < stems; k++) {
-      const px = x + (rn() - 0.5) * 0.9 * s, pz = z + (rn() - 0.5) * 0.9 * s, h = (0.7 + rn() * 0.7) * s, n = low ? 7 : 11; t.cyl('#6d6252', px, 0, pz, 0.09, h, 5);
+      const px = x + (rn() - 0.5) * 0.9 * s, pz = z + (rn() - 0.5) * 0.9 * s, h = (0.7 + rn() * 0.7) * s, n = low ? 8 : 14; t.cyl('#6d6252', px, 0, pz, 0.09, h, 5);
       for (let i = 0; i < n; i++) {
         const a = i / n * 6.283 + rn() * 0.4, lift = 0.15 + rn() * 1.1, r = (0.75 + rn() * 0.35) * s, tip = [px + Math.cos(a) * Math.cos(lift) * r, h + Math.sin(lift) * r - 0.1, pz + Math.sin(a) * Math.cos(lift) * r], half = 0.34 * s, sx = -Math.sin(a) * half, sz = Math.cos(a) * half, mid = tip.map((c, j) => c * 0.72 + [px, h, pz][j] * 0.28);
         const B = K.buf(leaf); B.tri([px, h, pz, 0.5, 0.05], [mid[0] - sx, mid[1], mid[2] - sz, 0.2, 0.75], [tip[0], tip[1], tip[2], 0.5, 1]); B.tri([px, h, pz, 0.5, 0.05], [tip[0], tip[1], tip[2], 0.5, 1], [mid[0] + sx, mid[1], mid[2] + sz, 0.8, 0.75]);
       }
     }
   };
-  for (const [u, v, s] of [[-20.6, 40.8, 1.5], [-30.4, 40.6, 1.15], [-34.2, 40.8, 1.1]]) palm(u, v, s);
+  for (const [u, v, s] of [[-22.6, 41.2, 2.1], [-23.6, 41.8, 1.6], [-30.4, 40.7, 1.6], [-34.2, 40.8, 1.6]]) palm(u, v, s);
   for (const line of [[[45.2, 423], [35.6, 458.6]], [[20.6, 504.6], [12.4, 531.5]]]) K.addRibbon('garden', K.offsetLine(line, -1.3), 1.1, 0, 0.9);
   b.h = wTop + 0.5;
 }

@@ -39,7 +39,7 @@ export function panels(K, key, { colour, joint, w, h, shade = 6, stain = 0, line
   g.fillStyle = colour; g.fillRect(0, 0, S, S);
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
     const v = (rn() - 0.5) * 2 * shade; g.fillStyle = v > 0 ? `rgba(255,255,255,${v / 100})` : `rgba(0,0,0,${-v / 100})`; g.fillRect(i * pw, j * ph, pw, ph);
-    if (stain && rn() < 0.6) for (let k = 0; k < 3; k++) { const x = i * pw + rn() * pw * 0.9, l = ph * (0.3 + rn() * 0.6); g.fillStyle = `rgba(74,66,56,${stain * (0.4 + rn() * 0.6)})`; g.fillRect(x, (j + 1) * ph - l, 1 + rn() * pw * 0.12, l); }
+    if (stain && rn() < 0.6) for (let k = 0; k < 3; k++) { const x = i * pw + rn() * pw * 0.9, l = ph * (0.3 + rn() * 0.6); const s = g.createLinearGradient(0, (j + 1) * ph - l, 0, (j + 1) * ph); s.addColorStop(0, 'rgba(74,66,56,0)'); s.addColorStop(1, `rgba(74,66,56,${stain * (0.4 + rn() * 0.6)})`); g.fillStyle = s; g.fillRect(x, (j + 1) * ph - l, 1 + rn() * pw * 0.3, l); }
   }
   const lw = Math.max(1, line / w * pw * 1.6), lh = Math.max(1, line / h * ph * 1.6);
   g.fillStyle = joint; for (let i = 0; i < nx; i++) g.fillRect(i * pw - lw / 2, 0, lw, S); g.fillRect(S - lw / 2, 0, lw, S); for (let j = 0; j < ny; j++) g.fillRect(0, j * ph - lh / 2, S, lh); g.fillRect(0, S - lh / 2, S, lh);
@@ -63,6 +63,6 @@ export function curve(p, n = 4) {
 // Leaves that are drawn one by one: a blade fades from a dark foot to a light tip.
 export function leafKey(K) {
   const key = 'south:leaf'; if (K.MAT[key]?.userData?.south) return key;
-  const c = K.mkCanvas(8, 64), g = c.getContext('2d'); for (let y = 0; y < 64; y++) { const q = y / 63; g.fillStyle = `rgb(${Math.round(134 - 62 * q)},${Math.round(160 - 62 * q)},${Math.round(69 - 31 * q)})`; g.fillRect(0, y, 8, 1); }
+  const c = K.mkCanvas(8, 64), g = c.getContext('2d'); for (let y = 0; y < 64; y++) { const q = y / 63; g.fillStyle = `rgb(${Math.round(150 - 72 * q)},${Math.round(186 - 78 * q)},${Math.round(66 - 28 * q)})`; g.fillRect(0, y, 8, 1); }
   const tex = K.canvasTex(c, true, false); K.MAT[key] = K.plainMat('#ffffff', { map: tex, roughness: 1, side: K.THREE.DoubleSide }); K.MAT[key].userData.south = true; return key;
 }

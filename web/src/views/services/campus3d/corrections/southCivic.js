@@ -2,7 +2,7 @@
 // Not photographed, and kept plain: the south face of 行政楼, the west side of 会议中心.
 import { tint, panels, box4 } from './southKit.js';
 
-const FIN = '#e6e2dd', SLATE = '#4a4f5c', GREY = '#a5a5aa', DARK = '#23272e';
+const FIN = '#f0ece7', SLATE = '#747885', GREY = '#a5a5aa', DARK = '#23272e';
 export const southGlass = (K) => K.facade('southGlass', { bw: 1.6, fh: 4.4, lit: 0.45, warm: 0.5, fit: 1, relief: 0, at: [2, 30] }, ({ g, wall, cell, win }) => {
   wall('#4b545b', 0, 100);
   cell((x, y) => { win(x + 3, y + 1, 59, 62, { c1: '#1f272d', c2: '#46545e', tr: 0.55 }); g.fillStyle = '#66717a'; g.fillRect(x, y, 3, 64); g.fillStyle = 'rgba(120,132,140,.55)'; g.fillRect(x, y, 64, 1.5); });
@@ -61,7 +61,7 @@ const HALL = box4(-528.5, -499.5, 121, 149), COURT = [[-528, 103], [-491, 103], 
 
 export function raiseConference(K, b) {
   const { t, gl } = tint(K), P = b.p, H = 12.5, R = 11.8, SILL = 9.2, glass = southGlass(K);
-  const stone = panels(K, 'south:stone', { colour: '#dddcd8', joint: '#b2b1ad', w: 1.25, h: 0.62, shade: 4, stain: 0.05 });
+  const stone = panels(K, 'south:stone', { colour: '#ebeae6', joint: '#bcbbb7', w: 1.25, h: 0.62, shade: 4, stain: 0.05 });
   const along = (p, q, d) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l]; };
   // The portal: opening A-B to the lawn, D-E to the plaza, a solid corner between them, and a glass room set back in the west.
   const D = along(TIP, C, 5.6), E = along(TIP, C, 14.8), l = Math.hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l], n = [u[1], -u[0]];

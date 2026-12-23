@@ -2610,6 +2610,8 @@ const TRACKS = [];
 function buildViaduct(pts, deckY, w, opts = {}) {
   OWNER = -1;
   addRibbon('concrete', pts, w, deckY - 1.8, deckY);
+  { const l = offsetLine(pts, -w / 2), r = offsetLine(pts, w / 2), y = deckY - 1.8, B = buf('concrete'); // seen from the road below
+    for (let i = 0; i < pts.length - 1; i++) if (Math.hypot(...pts[i]) < 2000) { const n = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) / 4; B.quadO([l[i][0], y, l[i][1], 0, 0], [l[i + 1][0], y, l[i + 1][1], n, 0], [r[i + 1][0], y, r[i + 1][1], n, w / 4], [r[i][0], y, r[i][1], 0, w / 4], 0, -1, 0); } }
   if (!opts.dressed) for (const s of [-1, 1]) addRibbon('concrete', offsetLine(pts, s * (w / 2 - 0.2)), 0.35, deckY, deckY + 1.0); // else dressMetro in corrections/southStation.js
   const cum = cumLen(pts), L = cum[cum.length - 1];
   for (let s = 6; s < L - 3; s += opts.span || 32) {
@@ -4140,7 +4142,7 @@ function buildTrains() {
       const g = new THREE.BoxGeometry(len - 0.6, h, w); g.translate(0, h / 2 + 0.5, 0);
       if (metro) metroCar(g); else { g.clearGroups(); g.addGroup(0, 24, 0); g.addGroup(24, 12, 1); }
       const m = new THREE.Mesh(g, metro ? side : [plain, side]); m.castShadow = true;
-      if (i === 0 || i === n - 1) { const cap = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), nose = new THREE.Mesh(cap, metro ? side : plain); if (metro) { const q = cap.attributes.uv, p = cap.attributes.position; for (let k = 0; k < q.count; k++) q.setXY(k, 0.8125 + p.getX(k) * 0.18, 0.25 + p.getY(k) * 0.24); } nose.scale.set(metro ? 1.2 : 4.5, h / 2, w / 2); nose.rotation.y = i === 0 ? -Math.PI / 2 : Math.PI / 2; nose.position.set((i === 0 ? 1 : -1) * (len / 2 - 0.3), h / 2 + 0.5, 0); m.add(nose); }
+      if (i === 0 || i === n - 1) { const cap = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), nose = new THREE.Mesh(cap, metro ? side : plain); if (metro) { const q = cap.attributes.uv, p = cap.attributes.position; for (let k = 0; k < q.count; k++) q.setXY(k, 0.8125 + p.getX(k) * 0.18, 0.25 + p.getY(k) * 0.24); } nose.scale.set(metro ? 1.2 : 4.5, h / 2, w / 2); nose.rotation.y = i === 0 ? Math.PI / 2 : -Math.PI / 2; nose.position.set((i === 0 ? 1 : -1) * (len / 2 - 0.3), h / 2 + 0.5, 0); m.add(nose); }
       scene.add(m); cars.push(m);
     }
     tr.cum = cumLen(tr.p); tr.L = tr.cum[tr.cum.length - 1];

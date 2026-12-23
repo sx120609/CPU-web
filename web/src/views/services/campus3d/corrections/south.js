@@ -268,9 +268,11 @@ export default {
     { at: 'lawn', p: STADIUM_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: SCRUB, fill: '#5d7845', tex: 'grass' }, { at: 'lawn', p: GROVE, fill: '#55713f', tex: 'grass' },
     { draw: paintField },
     { at: 'lawn', draw: paintMeadow },
+    ...[[-24.6, -13.7], [11.9, 22.6]].map(([a0, a1]) => ({ p: [gateAt(a0, -3), gateAt(a1, -3), gateAt(a1, 8.4), gateAt(a0, 8.4)], fill: '#6d7276', hard: true })), // the carriageways widen up to the pavement
+    { at: 'road', p: [gateAt(-33, 8.7), gateAt(32, 8.7), gateAt(32, 21), gateAt(-33, 21)], hard: true, draw() {} }, // one surface up to 龙眠大道, no kerbs across it
     { draw: (g, P) => paintGate(g, P, { a0: -33, a1: 32 }) },
     { draw(g, P) { P.traceLine(g, STRIPED); g.strokeStyle = '#b9b7ad'; g.lineWidth = 5.3; g.stroke(); for (const [a, b, fill] of STRIPES) { P.traceLine(g, P.offsetLine(STRIPED, (a + b) / 2)); g.strokeStyle = fill; g.lineWidth = b - a; g.stroke(); } } },
-    ...ROUND_BEDS.map(([x, z, r]) => ({ p: disc(x, z, r), fill: '#5d6a3f', tex: 'grass', edge: ['#b9b6ac', 0.7] })), { p: disc(...ISLAND, 8.8), fill: '#7d9a58', tex: 'grass' },
+    ...ROUND_BEDS.map(([x, z, r]) => ({ p: disc(x, z, r), fill: '#5d6a3f', tex: 'grass', edge: ['#b9b6ac', 0.7] })), { p: disc(...ISLAND, 8.8), fill: '#7d9a58', tex: 'grass', hard: true },
     { at: 'road', p: avenueEnd(), fill: '#c5c0b6', tex: 'pave' },
     { at: 'lawn', p: SOUTH_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: VERGE, fill: '#4f6a3e', tex: 'grass' },
     { at: 'lawn', p: WEST_MARSH, fill: '#7f9a63', tex: 'grass' }, { at: 'lawn', p: EAST_MARSH, fill: '#6b5a45' },

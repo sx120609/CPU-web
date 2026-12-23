@@ -16,7 +16,7 @@ export function raiseStation(K, b) {
   // ---- the raised hall: white cladding along both sides over a coffered concrete floor on haunched columns ----
   const clad = panels(K, 'south:metro', { colour: '#e4e9eb', joint: '#9ea8ae', w: 3, h: 1.2, shade: 2, roughness: 0.42 });
   for (const s of [-1, 1]) {
-    K.buf(clad).quadO([...P(-LB / 2, s * V, B0), 0, 0], [...P(LB / 2, s * V, B0), LB / 4, 0], [...P(LB / 2, s * V, B1), LB / 4, (B1 - B0) / 4], [...P(-LB / 2, s * V, B1), 0, (B1 - B0) / 4], side(s));
+    K.buf(clad).quadO([...P(-LB / 2, s * V, B0), 0, 0], [...P(LB / 2, s * V, B0), LB / 4, 0], [...P(LB / 2, s * V, B1), LB / 4, (B1 - B0) / 4], [...P(-LB / 2, s * V, B1), 0, (B1 - B0) / 4], ...side(s));
     K.recWall(...at(-LB / 2, s * V), ...at(LB / 2, s * V), B0, B1);
     t.quad(WHITE, P(-LB / 2, s * V, B1), P(LB / 2, s * V, B1), P(LB / 2, s * (V - 0.5), B1), P(-LB / 2, s * (V - 0.5), B1), [0, 1, 0]);
   }
@@ -142,7 +142,7 @@ export function dressMetro(K, rails, station) {
   }
   // the line in steps, with the stretch inside the station cut out
   const runs = [[]]; for (let s = 0; s <= len; s += 12) { const q = K.sampleAt(pts, cum, Math.min(s, len)); if (near(q.x, q.z, 67)) { if (runs[runs.length - 1].length) runs.push([]); continue; } runs[runs.length - 1].push([q.x, q.z]); }
-  for (const o of [-2.1, 2.1]) bed(K, K.offsetLine(pts, o), DECK + 0.03);
+  for (const run of runs) if (run.length > 1) { t.on('#6f655e', (k) => ribbon(K, k, K.offsetLine(run, -4.96), K.offsetLine(run, 4.96), DECK + 0.04, DECK + 0.04, 4, [0, 1, 0])); for (const o of [-2.1, 2.1]) bed(K, K.offsetLine(run, o), DECK + 0.08); }
   for (const run of runs) if (run.length > 1) for (const s of [-1, 1]) {
     const off = (d) => K.offsetLine(run, s * d), out = off(5.3), inn = off(4.95), mid = off(5.12), paint = (col, a, b, ya, yb, n) => t.on(col, (k) => ribbon(K, k, a, b, ya, yb, 4, n));
     paint('#d9d2cc', out, out, DECK - 1.75, DECK + 1, { s: -s }); paint('#c6c0ba', inn, inn, DECK, DECK + 1, { s }); paint('#e2dcd6', out, inn, DECK + 1, DECK + 1, [0, 1, 0]);
