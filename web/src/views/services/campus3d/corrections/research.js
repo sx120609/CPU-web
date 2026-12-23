@@ -96,6 +96,7 @@ function buildCourt(K) {
   glassFront(K, (u, v) => [cx - u, wall + 0.6 - v], { w: W, y0: 0.45, h: 3.15, head: 4.05, bays: 9, doors: [[0, 2]], sash: 2.25 });
   for (let k = 2; k >= 0; k--) { const x0 = cx - W / 2 - 1.8, x1 = cx + W / 2 + 1.6 - k * 0.36, z0 = wall - 3 + k * 0.36, z1 = k === 2 ? wall + 0.55 : wall, p = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]; K.addPrism('stoneWarm', p, k * 0.15, (k + 1) * 0.15, 'stoneWarm'); K.walk(p, (k + 1) * 0.15); }
   ramp(K, [cx - W / 2 - 1.8, wall - 1], [cx - W / 2 - 7.6, wall - 1], 1.4, 0.45);
+  K.light([cx - 4, wall - 1.6], [cx + 4, wall - 1.6], { r: 5, k: 0.7 });
   // a flat pane of glass on dark brackets, right under the first strip of windows
   gl.slab('#9fb4bd', K.rectPoly(cx, wall - 0.85, 15.6, 1.6, 0), 5.06, 5.1); for (let k = 0; k < 10; k++) { const x = cx - 7.4 + k * 14.8 / 9; t.beam(DARK, [x, 5, wall], [x, 5, wall - 1.5], 0.09); if (!K.low) t.beam(DARK, [x, 4.7, wall], [x, 4.98, wall - 0.75], 0.07); } for (const z of [wall - 0.7, wall - 1.5]) t.beam('#8d979c', [cx - 7.7, 5.03, z], [cx + 7.7, 5.03, z], 0.05);
   // pale louvres in the blank top band over the entrance
@@ -147,6 +148,7 @@ function buildClinical(K, b) {
   clad(bow(1.6, 0.1, 2.2, PI * 1.12, 0, K.low ? 6 : 16), 0, 4.1); clad([on(11.35, -0.02), on(11.35, 1.3), on(12.6, 1.3), on(12.6, -0.02)], 0, 4.1);
   glassFront(K, (u, v) => on(7.6 + u, v - 0.55), { w: 7.4, y0: 0.45, h: 3.3, head: 4.05, bays: 4, doors: [[0, 3]], sash: 2.35 });
   for (let k = 2; k >= 0; k--) { const e = k * 0.36, r = [on(3.4, k === 2 ? -0.5 : 0), ...bow(4.4 + 0.2, 1.4, 1.7 - e, PI, PI / 2, 5), on(13, 3.1 - e), on(13, k === 2 ? -0.5 : 0)]; K.addPrism('stoneWarm', r, k * 0.15, (k + 1) * 0.15, 'stoneWarm'); K.walk(r, (k + 1) * 0.15); }
+  K.light(on(4.6, 1.4), on(10.6, 1.4), { r: 5, k: 0.7 });
   ramp(K, on(13, 1.2), on(18.6, 1.2), 1.5, 0.45, true);
   // roof: penthouse at the east end, a row of steel stacks along the north edge
   K.addBox(WHITE, -305, roof, -381, 9, 8, 7, 0, 'roof:light'); for (let k = 0; k < 8; k++) { const x = -366 + k * 7.2; K.addCyl('trim:grey', x, roof, -385, 0.42, 6.2, K.low ? 7 : 12); K.addCyl('trim:grey', x, roof + 6.4, -385, 0.62, 0.35, K.low ? 7 : 12); }

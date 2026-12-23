@@ -31,7 +31,7 @@ export const RESEARCH_CENTERS = Object.freeze({
     groundOffsetPixels: [45,12],
     roofGroundChecks: [[[1101,588],[1146,600]],[[1033,776],[1078,788]]],
     courtyardPixels: [[827,591],[1001,592],[968,691],[827,691]],
-    wall: { sill: 1.5, head: 0.1, recess: 0.55, slit: 0.45, blade: 0.06, crown: false, bw: 1.3, transom: 0.54, mull: '#2b3138', glass: ['#7b9bc0', '#8fb1d6'], pale: '#b3d3dc', ground: 'bays',
+    wall: { sill: 1.5, head: 0.1, recess: 0.55, slit: 0.45, blade: 0.06, crown: false, bw: 1.3, transom: 0.54, mull: '#2b3138', glass: ['#5d7993', '#7795b3'], pale: '#9dbfc6', ground: 'bays',
       bays: { unit: 8.4, pier: 1.55, n: 4, w: 1.25, gap: 0.35, sill: 1.25, h: 2.5, head: 4.05, depth: 0.45 }, doors: [{ at: [-209, -434.7], w: 12, depth: 0.6 }] },
   },
   animal: {
