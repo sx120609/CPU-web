@@ -72,7 +72,7 @@ function raiseCourt(K, q, { pt, U, V, V2, letter, wide, tower }) {
   q.area = parts.reduce((sum, p) => sum + Math.abs(K.pArea(p)), 0); q.h = 23;
   if (!letter) return;
 
-  lakeEnd(K, letter, pt, V2, box);
+  lakeEnd(K, letter, pt, V2, box); q.signed = true; // its gable carries the letter and no name
 
   // ---- river side ----
   const top = H + BAND + 0.1, cap = 5.4, half = 3.25;
@@ -91,7 +91,13 @@ function raiseCourt(K, q, { pt, U, V, V2, letter, wide, tower }) {
   box(brick, U, U + 3.2, w0, w1, 15.6, 1.3); addCap('trim:white', [pt(U, w0), pt(U + 3.2, w0), pt(U + 3.2, w1), pt(U, w1)], 15.6, true);
   box('trim:white', U, U + 3.6, w0, w1, H + 0.3, 0.35, 'trim:white'); addCap('trim:white', [pt(U, w0), pt(U + 3.6, w0), pt(U + 3.6, w1), pt(U, w1)], H + 0.3, true);
   for (let k = 0; k <= 4; k++) box('trim:white', U + 2.6, U + 2.95, w0 + 0.3 + (w1 - w0 - 0.95) * k / 4, w0 + 0.65 + (w1 - w0 - 0.95) * k / 4, 16.9, 3.4);
-  { const [x, z] = pt(U + 8.6, w0 + 2.4); addSign(letter, x, 4.6, z, ux, uz, 2.6, { color: '#f2f1ec', family: '"Noto Sans SC", sans-serif', weight: 800, metal: 0.05 }); }
+  { // the letter lies on the face that leans out: on the upper of its two triangles, for the face is twisted
+    const m = addSign(letter, 0, 0, 0, ux, uz, 2.6, { color: '#f2f1ec', family: '"Noto Sans SC", sans-serif', weight: 800, metal: 0.05 });
+    if (m) {
+      const V = m.position.constructor, at = (c, y) => { const [x, z] = pt(...c); return new V(x, y, z); }, foot = at(near[1], 0), head = at(far[1], lean), rise = head.clone().sub(foot), side = at(far[2], lean).sub(head), out = side.clone().cross(rise).normalize(); if (out.x * ux + out.z * uz < 0) out.negate();
+      m.position.copy(foot).addScaledVector(side, 0.2).addScaledVector(rise, 0.42).addScaledVector(out, 0.08); m.up.copy(rise.addScaledVector(side, -rise.dot(side) / side.lengthSq()).normalize()); m.lookAt(m.position.clone().add(out));
+    }
+  }
   q.h = top + cap + 0.4;
 }
 

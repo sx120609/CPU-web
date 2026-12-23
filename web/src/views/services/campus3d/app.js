@@ -1969,7 +1969,7 @@ function buildGeneric(b, idx) {
   }
   if (/^dorm/.test(c.st)) {
     const e = edgeFacing(b.p, b.c[0] + 30, b.c[1] + 30, 12);
-    if (e) for (let t = 0.25; t < 0.8; t += 0.5) addBox('trim:white', e.a[0] + (e.b[0] - e.a[0]) * t + e.nx * 1.2, 2.9, e.a[1] + (e.b[1] - e.a[1]) * t + e.nz * 1.2, 4, 2.4, 0.25, Math.atan2(e.dz, e.dx), 'trim:white');
+    if (e && !b.doors) for (let t = 0.25; t < 0.8; t += 0.5) addBox('trim:white', e.a[0] + (e.b[0] - e.a[0]) * t + e.nx * 1.2, 2.9, e.a[1] + (e.b[1] - e.a[1]) * t + e.nz * 1.2, 4, 2.4, 0.25, Math.atan2(e.dz, e.dx), 'trim:white');
     dormDetails(b, h);
   }
   if (hasEntrance(b, h)) addEntrance(b);
@@ -3215,7 +3215,7 @@ function leafMaterial(tex) {
       .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  // a card seen from its edge is a long blade: it thins out leaf by leaf as it turns away\n  float facing = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition)));\n  diffuseColor.a = clamp((diffuseColor.a - mix(1.6, 0.4, smoothstep(0.1, 0.36, facing))) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);\n#ifdef USE_INSTANCING\nif (vHide > 0.001 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vHide) discard;\n#endif')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uLeafAmb;')
-      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.65 ) / 1.65 ) * directLight.color * BRDF_Lambert( material.diffuseColor );').replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', 'reflectedLight.directSpecular += min(irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ), vec3(2.0));'))
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.65 ) / 1.65 ) * directLight.color * BRDF_Lambert( material.diffuseColor );').replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', 'reflectedLight.directSpecular += min(irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ), vec3(0.08));'))
       .replace('#include <common>', '#include <common>\nuniform float uLeafAmb;\n#ifdef USE_INSTANCING\nvarying float vHide;\n#endif');
     sh.uniforms.uLeafAmb = LEAF_AMB;
   };
@@ -4737,14 +4737,21 @@ function buildGround() {
           vec2 st = vMapUv * mts - 0.5, f = fract(st), f2 = f * f, f3 = f2 * f, w3 = f3 / 6.0, w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, g1 = 1.0 - w0 - w1, g0 = w0 + w1;
           vec2 p0 = (st - f - 0.5 + w1 / g0) * mpx, p1 = (st - f + 1.5 + w3 / g1) * mpx; // a cubic B-spline in four reads: no steps along slanting edges
           vec3 a = textureLod(map, p0, 0.0).rgb, b = textureLod(map, vec2(p1.x, p0.y), 0.0).rgb, c = textureLod(map, vec2(p0.x, p1.y), 0.0).rgb, d = textureLod(map, p1, 0.0).rgb;
-          vec3 mean = g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d), gx = g0.y * (b - a) + g1.y * (d - c), gy = g0.x * (c - a) + g1.x * (d - b), ax = dot(gx, gx) > dot(gy, gy) ? gx : gy;
-          vec2 dir = vec2(dot(gx, ax), dot(gy, ax)); float len = length(dir), near2 = 1.0 - smoothstep(0.35, 0.6, foot); dir *= 1.7 / max(len, 1e-6);
-          vec3 lo = textureLod(map, vMapUv - dir * mpx, 0.0).rgb, span = textureLod(map, vMapUv + dir * mpx, 0.0).rgb - lo; float s2 = dot(span, span), s1 = sqrt(max(s2, 1e-6));
-          float t = dot(mean - lo, span) / max(s2, 1e-6), soft = clamp(foot * 0.6, 0.05, 0.5), thin = length(mean - lo - span * t) / s1; // a strip narrower than the look stays as it is
-          t += (texture2D(uNear, vWP.xz * 0.45).r - 0.5) * 0.1;
-          float edge = smoothstep(0.0012, 0.008, s2) * (1.0 - smoothstep(0.06, 0.22, thin)) * smoothstep(0.2, 0.45, length(vec2(length(gx), length(gy))) / s1);
-          busy = smoothstep(0.0012, 0.008, s2) * near2;
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(mean, lo + span * smoothstep(0.5 - soft, 0.5 + soft, t), edge), near2);
+          vec3 mean = g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d), gx = g0.y * (b - a) + g1.y * (d - c), gy = g0.x * (c - a) + g1.x * (d - b);
+          float near2 = 1.0 - smoothstep(0.35, 0.6, foot);
+          if (dot(gx, gx) + dot(gy, gy) > 0.00002) {
+            // The two colours are the two ends of what lies around, not what lies along the slope of the blend: that slope turns
+            // from texel to texel and drew teeth along every kerb.
+            vec3 q[8]; float far2 = 0.0; vec3 ax = vec3(0.0);
+            for (int i = 0; i < 8; i++) { float an = float(i) * 0.7853982; q[i] = textureLod(map, vMapUv + vec2(cos(an), sin(an)) * 1.9 * mpx, 0.0).rgb; vec3 e = q[i] - mean; float l = dot(e, e); if (l > far2) { far2 = l; ax = e; } }
+            vec3 lo = mean, hi = mean; float pl = dot(mean, ax), ph = pl;
+            for (int i = 0; i < 8; i++) { float l = dot(q[i], ax); if (l < pl) { pl = l; lo = q[i]; } if (l > ph) { ph = l; hi = q[i]; } }
+            vec3 span = hi - lo; float s2 = dot(span, span), s1 = sqrt(max(s2, 1e-6)), t = dot(mean - lo, span) / max(s2, 1e-6), soft = clamp(foot * 0.6, 0.12, 0.5), thin = length(mean - lo - span * t) / s1; // a third colour between two stays as it is
+            float edge = smoothstep(0.0012, 0.008, s2) * (1.0 - smoothstep(0.06, 0.22, thin));
+            busy = smoothstep(0.0012, 0.008, s2) * near2;
+            mean = mix(mean, lo + span * smoothstep(0.5 - soft, 0.5 + soft, t), edge);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, mean, near2);
         }
         vec3 flatc = diffuseColor.rgb; float turf = clamp((flatc.g - max(flatc.r, flatc.b)) * 9.0, 0.0, 1.0);
         float det = texture2D(uDetail, vWP.xz * 0.23).r * 0.55 + texture2D(uDetail, vWP.xz * 0.047).r * 0.45, broad = texture2D(uDetail, vWP.xz * 0.0031).r;

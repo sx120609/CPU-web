@@ -14,8 +14,8 @@ export function wendeData(T) {
 }
 function raiseWende(K, b) {
   const h = b.cls.fl * b.cls.fh;
-  K.block(b, { p: WING, h: WENDE_WING_STOREYS * b.cls.fh, cls: { fl: WENDE_WING_STOREYS } });
-  K.block(b, { p: SLAB, h });
+  K.block(b, { p: WING, doors: true, h: WENDE_WING_STOREYS * b.cls.fh, cls: { fl: WENDE_WING_STOREYS } });
+  K.block(b, { p: SLAB, doors: true, h });
   // Doors: the main one in the south front, one from the slab into the court. Their places are estimates.
   for (const [p, q, t, main] of [[SLAB[4], SLAB[5], 0.5, true], [SLAB[3], SLAB[2], 0.42, false]]) {
     const F = frame(K, K.lerp(p[0], q[0], t), K.lerp(p[1], q[1], t), Math.atan2(p[1] - q[1], p[0] - q[0]) + (main ? 0 : Math.PI)), w = main ? 2.1 : 1.1, H = 2.75, step = main ? 1.6 : 0.8;
