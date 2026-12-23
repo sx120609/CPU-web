@@ -13,7 +13,7 @@ const OUTLINES = {
   553656878: { p: [[44.5, -205.5], [118, -191], [131.5, -189], [128, -169.5], [41.5, -184.5]], roof: 'roof:light' }, // 药学科学楼
   553656879: { p: [[35.4, -164], [93, -141], [104, -136], [96.6, -118], [27.9, -147]], roof: 'roof:light' }, // 中药科学楼
   553656880: { p: [[16.2, -125], [63, -94.5], [71.3, -90], [62.6, -74.5], [5.5, -111]], roof: 'roof:light' }, // 生命科学楼
-  [TRAINING]: { p: [[77.5, -333], [217, -333], [217, -314], [205, -314], [204, -316.5], [177, -316.5], [177, -311.5], [77.5, -311.5]], roof: 'roof:dark' }, // 实训楼
+  [TRAINING]: { p: [[78.6, -333], [217, -333], [217, -314], [205, -314], [204, -316.5], [177, -316.5], [177, -311.5], [78.6, -311.5]], roof: 'roof:dark' }, // 实训楼
   [STORE]: { roof: 'roof:dark' }, 553656883: { roof: 'roof:dark' }, // 库房, 安评中心
   553656881: { p: box(-351, -319, -341.5, -328) }, // 同位素楼
 };
@@ -61,7 +61,7 @@ export const labs = {
     T.building(RD, { p: [[36, -256.5], [147, -256.5], [147, -251], [187, -251], [187, -211], [141, -211], [141, -237], [36, -237]], parts: RD_PARTS.map(([p]) => p), raise: raiseResearch });
     T.building(ECONOMICS, { p: [[-442, -79], [-351, -79], [-351, -69], [-353, -69], [-353, -60.5], [-361, -60.5], ...EC_HALL.slice(1, -1).reverse(), [-424, -60.5], [-441, -60.5], [-441, -69], [-442, -69]], parts: [EC_SLAB, EC_FRONT, EC_HALL], raise: raiseEconomics });
     T.building('科研区临时设施（2025影像）', null);
-    for (const [p, roof, h] of [[box(55, 67, -339, -331), 'roof:terrace', 3], [box(67, 76, -338, -321), 'roof:metalBlue', 3], [box(-312, -296, -418, -411), 'roof:terrace', 2.8], [box(-286, -266, -418, -407), 'roof:mid', 2.8]]) T.addBuilding({ name: '', p, st: 'shed', fl: 1, h, roof, cat: 'transit', nolabel: 1 });
+    for (const [p, roof, h] of [[box(55, 67, -339, -331), 'roof:terrace', 3], [box(67, 74.2, -338, -321), 'roof:metalBlue', 3], [box(-312, -296, -418, -411), 'roof:terrace', 2.8], [box(-286, -266, -418, -407), 'roof:mid', 2.8]]) T.addBuilding({ name: '', p, st: 'shed', fl: 1, h, roof, cat: 'transit', nolabel: 1 });
 
     for (const i of [75, 76, 151, 153]) lane(i, { col: YARD, bare: true }); // part of the yard
     // Access road along the chemistry building and on to the safety centre.

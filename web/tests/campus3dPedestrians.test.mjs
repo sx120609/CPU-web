@@ -4,19 +4,22 @@ import * as THREE from 'three';
 import { sceneContext } from './helpers/campus3dScene.mjs';
 
 const world=sceneContext();
-world.run('buildBuildings();buildBridges();collisionGrids();BLD.forEach((b,i)=>BGRID.add(i,b.bb));buildPeople();');
+world.run('buildBuildings();buildBridges();buildCorrections();collisionGrids();BLD.forEach((b,i)=>BGRID.add(i,b.bb));buildPeople();');
 const m=world.run('({PEOPLE,D,BLD,BRIDGES,pip,groundAt,inWater,onBridge,cumLen,sampleAt,offsetLine,roadW,walkResolve,pedestrianSegmentClear})');
 world.ctx.camera=new THREE.PerspectiveCamera();world.ctx.mode='orbit';
 world.run('lifeView=()=>{};lifeSeen=()=>true;vehicleThreat=()=>null;');
 
-test('the former source route reproduces a collision in the actual generated walls',()=>{
-  let hits=0;
-  const c=m.cumLen(m.D.pa[24].p),L=c[c.length-1];
-  for(let s=0;s<L;s+=.5){const q=m.sampleAt(m.D.pa[24].p,c,s);for(const lat of [-.7,0,.7]){
-    const x=q.x-q.dz*lat,z=q.z+q.dx*lat,[xx,zz]=m.walkResolve(x,z,m.groundAt(x,z),.3);
-    if(Math.hypot(xx-x,zz-z)>.01)hits++;
-  }}
-  assert.ok(hits>100,'source path crosses drawn geometry, not just a footprint projection');
+test('the mapped path north of 实训楼 clears its measured outline, and the walls behind it still stop walkers',()=>{
+  const hits=shift=>{
+    let n=0;const line=m.D.pa[24].p.map(([x,z])=>[x,z+shift]),c=m.cumLen(line),L=c[c.length-1];
+    for(let s=0;s<L;s+=.5){const q=m.sampleAt(line,c,s);for(const lat of [-.7,0,.7]){
+      const x=q.x-q.dz*lat,z=q.z+q.dx*lat,[xx,zz]=m.walkResolve(x,z,m.groundAt(x,z),.3);
+      if(Math.hypot(xx-x,zz-z)>.01)n++;
+    }}
+    return n;
+  };
+  assert.ok(hits(0)<20,'the outline used to stand on this path');
+  assert.ok(hits(10.6)>100,'a line along the north wall crosses drawn geometry, not just a footprint projection');
 });
 
 test('all prepared route lanes clear the independent walking resolver, water and construction parcel',()=>{
