@@ -189,7 +189,7 @@ export default {
   data(T) {
     MAP = T.D;
     // West edge. South of the measured reach the old east bank stays and only the far bank comes in, back to full width by 龙眠大道.
-    const old = T.D.w[12].o[0], east = T.offsetLine(RIVER, -7.25), west = T.offsetLine(RIVER, 7.25), at = (p) => old.findIndex((q) => q[0] === p[0] && q[1] === p[1]);
+    const old = T.D.w.find((q) => q.ix === 12).o[0], east = T.offsetLine(RIVER, -7.25), west = T.offsetLine(RIVER, 7.25), at = (p) => old.findIndex((q) => q[0] === p[0] && q[1] === p[1]);
     const a = at([-575.9, 64.4]), b = at([-270.7, -928.4]), c = at([-430.4, -536.7]), d = at([-687.8, 308.6]);
     if (east[0][0] < west[0][0] || a < 0 || !(a < b && b < c && c < d)) throw new Error('south: the river outline has changed');
     T.water(12, { o: [[...old.slice(0, a + 1), ...[...east].reverse(), ...old.slice(b + 1, c), ...west, [-591.5, 64.4], [-664, 293], ...old.slice(d + 1)]] });

@@ -15,7 +15,7 @@ const flat = '#c9c6bd';
 
 export const lake = {
   data(T) {
-    const w = T.D.w[1], ring = w.o[0], at = (x, z) => ring.findIndex((q) => q[0] === x && q[1] === z);
+    const w = T.D.w.find((q) => q.ix === 1), ring = w.o[0], at = (x, z) => ring.findIndex((q) => q[0] === x && q[1] === z);
     const west = at(-361.9, 54.8), south = at(-368.7, 102.9), a = at(-315.1, 159.7), b = at(-249.6, 147);
     T.water(1, {
       o: [[...ring.slice(0, west + 1), [-357.5, 58.5], [-357.5, 76], [-359.5, 88], [-363, 99], ...ring.slice(south, a + 1), ...BAY, ...ring.slice(b)]],
