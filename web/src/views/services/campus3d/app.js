@@ -3761,8 +3761,8 @@ function updateChunks() {
     c.visible = (!c.userData.life || LIFE_ON) && _cv.distanceTo(cp) - bs.radius < c.userData.maxD * far;
   }
   // lettering a pixel or two high at most is not drawn
-  const px = 1.4 * 2 * Math.tan(camera.fov * Math.PI / 360) / (stage.clientHeight * viewPR);
-  for (const m of SIGNS.children) m.visible = m.position.distanceTo(cp) * px < m.geometry.parameters.height;
+  const px = 1.4 * 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height; // not clientHeight, which forces a layout
+  for (const m of SIGNS.children) m.visible = m.position.distanceToSquared(cp) * px * px < m.geometry.parameters.height ** 2;
 }
 let PEOPLE = null;
 function pedestrianCandidates() {
