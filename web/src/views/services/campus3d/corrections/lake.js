@@ -62,7 +62,8 @@ export const lake = {
     rail([[-344.6, -33.8], [-347.3, -33.8], [-347.3, -17.7], [-337.2, -17.7], [-337.2, -33.8], [-338.9, -33.8]]);
     const [z0, z1] = [-46, -34], n = 13, up = (z) => y * K.clamp((z - z0) / (z1 - z0), 0, 1), stairs = [[-344.5, z0], [-339, z0], [-339, z1], [-344.5, z1]];
     for (let k = 0; k < n; k++) K.addBox('stoneWarm', -341.75, 0, z0 + (k + 0.5) * (z1 - z0) / n, 5.5, (z1 - z0) / n, y * (k + 1) / (n + 1), 0, 'deck');
-    K.STEP_SURF.push((x, z) => K.pip(x, z, stairs) ? Math.max(0.01, up(z)) : 0); for (const x of [-344.4, -339.1]) rail([[x, z0 + 0.3], [x, z1]], (_, z) => up(z));
+    K.walk(stairs, (x, z) => Math.max(0.01, up(z))); // a deck, not steps on the ground: its upper half stands over the lake
+    for (const x of [-344.4, -339.1]) rail([[x, z0 + 0.3], [x, z1]], (_, z) => up(z));
     const stones = K.rnd('deck stones'); for (let k = 0; k < 9; k++) K.addCyl('granite', -335.4 + stones() * 1.6, -0.3, -33 + k * 1.7, 0.5 + stones() * 0.5, 0.7 + stones() * 0.6, 7, 0.3);
     // Timber walks with a heavy rail on both sides (s47)
     timberDeck(K, BAY_WALK, 1.8, 0.5, { bay: 1.5, cross: false }); timberDeck(K, PIER, 2, 0.5, { bay: 1.5, cross: false });
