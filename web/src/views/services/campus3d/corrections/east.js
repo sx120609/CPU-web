@@ -55,7 +55,7 @@ const LOOP = [[361, 117], [371, 118], [388, 122.5], [411, 128], [423, 132], [429
 const POOL_BAYS = [[433, 150], [440, 150], [427, 212], [420, 212]];
 const NETTED = [[374, 112], [392, 110], [443, 114.5], [443, 135], [432, 133], [410, 127], [385, 121]];
 const WHITE_HOUSE = [[394, 95], [439, 95], [439, 107], [435, 107], [435, 113], [394, 113]];
-const YIREN_EAST = [[115.9, 6.3], [148.1, 24.4], [261.4, 67], [371.7, 84], [398, 87], [439.8, 90.5], [463, 93.5], [486, 96]];
+const YIREN_EAST = [[115.9, 6.3], [148.1, 24.4], [261.4, 67], [371.7, 84], [398, 87], [439.8, 90.5], [463, 93.5], [480, 95.4]];
 // Fence between the south field and the east gate. Its line south of z 235 is only probable: it runs 5 m further out than
 // the image suggests and joins the old one at z 418, clear of the low pass of the (fictional) roller coaster.
 const EAST_FENCE = [[384.7, 452.4], [393.5, 418], [398, 370], [406, 345], [412, 320], [417, 290], [423, 260], [429, 235], [431, 200], [438, 165], [442, 140], [444, 120], [443, 100], [460, 102], [470, 84.5], [487, 83.5], [500.6, 50.2], [511.4, 16], [512, 9.5], [512, 1], [519, -9]];
@@ -202,6 +202,7 @@ export default {
     { p: [[372, 88], [440, 95], [440, 97], [390, 95], [390, 108], [374, 111], [362, 114], [360, 92]], fill: '#c4c1b8', hard: true },
     { p: [[352, 206], [367, 131], [426, 139.6], [424, 150], [411, 219], [398, 219]], fill: '#c7c5bd', tex: 'pave', hard: true },
     { p: [[369, 136], [422.5, 144], [424, 133], [370.5, 121.5], [365, 124], [343.5, 205], [355.5, 207.5]], hard: true, draw: poolPaint },
+    { at: 'road', p: [[466, 87.9], [490, 90.4], [487.5, 102.4], [464.8, 99.8]], fill: '#c4c1b8', hard: true }, // 以仁路 meets the avenue with a straight edge
     { at: 'road', draw(g, P) { g.fillStyle = '#a9afa6'; g.beginPath(); P.tracePoly(g, POOL_BAYS); g.fill(); bays(g, [440, 150], [427, 212], 6); } },
 
     { at: 'road', p: C2_YARD, fill: '#66504d', hard: true, feet: true }, { p: C1_APRON, fill: '#b5b0a6', tex: 'pave', hard: true },
