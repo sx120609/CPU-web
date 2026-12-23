@@ -1780,6 +1780,29 @@
     ],
     "decision": "Retain ground geometry pending stronger evidence. Do not narrow the path, translate the building, infer an underpass from collision, or extrude a new height split from roof displacement alone."
   },
+  "southSatelliteCorrections": {
+    "source": "satellite measurement 2026-12",
+    "module": "web/src/views/services/campus3d/corrections/south.js",
+    "accuracy": "Outlines about 1.5 m. Heights, storeys, planting and off-campus facades are estimates.",
+    "imagery": "Kept offline; not part of this repository and not used as a texture.",
+    "replaces": [
+      "sportsGrounds: outlines of the track, courts and paved strips except the northern courts",
+      "stadiumStand: roof silhouette and body dimensions"
+    ],
+    "areas": {
+      "westBoulevard": "以仁路 brick carriageways, medians and roundabout; paving confirmed by site photos",
+      "mainGateAndSouthField": "Gate position, forecourt junction, 会议中心 outline, ponds, marsh and meadow",
+      "stadiumAndCourts": "Track, pitch, stand, tennis, basketball and volleyball courts; surface colours follow site photos where the image differs",
+      "gymAndSouthEastAvenue": "Two roof shells, forecourt, lawns, avenue, stand landing (height estimated) and south-east gate",
+      "westEdge": "River width, levee road, sheds; housing opposite is schematic",
+      "offCampusEast": "Ponds, fields, mall and tower positions; heights estimated",
+      "metro": "Station roof, bridge ends and stairs, depot deck, train sheds and yard; housing heights estimated"
+    },
+    "notModelled": [
+      "The blue-covered corner south of the basketball courts looks like a temporary cover and stays grass.",
+      "The levee is painted flat; its height was not measured."
+    ]
+  },
   "sportsGrounds": {
     "checkedOn": "2026-10-23",
     "status": "dated_reference_layout_partially_verified",

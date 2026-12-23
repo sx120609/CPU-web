@@ -501,14 +501,14 @@ const INFO = {
   [GRADUATE_PHASE_FIVE.name]: { d: GRADUATE_PHASE_FIVE.description, s: '施工通知附图与 OSM 步道交点配准。独立步道检查差约 2–4 米，北侧道路检查差约 13 米；围挡位置改用卫星影像测量（2026-12，误差约 1.5 米）。通知资料核对：2026-10-23。', links: GRADUATE_PHASE_FIVE.sources },
   '图书馆': { d: '江宁校区的中心建筑，正对中心广场与镜湖。主楼地上 7 层，前部为两层白色柱廊裙房与宽阔台阶，立面为灰色石材配白色边框与横向带窗。江宁校区馆面积约 2.3 万平方米，二层设借阅室与学术报告厅。', s: '层数：OpenStreetMap；面积与楼层功能：百度百科“中国药科大学图书馆”；立面：公开照片' },
   '药学博物馆': { d: '紧邻图书馆西侧的三层展馆，一面深灰石墙竖向镌刻馆名，主体为玻璃幕墙与悬挑灰色框架。馆内陈列药材标本、制药器具与药学史料。', s: '层数：OpenStreetMap；外观：百度百科配图' },
-  '行政楼': { d: '位于正门内西侧，镜湖西岸。深炭灰墙板、端墙和檐口配蓝色窗带，南侧连接大礼堂与学术报告厅。', s: '位置：OpenStreetMap；外观：校园航拍与公开实景照片' },
-  '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。中部高起的方形浅色体量是大礼堂观众厅；西南两层楼沿一道大弧线展开，底层退进为玻璃，上方挑出白色檐口；东侧朝广场是一排锯齿形玻璃门厅，东南角伸出三角形入口雨棚。体量与位置按卫星影像建模。', s: '位置：OpenStreetMap；外观：校园全景照片' },
+  '行政楼': { d: '位于正门内西侧，镜湖西岸。深炭灰墙板、端墙和檐口配蓝色窗带，南侧连接大礼堂与学术报告厅。', s: '位置：OpenStreetMap；屋面轮廓：卫星影像量测（2026-12）；外观：校园航拍与公开实景照片' },
+  '会议中心': { d: '行政楼南侧，经北面的玻璃中庭与行政楼相连。中部高起的方形浅色体量是大礼堂观众厅；西南两层楼沿一道大弧线展开，底层退进为玻璃，上方挑出白色檐口；东侧朝广场是一排锯齿形玻璃门厅，东南角伸出三角形入口雨棚。体量与位置按卫星影像建模。', s: '轮廓：卫星影像量测（2026-12），误差约 1.5 米；外观：校园全景照片；高度为估计' },
   '学院实验楼': { d: '位于校园西北角，东临明湖，北依药用植物园西区，因两翼平面呈“A”形，常被称作“双 A 楼”。由美国 HDR 公司方案设计、南京大学建筑设计研究院完成施工图；建筑面积约 36991 平方米，地上 5 层、地下 1 层。东侧科研办公室呈弧形面向明湖，白色水平遮阳带与玻璃幕墙层层叠退；中庭有螺旋原木雕塑与竖琴形天窗。二期大楼于 2021 年 2 月通过竣工验收。', s: '搜狐《匠心独具｜探秘中国药科大学江宁校区学院实验楼》；学校基建处“已建项目”；外观：学校官网航拍；平面、广场与水塘：卫星影像测量（2026-12，误差约 3 米），窗格、层高与屋顶设备为近似' },
   '文德苑': {d:'文德苑（G11）位于文思苑北侧。国际教育学院的公开资料使用“G11（文德苑）”这一楼名。2026年校方电梯采购资料列为7层7站、提升高度20米；提升高度是电梯行程。此处采用独立的OSM轮廓，建筑总高、屋面和立面仍为近似模型。',s:'名称与楼号：国际教育学院公开资料（2023-06-20）；轮廓：OSM way 553917100。研究生公寓四期与G11不是同一项目，四期交付照片不作为此楼外观依据。',links:[{title:'国际教育学院：G11（文德苑）',url:'https://gjc.cpu.edu.cn/79/59/c317a96601/page.htm'},{title:'OSM：文德苑独立轮廓',url:'https://www.openstreetmap.org/way/553917100'},{title:'学校2024建设检查：四期建设与G11修缮',url:'https://www.cpu.edu.cn/_t858/30/f7/c9617a209143/page.htm'},{title:'2026电梯采购资料（印刷第31页）',url:'https://cgzx.cpu.edu.cn/cms/contentwh/download.htm?attachmentid=2db5d59a73c94612be63edef668d4280'}],nameConfirmed:true},
   '一食堂': { d: '学生第一食堂，位于学生公寓区西侧。四层，深灰面砖墙面，窗间饰白色竖向条板。', s: '名称与位置：OpenStreetMap；外观参照二食堂实景照片' },
   '二食堂': { d: '学生第二食堂，四层，深灰面砖墙面配白色窗下板，转角立面有竖排“二食堂”字样；楼前常停满自行车。', s: '名称与位置：OpenStreetMap；外观：实景照片' },
-  '体育馆': { d: '校园南部的综合体育馆，银灰色金属拱形屋面，正立面为带菱形桁架的玻璃幕墙。', s: '位置：OpenStreetMap；外观：实景照片' },
-  '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：2025-04-06 影像；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
+  '体育馆': { d: '校园南部的综合体育馆，由东西两片拱形金属屋面拼成，西侧较高、偏灰，东侧较低、偏白，端面为带菱形桁架的玻璃幕墙。馆前是铺装广场和两片草坪。', s: '屋面轮廓与场地：卫星影像量测（2026-12）；外观：实景照片；高度为估计' },
+  '体育场': { d: '田径场内为足球场，蓝色跑道及南北半圆区环绕草坪。西侧看台外沿弯曲、两端收窄，白色顶棚分为连续拱形单元，中央为红色座席和主席台。六片网球场位于田径场北侧，东北侧还有排球场、篮球场与另一片足球场。', s: '位置：OpenStreetMap；地面及看台轮廓：卫星影像量测（2026-12）；看台外观：2025、2026 年学校活动照片。影像中可辨识15段顶棚；高度、座席排数、柱网及隐藏结构为近似重建，未完成现状测绘核验。' },
   '游泳馆': { d: '由原室外游泳池改扩建为室内恒温游泳馆，2026 年 7 月 1 日正式开馆。项目公告载明地上 2 层、地下 1 层，建筑高度 14.80 米。馆内的海鲸天悦运动健身中心于 2026 年 9 月 18 日开馆。外形参照基建后勤处项目配图，轮廓按卫星影像近似重建，屋面参照开馆后的航拍照片。', s: '学校新闻、基建后勤处项目公告、教育发展基金会；核对日期：2026-10-23。建筑高度为项目公告值，非竣工实测；模型占地不等于项目总建筑面积。', links: NATATORIUM.sources },
   '药用植物园温室': { d: '药用植物园东区的展示温室，园内栽培多种药用植物，是药大最有特色的校园景观之一。', s: '位置：OpenStreetMap；平面与屋顶分段：2026 年 12 月核对的卫星影像，高度为估算；简介：去哪儿网游记' },
   '实训楼': { d: '位于明湖东岸、药用植物园南侧，设有工学院实验室。校方2026年开放周通知列出了楼内的制药工程、生物医学工程和食品科学实验室。当前外形与层高为近似模型，楼体分区和具体入口仍待核对。', s: '用途：工学院2026-06-04通知。轮廓：OSM way 553656876，北侧步道：way 553656864，均为2021-08-06版本；2026-10-23重新查询核对。2025影像尚不能消除屋顶侧向偏移，不据此调整地面边界。', links:[{title:'工学院：2026年科研实验室开放周',url:'https://gxy.cpu.edu.cn/ad/57/c12276a240983/page.htm'},{title:'OSM：实训楼轮廓',url:'https://www.openstreetmap.org/way/553656876'},{title:'OSM：北侧步道',url:'https://www.openstreetmap.org/way/553656864'}], nameConfirmed:true },
@@ -1146,13 +1146,13 @@ function addSlopedPrism(key, poly, y0, hf, capKey) {
 const WSEG = [], WCAPS = [], WCYL = [];
 // Run a builder for its side effects on the random stream and the planting lists only: everything it adds is taken back.
 let DRY = false;
-function dryRun(fn) {
+function dryRun(fn, keep = false) {
   const lists = [WSEG, WCAPS, WCYL, PROPS, FLAGS, STEP_SURF, BRIDGES], sizes = lists.map((l) => l.length);
   const bufs = new Map(Object.entries(BUFS).map(([k, B]) => [k, [B.p.length, B.n.length, B.u.length, B.o.length]]));
   DRY = true;
   try { return fn(); } finally {
     DRY = false; lists.forEach((l, i) => { l.length = sizes[i]; });
-    for (const [k, B] of Object.entries(BUFS)) { const n = bufs.get(k); if (n) [B.p, B.n, B.u, B.o].forEach((l, i) => { l.length = n[i]; }); else delete BUFS[k]; }
+    for (const [k, B] of Object.entries(BUFS)) { const n = bufs.get(k); if (n) [B.p, B.n, B.u, B.o].forEach((l, i) => { l.length = n[i]; }); else if (keep) B.p.length = B.n.length = B.u.length = B.o.length = 0; else delete BUFS[k]; }
   }
 }
 let WGRID = null, CGRID = null;
@@ -1285,7 +1285,8 @@ const gateRect = (a0, a1, b0, b1) => [gateP(a0, b0), gateP(a1, b0), gateP(a1, b1
 const gateFore = () => [gateRect(GATE.a0, GATE.a1, 3.4, 34.5)];
 let GATE_FORE = gateFore();
 function paintGate(g, paveP) {
-  fillPoly(g, gateRect(GATE.a0, GATE.a1, 7.4, 34.5), '#56595c');
+  fillPoly(g, gateRect(GATE.a0, GATE.a1, 7.4, 21), '#7d8082'); fillPoly(g, gateRect(GATE.a0, GATE.a1, 21, 34.5), '#606467');
+  fillPoly(g, gateRect(GATE.a0, GATE.a1, 19.6, 21), '#b9b5ab');
   g.strokeStyle = 'rgba(238,238,232,.8)'; g.lineWidth = 0.15;
   for (let a = 1; a <= 32; a += 2.6) { traceLine(g, [gateP(a, 13.4), gateP(a, 18.8)]); g.stroke(); }
   traceLine(g, [gateP(1, 18.8), gateP(32.2, 18.8)]); g.stroke();
@@ -1486,45 +1487,52 @@ function paintSports(g) {
     if (q === TRACK_FIELD) {
       STADIUM = ob;
       const st = 84.39 / 2, r0 = 36.5, r1 = r0 + 8 * 1.22;
-      // The dated image shows a paved apron between the west stand and track.
-      g.fillStyle='#b48372';g.fillRect(-STADIUM_STAND.bodyHalfLength,r1+.5,STADIUM_STAND.bodyHalfLength*2,STADIUM_STAND.frontOffset-r1-.5);
       const track = (r) => { g.beginPath(); g.moveTo(-st, -r); g.lineTo(st, -r); g.arc(st, 0, r, -Math.PI / 2, Math.PI / 2); g.lineTo(-st, r); g.arc(-st, 0, r, Math.PI / 2, Math.PI * 1.5); g.closePath(); };
-      track(r1 + 1.5); g.fillStyle = '#3f6aa6'; g.fill();
-      track(r0); g.fillStyle = '#6486b8'; g.fill();
-      for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#5c9a43' : '#66a64b'; g.fillRect(-52.5 + i * 8.75, -34, 8.75, 68); }
+      // Synthetic surfaces: the home straight and its apron up to the stand are one deep blue field, the ends paler.
+      track(r1 + 0.7); g.fillStyle = '#7a9ccf'; g.fill();
+      track(r0); g.fillStyle = '#6a90c8'; g.fill();
+      g.fillStyle = '#4066ac'; g.fillRect(-67.5, 34.6, 135, STADIUM_STAND.frontOffset - 36);
+      g.fillStyle = '#4a72b6'; for (const sg of [-1, 1]) g.fillRect(sg > 0 ? 53.2 : -68.2, -34.6, 15, 69.2);
+      g.fillStyle = '#24386a'; g.fillRect(-L / 2 - 1, -W / 2 - 1, L + 2, W + 2);
+      for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#1f4f2d' : '#275a36'; g.fillRect(-L / 2 + i * L / 12, -W / 2, L / 12 + 0.05, W); }
       line(0.1); for (let k = 0; k <= 8; k++) { track(r0 + k * 1.22); g.stroke(); }
       line(0.14); g.strokeRect(-52.5, -34, 105, 68); g.beginPath(); g.moveTo(0, -34); g.lineTo(0, 34); g.stroke(); g.beginPath(); g.arc(0, 0, 9.15, 0, 7); g.stroke();
       for (const sgn of [-1, 1]) { g.strokeRect(sgn > 0 ? 52.5 - 16.5 : -52.5, -20.15, 16.5, 40.3); g.strokeRect(sgn > 0 ? 52.5 - 5.5 : -52.5, -9.16, 5.5, 18.32); }
       g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(st - 0.1, r0, 0.2, 8 * 1.22);
     } else if (q.s === 'tennis') {
-      g.fillStyle = '#6684ad'; g.fillRect(-L / 2, -W / 2, L, W);
+      g.fillStyle = '#88a4cd'; g.fillRect(-L / 2, -W / 2, L, W);
       const along = W < 30; const n = along ? Math.max(1, Math.round(L / 36)) : Math.max(1, Math.floor(L / 18.3));
       for (let i = 0; i < n; i++) {
         g.save();
         if (along) g.translate(-L / 2 + (i + 0.5) * L / n, 0); else { g.translate(-L / 2 + (i + 0.5) * L / n, 0); g.rotate(Math.PI / 2); }
-        g.fillStyle = '#3d68a8'; g.fillRect(-11.885, -5.485, 23.77, 10.97); line(0.08);
+        g.fillStyle = '#4668a9'; g.fillRect(-11.885, -5.485, 23.77, 10.97); line(0.08);
         g.strokeRect(-11.885, -5.485, 23.77, 10.97); g.strokeRect(-11.885, -4.115, 23.77, 8.23);
         g.beginPath(); g.moveTo(-6.4, 0); g.lineTo(6.4, 0); g.moveTo(-6.4, -4.115); g.lineTo(-6.4, 4.115); g.moveTo(6.4, -4.115); g.lineTo(6.4, 4.115); g.stroke();
         g.restore();
         COURTS.push({ type: 'tennis', ob, i, n, along });
       }
     } else if (q.s === 'volleyball') {
-      g.fillStyle='#b87762';g.fillRect(-L/2,-W/2,L,W);
-      g.fillStyle='#4c9b83';g.fillRect(-9,-4.5,18,9);line(.08);g.strokeRect(-9,-4.5,18,9);
+      g.fillStyle='#d3ab9a';g.fillRect(-L/2,-W/2,L,W);
+      g.fillStyle='#5a94a8';g.fillRect(-9,-4.5,18,9);line(.08);g.strokeRect(-9,-4.5,18,9);
       g.beginPath();for(const u of [-3,0,3]){g.moveTo(u,-4.5);g.lineTo(u,4.5);}g.stroke();
       COURTS.push({type:'volleyball',ob});
     } else if (q.s === 'basketball') {
-      g.fillStyle = '#a5503f'; g.fillRect(-L / 2, -W / 2, L, W);
+      // North campus, the ten courts north of the football pitch, and the seven faded ones south of it.
+      const [border, court, key] = ob.cz < 0 ? ['#a5503f', '#6b77a6', '#bf696d'] : ob.cz < 450 ? ['#d3ab9a', '#5fa19f', '#cf9484'] : ['#c79888', '#748f78', '#c98a80'];
+      g.fillStyle = border; g.fillRect(-L / 2, -W / 2, L, W);
       const cl = Math.min(28, L - 2), cw = Math.min(15, W - 2);
-      g.fillStyle = ob.cz<0?'#6b77a6':'#3f7d5d'; g.fillRect(-cl / 2, -cw / 2, cl, cw);
-      if(ob.cz<0){g.fillStyle='#bf696d';for(const sg of [-1,1])g.fillRect(sg>0?cl/2-5.8:-cl/2,-2.45,5.8,4.9);}
+      g.fillStyle = court; g.fillRect(-cl / 2, -cw / 2, cl, cw);
+      g.fillStyle = key; for (const sg of [-1, 1]) g.fillRect(sg > 0 ? cl / 2 - 5.8 : -cl / 2, -2.45, 5.8, 4.9);
+      if (ob.cz > 0) { g.fillStyle = '#d9d4c4'; g.beginPath(); g.arc(0, 0, 1.8, 0, 7); g.fill(); }
       line(0.08); g.strokeRect(-cl / 2, -cw / 2, cl, cw);
       g.beginPath(); g.moveTo(0, -cw / 2); g.lineTo(0, cw / 2); g.stroke(); g.beginPath(); g.arc(0, 0, 1.8, 0, 7); g.stroke();
       for (const sg of [-1, 1]) { g.beginPath(); g.arc(sg * (cl / 2 - 1.575), 0, 6.75, sg > 0 ? Math.PI * 0.6 : -Math.PI * 0.4, sg > 0 ? Math.PI * 1.4 : Math.PI * 0.4); g.stroke(); g.strokeRect(sg > 0 ? cl / 2 - 5.8 : -cl / 2, -2.45, 5.8, 4.9); }
       COURTS.push({ type: 'basketball', ob, cl });
     } else if (q.s === 'soccer') {
-      for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#5b9643' : '#65a24a'; g.fillRect(-L / 2 + i * L / 12, -W / 2, L / 12 + 0.05, W); }
-      line(0.14); g.strokeRect(-L / 2 + 1.5, -W / 2 + 1.5, L - 3, W - 3); g.beginPath(); g.moveTo(0, -W / 2 + 1.5); g.lineTo(0, W / 2 - 1.5); g.stroke(); g.beginPath(); g.arc(0, 0, 9.15, 0, 7); g.stroke();
+      for (let i = 0; i < 18; i++) { g.fillStyle = i % 2 ? '#1f4c2c' : '#295a39'; g.fillRect(-L / 2 + i * L / 18, -W / 2, L / 18 + 0.05, W); }
+      g.fillStyle = '#3c4d96'; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill();
+      line(0.16); g.strokeRect(-L / 2 + 1.5, -W / 2 + 1.5, L - 3, W - 3); g.beginPath(); g.moveTo(0, -W / 2 + 1.5); g.lineTo(0, W / 2 - 1.5); g.stroke(); g.beginPath(); g.arc(0, 0, 7.3, 0, 7); g.stroke();
+      for (const sg of [-1, 1]) { g.strokeRect(sg > 0 ? L / 2 - 15.5 : -L / 2 + 1.5, -16.5, 14, 33); g.strokeRect(sg > 0 ? L / 2 - 6 : -L / 2 + 1.5, -7.5, 4.5, 15); }
       COURTS.push({ type: 'soccer', ob });
     } else {
       g.fillStyle = '#6e9d58'; g.fillRect(-L / 2, -W / 2, L, W);
@@ -1544,6 +1552,9 @@ function courtMaskCanvas() {
   if(COURT_MASK_CANVAS)return COURT_MASK_CANVAS;
   const c=mkCanvas(Math.round(REGW),Math.round(REGH)),g=c.getContext('2d');
   g.translate(-REG.x0,-REG.z0);g.fillStyle=g.strokeStyle='#fff';g.lineWidth=.8;
+  // Blue: brick paving, for the ground shader to lay setts on. White: courts.
+  g.fillStyle='#00f';for(const q of HARD_GROUND)if(q.brick){g.beginPath();tracePoly(g,q.p);g.fill();}g.fillStyle='#fff';
+  for(const q of HARD_GROUND)if(q.turf){g.beginPath();tracePoly(g,q.p);g.fill();}   // synthetic turf keeps its colour all year
   const seen=new Set();
   for(const court of COURTS){
     if(court.type==='soccer'||seen.has(court.ob))continue;seen.add(court.ob);
@@ -2000,9 +2011,16 @@ function buildAdmin(b) {
   addWalls('f:confDark', b.p, 0, 9.2); addWalls('plinth', insetPoly(b.p, -0.05), 0, 0.8);
   framedUpper(b.p, 9.2, h, 4, 'adminPanel', 'adminGlass', 'adminFrame');
   addCap('roof:mid', b.p, h); addParapet('adminFrame', b.p, h, 1.2, 0.35); roofClutter(b.p, h, 5);
-  const e = edgeFacing(b.p, b.c[0] + 10, b.c[1] + 200, 20), ang = Math.atan2(e.dz, e.dx);
-  addBox('adminPanel', e.mx + e.nx * 3, 4.5, e.mz + e.nz * 3, 18, 6, 0.5, ang);
-  for (const t of [-7, 7]) addBox('adminPanel', e.mx + e.dx * t + e.nx * 5.5, 0, e.mz + e.dz * t + e.nz * 5.5, 0.65, 0.65, 4.5, ang);
+  // The porch opens on the plaza, east of the glass court shared with 会议中心.
+  const e = edgeFacing(b.p, b.c[0] + 10, b.c[1] + 200, 20), ang = Math.atan2(e.dz, e.dx), px = -474;
+  addBox('adminPanel', px, 4.5, e.mz + 3, 18, 6, 0.5, ang);
+  for (const t of [-7, 7]) addBox('adminPanel', px + t, 0, e.mz + 5.5, 0.65, 0.65, 4.5, ang);
+  // White beam frames over the western half of the roof.
+  const [x0, z0, , z1] = pBox(b.p), y = h + 3.1;
+  for (const [a, c] of [[z0 + 0.8, z0 + 6.8], [z0 + 8.6, z1 - 0.8]]) {
+    for (const z of [a, c]) addBox('trim:white', x0 + 25, y, z, 48, 0.45, 0.5);
+    for (let k = 0; k <= 8; k++) { const x = x0 + 1.2 + k * 5.95; addBox('trim:white', x, y, (a + c) / 2, 0.4, c - a, 0.5); if (k % 2 === 0) for (const z of [a, c]) addBox('trim:white', x, h, z, 0.4, 0.4, 3.1); }
+  }
   b.h = h + 1.2;
 }
 function framedUpper(p, bottom, top, rows, wallKey = 'stoneFacade', glassKey = 'f:ribbonGlass', frameKey='stoneWarm') {
@@ -2113,10 +2131,7 @@ function buildMuseum(b) {
   b.h = 19;
 }
 function buildConference(b) {
-  const C = [-487.9, 123.2], R = 69.3, arc = [];
-  for (let a = 70.3; a <= 147.01; a += 77 / 28) { const r = a * Math.PI / 180; arc.push([C[0] + Math.cos(r) * R, C[1] + Math.sin(r) * R]); }
-  const P = [[-546, 112.5], [-485, 112.5], [-485, 158], [-464.5, 158], ...arc];
-  if (pArea(P) < 0) P.reverse();
+  const P = pArea(b.p) < 0 ? [...b.p].reverse() : b.p;
   const h = 9.6;
   addWalls('f:glassGrey', insetPoly(P, 0.9), 0, 4.4); addWalls('plinth', insetPoly(P, 0.85), 0, 0.5);
   addCap('stoneFacade', insetPoly(P, 0.9), 4.4, true);
@@ -2130,81 +2145,87 @@ function buildConference(b) {
   }
   const ring = big.concat([big[0]]), cum = cumLen(ring);
   for (let t = 2; t < cum[cum.length - 1]; t += 6.5) { const q = sampleAt(ring, cum, t), x = q.x - q.dz * 0.25, z = q.z + q.dx * 0.25; if (!pip(x, z, insetPoly(P, -0.2))) addCyl('stoneWarm', x, 0, z, 0.22, 4.3, 10); }
-  const hall = [[-537.4, 118.8], [-507.3, 118.8], [-507.3, 147.6], [-537.4, 147.6]];
+  const hall = [[-528.5, 121], [-499.5, 121], [-499.5, 149], [-528.5, 149]];
   addWalls('stoneFacade', hall, h, 18); addCap('roof:light', hall, 18); addParapet('stoneWarm', hall, 18, 0.9, 0.4);
   for (let i = 0; i < 4; i++) {
     const e = edgeOutward(hall, i), a = Math.atan2(e.dz, e.dx);
     for (let t = 1.5; t < e.len - 1; t += 2.4) addBox('stoneWarm', e.a[0] + e.dx * t + e.nx * 0.3, h, e.a[1] + e.dz * t + e.nz * 0.3, 0.35, 0.6, 18 - h, a);
     addBox('stoneWarm', e.mx + e.nx * 0.35, 16.6, e.mz + e.nz * 0.35, e.len + 0.8, 0.7, 1.4, a);
   }
-  addPrism('stoneFacade', [[-540, 148.4], [-512, 148.4], [-512, 161], [-540, 161]], h, 12.4, 'roof:mid');
-  const atr = [[-534.4, 99.2], [-497, 99.2], [-497, 112.5], [-534.4, 112.5]];
+  addPrism('stoneFacade', [[-533, 150.5], [-499, 150.5], [-499, 163], [-526, 163]], h, 12.4, 'roof:mid');
+  const atr = [[-528, 103], [-491, 103], [-491, 113.4], [-528, 113.9]];
   addWalls('f:glass', atr, 0, 9.2); addPrism('glass:roof', atr, 9.2, 9.5);
-  for (let x = -532; x < -497; x += 3.7) addBeam('white', [x, 9.55, 99.2], [x, 9.55, 112.5], 0.16);
+  for (let x = -526; x < -491; x += 3.7) addBeam('white', [x, 9.55, 103], [x, 9.55, 113.4], 0.16);
   addWalls('trim:white', atr, 9.5, 10.0);
-  for (let z = 114; z + 6 <= 158; z += 6) addPrism('f:glass', [[-485, z], [-480.6, z + 3], [-485, z + 6]], 0, h - 0.2, 'roof:dark');
-  for (let z = 114; z + 6 <= 158; z += 6) addBox('trim:white', -480.6, 0, z + 3, 0.3, 0.3, h, 0);
-  const wedge = [[-464.5, 170.5], [-438.5, 176], [-464.5, 181.5]];
+  for (let z = 114; z + 6 <= 162; z += 6) addPrism('f:glass', [[-485, z], [-480.6, z + 3], [-485, z + 6]], 0, h - 0.2, 'roof:dark');
+  for (let z = 114; z + 6 <= 162; z += 6) addBox('trim:white', -480.6, 0, z + 3, 0.3, 0.3, h, 0);
+  const wedge = [[-455.6, 170], [-440.5, 179.8], [-452, 186.5]];
   addPrism('trim:white', wedge, 5.0, 5.6); addCap('trim:white', wedge, 5.0, true);
-  for (const x of [-445, -455]) addCyl('stoneWarm', x, 0, 176, 0.25, 5.0, 10);
-  for (let k = 0; k < 7; k++) addBox('stoneWarm', -543 - k * 0.0, k * 0.6, 150 + k * 1.5, 5.5, 1.6, 0.6, 0);
+  for (const [x, z] of [[-444.5, 180], [-450.5, 176.5]]) addCyl('stoneWarm', x, 0, z, 0.25, 5.0, 10);
+  // Porch of the south-east block, towards the plaza.
+  addPrism('trim:white', [[-480.5, 162.6], [-457, 162.6], [-457, 167.6], [-480.5, 167.6]], 4.3, 4.85);
+  for (const x of [-479, -471.5, -464, -458.2]) addCyl('stoneWarm', x, 0, 163.4, 0.2, 4.3, 10);
   b.h = 18.6;
   // the footprint actually built, for collision and keeping trees out (the OSM outline misses the arc's east end)
-  b.parts = [P, atr, [[-485, 113], [-480.4, 113], [-480.4, 158], [-485, 158]], [[-540, 148.4], [-512, 148.4], [-512, 161], [-540, 161]]];
-  addCap('paveBrick', [[-483,100],[-437,100],[-432,181],[-462,185],[-462,161],[-482,158],[-483,113]], 0.04);
+  b.parts = [P, atr, [[-485, 113], [-480.4, 113], [-480.4, 162], [-485, 162]]];
 }
 function buildGym(b) {
   MAT.gymRib ||= (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 2); return plainMat('#b4b9bd', { map: canvasTex(c), roughness: 0.45, metalness: 0.55 }); })();
-  const O = [-55, 465], E = [0.989, 0.152], A = [-0.152, 0.989], ang = Math.atan2(A[1], A[0]);
+  // Two painted shells, the taller western one longer than the other and bowed out at both ends.
+  MAT.gymWest ||= plainMat('#aab5b3', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.2 }); MAT.gymEast ||= plainMat('#dcdfd6', { map: MAT.gymRib.map, roughness: 0.62, metalness: 0.15 });
+  const O = [-47, 468], E = [0.960, 0.279], A = [-0.279, 0.960], ang = Math.atan2(A[1], A[0]);
   const P = (u, v, y) => [O[0] + A[0] * u + E[0] * v, y, O[1] + A[1] * u + E[1] * v];
-  const L = 90, v0 = -47, vj = 4, v1 = 44, eave = 2.6;
-  const wc = -16, wTop = 21.5, wR = ((wc - v0) ** 2 + (wTop - eave) ** 2) / (2 * (wTop - eave)), wcy = wTop - wR;
-  const ec = 14, eR = 44.8, ecy = 14.1 - eR;
+  const v0 = -40, vj = 10, v1 = 38, eave = 2.6, L = 76;
+  const end = (v, m) => (v > vj ? (m < 0 ? -36.6 : 39.4) : m < 0 ? -50 + 17 * smooth(6, v0, v) : 46 - 10 * smooth(6, v0, v));
+  const wc = -9, wTop = 21.5, wR = ((wc - v0) ** 2 + (wTop - eave) ** 2) / (2 * (wTop - eave)), wcy = wTop - wR;
+  const ec = 12, eR = 36.2, ecy = 13.6 - eR;
   const hW = (v) => wcy + Math.sqrt(Math.max(0, wR * wR - (v - wc) ** 2));
   const hE = (v) => ecy + Math.sqrt(Math.max(0, eR * eR - (v - ec) ** 2));
-  const top = buf('roof:metal'), under = buf('trim:white'), endG = buf('f:glass'), endM = buf('roof:metal'), band = buf('f:ribbonGlass');
-  top.cur = under.cur = endG.cur = endM.cur = band.cur = OWNER;
-  const NU = 30, parts = [[v0, vj, hW, 30], [vj, v1, hE, 24]];
-  for (const [a, bnd, h, n] of parts) {
-    let arc = 0;
+  const under = buf('trim:white'), endG = buf('f:glass'), endM = buf('roof:metal'), band = buf('f:ribbonGlass');
+  under.cur = endG.cur = endM.cur = band.cur = OWNER;
+  const NU = 30, parts = [[v0, vj, hW, 30, 'gymWest'], [vj, v1, hE, 24, 'gymEast']];
+  for (const [a, bnd, h, n, key] of parts) {
+    let arc = 0; const top = buf(key); top.cur = OWNER;
+    const at = (m, v) => end(Math.min(v, bnd) + (a === vj ? 0.01 : 0), m);
     for (let j = 0; j < n; j++) {
       const va = a + (bnd - a) * j / n, vb = a + (bnd - a) * (j + 1) / n, ya = h(va), yb = h(vb), seg = Math.hypot(vb - va, yb - ya);
       for (let i = 0; i < NU; i++) {
-        const ua = -L / 2 - 1 + (L + 2) * i / NU, ub = -L / 2 - 1 + (L + 2) * (i + 1) / NU;
+        const U = (v, k) => { const e0 = at(-1, v) - 1; return e0 + (at(1, v) + 1 - e0) * k / NU; }, a0 = U(va, i), a1 = U(va, i + 1), b0 = U(vb, i), b1 = U(vb, i + 1);
         const q = (u, v, y, t) => [...P(u, v, y), u / 4, t / 4];
-        top.quadO(q(ua, va, ya, arc), q(ub, va, ya, arc), q(ub, vb, yb, arc + seg), q(ua, vb, yb, arc + seg), -(yb - ya) * E[0], vb - va, -(yb - ya) * E[1]);
-        under.quadO(q(ua, va, ya - 0.3, 0), q(ub, va, ya - 0.3, 0), q(ub, vb, yb - 0.3, 0), q(ua, vb, yb - 0.3, 0), (yb - ya) * E[0], -(vb - va), (yb - ya) * E[1]);
+        top.quadO(q(a0, va, ya, arc), q(a1, va, ya, arc), q(b1, vb, yb, arc + seg), q(b0, vb, yb, arc + seg), -(yb - ya) * E[0], vb - va, -(yb - ya) * E[1]);
+        under.quadO(q(a0, va, ya - 0.3, 0), q(a1, va, ya - 0.3, 0), q(b1, vb, yb - 0.3, 0), q(b0, vb, yb - 0.3, 0), (yb - ya) * E[0], -(vb - va), (yb - ya) * E[1]);
       }
-      for (const [u, g, m] of [[-L / 2, endG, -1], [L / 2, endM, 1]]) {
-        const q = (v, y) => g === endG ? [...P(u, v, y), v / 12.8, y / 16] : [...P(u, v, y), v / 4, y / 4];
+      for (const [g, m] of [[endG, -1], [endM, 1]]) {
+        const q = (v, y) => g === endG ? [...P(at(m, v), v, y), v / 12.8, y / 16] : [...P(at(m, v), v, y), v / 4, y / 4];
+        { const a = P(at(m, va), va, 0), b2 = P(at(m, vb), vb, 0); recWall(a[0], a[2], b2[0], b2[2], 0, Math.min(ya, yb)); }
         g.quadO(q(va, 0), q(vb, 0), q(vb, yb), q(va, ya), A[0] * m, 0, A[1] * m);
       }
       arc += seg;
     }
   }
-  for (const u of [-L / 2, L / 2]) { const a = P(u, v0, 0), b2 = P(u, v1, 0); recWall(a[0], a[2], b2[0], b2[2], 0, 12); }
   const yLow = hE(vj), yHigh = hW(vj);
+  // Where the taller shell runs past the other its flank stands free down to the ground.
+  const w0 = end(vj, -1), w1 = end(vj, 1), e0 = end(vj + 1, -1), e1 = end(vj + 1, 1);
+  for (const [ua, ub] of [[w0, e0], [e1, w1]]) { const q = (u, y) => [...P(u, vj, y), u / 4, y / 4], a = P(ua, vj, 0), b2 = P(ub, vj, 0); endM.quadO(q(ua, 0), q(ub, 0), q(ub, yLow), q(ua, yLow), E[0], 0, E[1]); recWall(a[0], a[2], b2[0], b2[2], 0, yLow); }
   for (let i = 0; i < 18; i++) {
-    const ua = -L / 2 + L * i / 18, ub = ua + L / 18, q = (u, y) => [...P(u, vj, y), u / 12.8, (y - yLow) / 16];
+    const ua = w0 + (w1 - w0) * i / 18, ub = ua + (w1 - w0) / 18, q = (u, y) => [...P(u, vj, y), u / 12.8, (y - yLow) / 16];
     band.quadO(q(ua, yLow), q(ub, yLow), q(ub, yHigh), q(ua, yHigh), E[0], 0, E[1]);
   }
-  for (let u = -L / 2; u <= L / 2 + 0.1; u += 4.5) { const [x, , z] = P(u, vj + 0.1, 0); addBox('trim:white', x, yLow, z, 0.18, 0.2, yHigh - yLow, ang); }
-  { const [x, , z] = P(0, vj + 0.5, 0); addBox('trim:white', x, yHigh - 0.1, z, L + 2, 1.2, 0.35, ang, 'trim:white'); }
+  for (let u = w0; u <= w1 + 0.1; u += 4.8) { const [x, , z] = P(u, vj + 0.1, 0); addBox('trim:white', x, yLow, z, 0.18, 0.2, yHigh - yLow, ang); }
+  { const [x, , z] = P((w0 + w1) / 2, vj + 0.5, 0); addBox('trim:white', x, yHigh - 0.1, z, w1 - w0 + 2, 1.2, 0.35, ang, 'trim:white'); }
   for (const m of [-1, 1]) for (let v = v0 + 3; v < v1; v += 3.2) {
-    const h = v < vj ? hW(v) : hE(v), [x, , z] = P(m * (L / 2 + 0.08), v, 0);
+    const h = v < vj ? hW(v) : hE(v), [x, , z] = P(end(v, m) + m * 0.08, v, 0);
     addBox(m < 0 ? 'metal' : 'trim:grey', x, 0, z, 0.15, m < 0 ? 0.14 : 0.3, h - 0.4, ang);
   }
-  for (const m of [-1, 1]) { const [x, , z] = P(m * (L / 2 + 1.2), 0, 0); addBox('trim:grey', x, 0, z, 2.2, v1 - v0, 0.25, ang); }
-  { const [x, , z] = P(0, v0 + 0.2, 0); addBox('gymRib', x, 0, z, L, 0.5, eave + 0.2, ang, 'trim:grey'); }
-  { const [x, , z] = P(0, v1 + 1.6, 0); addBox('gymRib', x, 0, z, L + 1, 3.4, 3.2, ang, 'trim:white'); }
-  for (const u of [-18, 14]) {
-    const [x, , z] = P(u, v1 + 4.1, 0), [dx, , dz] = P(u, v1 + 3.45, 0);
+  { const [x, , z] = P(1.5, v0 + 0.2, 0); addBox('gymRib', x, 0, z, 69, 0.5, eave + 0.2, ang, 'trim:grey'); }
+  { const [x, , z] = P(1.4, v1 + 1.4, 0); addBox('gymRib', x, 0, z, L, 3, 3.2, ang, 'trim:white'); }
+  for (const u of [-26, 18.8]) {
+    const [x, , z] = P(u, v1 + 4.4, 0), [dx, , dz] = P(u, v1 + 3, 0);
     addBox('dark', dx, 0, dz, 4.2, 0.2, 2.6, ang);
-    addBox('trim:white', x, 2.9, z, 5.6, 2.2, 0.28, ang, 'trim:white');
-    for (const s2 of [-2.4, 2.4]) { const [px, , pz] = P(u + s2, v1 + 4.9, 0); addBox('trim:white', px, 0, pz, 0.18, 0.18, 2.9, ang); }
+    addBox('trim:white', x, 2.9, z, 10, 3, 0.28, ang, 'trim:white');
+    for (const s2 of [-4.6, 4.6]) { const [px, , pz] = P(u + s2, v1 + 5.6, 0); addBox('trim:white', px, 0, pz, 0.18, 0.18, 2.9, ang); }
   }
-  { const [x, , z] = P(-10, v1 + 3.35, 0); addSign('体育馆', x, 1.9, z, E[0], E[1], 0.9, { color: '#f4f2ec', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0.1, glow: '#ffffff' }); }
-  { const [x, , z] = P(0, v1 + 9.5, 0); addBox('garden', x, 0, z, L - 12, 1.4, 1.0, ang); }
+  { const [x, , z] = P(-3.6, v1 + 2.95, 0); addSign('体育馆', x, 1.9, z, E[0], E[1], 0.9, { color: '#f4f2ec', family: '"Noto Sans SC", sans-serif', weight: 700, metal: 0.1, glow: '#ffffff' }); }
   b.h = wTop + 0.5;
 }
 function buildGreenhouse(b) {
@@ -2255,12 +2276,13 @@ function buildNatatorium(b) {
   b.h = NATATORIUM.height;
 }
 function buildStation(b) {
-  const ob = obb(b.p), cx = ob.cx, cz = ob.cz, ux = ob.ux, uz = ob.uz, ang = ob.ang, L = ob.L, W = Math.max(20, ob.W);
+  MAT.stationRoof ||= plainMat('#b5babd', { roughness: 0.6, metalness: 0.2 });
+  const ob = obb(b.p), cx = ob.cx, cz = ob.cz, ux = ob.ux, uz = ob.uz, ang = ob.ang, L = ob.L, W = 20;
   const at = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v];
   const box = (key, u, v, lu, lv, y0, h, cap) => { const [x, z] = at(u, v); addBox(key, x, y0, z, lu, lv, h, ang, cap); };
   const slab = (key, u, v, lu, lv, y0, h, cap) => { box(key, u, v, lu, lv, y0, h, cap); const [x, z] = at(u, v); addCap(key, rectPoly(x, z, lu, lv, ang), y0, true); };
   const ne = Math.sign((GATE.x - cx) * -uz + (GATE.z - cz) * ux) || 1;
-  const yC = 5.8, yD = 11.5, yP = 12.75, yE = 17.8, rise = 3.6, Lr = L + 14, R = W / 2 + 1.5;
+  const yC = 5.8, yD = 11.5, yP = 12.75, yE = 17.8, rise = 2.6, Lr = 153, R = 9.6;
   for (let u = -L / 2 + 6; u <= L / 2 - 5; u += 12) for (const v of [-4.2, 4.2]) { const [x, z] = at(u, v); addCyl('concrete', x, 0, z, 0.75, yC - 0.4, 12); }
   slab('concrete', 0, 0, L - 4, W - 2, yC - 0.45, 0.45);
   { const [x, z] = at(0, 0), hall = rectPoly(x, z, L * 0.62, W - 3, ang); addWalls('f:glassGrey', hall, yC, yD - 1.2); }
@@ -2272,11 +2294,11 @@ function buildStation(b) {
     box('glassClear', 0, sgn * 5.45, L * 0.8, 0.12, yP, 1.6);
     for (let u = -L * 0.4; u <= L * 0.4; u += 12) { const [x, z] = at(u, sgn * 9.6); addCyl('white', x, yP, z, 0.28, yE + rise * 0.45 - yP, 10); }
   }
-  const cap = [], wAt = (u) => { const a = Math.abs(u) - (Lr / 2 - R); return a <= 0 ? R : Math.sqrt(Math.max(0, R * R - a * a)); };
+  const cap = [], wAt = () => R;
   for (let i = 0; i <= 40; i++) { const u = -Lr / 2 + Lr * i / 40; cap.push(at(u, wAt(u) - 1.4)); }
   for (let i = 40; i >= 0; i--) { const u = -Lr / 2 + Lr * i / 40; cap.push(at(u, -(wAt(u) - 1.4))); }
   addWalls('f:glassGrey', cap.filter((q, i) => i === 0 || Math.hypot(q[0] - cap[i - 1][0], q[1] - cap[i - 1][1]) > 0.3), yP, yE - 0.2);
-  const NU = 56, NV = 12, top = buf('roof:metal'), sky = buf('glass:roof'), under = buf('trim:white'), edge = buf('trim:white');
+  const NU = 56, NV = 12, top = buf('stationRoof'), sky = buf('glass:roof'), under = buf('trim:white'), edge = buf('trim:white');
   top.cur = sky.cur = under.cur = edge.cur = OWNER;
   const RP = (u, t) => { const w = wAt(u), [x, z] = at(u, w * t); return [x, yE + rise * (1 - t * t) * (w / R), z, u / 6, t * 2]; };
   for (let i = 0; i < NU; i++) {
@@ -2307,9 +2329,13 @@ function buildStation(b) {
     for (const s2 of [-1, 1]) box('metal', u + s2 * 4.2, side * (v1 + 12.8), 0.18, 0.18, 0, 3.2);
     sign(label, u, side * (v1 + 9.05), yC + 1.6, 1.2, side);
   };
-  exit(-312.7, 377, ne, 34, '1 号口 · 中国药科大学');
-  exit(-345, 426, -ne, 26, '2 号口');
-  { const u = (-330 - cx) * ux + (438 - cz) * uz, v = (-ne) * 30; box('trim:white', u, v, 24, 7, 3.3, 0.35, 'trim:white'); for (const du of [-10, 0, 10]) for (const dv of [-2.8, 2.8]) box('metal', u + du, v + dv, 0.2, 0.2, 0, 3.3); }
+  exit(-300, 371, ne, 23.5, '1 号口 · 中国药科大学');
+  exit(-347, 437, -ne, 22.5, '2 号口');
+  // Covered stairs down from the bridge ends, along the line.
+  const stair = (u0, v, dir) => {
+    for (let k = 0; k < 16; k++) { const y = yC * (1 - (k + 0.5) / 16), u = u0 + dir * (k + 0.5) * 1.5; box('concrete', u, v, 1.5, 4.4, Math.max(0, y - 0.6), Math.min(y, 0.6), 'deck'); box('trim:white', u, v, 1.52, 5.6, y + 3.1, 0.28, 'trim:white'); for (const m of [-2.3, 2.3]) box('glassClear', u, v + m, 1.5, 0.08, y, 1.15); if (k % 3 === 1) for (const m of [-2.5, 2.5]) box('metal', u, v + m, 0.16, 0.16, 0, y + 3.1); }
+  };
+  { const u = (x, z) => (x - cx) * ux + (z - cz) * uz; stair(u(-300, 371) - 4.5, ne * 36.5, -1); stair(u(-347, 437) + 4.5, -ne * 31.5, 1); }
   b.h = yE + rise + 0.5;
 }
 
@@ -2388,11 +2414,11 @@ function buildGate() {
   for (const [a0, a1, b0, b1] of [[-6, -5.4, -14, -78], [4.4, 5, -14, -78], [-5.4, 4.4, -14, -14.6], [-5.4, 4.4, -77.4, -78]]) box('stoneWarm', (a0 + a1) / 2, (b0 + b1) / 2, a1 - a0, b0 - b1, 0, 0.45, 'stoneWarm');
   for (const a of [-7.6, 6.6]) for (const [b0, b1] of [[-15, -27], [-35, -47], [-55, -67]]) box('garden', a, (b0 + b1) / 2, 0.9, b0 - b1, 0, 0.7);
   const house = (a, b) => {
-    box('stone', a, b, 8.4, 5.9, 0, 0.35);
-    box('f:glassGrey', a, b, 7.6, 5.1, 0.35, 3.1, 'roof:light');
-    box('trim:white', a, b, 9.6, 7.1, 3.45, 0.5, 'trim:white');
+    box('stone', a, b, 11, 6, 0, 0.35);
+    box('f:glassGrey', a, b, 10.2, 5.2, 0.35, 3.1, 'roof:light');
+    box('trim:white', a, b, 12, 7, 3.45, 0.5, 'trim:white');
   };
-  house(-33, 6.5); house(29, 5.5);
+  house(-32, 6.7); house(30, 3.7);
   for (const [a, b, dir] of [[-12.2, 4.6, -1], [13.9, 4.6, 1]]) {
     box('white', a, b, 0.45, 0.45, 0, 1.05);
     box('white', a + dir * 3.3, b, 6.2, 0.1, 0.95, 0.1);
@@ -2760,15 +2786,16 @@ function buildCourtNet(court) {
   const a=P(-half,0),b=P(half,0);recWall(a[0],a[2],b[0],b[2],low,top);
 }
 const FENCE_RECTS = [];
-function addFenceRect(p, h) { FENCE_RECTS.push({ p, h }); }
+function addFenceRect(p, h, open) { FENCE_RECTS.push({ p, h, open }); }
 function buildCourtFences() {
   if (!FENCE_RECTS.length) return;
-  const c = mkCanvas(64, 64), g = c.getContext('2d'); g.strokeStyle = '#2f5b46'; g.lineWidth = 1.4;
+  const c = mkCanvas(64, 64), g = c.getContext('2d'); g.strokeStyle = '#3d7159'; g.lineWidth = 1;
   for (let i = -64; i < 128; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke(); }
-  g.fillStyle = '#2f5b46'; g.fillRect(0, 0, 3, 64);
-  const m = new THREE.MeshStandardMaterial({ map: canvasTex(c), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.7 });
+  g.fillStyle = '#3d7159'; g.fillRect(0, 0, 2, 64); g.fillRect(0, 0, 64, 1);
+  // Blended, not cut out: far away the mesh thins to a veil instead of closing to a black wall.
+  const m = new THREE.MeshStandardMaterial({ map: canvasTex(c), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.7 });
   const pos = [], uv = [];
-  for (const { p, h } of FENCE_RECTS) for (let i = 0; i < p.length; i++) {
+  for (const { p, h, open } of FENCE_RECTS) for (let i = 0; i < p.length - (open ? 1 : 0); i++) {
     const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     pos.push(a[0], 0, a[1], b[0], 0, b[1], b[0], h, b[1], a[0], 0, a[1], b[0], h, b[1], a[0], h, a[1]); recWall(a[0], a[1], b[0], b[1], 0, h);
     uv.push(0, 0, l / 3, 0, l / 3, h / 3, 0, 0, l / 3, h / 3, 0, h / 3);
@@ -2900,7 +2927,7 @@ function buildCity() {
   const g = OUTER.g, rn = mulberry(9090), R = (a, b) => a + (b - a) * rn(), P = (a) => a[Math.floor(rn() * a.length)];
   const foot = (p, col) => { g.beginPath(); tracePoly(g, p); g.fillStyle = col; g.fill(); };
   // A block in the way of a correction still takes its turn (and its random numbers) but is not built.
-  const put = (p, fn, col = '#6c6e70', pad = 3) => { const c=pCentroid(p);if(NE.patches.some(q=>pip(...c,q.p))||NE.reserves.some(p=>pip(...c,p)))return false;const q = insetPoly(p, -pad); if (!oFree(q)) return false; oMark(q); OUT_BLD.push(p); if (CORR.cityGone(p)) { CITY_GONE.add(p); g.save(); g.beginPath(); g.clip(); dryRun(() => fn(p)); g.restore(); return true; } fn(p); foot(p, col); return true; };
+  const put = (p, fn, col = '#6c6e70', pad = 3) => { const c=pCentroid(p);if(NE.patches.some(q=>pip(...c,q.p))||NE.reserves.some(p=>pip(...c,p)))return false;const q = insetPoly(p, -pad); if (!oFree(q)) return false; oMark(q); OUT_BLD.push(p); if (CORR.cityGone(p)) { CITY_GONE.add(p); g.save(); g.beginPath(); g.clip(); dryRun(() => fn(p), true); g.restore(); return true; } fn(p); foot(p, col); return true; };
   const flatRoof = (p, h, roof = 'roof:light') => { addCap(roof, p, h); };
   for (const b of O.b) {
     if (b.p.length < 3 || Math.abs(pArea(b.p)) < 25) continue;
@@ -3628,7 +3655,8 @@ function buildCurbs() {
   });
   const segD = (x, z, a, b) => { const ex = b[0] - a[0], ez = b[1] - a[1], t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1), 0, 1); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t); };
   const onOther = (x, z, r, pad) => G.at(x, z).some((k) => { const [a, b, w, rr2] = segs[k]; return rr2 !== r && segD(x, z, a, b) < w + pad; });
-  const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05;
+  const paved = HARD_GROUND.filter((q) => q.at === 'road' && q.p);   // squares laid over a road have a kerb of their own
+  const okAt = (x, z) => x > REG.x0 && x < REG.x1 && z > REG.z0 && z < REG.z1 && !inWater(x, z) && groundAt(x, z) < 0.05 && !paved.some((q) => pip(x, z, q.p));
   for (const r of roads) {
     const w = roadW(r);
     for (const side of [-1, 1]) {
@@ -4537,7 +4565,8 @@ function buildGround() {
         diffuseColor.rgb *= mix(1.0, 0.74 + det * 0.52, kk);
         vec2 courtUv=(vWP.xz-vec2(${REG.x0.toFixed(1)},${REG.z0.toFixed(1)}))/vec2(${REGW.toFixed(1)},${REGH.toFixed(1)});
         float courtBounds=step(0.0,courtUv.x)*step(courtUv.x,1.0)*step(0.0,courtUv.y)*step(courtUv.y,1.0);
-        float hardCourt=texture2D(uCourtMask,vec2(courtUv.x,1.0-courtUv.y)).r*courtBounds;
+        vec3 courtTex=texture2D(uCourtMask,vec2(courtUv.x,1.0-courtUv.y)).rgb*courtBounds;
+        float hardCourt=courtTex.r,brick=courtTex.b*(1.0-courtTex.r)*(1.0-smoothstep(16.0,42.0,dd));
         float gmx = max(diffuseColor.r, diffuseColor.b); float gr = clamp((diffuseColor.g - gmx) * 9.0, 0.0, 1.0)*(1.0-hardCourt);
         float glum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.42 + glum * 1.5), gr * uGrassAmt);
@@ -4554,6 +4583,11 @@ function buildGround() {
           float pave = smoothstep(0.32, 0.45, lum) * (1.0 - gm) * (1.0 - smoothstep(18.0, 40.0, dd))*(1.0-hardCourt);
           diffuseColor.rgb *= 1.0 + kn * (gm * blade + (1.0 - gm) * grain);
           diffuseColor.rgb *= 1.0 - pave * joint * 0.18;
+          if (brick > 0.0) {
+            vec2 bp = vec2(vWP.x, vWP.z) / vec2(0.24, 0.12); bp.x += 0.5 * mod(floor(bp.y), 2.0);
+            vec2 bj = min(fract(bp), 1.0 - fract(bp)) * vec2(0.24, 0.12); float tone = fract(sin(dot(floor(bp), vec2(12.9898, 78.233))) * 43758.5);
+            diffuseColor.rgb *= 1.0 + brick * (1.0 - gm) * ((tone - 0.5) * 0.26 - 0.3 * (1.0 - smoothstep(0.004, 0.012, min(bj.x, bj.y))));
+          }
         }`);
   };
   const mesh = new THREE.Mesh(geo, groundMat); mesh.receiveShadow = true; scene.add(mesh);
