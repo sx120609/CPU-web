@@ -1,5 +1,4 @@
 const SW_VERSION = "cpu-schedule-offline-20260904-v6";
-const APP_SHELL_CACHE = `${SW_VERSION}:shell`;
 const ASSET_CACHE = `${SW_VERSION}:assets`;
 const SCHEDULE_PATH = "/schedule";
 const WARMUP_MESSAGE = "cpu-schedule-offline-warmup";
@@ -7,7 +6,6 @@ const YAODA_GAME_PATH = "/services/tools/yaoda-can-fly";
 const YAODA_GAME_RELEASE = "20260904-v3";
 const STATIC_PREFIXES = ["/assets/", "/brand/", "/splash/"];
 const PRECACHE_URLS = [
-  SCHEDULE_PATH,
   "/manifest-v3.webmanifest?v=20260830",
   "/apple-touch-icon-v3.png?v=20260830",
   "/icon-192-v3.png?v=20260830",
@@ -57,23 +55,30 @@ async function putResponse(cacheName, key, response) {
   return response;
 }
 
-async function fetchAndCache(request, cacheName, key = request) {
+async function fetchAndCache(request, cacheName) {
   const response = await fetch(request);
-  await putResponse(cacheName, key, response);
+  await putResponse(cacheName, request, response);
   return response;
 }
+
+// Unversioned files are only refreshed here, once per worker lifetime.
+const refreshedUrls = new Set();
 
 async function warmupUrls(urls) {
   for (const raw of urls) {
     try {
       const url = toUrl(raw);
       if (url.origin !== self.location.origin) continue;
-      const request = new Request(url.toString(), { cache: "reload" });
-      if (isSchedulePath(url.pathname)) {
-        await fetchAndCache(request, APP_SHELL_CACHE, SCHEDULE_PATH);
-      } else if (isStaticAssetPath(url.pathname)) {
-        await fetchAndCache(request, ASSET_CACHE);
+      if (!isStaticAssetPath(url.pathname)) continue;
+      const href = url.toString();
+      if (url.pathname.startsWith("/assets/") || url.searchParams.has("v")) {
+        const cache = await caches.open(ASSET_CACHE);
+        if (await cache.match(href)) continue;
+      } else if (refreshedUrls.has(href)) {
+        continue;
       }
+      const response = await fetchAndCache(new Request(href, { cache: "reload" }), ASSET_CACHE);
+      if (response.ok) refreshedUrls.add(href);
     } catch {
       // Warmup is best effort; a later online visit can refill the cache.
     }
@@ -88,6 +93,17 @@ function offlineShellResponse() {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#168776" />
     <title>药大拾间 · 离线课表</title>
+    <script>
+      (() => {
+        let mode = "system";
+        try { mode = localStorage.getItem("cpu-appearance-mode-v1") || "system"; } catch {}
+        if (mode !== "light" && mode !== "dark") {
+          mode = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.theme = mode;
+        document.documentElement.style.colorScheme = mode;
+      })();
+    </script>
     <style>
       :root { color-scheme: light; }
       html, body {
@@ -221,6 +237,40 @@ function offlineShellResponse() {
       .secondary-link {
         color: #516072;
         font-weight: 600;
+      }
+      html[data-theme="dark"],
+      html[data-theme="dark"] body {
+        background: linear-gradient(180deg, #07110f 0%, #0b1715 48%, #101816 100%);
+        color: #e5f4f1;
+      }
+      html[data-theme="dark"] .card {
+        background: #14201d;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      }
+      html[data-theme="dark"] .day-group,
+      html[data-theme="dark"] .empty {
+        border-color: rgba(142, 166, 160, 0.24);
+        background: #101816;
+      }
+      html[data-theme="dark"] .course {
+        border-color: rgba(142, 166, 160, 0.20);
+        background: #1a2825;
+        box-shadow: none;
+      }
+      html[data-theme="dark"] p,
+      html[data-theme="dark"] .course .meta {
+        color: #b6c9c4;
+      }
+      html[data-theme="dark"] .hint,
+      html[data-theme="dark"] .course .note,
+      html[data-theme="dark"] .empty,
+      html[data-theme="dark"] .secondary-link {
+        color: #8ea6a0;
+      }
+      html[data-theme="dark"] .badge,
+      html[data-theme="dark"] .day-head {
+        background: rgba(54, 208, 183, 0.14);
+        color: #36d0b7;
       }
     </style>
   </head>
@@ -419,7 +469,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter((key) => key.startsWith("cpu-schedule-offline-") && ![APP_SHELL_CACHE, ASSET_CACHE].includes(key))
+      .filter((key) => key.startsWith("cpu-schedule-offline-") && key !== ASSET_CACHE)
       .map((key) => caches.delete(key)));
     await self.clients.claim();
     await refreshYaodaGameClients();
@@ -434,9 +484,7 @@ self.addEventListener("message", (event) => {
 
 async function handleScheduleNavigation(request) {
   try {
-    const response = await fetch(request);
-    await putResponse(APP_SHELL_CACHE, SCHEDULE_PATH, response);
-    return response;
+    return await fetch(request);
   } catch {
     return offlineShellResponse();
   }

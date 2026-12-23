@@ -6,7 +6,7 @@
       <SmartPostTaskIndicator />
       <AndroidUpdateDialog />
       <NativeAppUpdateDialog v-if="storeAppShell" />
-      <LegacyDomainMigrationDialog />
+      <LegacyDomainMigrationDialog v-if="showLegacyDomainDialog" />
     </template>
     <SchoolMfaDialog />
     <el-dialog
@@ -174,15 +174,19 @@ import { AUTH_EXPIRED_EVENT } from "@/api/request";
 import AndroidUpdateDialog from "@/components/install/AndroidUpdateDialog.vue";
 import ExtensionHost from "@/views/workshop/ExtensionHost.vue";
 import SmartPostTaskIndicator from "@/components/forum/SmartPostTaskIndicator.vue";
-import LegacyDomainMigrationDialog from "@/components/common/LegacyDomainMigrationDialog.vue";
 import SchoolMfaDialog from "@/components/common/SchoolMfaDialog.vue";
 import { detectInAppBrowser, isWechatServiceClient, shouldAutoSuggestExternalBrowser } from "@/utils/inAppBrowser";
 import { copyText } from "@/utils/userGroup";
+import { isLegacySiteHostname } from "@/utils/domainMigration";
 import { isDesktopAssistantSurface, isHarmonyNativeApp, isIosNativeApp } from "@/utils/clientInfo";
 
 // Only the iOS and HarmonyOS apps announce store updates, so other clients never load the dialog.
 const NativeAppUpdateDialog = defineAsyncComponent(() => import("@/components/install/NativeAppUpdateDialog.vue"));
 const storeAppShell = isIosNativeApp() || isHarmonyNativeApp();
+// 只有旧域名才会用到迁移提示。
+const LegacyDomainMigrationDialog = defineAsyncComponent(() => import("@/components/common/LegacyDomainMigrationDialog.vue"));
+const showLegacyDomainDialog = isLegacySiteHostname(window.location.hostname)
+  || (import.meta.env.DEV && new URLSearchParams(window.location.search).get("previewLegacyDomainNotice") === "1");
 // 桌面端常驻的“拾间AI”标签只显示拾间AI：授权协议、站务强提醒、私信提醒、创意工坊扩展这些全站级的东西
 // 都由旁边的主站标签负责，这里不再各弹一次。
 const desktopAssistantSurface = isDesktopAssistantSurface();
@@ -429,23 +433,26 @@ async function loadStrongNotices() {
   const seq = ++strongNoticeLoadSeq;
   strongNoticeLoading = true;
   try {
-    const [list, settings] = await Promise.all([
-      messageApi.list("system").catch(() => null),
-      messageApi.settings().catch(() => null),
-    ]);
+    // The response cache would answer each poll with the previous poll's list and reopen an acknowledged notice.
+    const list = await messageApi.list("system", { cacheTtlMs: 0, suppressErrorMessage: true }).catch(() => null);
     if (disposed || seq !== strongNoticeLoadSeq || !auth.isLoggedIn || auth.needDataAuthAgreement) return;
     // Keep the current queue when the list request fails instead of treating it as empty.
     if (!list) return;
-    if (settings && settings.subscribeSystem === false) {
-      strongNoticeQueue.value = [];
-      strongNoticeOpen.value = false;
-      pendingStrongNoticeOpen = false;
-      clearStrongNoticeTimer();
-      return;
-    }
-    strongNoticeQueue.value = (list as NoticeRow[])
+    const unread = (list as NoticeRow[])
       .filter((n) => n.level === "strong" && !n.readAt)
       .sort((a, b) => (new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()));
+    if (unread.length) {
+      const settings = await messageApi.settings({ cacheTtlMs: 0, suppressErrorMessage: true }).catch(() => null);
+      if (disposed || seq !== strongNoticeLoadSeq || !auth.isLoggedIn || auth.needDataAuthAgreement) return;
+      if (settings && settings.subscribeSystem === false) {
+        strongNoticeQueue.value = [];
+        strongNoticeOpen.value = false;
+        pendingStrongNoticeOpen = false;
+        clearStrongNoticeTimer();
+        return;
+      }
+    }
+    strongNoticeQueue.value = unread;
     requestStrongNoticeOpen();
   } finally {
     if (seq === strongNoticeLoadSeq) strongNoticeLoading = false;
@@ -630,6 +637,9 @@ async function ackStrongNotice() {
   try {
     await messageApi.read(current.id);
     if (disposed) return;
+    // Drop a poll that started before the notice was marked read.
+    strongNoticeLoadSeq += 1;
+    strongNoticeLoading = false;
     msg.refresh();
     // A poll may have replaced the queue while the request was in flight.
     strongNoticeQueue.value = strongNoticeQueue.value.filter((n) => n.id !== current.id);

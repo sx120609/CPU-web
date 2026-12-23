@@ -99,6 +99,8 @@ function stableParams(params?: Record<string, unknown>) {
 function defaultGetCacheTtl(url: string) {
   // 登录握手、教务会话、支付和一次性凭据有独立状态机，不能由通用响应缓存接管。
   if (/^\/(auth|jwxt|oauth|payments|storage|uploads|course-bot)(\/|$)/.test(url)) return 0;
+  // 后台列表操作完要立刻看到新状态，不能先回旧副本。
+  if (/^\/(admin|lost-found\/admin)(\/|$)/.test(url)) return 0;
   // 树洞对话不能落进 sessionStorage 里的响应缓存。
   if (/^\/treehole(\/|$)/.test(url)) return 0;
   if (/^\/(site|boards|services)(\/|$)/.test(url)) return 60_000;

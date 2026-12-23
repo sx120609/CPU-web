@@ -43,6 +43,8 @@ export const useSiteStore = defineStore("site", {
     topNavigation: DEFAULT_TOP_NAVIGATION.map((item) => ({ ...item })) as TopNavigationItem[],
     school: null as SchoolInfo | null,
     loaded: false,
+    /** 开关或学校信息没拉到：loaded 照样为 true，下次导航时再试。 */
+    failed: false,
     loading: false,
     _pendingFetch: null as Promise<void> | null,
   }),
@@ -74,7 +76,7 @@ export const useSiteStore = defineStore("site", {
         await this._pendingFetch.catch(() => undefined);
         return this.fetch(true);
       }
-      if (this.loaded && !force) return;
+      if (this.loaded && !force && !this.failed) return;
       this.loading = true;
       const task = (async () => {
         try {
@@ -84,6 +86,7 @@ export const useSiteStore = defineStore("site", {
             siteApi.navigation(),
             siteApi.school(),
           ]);
+          this.failed = featureResult.status === "rejected" || schoolResult.status === "rejected";
           if (featureResult.status === "fulfilled") {
             this.features = featureResult.value;
           }
@@ -106,6 +109,7 @@ export const useSiteStore = defineStore("site", {
           }
         } catch {
           // 接口失败：维持默认关闭可选功能，避免误展示后台未开放入口。
+          this.failed = true;
         } finally {
           this.loaded = true;
           this.loading = false;

@@ -416,6 +416,7 @@ router.beforeEach(async (to, from) => {
   const clientAppPage = (path: string) => /^\/(?:downloads?|next)(?:\/|$)/.test(path);
   const schoolAllows = (path: string) => schoolSite.pathEnabled(path) && (!clientAppPage(path) || schoolSite.clientAppsAvailable);
   if (schoolSite.loaded) {
+    if (schoolSite.failed) void schoolSite.fetch();
     if (!schoolAllows(to.path)) {
       ElMessage.info("本校暂未开放这个功能");
       return { name: "home", replace: true };
@@ -494,7 +495,7 @@ router.beforeEach(async (to, from) => {
 
   // 功能开关 gate：admin / mod 不受限（便于在关闭期间巡查）
   const featureName = to.name ? FEATURE_GATED[String(to.name)] : undefined;
-  if (featureName && !site.loaded) await site.fetch();
+  if (featureName && (!site.loaded || site.failed)) await site.fetch();
   if (featureName && !site.features[featureName]) {
     if (auth.token && !auth.user) await auth.fetchMe();
     const isStaff = auth.user?.role === "admin" || auth.user?.role === "mod";
@@ -505,7 +506,8 @@ router.beforeEach(async (to, from) => {
   }
 
   if (/^\/(?:forum|market|coursereview)(?:\/|$)/.test(to.path)) {
-    if (!site.loaded) await site.fetch();
+    // 有功能开关的页面上面已经重试过，不再等第二次。
+    if (!site.loaded || (site.failed && !featureName)) await site.fetch();
     if (!auth.canAccessForum) {
       let publicAnnouncement = false;
       try {

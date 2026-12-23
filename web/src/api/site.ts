@@ -107,10 +107,10 @@ export type ChangelogRelease = { version: string; build: number; date?: string; 
 export type AppChangelog = Record<ChangelogPlatform, ChangelogRelease[]>;
 
 export const siteApi = {
-  features: () => request.get<FeatureMap>("/site/features"),
+  features: () => request.get<FeatureMap>("/site/features", undefined, { suppressErrorMessage: true }),
   school: () => request.get<SchoolInfo>("/schools/current", undefined, { suppressErrorMessage: true }),
   schools: () => request.get<SchoolSummary[]>("/schools", undefined, { suppressErrorMessage: true }),
-  config: () => request.get<PublicSiteConfig>("/site/config"),
+  config: () => request.get<PublicSiteConfig>("/site/config", undefined, { suppressErrorMessage: true }),
   communityStats: () => request.get<{ users: number; topics: number; replies: number }>("/site/community-stats", undefined, { suppressErrorMessage: true }),
   navigation: () => request.get<TopNavigationItem[]>("/site/navigation", undefined, { suppressErrorMessage: true }),
   desktopDownload: () => request.get<DesktopDownloadInfo>("/site/downloads/desktop", undefined, { suppressErrorMessage: true }),
