@@ -1389,7 +1389,7 @@ function addHedge(key, poly, y0, y1, crown = poly, solid = true) {
   };
   const rows = []; let dist = 0;
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, e = side[i], before = side[(i + n - 1) % n], m = Math.max(1, Math.round(e[2] / (low ? 5 : 0.55)));
+    const j = (i + 1) % n, e = side[i], before = side[(i + n - 1) % n], m = Math.max(1, Math.round(e[2] / (low ? 5 : 0.8)));
     for (let k = 0; k < m; k++) {
       const t = k / m, a = mix(poly[i], poly[j], t), top = mix(crown[i], crown[j], t), c = mix(inner[i], inner[j], t), b = mix(a, top, 1 - r / h), N = k ? e : [e[0] + before[0], e[1] + before[1]], q = Math.hypot(N[0], N[1]) || 1, nx = N[0] / q, nz = N[1] / q;
       const J = (w) => grassHash(Math.round(a[0] * 40), Math.round(a[1] * 40), w) - 0.5, amp = Math.min(1, h * 2) * (low ? 0.5 : 1), o1 = J(11) * 0.07 * amp, o2 = J(12) * 0.06 * amp, u = dist + e[2] * t;
@@ -1405,8 +1405,8 @@ function addHedge(key, poly, y0, y1, crown = poly, solid = true) {
     face([uv(p.b, p.u, v1), uv(q.b, up, v1), uv(q.c, up, v2)], [S(p, 0.5), S(q, 0.5), S(q, 2.4)]); face([uv(p.b, p.u, v1), uv(q.c, up, v2), uv(p.c, p.u, v2)], [S(p, 0.5), S(q, 2.4), S(p, 2.4)]);
     face([lid(p.c), lid(q.c), lid(q.d)], [S(p, 2.4), S(q, 2.4), UP]); face([lid(p.c), lid(q.d), lid(p.d)], [S(p, 2.4), UP, UP]);
     // single twigs that the shears missed, along the shoulder
-    for (let k = 0; k < (low ? 0 : 3); k++) {
-      const J = (w) => grassHash(Math.round(p.b[0] * 40), Math.round(p.b[2] * 40), 20 + k * 5 + w), t = (k + J(0)) / 3, e = J(1), l = 0.03 + 0.04 * J(2), a = J(3) * 6.3, m = (v) => (p.b[v] + (q.b[v] - p.b[v]) * t) * (1 - e) + (p.c[v] + (q.c[v] - p.c[v]) * t) * e, x = m(0), y = m(1) - 0.012, z = m(2), wx = Math.cos(a) * 0.022, wz = Math.sin(a) * 0.022, U = J(4), N = [p.nx, 1.2, p.nz];
+    for (let k = 0; k < (low ? 0 : 2); k++) {
+      const J = (w) => grassHash(Math.round(p.b[0] * 40), Math.round(p.b[2] * 40), 20 + k * 5 + w), t = (k + J(0)) / 2, e = J(1), l = 0.03 + 0.04 * J(2), a = J(3) * 6.3, m = (v) => (p.b[v] + (q.b[v] - p.b[v]) * t) * (1 - e) + (p.c[v] + (q.c[v] - p.c[v]) * t) * e, x = m(0), y = m(1) - 0.012, z = m(2), wx = Math.cos(a) * 0.022, wz = Math.sin(a) * 0.022, U = J(4), N = [p.nx, 1.2, p.nz];
       face([[x - wx, y, z - wz, U, 0], [x + wx, y, z + wz, U + 0.04, 0], [x + p.nx * l * 0.6 - wz, y + l, z + p.nz * l * 0.6 + wx, U + 0.02, 0.06]], [N, N, N]);
     }
   }
@@ -3114,7 +3114,7 @@ function treeGeometry(sp, seed, low) {
   const quad = (P, N, U, C) => { push(Lf, [...P[0], ...P[1], ...P[2]], [...N, ...N, ...N], [U[0], U[1], U[2], U[3], U[4], U[5]], C); push(Lf, [...P[0], ...P[2], ...P[3]], [...N, ...N, ...N], [U[0], U[1], U[4], U[5], U[6], U[7]], C); };
   const base = S.base, C = S.shrub ? [0, S.ry * 0.95, 0] : [0, base + S.ry, 0];
   // The leaves fill an ellipsoid; branches end inside it, or they stand out of the crown as bare sticks.
-  const inside = (p, k) => { const l = Math.hypot(p[0] / S.rx, (p[1] - C[1]) / S.ry, p[2] / S.rx); return l > k ? [p[0] * k / l, C[1] + (p[1] - C[1]) * k / l, p[2] * k / l] : p; }, reach = S.weep ? 0.6 : 0.7;
+  const inside = (p, k) => { const l = Math.hypot(p[0] / S.rx, (p[1] - C[1]) / S.ry, p[2] / S.rx); return l > k ? [p[0] * k / l, C[1] + (p[1] - C[1]) * k / l, p[2] * k / l] : p; }, reach = S.weep ? 0.6 : S.leaf === 'ginkgo' ? 0.55 : 0.7;
   if (!S.shrub) {
     if (S.cone) {
       const topY = base + 2 * S.ry * 0.93;
@@ -3562,7 +3562,7 @@ function buildHedges() {
     for (let i = 0; i < pa.count; i++) {
       let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
       const top = smooth(0.5, 0.88, y);
-      z *= 1 - top * 0.22; x *= 1 - top * 0.02;
+      z *= 1 - top * top * 0.3; x *= 1 - top * top * 0.06;
       const lump = Math.sin(x * 5.3 + z * 3.1) * Math.sin(y * 6.7 + x * 2.3) * 0.045 + Math.sin(x * 13.1 + y * 9.7 + z * 7.3) * 0.022;
       const dx = x, dy = y - 0.35, dz = z * 1.6, l = Math.hypot(dx * 0.35, dy, dz) || 1;
       if (y > 0.02) { x += dx * 0.35 / l * lump; y += dy / l * lump; z += dz / l * lump; }
@@ -3570,10 +3570,14 @@ function buildHedges() {
       const v = 0.62 + 0.48 * smooth(0, 0.9, y) + Math.sin(x * 7.7 + z * 5.1) * 0.06; cols.push(v, v, v);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    geo.computeVertexNormals(); return geo;
+    geo.computeVertexNormals();
+    const na = geo.attributes.normal, at = new Map(), key = (i) => [pa.getX(i), pa.getY(i), pa.getZ(i)].map((v) => Math.round(v * 500)).join(); // one normal per corner: soft edges
+    for (let i = 0; i < pa.count; i++) { const k = key(i), q = at.get(k) || [0, 0, 0]; q[0] += na.getX(i); q[1] += na.getY(i); q[2] += na.getZ(i); at.set(k, q); }
+    for (let i = 0; i < pa.count; i++) { const q = at.get(key(i)), l = Math.hypot(...q) || 1; na.setXYZ(i, q[0] / l, q[1] / l, q[2] / l); }
+    return geo;
   };
-  const lt = LEAF_TEX.broad ? LEAF_TEX.broad.map.clone() : ht; lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(4.6, 1.4); lt.needsUpdate = true;
-  const im = new THREE.InstancedMesh(bush(16, 5, 6), new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 2.5, vertexColors: true, roughness: 0.9 }), segs.length);
+  hedge(correctionKit()); const lt = MAT.hedgeTex.clone(); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.set(3, 0.95); lt.needsUpdate = true; // the leaves of the clipped beds
+  const im = new THREE.InstancedMesh(bush(16, 5, 6), new THREE.MeshStandardMaterial({ map: lt, bumpMap: ht, bumpScale: 0.8, vertexColors: true, roughness: 1 }), segs.length);
   const COL = { green: ['#4c7a33', '#56853a', '#45702f'], red: ['#4c7a33', '#56853a', '#7d3328'], gold: ['#56853a', '#6d8a38', '#8f8a3a'] };
   const looks = carry(segs, (q) => [rr(0.9, 1.1), pick(COL[q[3]])]);
   segs.forEach(([x, z, a], i) => {

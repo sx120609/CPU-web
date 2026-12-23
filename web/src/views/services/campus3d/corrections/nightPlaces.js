@@ -11,7 +11,7 @@ const court = (f, s) => [-83.85 + 0.861 * f + 0.509 * s, 106.75 + 0.509 * f - 0.
 export const NIGHT_PLACES = [
   // 图书馆: glazed ground floor, the great steps, the square before them
   [front(2, -0.5), front(43, -0.5), { r: 11, k: 0.42, soft: 4, high: 6 }], [front(71, -0.5), front(108, -0.5), { r: 11, k: 0.42, soft: 4, high: 6 }],
-  [front(49, 2), front(66, 2), { r: 17, k: 0.55, soft: 7, high: 13 }], [front(12, -26), front(100, -26), { r: 34, k: 0.2, soft: 26, high: 5 }],
+  [front(49, 2), front(66, 2), { r: 17, k: 0.55, soft: 7, high: 13 }], [front(12, -26), front(100, -26), { r: 34, k: 0.3, soft: 26, high: 5 }],
   // 学院实验楼: both glazed halls, the open ground floors under the rounded ends, the pale square
   ...[[[-112, -640], [-104, -612]], [[-145, -545], [-152, -520]], [[-172, -500], [-150, -500]]].map(([a, b]) => [a, b, { r: 16, k: 0.7, soft: 6, high: 7 }]),
   ...[[[-108, -604], [-93, -588]], [[-93, -588], [-99, -562]], [[-99, -562], [-118, -548]], [[-140, -508], [-129, -495]], [[-129, -495], [-126, -474]], [[-90, -646], [-62, -652]]].map(([a, b]) => [a, b, { r: 15, k: 0.55, soft: 6, high: 4.5 }]),
