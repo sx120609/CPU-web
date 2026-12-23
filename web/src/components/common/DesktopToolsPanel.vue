@@ -470,7 +470,7 @@ onMounted(async () => {
       padding: 3px 6px;
       border-radius: var(--cpu-radius-s);
       background: var(--cpu-primary);
-      color: #fff;
+      color: var(--cpu-on-primary);
       font-size: var(--cpu-fs-xs);
       font-weight: 700;
       line-height: 1.35;

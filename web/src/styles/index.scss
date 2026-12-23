@@ -153,6 +153,22 @@ body[data-cpu-top-safe-area="1"] {
   }
 }
 
+// Element Plus 默认的浅灰、浅绿、浅橙文字在白底上看不清，浅色主题换成站点自己的深色。
+html:not([data-theme="dark"]) {
+  --el-text-color-secondary: var(--cpu-text-muted);
+
+  .el-tag--success:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-hue-green-ink); }
+  .el-tag--warning:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-hue-amber-ink); }
+  .el-alert--success.is-light,
+  .el-alert--success.is-light .el-alert__description { color: var(--cpu-hue-green-ink); }
+  .el-alert--warning.is-light,
+  .el-alert--warning.is-light .el-alert__description { color: var(--cpu-hue-amber-ink); }
+  .el-alert--info.is-light,
+  .el-alert--info.is-light .el-alert__description { color: var(--cpu-text-secondary); }
+  .el-alert--error.is-light,
+  .el-alert--error.is-light .el-alert__description { color: color-mix(in srgb, var(--cpu-danger) 70%, var(--cpu-text)); }
+}
+
 html[data-theme="dark"] {
   --cpu-primary: #36d0b7;
   --cpu-primary-light: #5ee4cc;
@@ -234,7 +250,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
-  touch-action: pan-y manipulation;
+  touch-action: pan-x pan-y;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 0.18s ease, color 0.18s ease;
@@ -259,7 +275,7 @@ html {
   // transitions. Painting only body leaves the startup light canvas exposed.
   background: var(--cpu-bg);
   overscroll-behavior: none;
-  touch-action: pan-y manipulation;
+  touch-action: pan-x pan-y;
 }
 
 * {
@@ -658,46 +674,25 @@ html[data-theme="dark"] {
     background-color: var(--cpu-surface-subtle);
   }
 
-  .cpu-card,
-  .service-card,
-  .tool-card,
-  .quick-card,
+  .cpu-card:not(.profile-card),
   .board-card,
   .topic-card,
-  .reply-card,
-  .message-card,
   .setting-card,
   .settings-action-row,
-  .qq-channel-card,
   .settings-card,
   .settings-panel,
   .admin-section,
-  .admin-card,
   .filter-panel,
   .mobile-card,
   .manage-panel,
   .manage-head,
   .panel,
-  .panel-card,
-  .section-card,
-  .feature-card,
-  .config-card,
   .info-card,
   .form-card,
   .summary-card,
   .history-card,
-  .list-card,
   .item-card,
-  .file-card,
-  .task-card,
-  .question-card,
-  .answer-card,
-  .lookup-card,
   .grade-card,
-  .tool-shell,
-  .missing-card,
-  .market-error,
-  .goods,
   .message-list .row,
   .questionnaire-builder-dialog,
   .questionnaire-builder-dialog .el-dialog__header,
@@ -710,23 +705,19 @@ html[data-theme="dark"] {
   .grade-preview-box,
   .field-rule-list div,
   .questionnaire-row-card,
-  .related-grade-item,
   .rich-editor,
   .toolbar-scroll,
   .notice-card,
-  .wall-card,
   .wall-hero,
   .wall-loading,
   .wall-item,
   .hero-stats div,
-  .reminder-head,
   .reminder-panel,
   .reminder-item,
   .app-card,
   .retry-card,
   .error-card,
   .gpa-tool,
-  .service-reco,
   .pyfa-card,
   .sem-stat,
   .summary-card,
@@ -738,11 +729,8 @@ html[data-theme="dark"] {
   .qq-forward-card,
   .stat,
   .block,
-  .field-card,
-  .result-card,
   .overview-card,
   .notice-detail,
-  .profile-card,
   .page-error {
     background: var(--cpu-card) !important;
     border-color: var(--cpu-border-soft) !important;
@@ -842,7 +830,6 @@ html[data-theme="dark"] {
   .meta,
   .time,
   .count,
-  .field-tip,
   .form-tip,
   .sub,
   .lbl,
@@ -856,10 +843,6 @@ html[data-theme="dark"] {
   .upload-copy p,
   .field-rule-list small,
   .grade-preview-head span,
-  .form-head p,
-  .side-note p,
-  .questionnaire-list p,
-  .related-grade-main small,
   .draft-note {
     color: var(--cpu-text-secondary) !important;
   }
@@ -869,7 +852,6 @@ html[data-theme="dark"] {
   h3,
   h4,
   .title,
-  .name,
   .section-title,
   .card-title,
   .item-title,
@@ -882,11 +864,6 @@ html[data-theme="dark"] {
   .upload-copy h4,
   .field-rule-list span,
   .grade-preview-head b,
-  .form-head h3,
-  .side-note h3,
-  .questionnaire-list h3,
-  .related-grade-main b,
-  .quick-title,
   .head-name,
   .page-title,
   .draft-title {
@@ -984,29 +961,18 @@ html[data-theme="dark"] {
     border-color: var(--cpu-border-soft) !important;
   }
 
-  .search-page,
-  .tools-page,
-  .tool-detail-page,
-  .questionnaire-page,
-  .file-submit-page,
   .grade-lookup-page,
   .pdf-tool-panel,
   .tool-manage-page {
     color: var(--cpu-text);
   }
 
-  .file-submit-page,
   .grade-lookup-page,
   .questionnaire-editor,
   .questionnaire-builder-overlay {
     background: var(--cpu-bg) !important;
   }
 
-  .search-page :is(.course-row, .svc-row),
-  .tools-page :is(.tools-hero, .tools-panel, .tool-card),
-  .tool-detail-page :is(.tool-shell, .missing-card, .form-card, .side-note, .questionnaire-list, .related-grade-item),
-  .questionnaire-page :is(.fill-card, .field-card, .back-btn, .rating-field button),
-  .file-submit-page :is(.submit-head, .submit-card, .file-rule-box, .pdf-tool-shortcut, .file-list div),
   .grade-lookup-page :is(.grade-sheet, .record-panel, .feedback-panel, .panel-head, .record-row, .back-btn),
   .pdf-tool-panel :is(.pdf-login-panel, .mode-button, .upload-panel, .settings-panel, .drop-zone, .file-row, .control-grid input, .control-grid select, .result-strip),
   .tool-manage-page :is(
@@ -1065,9 +1031,7 @@ html[data-theme="dark"] {
   ),
   .questionnaire-builder-dialog :is(.mobile-publish-card, .branch-editor),
   .pdf-tool-panel :is(.drop-zone, .result-strip),
-  .file-submit-page :is(.file-rule-box, .pdf-tool-shortcut),
-  .grade-lookup-page :is(.panel-head),
-  .tool-detail-page :is(.side-note, .related-grade-icon) {
+  .grade-lookup-page :is(.panel-head) {
     background: var(--cpu-surface-subtle) !important;
   }
 
@@ -1092,9 +1056,6 @@ html[data-theme="dark"] {
     .metric-grid span,
     .answer-row span
   ),
-  .tool-detail-page :is(.head-main p, .form-head p, .side-note p, .questionnaire-list p, .field, .field small, .note-list span, .related-grade-main small),
-  .questionnaire-page :is(.fill-head p, .field-title p, .rating-field span),
-  .file-submit-page :is(.submit-head p, .file-rule-box span, .pdf-tool-shortcut span, .file-list small),
   .grade-lookup-page :is(.lookup-head p, .panel-head span, .record-row span, .feedback-loading, .feedback-state),
   .pdf-tool-panel :is(.pdf-login-panel p, .mode-button small, .drop-zone span, .file-main small, .panel-heading p, .result-strip),
   .responsive-tool-dialog :is(.responses-title span, .file-manager-main small) {
@@ -1121,24 +1082,18 @@ html[data-theme="dark"] {
     .choice-stat-row b,
     .metric-grid b
   ),
-  .tool-detail-page :is(.head-title-row h2, .form-head h3, .side-note h3, .questionnaire-list h3, .related-grade-main b),
-  .questionnaire-page :is(.fill-head h2, .field-title b),
-  .file-submit-page :is(.submit-head h2, .submit-field span, .file-rule-box b, .pdf-tool-shortcut b),
   .grade-lookup-page :is(.lookup-head h2, .panel-head h3, .record-row b),
   .pdf-tool-panel :is(.pdf-login-panel h3, .mode-button span, .drop-zone strong, .file-main b, .panel-heading h3),
   .responsive-tool-dialog :is(.responses-title b, .file-manager-main strong) {
     color: var(--cpu-text) !important;
   }
 
-  .search-page :is(.course-row, .svc-row),
   .tool-manage-page :is(.grade-preview-table th, .grade-preview-table td, .stat-head, .response-head),
-  .grade-lookup-page :is(.lookup-head, .panel-head, .record-row),
-  .questionnaire-page .fill-head {
+  .grade-lookup-page :is(.lookup-head, .panel-head, .record-row) {
     border-color: var(--cpu-border-soft) !important;
   }
 
   @media (hover: hover) {
-    .search-page :is(.course-row:hover, .svc-row:hover),
     .grade-lookup-page .record-row:hover,
     .tool-manage-page :is(.file-tool-action:hover, .file-menu-action:hover, .rename-token:hover, .file-download-list button:hover),
     .responsive-tool-dialog .file-manager-actions button:hover {
@@ -1146,17 +1101,13 @@ html[data-theme="dark"] {
     }
   }
 
-  .tool-manage-page :is(.file-menu-action, .file-tool-action:disabled, .file-menu-action:disabled),
-  .file-submit-page .file-list button:disabled,
-  .questionnaire-page .rating-field button:disabled {
+  .tool-manage-page :is(.file-menu-action, .file-tool-action:disabled, .file-menu-action:disabled) {
     background: var(--cpu-surface-soft) !important;
     border-color: var(--cpu-border-soft) !important;
     color: var(--cpu-text-muted) !important;
   }
 
   .tool-manage-page :is(.file-tool-action, .file-menu-action, .related-grade-action),
-  .tool-detail-page :is(.back-btn:hover, .related-grade-action),
-  .file-submit-page :is(.back-link, .file-list button),
   .grade-lookup-page :is(.back-btn:hover, .head-copy > span),
   .pdf-tool-panel :is(.file-actions button) {
     color: var(--cpu-primary) !important;
@@ -1238,9 +1189,7 @@ html[data-theme="dark"] {
   }
 
   .cpu-card {
-    border-radius: 10px;
     padding: 14px;
-    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.035);
   }
 
   .el-button {
