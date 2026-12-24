@@ -119,8 +119,12 @@ function raiseHall(K, q) {
   { const [x, z] = ptC(0.05, at(0.497)); addSign('C', x, 20, z, nx, nz, 2.3, { color: '#f4f3ee', family: '"Noto Sans SC", sans-serif', weight: 800, metal: 0.05 }); }
   { const [x, z] = ptC(0.05, at(0.066)); addSign('求真楼', x, 16.4, z, nx, nz, 6, { vertical: true, color: '#d9c39a', metal: 0.2, glow: '#fff3d6' }); }
   // Lake side: grey wall with one tall screen of three bays in a white frame; a narrow canopy stands off it.
-  { const back = -18.2, sc = (key, f0, f1, s0, s1, y, hh) => box(key, back - f1, back - f0, s0, s1, y, hh); sc(pane, 0, 0.1, -4.6, 4.6, 0.6, 16.4); for (const s of [-4.8, -1.6, 1.6, 4.8]) sc('white', 0, 0.45, s - 0.2, s + 0.2, 0, 17.2); for (const y of [16.9, 11.2, 5.6]) sc('white', 0, 0.4, -4.8, 4.8, y, 0.3); box('trim:white', -31.4, -29.8, -13, 13, 3.1, 0.25, 'trim:white'); addCap('trim:white', rect(-31.4, -29.8, -13, 13), 3.1, true); for (let s = -12; s <= 12; s += 6) { const [x, z] = ptC(-30.6, s); addCyl('metal', x, 0, z, 0.09, 3.1, 8); } }
-  for (const y of [4.8, 8.7, 12.6, 16.5]) for (const s of [-11, 11]) box(pane, -18.3, -18.2, s - 2.4, s + 2.4, y, 2.2);
+  // This wall is 2.5 degrees off the axis of the building, so everything on it is placed along the wall itself: f counts
+  // from its face outwards, s along it with the same sign as elsewhere.
+  const [r0, r1] = [block[0], block[3]], rl = Math.hypot(r1[0] - r0[0], r1[1] - r0[1]), ru = [(r1[0] - r0[0]) / rl, (r1[1] - r0[1]) / rl];
+  const sc = (key, f0, f1, s0, s1, y, hh) => { const s = rl / 2 - (s0 + s1) / 2, f = (f0 + f1) / 2; addBox(key, r0[0] + ru[0] * s - ru[1] * f, y, r0[1] + ru[1] * s + ru[0] * f, s1 - s0, f1 - f0, hh, Math.atan2(ru[1], ru[0])); };
+  { sc(pane, 0, 0.1, -4.6, 4.6, 0.6, 16.4); for (const s of [-4.8, -1.6, 1.6, 4.8]) sc('white', 0, 0.45, s - 0.2, s + 0.2, 0, 17.2); for (const y of [16.9, 11.2, 5.6]) sc('white', 0, 0.4, -4.8, 4.8, y, 0.3); box('trim:white', -31.4, -29.8, -13, 13, 3.1, 0.25, 'trim:white'); addCap('trim:white', rect(-31.4, -29.8, -13, 13), 3.1, true); for (let s = -12; s <= 12; s += 6) { const [x, z] = ptC(-30.6, s); addCyl('metal', x, 0, z, 0.09, 3.1, 8); } }
+  for (const y of [4.8, 8.7, 12.6, 16.5]) for (const s of [-11, 11]) sc(pane, 0, 0.1, s - 2.4, s + 2.4, y, 2.2);
 
   // ---- hall and portico ----
   const HS = 8.2, hall = rect(0, 17.4, -HS + 0.4, HS - 0.4), roof = 9.7, fl = 1.2, F = 20.2, beam = 10.9;
