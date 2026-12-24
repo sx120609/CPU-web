@@ -1,19 +1,6 @@
-import { createError, getMethod, getRequestURL, sendError } from 'h3'
+import { createError, getMethod, sendError } from 'h3'
 import { resolveCpuWebAuth } from '~~/server/utils/cpu-web-auth'
-
-const normalizeBaseURL = (baseURL: string) => {
-  const withLeadingSlash = baseURL.startsWith('/') ? baseURL : `/${baseURL}`
-  const normalized = withLeadingSlash.replace(/\/{2,}/g, '/')
-  return normalized.endsWith('/') ? normalized : `${normalized}/`
-}
-
-const stripBaseFromPath = (path: string, baseURL: string) => {
-  const normalizedBase = normalizeBaseURL(baseURL)
-  const basePrefix = normalizedBase === '/' ? '' : normalizedBase.slice(0, -1)
-  if (!basePrefix) return path
-  if (path === basePrefix) return '/'
-  return path.startsWith(`${basePrefix}/`) ? path.slice(basePrefix.length) : path
-}
+import { getVoiceHubRoutePath } from '../utils/request-path'
 
 const PUBLIC_API_PREFIXES = [
   '/api/healthz',
@@ -53,7 +40,7 @@ export default defineEventHandler(async (event) => {
     (runtimeConfig as any)?.public?.appBaseURL ||
     process.env.NUXT_APP_BASE_URL ||
     '/voicehub/'
-  const routePath = stripBaseFromPath(getRequestURL(event).pathname, baseURL)
+  const routePath = getVoiceHubRoutePath(event, baseURL)
   if (!routePath.startsWith('/api/')) return
   const method = getMethod(event).toUpperCase()
   if (method === 'POST' && routePath === '/api/internal/account-deletion') return

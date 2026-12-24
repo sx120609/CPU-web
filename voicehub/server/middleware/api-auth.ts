@@ -12,27 +12,7 @@ import { openApiCache } from '~~/server/utils/open-api-cache'
 import { getBeijingTime } from '~/utils/timeUtils'
 import { getIPBlockRemainingTime, isIPBlocked } from '~~/server/services/securityService'
 import { getClientIP } from '~~/server/utils/ip-utils'
-
-const normalizeBaseURL = (baseURL: string) => {
-  const withLeadingSlash = baseURL.startsWith('/') ? baseURL : `/${baseURL}`
-  const normalized = withLeadingSlash.replace(/\/{2,}/g, '/')
-  return normalized.endsWith('/') ? normalized : `${normalized}/`
-}
-
-const stripBaseFromPath = (path: string, baseURL: string) => {
-  const normalizedBase = normalizeBaseURL(baseURL)
-  const basePrefix = normalizedBase === '/' ? '' : normalizedBase.slice(0, -1)
-
-  if (!basePrefix) {
-    return path
-  }
-
-  if (path === basePrefix) {
-    return '/'
-  }
-
-  return path.startsWith(`${basePrefix}/`) ? path.slice(basePrefix.length) : path
-}
+import { getVoiceHubRoutePath } from '../utils/request-path'
 
 /**
  * 记录API访问日志
@@ -73,15 +53,13 @@ async function logApiAccess(
  * 处理开放API的认证和权限验证
  */
 export default defineEventHandler(async (event) => {
-  const url = getRequestURL(event)
-  const pathname = url.pathname
   const runtimeConfig = useRuntimeConfig(event)
   const baseURL =
     (runtimeConfig as any)?.app?.baseURL ||
     (runtimeConfig as any)?.public?.appBaseURL ||
     process.env.NUXT_APP_BASE_URL ||
-    '/'
-  const routePath = stripBaseFromPath(pathname, baseURL)
+    '/voicehub/'
+  const routePath = getVoiceHubRoutePath(event, baseURL)
 
   // 只处理开放API路由 (/api/open/*)
   if (!routePath.startsWith('/api/open/')) {

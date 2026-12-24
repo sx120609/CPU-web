@@ -18,9 +18,6 @@ const debugLog = (...args: any[]) => {
 
 export default defineEventHandler(async (event) => {
   try {
-    await autoArchivePastSchedules({ source: 'api/open/schedules' })
-
-    const query = getQuery(event)
     const apiKey = event.context.apiKey
 
     debugLog(`[Schedules API] 接收到请求，API Key context: ${apiKey ? '存在' : '不存在'}`)
@@ -37,6 +34,9 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    await autoArchivePastSchedules({ source: 'api/open/schedules' })
+
+    const query = getQuery(event)
     const semester = (query.semester as string) || ''
     const date = (query.date as string) || ''
     const playTimeId = (query.playTimeId as string) || ''

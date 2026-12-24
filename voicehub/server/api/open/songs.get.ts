@@ -20,9 +20,6 @@ const debugLog = (...args: any[]) => {
 
 export default defineEventHandler(async (event) => {
   try {
-    await autoArchivePastSchedules({ source: 'api/open/songs' })
-
-    const query = getQuery(event)
     const apiKey = event.context.apiKey
 
     // API认证中间件已经验证了权限，这里只需要确保有API Key信息
@@ -33,6 +30,9 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    await autoArchivePastSchedules({ source: 'api/open/songs' })
+
+    const query = getQuery(event)
     const search = (query.search as string) || ''
     const semester = (query.semester as string) || ''
     const grade = (query.grade as string) || ''
