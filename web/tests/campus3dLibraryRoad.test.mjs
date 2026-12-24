@@ -20,7 +20,7 @@ const ctx=vm.createContext({
   MAT:{stone:{},stoneWarm:{},'roof:light':{}},plainMat:()=>({}),baseAO:x=>x,
   // Roof clutter and lettering do not affect eye-level wall crossings; ground
   // walls, portico, terraces, columns, flags and rock geometry execute unchanged.
-  roofClutter(){},addSign(){},addImageSign(){},NIGHT_MATS:[],mkCanvas:()=>({getContext:()=>({fillRect(){}})}),canvasTex:()=>({repeat:{set(){}}}),FLAGS:[],LIB_PLAZA:{},LIB_TREES:[],STEP_SURF:[],
+  roofClutter(){},addSign(){},addImageSign(){},NIGHT_MATS:[],uTime:{value:0},mkCanvas:()=>({getContext:()=>({fillRect(){}})}),canvasTex:()=>({repeat:{set(){}}}),FLAGS:[],LIB_PLAZA:{},LIB_TREES:[],STEP_SURF:[],
 });
 vm.runInContext([
   source.slice(source.indexOf('const D ='),source.indexOf('const stage =')),
@@ -72,6 +72,8 @@ test('the source centerline is also clear in the generated triangle mesh',()=>{
     const a=model.sampleAt(road.p,c,s),b=model.sampleAt(road.p,c,Math.min(L,s+0.5));
     const dir=new THREE.Vector3(b.x-a.x,0,b.z-a.z),length=dir.length();
     ray.set(new THREE.Vector3(a.x,1.3,a.z),dir.normalize());ray.far=length;
+    // The ring with the lettering 我是中国药大人 stands on a lawn in the middle of the avenue since November 2026.
+    if(Math.hypot((a.x+b.x)/2+264,(a.z+b.z)/2-221.8)<5)continue;
     assert.equal(ray.intersectObjects(meshes,false).length,0,`wall crossing near ${a.x},${a.z}`);
   }
   meshes.forEach(m=>{m.geometry.dispose();m.material.dispose();});

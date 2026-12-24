@@ -3412,5 +3412,30 @@
     "notChanged": [
       "文德苑 stays as described in eastZoneCorrections.photosOverImagery."
     ]
+  },
+  "jingyeAvenue2026": {
+    "checkedOn": "2026-12-24",
+    "status": "looks_from_school_news_photographs_places_calculated",
+    "code": "web/src/views/services/campus3d/corrections/jingye.js",
+    "sources": [
+      "https://news.cpu.edu.cn/c7/3f/c243a247615/page.htm (opening of 精业济群大道, 2026-11-08)",
+      "https://news.cpu.edu.cn/c8/04/c243a247812/page.htm (精业济群广场 from above)",
+      "https://www.chinanews.com.cn/tp/2026/11-14/10732092.shtml"
+    ],
+    "caveat": "The photographs are kept outside the repository and are not embedded. The satellite imagery is older than the works.",
+    "fromPhotographs": [
+      "wording and brush strokes of 我是中国药大人, its round base, posts and the tilted ring",
+      "ding, plinth, hexagonal pool with three steps, jets, paving strips, flower beds, asphalt ring road and the red stones beyond it",
+      "以仁路 east of the square in asphalt with white lines"
+    ],
+    "estimated": [
+      "place of the lettering along the avenue, a few metres either way",
+      "depth of the ding (only its front is shown), backs of both pieces",
+      "path of the water curtain under the ring, which news texts mention and no photograph shows running",
+      "writing on the red stones cannot be read and is left out"
+    ],
+    "notPlaced": [
+      "statue of 孟目的 and its garden: they are by the lake, the exact place is not known"
+    ]
   }
 }

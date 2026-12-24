@@ -42,23 +42,20 @@ const ringOf = (p) => [...p, p[0]];
 const pits = (A, line, d, types, s = 1) => { const cum = A.cumLen(line); for (let t = d / 2, i = 0; t < cum[cum.length - 1]; t += d) { const q = A.sampleAt(line, cum, t); A.put(types[i++ % types.length], q.x, q.z, s); } };
 
 // ---- 以仁路: brick boulevard from the west gate to 精业路 ----
-const BRICK = '#8f7c72', RING_BRICK = '#a39a90';
+const BRICK = '#8f7c72';
 const WEST_N = curve([[-403, -315], [-385, -311.5], [-360, -305.5], [-340, -299], [-322, -289.5], [-305, -277], [-289, -263.5], [-272, -248], [-255, -230], [-234, -200], [-217, -176.5], [-198, -155.5], [-178, -142], [-157, -132.5], [-120, -127], [-74, -123]]);
 const WEST_S = curve([[-401, -284.5], [-385, -282.5], [-365, -279], [-345, -272], [-326, -263], [-309, -251], [-294, -236], [-279, -219], [-267, -199], [-256, -177], [-244, -156.5], [-218.5, -137], [-186, -119], [-157, -108], [-138, -103], [-108, -101], [-74, -99.5]]);
 const WEST = [...WEST_N, ...[...WEST_S].reverse()];
 const MEDIAN = curve([[-386, -299], [-370, -298], [-345, -291], [-325, -280], [-312, -269], [-310.5, -265.5], [-313.5, -264], [-319, -265.5], [-335, -275.5], [-360, -288], [-383, -293.5], [-387, -296], [-386, -299]], 3).slice(0, -1);
-const RONDO = [-50.9, -100], RONDO_R = 25, ISLAND_R = 13.2;
+const RONDO = [-50.9, -100], RONDO_R = 25; // the square in the middle: jingye.js
 const EAST_N = curve([[-29.5, -104.5], [0, -86.5], [40, -62.3], [84, -35.4], [89.5, -32.1]]), EAST_S = curve([[-38, -86.5], [-20, -73.5], [20, -44.6], [50, -22.8], [66.5, -10.6], [71.8, -7.4]]);
 const EAST = [...EAST_N, ...[...EAST_S].reverse()];
 const BED = curve([[-17.5, -83], [-13, -83], [20, -61.6], [45, -46.6], [61.5, -36.2], [63, -33], [59.5, -31.4], [43, -40.8], [18, -56.6], [-15, -79.6], [-17.5, -83]], 3).slice(0, -1);
 
 function paintBrick(g, P) {
-  // Lighter bands of setts across the carriageway, where the image shows them.
-  P.fillPoly(g, P.circlePoly(...RONDO, RONDO_R, 72), RING_BRICK);
-  g.strokeStyle = '#857a72'; for (const r of [16.6, 20.4, 24.2]) { g.lineWidth = r === 24.2 ? 0.9 : 0.6; g.beginPath(); g.arc(...RONDO, r, 0, 7); g.stroke(); }
-  g.strokeStyle = 'rgba(133,122,114,.75)'; g.lineWidth = 0.5;
-  for (let i = 0; i < 36; i++) { const c = Math.cos(i * Math.PI / 18), s = Math.sin(i * Math.PI / 18); g.beginPath(); g.moveTo(RONDO[0] + c * 16.6, RONDO[1] + s * 16.6); g.lineTo(RONDO[0] + c * 24.2, RONDO[1] + s * 24.2); g.stroke(); }
-  P.fillPoly(g, P.circlePoly(...RONDO, ISLAND_R, 48), '#41542f');
+  // 以仁路 east of the square was laid in asphalt in 2026: a broken line along each carriageway.
+  g.strokeStyle = 'rgba(240,240,236,.85)'; g.lineWidth = 0.26; g.lineCap = 'butt'; g.setLineDash([3, 4]);
+  for (const l of [[[-24, -94.5], [10, -73.4], [52, -47.7], [84, -29]], [[-24, -80.7], [8, -61.7], [40, -40.2], [70, -20]]]) { P.traceLine(g, l); g.stroke(); } g.setLineDash([]);
   for (const p of [MEDIAN, BED]) { P.fillPoly(g, p, '#78955a'); g.fillStyle = P.grass; g.fill(); }
 }
 
@@ -92,11 +89,6 @@ function paintForum(g, P) {
   for (let x = -508; x < -394; x += 6) P.traceLine(g, [[x, 98], [x, 206]]), g.stroke();
   for (let z = 100; z < 206; z += 6) P.traceLine(g, [[-508, z], [-394, z]]), g.stroke();
   g.restore();
-}
-// The square end of 以诚路: 24 m wide, from where the line stops to the edge of 济群路.
-function avenueEnd() {
-  const [a, b] = YICHENG, l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], at = (s, v) => [a[0] + u[0] * s - u[1] * v, a[1] + u[1] * s + u[0] * v];
-  return [at(3, -12), at(3, 12), at(-7, 12), at(-11.8, -12)];
 }
 function paintMeadow(g, P) {
   P.fillPoly(g, MEADOW, '#8b9157'); g.fillStyle = P.grass; g.fill();
@@ -284,7 +276,6 @@ export default {
     { draw: (g, P) => paintGate(g, P, { a0: -33, a1: 32 }) },
     { draw(g, P) { P.traceLine(g, STRIPED); g.strokeStyle = '#b9b7ad'; g.lineWidth = 5.3; g.stroke(); for (const [a, b, fill] of STRIPES) { P.traceLine(g, P.offsetLine(STRIPED, (a + b) / 2)); g.strokeStyle = fill; g.lineWidth = b - a; g.stroke(); } } },
     ...ROUND_BEDS.map(([x, z, r]) => ({ p: disc(x, z, r), fill: '#5d6a3f', tex: 'grass', edge: ['#b9b6ac', 0.7] })), { p: disc(...ISLAND, 8.8), fill: '#7d9a58', tex: 'grass', hard: true },
-    { at: 'road', p: avenueEnd(), fill: '#8f8a84' },
     { at: 'lawn', p: SOUTH_WOOD, fill: '#4f6a3e', tex: 'grass' }, { at: 'lawn', p: VERGE, fill: '#4f6a3e', tex: 'grass' },
     { at: 'lawn', p: WEST_MARSH, fill: '#7f9a63', tex: 'grass' }, { at: 'lawn', p: EAST_MARSH, fill: '#6b5a45' },
     { p: rect(-541, -460, 64, 73), fill: '#aaa69d', tex: 'pave', hard: true },
@@ -294,8 +285,8 @@ export default {
     { at: 'road', p: MID_BRIDGE, fill: '#c0bdb4', tex: 'pave', hard: true },
     { at: 'road', line: [[90.3, -26.1], [76.3, -6.5]], w: 7, fill: '#54575a' }, // 精业路 across the mouth of the boulevard
     { at: 'road', line: [[-222, 267], [-245, 259.5], [-277.6, 244.8], [-307, 235]], w: 7.4, fill: '#54575a' }, { at: 'road', p: JUNCTION, fill: '#66686a', hard: true },
-    { p: EAST, fill: BRICK },
-    ...[WEST, EAST, disc(...RONDO, RONDO_R)].map((p, i) => ({ at: 'road', p, fill: BRICK, brick: 1, hard: true, feet: i > 1 && [disc(...RONDO, ISLAND_R - 1.5)] })), // a column may stand on the green island
+    { p: EAST, fill: '#505255' },
+    { at: 'road', p: WEST, fill: BRICK, brick: 1, hard: true }, { at: 'road', p: EAST, fill: '#505255', hard: true },
     { at: 'road', draw: paintBrick },
   ],
   build(K) {
@@ -342,7 +333,6 @@ export default {
     kerb(K, [...JUNCTION.slice(1, 8)]); kerb(K, JUNCTION.slice(9, 16));
     reeds(K, WEST_MARSH, 1.9); reeds(K, EAST_MARSH, 1.5);
     for (const l of [WEST_N, WEST_S, EAST_N, EAST_S]) kerb(K, l); for (const p of [MEDIAN, BED]) kerb(K, ringOf(p), { piece: 2 });
-    kerb(K, ringOf(K.circlePoly(...RONDO, ISLAND_R, 48)), { h: 0.3, w: 0.3, key: 'granite' });
     // Ring road kerb: open towards the three arms of 以仁路.
     const arc = (a0, a1) => Array.from({ length: 25 }, (_, i) => { const a = a0 + (a1 - a0) * i / 24; return [RONDO[0] + Math.cos(a) * RONDO_R, RONDO[1] + Math.sin(a) * RONDO_R]; });
     kerb(K, arc(-2.2, -0.12)); kerb(K, arc(0.85, 2.95));
@@ -374,9 +364,6 @@ export default {
     G.area('marsh edge', (A) => { A.row(ringOf(EAST_MARSH), 8, ['willow', 'camphor', 'shrub'], { off: 3 }); A.row(ringOf(WEST_MARSH), 9, ['camphor', 'shrub'], { off: -3 }); });
     G.area('west gate median', (A) => { for (const [x, z] of [[-331, -279.5], [-326, -275], [-321.5, -271.5]]) A.put('camphor', x, z, 0.75); pits(A, curve([[-376, -295], [-350, -287], [-336, -281]]), 6, ['shrub'], 0.5); });
     G.area('west gate rows', (A) => { A.row(WEST_N.slice(0, 26), 8, 'camphor', { off: -3.2 }); A.row(WEST_S, 8, 'camphor', { off: 3.4 }); });
-    G.area('rondo', (A) => {
-      for (const [r, n] of [[12.3, 34], [9.6, 26], [6.8, 18], [4, 10], [1.2, 3]]) for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + r; A.put('shrub', RONDO[0] + Math.cos(a) * r, RONDO[1] + Math.sin(a) * r, 0.75); }
-    });
     G.area('bed', (A) => { const l = curve([[-11, -80], [19, -59], [44, -43.7], [58, -34.5]]); pits(A, l, 11, ['camphor', 'cherry', 'camphor'], 0.6); pits(A, l, 3, ['shrub'], 0.6); });
     G.area('east rows', (A) => { A.row(EAST_N, 8, 'camphor', { off: -3.2, s: 0.9 }); A.row(EAST_S, 8, 'camphor', { off: 3.2, s: 0.9 }); });
   },

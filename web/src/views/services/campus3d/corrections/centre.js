@@ -5,12 +5,13 @@ import { LIBRARY, GREEN_COURT, BACK_YARD, MUSEUM, raiseLibrary, raiseMuseum } fr
 import { TEACHING, teachingGround, teachingClear, buildPlanters, plantTeaching } from './teaching.js';
 import { squareGround, buildSquare, plantSquare, FORECOURT_CLEAR, BEDS_CLEAR } from './square.js';
 import { labs } from './labs.js';
+import { jingyeGround, buildJingye, clearJingye } from './jingye.js';
 import { lake } from './lake.js';
 import { river } from './river.js';
 
 // ---- road surfaces ----
 // Most lanes are pale concrete without a centre line; 济群路, 龙眠大道, 福英路, 格致路 and the pool loop stay asphalt.
-const CONCRETE = '#aeaaa0', PALE = '#c3c8bd', PINKISH = '#aba098', SLABS = [], AVENUE = [];
+const CONCRETE = '#aeaaa0', PALE = '#c3c8bd', PINKISH = '#aba098', SLABS = [];
 const STREET = '#8f8a84';
 const LANES = [17, 73, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 91, 93, 102, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 147, 148, 174];
 const LAKE_EAST = [[61, -445], [66.5, -430], [67, -410], [64, -392], [54, -375]];
@@ -43,7 +44,7 @@ const MUSEUM_TERRACE = [[-296, -30], [-286, -34], [-273, -20], [-263, -3], [-274
 
 export default {
   id: 'centre',
-  clear: [...GEZHI_WOODS, NORTH_BED, FORECOURT_CLEAR, BEDS_CLEAR, ...teachingClear, ...labs.clear, ...river.clear, ...lake.clear, YARD_BACK, ...ENDS],
+  clear: [...clearJingye, ...GEZHI_WOODS, NORTH_BED, FORECOURT_CLEAR, BEDS_CLEAR, ...teachingClear, ...labs.clear, ...river.clear, ...lake.clear, YARD_BACK, ...ENDS],
   data(T) {
     const lane = (i, patch) => {
       const r = T.D.r.find((q) => q.ix === i); if (!r || r.col) return; // taken over by the zone it lies in
@@ -59,7 +60,7 @@ export default {
     lane(74, { p: JINGYE_NORTH, w: 8.5, col: PINKISH, butt: 'end' });
     const east = T.D.r.find((r) => r.ix === 66), a = east.p.findIndex((q) => q[1] > -445), b = east.p.findIndex((q) => q[1] > -370);
     lane(66, { p: east.p.slice(0, a).concat(LAKE_EAST, east.p.slice(b)), col: '#bdbbb2' });
-    T.road(8, { col: STREET, plain: true }); AVENUE.push(T.D.r.find((q) => q.ix === 8)); // 以诚路: grey slabs, no centre line (r49)
+    T.road(8, { col: '#b4b4af', plain: true }); // 以诚路, now 精业济群大道: its slabs are painted in jingye.js
     lane(58, { col: '#b9b6ac' }); lane(134, { w: 14 }); lane(135, { w: 14 });
 
     labs.data(T, lane); lake.data(T); river.data(T);
@@ -90,14 +91,13 @@ export default {
     { p: MUSEUM_TERRACE, fill: PAVE, tex: 'pave', edge: ['#e4e1d8', 0.5], hard: true }, { p: MUSEUM_SQUARE, fill: PAVE, tex: 'pave', edge: ['#e4e1d8', 0.5], hard: true },
     // Joints of the concrete lanes, 5 m apart.
     { at: 'road', draw(g, P) { g.lineCap = 'butt'; g.setLineDash([0.3, 4.7]); g.strokeStyle = 'rgba(84,80,70,.3)'; for (const r of SLABS) { P.traceLine(g, r.p); g.lineWidth = r.w || 4.5; g.stroke(); } } },
-    // Slab courses of 以诚路, three metres apart.
-    { at: 'road', draw(g, P) { const r = AVENUE[0]; g.lineCap = 'butt'; g.strokeStyle = 'rgba(62,56,50,.3)'; g.lineWidth = 0.3; for (let o = -9; o <= 9; o += 3) { P.traceLine(g, P.offsetLine(r.p, o)); g.stroke(); } g.setLineDash([0.3, 2.7]); P.traceLine(g, r.p); g.lineWidth = 23; g.stroke(); } },
+    ...jingyeGround, // 以诚路 as 精业济群大道, and the roundabout at its end
     { at: 'road', p: GEZHI_CROSSING, fill: '#43464a', hard: true },
     { at: 'road', draw(g, P) { g.fillStyle = 'rgba(240,240,235,.8)'; for (const [a, b] of [[-4.2, 4.6], [11.6, 19.8]]) for (let o = a; o < b; o += 1.1) P.fillPoly(g, [crossing(17, o), crossing(21, o), crossing(21, o + 0.5), crossing(17, o + 0.5)], 'rgba(240,240,235,.8)'); } },
     { at: 'road', line: fromCrossing(8), w: 4.6, fill: '#5f7d42', tex: 'grass', edge: ['#c4c1b8', 0.25] },
     { at: 'road', line: fromCrossing(21.5), w: 1.6, fill: '#bdb8ac', hard: true },
   ],
-  build(K) { buildSquare(K); buildPlanters(K); labs.build(K); lake.build(K); river.build(K); },
+  build(K) { buildJingye(K); buildSquare(K); buildPlanters(K); labs.build(K); lake.build(K); river.build(K); },
   plant(G) {
     plantTeaching(G); labs.plant(G); lake.plant(G); river.plant(G);
     G.area('square', plantSquare);

@@ -30,6 +30,7 @@ import { lampParts, lampHeads } from './streetLamps.js';
 import { separateCoplanar } from './coplanar.js';
 import { createNightLight, lampPool, NIGHT_GLSL, NIGHT_GLSL_HEAD } from './nightLight.js';
 import { NIGHT_PLACES } from './corrections/nightPlaces.js';
+import { JINGYE_PLACES } from './corrections/jingye.js';
 import { hedge } from './corrections/square.js';
 
 export function mountCampus3D(root, opts) {
@@ -2323,7 +2324,7 @@ const correctionKit = () => ({ rectPoly, circlePoly, offsetLine, obb, pip, pBox,
     bikes: (list) => { BIKES_SET.push(...list); }, noBikes: (ring) => { NO_BIKES.push(ring); },
     inCoasterWay, addWalls, addCap, addPrism, addBox, addBeam, addCyl, addRibbon, addParapet, addHipRoof, addSlopedPrism, addGeo, addSign, addFenceRect, boardwalk, pavilion, roadBridge, mkCanvas, canvasTex, mulberry, smooth, lerp, THREE, groundAt, inWater, low: QUALITY === 'low',
     walk: (p, y) => { BRIDGES.push({ p, y }); }, mat: (key, color, o) => { MAT[key] ||= plainMat(color, o); return key; },
-    addImageSign, nightMats: NIGHT_MATS, get calli() { return CALLI; } }); // signs from a picture, materials that glow at night, the school's name in calligraphy
+    addImageSign, nightMats: NIGHT_MATS, time: uTime, get calli() { return CALLI; } }); // signs from a picture, materials that glow at night, the school's name in calligraphy
 function buildCorrections() {
   OWNER = -1;
   CORR.build(correctionKit());
@@ -5046,6 +5047,7 @@ function buildPlaces() {
   PLACES.push({ name: '篮球场（东北角）', cat: 'sport', x: 626, z: -441, h: 3, sub: '3 片篮球场 · 影像参考布局', desc: '研究生公寓北侧的围网篮球场，南面隔路还有一片紫色地面的围网球场。场地数量与尺寸按影像近似示意。', src: '位置与画线：卫星影像（2026-12）' });
   PLACES.push({ name: '龙眠大道', cat: 'transit', x: -520, z: 330, h: 4, sub: '地铁 1 号线高架沿路而行' });
   PLACES.push({ name: GRADUATE_PHASE_FIVE.name, cat: 'life', x: GRADUATE_PHASE_FIVE.center[0], z: GRADUATE_PHASE_FIVE.center[1], h: 4, major: true, sub: '北门西侧 · 通知参考范围', referenceArea: GRADUATE_PHASE_FIVE.referenceArea, viewFrom: GRADUATE_PHASE_FIVE.viewFrom });
+  PLACES.push(...JINGYE_PLACES);
   if (COASTER) PLACES.push({ name: COASTER_INFO.name, cat: 'scenic', x: COASTER.labelAt[0], z: COASTER.labelAt[2], h: COASTER.labelAt[1], major: true, sub: COASTER_INFO.sub, desc: COASTER_INFO.desc, src: COASTER_INFO.src, coaster: true, tags: '过山车胶囊飞车',
     viewFrom: [STATION_FOOTPRINT[0][0] - 9, COASTER.labelAt[2]], viewTarget: [COASTER.labelAt[0], COASTER.labelAt[2]] });
   mapNames();
