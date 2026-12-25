@@ -12,7 +12,7 @@ import { hidesClientDownloads, isStoreAppRestrictedViewer, shouldHideNativeMiniG
 import { detectVenueLaunchMode, openVenueReservationWithoutReferrer } from "@/utils/venueReservation";
 import { readViewCache, writeViewCache } from "@/utils/viewCache";
 import { RED_RESOURCES_PATH, useRedResources } from "./redResources/redResources";
-import { PHARMACY_WECHAT } from "../../../../server/src/shared/pharmacyWechat";
+import { PHARMACY_WECHAT, PHARMACY_WECHAT_OPEN } from "../../../../server/src/shared/pharmacyWechat";
 
 // 校园小工具的可见性、登录要求与打开方式；服务页和“全部小工具”页共用。
 export function useServiceTools() {
@@ -181,12 +181,20 @@ export function useServicesPage() {
     const restricted = isStoreAppRestrictedViewer(auth.isLoggedIn, auth.user?.username);
     return site.featuredLinks.filter((link) => !(restricted && link.hiddenInStoreApps));
   });
-  // 只有本校下发了对应入口，才给指定的文章配公众号二维码。其余外链照常显示。
-  const hasPharmacyWechat = computed(() => visibleLinks.value.some(link =>
-    link.url === PHARMACY_WECHAT.url && link.wechatQr === PHARMACY_WECHAT.wechatQr));
-  const featuredLinks = computed(() => visibleLinks.value.filter(link =>
-    !hasPharmacyWechat.value || link.url !== PHARMACY_WECHAT.url));
-  watch(hasPharmacyWechat, visible => { if (!visible) pharmacyQrOpen.value = false; });
+  // 即使客户端暂时读到旧版学校资料，也不能再把公众号作为普通外链展示。
+  const isPharmacyWechat = (link: { name: string; wechatQr?: string }) =>
+    link.name === PHARMACY_WECHAT.name && link.wechatQr === PHARMACY_WECHAT.wechatQr;
+  const hasPharmacyWechat = computed(() => visibleLinks.value.some(isPharmacyWechat));
+  const featuredLinks = computed(() => visibleLinks.value.filter(link => !isPharmacyWechat(link)));
+  watch([() => route.query.open, hasPharmacyWechat], ([open, available]) => {
+    if (!available) pharmacyQrOpen.value = false;
+    if (!available || open !== PHARMACY_WECHAT_OPEN) return;
+    // 等学校资料到达再处理站内搜索跳转。消费参数后刷新页面不会重复弹出。
+    pharmacyQrOpen.value = true;
+    const query = { ...route.query };
+    delete query.open;
+    void router.replace({ path: route.path, query, hash: route.hash });
+  }, { immediate: true });
   return {
     ...tools,
     redResources,

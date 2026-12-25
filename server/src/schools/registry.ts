@@ -81,7 +81,7 @@ export type SchoolProfile = {
   userGroup?: { qq: string; joinUrl: string };
   /** 没登录教务时服务页给游客的公开校园入口（图书馆、教务处、新闻网等）。 */
   publicLinks: ReadonlyArray<{ name: string; icon: string; url: string }>;
-  /** 服务页顶部的站外推荐入口，在新页面打开；没有就不显示。 */
+  /** 服务页顶部的学校推荐入口，可展示站外链接或公众号二维码。 */
   featuredLinks?: ReadonlyArray<SchoolFeaturedLink>;
   defaultPeriods: readonly SchoolPeriod[];
   /** 这所学校默认开着哪些功能；没列出的功能默认关闭。 */
@@ -92,7 +92,7 @@ export type SchoolFeaturedLink = {
   name: string;
   summary: string;
   icon: string;
-  /** 站内公众号二维码图片。url 仍然是公开文章，兼容普通外链卡片。 */
+  /** 公众号二维码的站内图片路径，url 可指向服务页的二维码弹窗。 */
   wechatQr?: string;
   /** 卡片图标的色调。 */
   tone: string;

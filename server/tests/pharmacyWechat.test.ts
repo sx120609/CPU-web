@@ -8,10 +8,11 @@ import { PHARMACY_WECHAT, matchesPharmacyWechat } from "../src/shared/pharmacyWe
 process.env.REDIS_ENABLED = "false";
 process.env.DATABASE_URL = "";
 
-test("official account entry uses the designated public article and matches service searches", () => {
-  assert.equal(PHARMACY_WECHAT.url, "https://mp.weixin.qq.com/s/5uwNUAPD61QZoXxDSOaOkw");
+test("the official account only opens the in-app QR dialog and matches service searches", () => {
+  assert.equal(PHARMACY_WECHAT.url, "/services?open=pharmacy-wechat");
   assert.equal(PHARMACY_WECHAT.wechatQr, "/pharmacy-wechat.png");
-  for (const q of ["药学卷王", "  卷王 ", "微信公众号", "药学 公众号", "公众号  卷王"]) {
+  assert.doesNotMatch(JSON.stringify(PHARMACY_WECHAT), /https?:|文章/);
+  for (const q of ["药学卷王", "  卷王 ", "微信公众号", "药学 公众号", "公众号  卷王", "二维码", "卷王 二维码"]) {
     assert.equal(matchesPharmacyWechat(q), true, q);
   }
   for (const q of ["", " ", "学", "微信支付", "拾小间", "公众号 其他", "药学卷王.com"]) {
@@ -46,14 +47,18 @@ test("CPU guests see one account in both school metadata and search, other schoo
   for (const school of ["cpu", "njmu"]) {
     const data = await read("schools/current", school);
     assert.equal(data.id, school);
-    const account = (link: { url: string }) => link.url === PHARMACY_WECHAT.url;
+    const account = (link: { name: string; url: string }) =>
+      link.name === PHARMACY_WECHAT.name || link.url === PHARMACY_WECHAT.url;
     assert.deepEqual(data.featuredLinks.filter(account), school === "cpu" ? [PHARMACY_WECHAT] : []);
-    for (const query of ["药学卷王", "公众号&scope=services"]) {
+    for (const query of ["药学卷王", "公众号&scope=services", "卷王 二维码&scope=services"]) {
       const { services } = await read("search?q=" + query, school);
       const found = services.filter(account);
       assert.equal(found.length, school === "cpu" ? 1 : 0);
       if (school === "cpu") {
         assert.equal(found[0].name, "药学卷王");
+        assert.equal(found[0].url, "/services?open=pharmacy-wechat");
+        assert.match(found[0].description, /二维码/);
+        assert.doesNotMatch(JSON.stringify(found[0]), /https?:|文章/);
         assert.equal(found[0].requireLogin, false);
         assert.equal(found[0].needSso, false);
       }

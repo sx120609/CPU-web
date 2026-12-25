@@ -88,7 +88,7 @@ export type SchoolSummary = {
   userGroup?: { qq: string; joinUrl: string } | null;
   /** 游客的公开校园入口。 */
   publicLinks?: Array<{ name: string; icon: string; url: string }>;
-  /** 服务页顶部的站外推荐入口。 */
+  /** 服务页顶部的推荐入口和公众号二维码。 */
   featuredLinks?: Array<{ name: string; summary: string; icon: string; tone: string; url: string; wechatQr?: string; hiddenInStoreApps?: boolean }>;
   /** 这所学校的默认作息（节次从 1 起连续编号）。 */
   periods?: Array<{ no: number; name: string; start: string; end: string }>;
