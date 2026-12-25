@@ -5,7 +5,7 @@ import { Errors, ok } from "../utils/response";
 import { withCache } from "../services/cache";
 import { normalizeServiceCard, visibleServiceWhere } from "../services/serviceCards";
 import { searchRedResources } from "../services/redResources";
-import { matchesPharmacyWechat, PHARMACY_WECHAT } from "../shared/pharmacyWechat";
+import { matchesPharmacyWechat, PHARMACY_WECHAT, PHARMACY_WECHAT_QR_URL } from "../shared/pharmacyWechat";
 import { getSchool } from "../schools/registry";
 import { getFeatures, getSiteConfig } from "../services/siteSettings";
 import { resolveForumAccess } from "../services/forumAccess";
@@ -255,8 +255,10 @@ searchRouter.get("/", async (req, res, next) => {
         ...searchRedResources(q),
         ...(matchesPharmacyWechat(q) && getSchool(schoolId).featuredLinks?.some(link => link.url === PHARMACY_WECHAT.url)
           ? [{ id: "pharmacy-wechat", code: "PHARMACY_WECHAT", name: PHARMACY_WECHAT.name,
-            url: PHARMACY_WECHAT.url, owner: PHARMACY_WECHAT.summary, category: "校园服务",
-            description: "查看药学卷王公众号二维码", icon: "💬", needSso: false, requireLogin: false }]
+            url: q.includes("二维码") ? PHARMACY_WECHAT_QR_URL : PHARMACY_WECHAT.url,
+            owner: PHARMACY_WECHAT.summary, category: "校园服务",
+            description: q.includes("二维码") ? "查看药学卷王公众号二维码" : "阅读药学卷王公众号文章",
+            icon: "💬", needSso: false, requireLogin: false }]
           : []),
         ...services.map(normalizeServiceCard),
       ]).filter((service) => !assistantHidden || !isCampusAssistantDestination(service.url)).slice(0, 10),

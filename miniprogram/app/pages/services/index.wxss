@@ -1,18 +1,23 @@
 /* 服务 · Claude 重绘 */
 .section.inCard {padding:0;min-height:30px}
 .landscape .stack > .card {padding:22px}
-.screen .stack > .card.accountEntry {display:flex;align-items:center;gap:10px;padding:12px 14px;text-align:left}
+.screen .stack > .card.accountEntry {display:flex;align-items:center;gap:8px;padding:0 14px}
+button.accountArticle {flex:1;min-width:0;justify-content:flex-start;gap:10px;padding:12px 0;background:transparent;text-align:left}
 .accountEntry .meta {font-weight:400}
-.accountQr {display:flex;align-items:center;gap:6px;flex:none;background:var(--hint);color:var(--brand);font-size:14px;padding:0 10px;min-height:36px;border-radius:12px}
+.accountArticle .articleArrow {width:13px;height:13px;vertical-align:middle}
+button.accountQr {flex:none;background:var(--hint);color:var(--brand);font-size:14px;padding:0 12px}
 .accountQr .icon {width:18px;height:18px}
 .accountCode {display:block;width:205px;height:205px;flex:none;align-self:center;background:#fff;border-radius:12px}
 .pad .accountCode {width:246px;height:246px}
+.accountUrl {word-break:break-all;font-size:14px;color:var(--brand)}
 .accountHelp {text-align:center}
 @media (max-height:600px) {
   .phone .accountSheet {max-height:95vh;gap:7px}
   .phone .accountSheet::before {margin-bottom:2px}
+  .phone .articleFallback .accountCode {width:164px;height:164px}
 }
 @media (max-width:355px) {
-  .screen .stack > .card.accountEntry {padding:12px 10px;gap:8px}
-  .accountQr {padding:0 8px;font-size:13px}
+  .screen .stack > .card.accountEntry {padding:0 10px}
+  button.accountArticle {gap:8px}
+  button.accountQr {padding:0 9px}
 }

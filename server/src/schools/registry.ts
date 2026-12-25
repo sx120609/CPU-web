@@ -92,7 +92,7 @@ export type SchoolFeaturedLink = {
   name: string;
   summary: string;
   icon: string;
-  /** 公众号二维码的站内图片路径，url 可指向服务页的二维码弹窗。 */
+  /** 公众号二维码的站内图片路径，与 url 指向的文章分开显示。 */
   wechatQr?: string;
   /** 卡片图标的色调。 */
   tone: string;

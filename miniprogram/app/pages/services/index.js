@@ -5,9 +5,29 @@ const {PHARMACY_WECHAT:account}=require('../../lib/shared')
 const red=require('../../lib/red')
 page({
   data:{campus,community,services:[],query:'',reds:[],redLoading:false,redError:'',redReady:false,
-    accountName:account.name,qrOpen:false,qrError:false},
-  showQr(){this.setData({qrOpen:true,qrError:false})},
-  closeQr(){this.setData({qrOpen:false,qrError:false})},
+    accountName:account.name,qrOpen:false,qrError:false,articleUrl:''},
+  // 必须在点击事件中直接交给微信，不经过业务接口，也不附带用户参数。
+  openArticle(){
+    if(this.openingArticle || this.data.qrOpen)return
+    const attempt={}
+    this.openingArticle=attempt
+    const complete=()=>{if(this.openingArticle===attempt)this.openingArticle=null}
+    const fail=err=>{
+      if(this.openingArticle!==attempt)return
+      complete()
+      if(!this.active || /cancel/i.test(err?.errMsg||''))return
+      this.setData({qrOpen:true,qrError:false,articleUrl:account.url})
+    }
+    if(typeof wx.openOfficialAccountArticle!=='function')return fail()
+    try{wx.openOfficialAccountArticle({url:account.url,fail,complete})}
+    catch(err){fail(err)}
+  },
+  hide(){this.openingArticle=null},
+  showQr(){
+    this.openingArticle=null
+    this.setData({qrOpen:true,qrError:false,articleUrl:''})
+  },
+  closeQr(){this.setData({qrOpen:false,qrError:false,articleUrl:''})},
   qrFailed(){this.setData({qrError:true})},
   show(){
     return Promise.all([this.loadRed(),this.loadServices()])

@@ -181,7 +181,7 @@ export function useServicesPage() {
     const restricted = isStoreAppRestrictedViewer(auth.isLoggedIn, auth.user?.username);
     return site.featuredLinks.filter((link) => !(restricted && link.hiddenInStoreApps));
   });
-  // 即使客户端暂时读到旧版学校资料，也不能再把公众号作为普通外链展示。
+  // 用名称和二维码识别卡片，避免旧学校缓存覆盖指定文章或重复显示普通外链。
   const isPharmacyWechat = (link: { name: string; wechatQr?: string }) =>
     link.name === PHARMACY_WECHAT.name && link.wechatQr === PHARMACY_WECHAT.wechatQr;
   const hasPharmacyWechat = computed(() => visibleLinks.value.some(isPharmacyWechat));

@@ -1,16 +1,18 @@
-/** 服务页与搜索都只展示药学卷王的公众号二维码，独立于站内通知服务号。 */
+/** 各端共用指定文章地址，之前分享的公众号二维码直达地址仍然有效。 */
 export const PHARMACY_WECHAT_OPEN = "pharmacy-wechat";
+export const PHARMACY_WECHAT_QR_URL = "/services?open=" + PHARMACY_WECHAT_OPEN;
 export const PHARMACY_WECHAT = {
   name: "药学卷王",
   summary: "微信公众号",
   icon: "forum",
   tone: "#07875a",
-  url: "/services?open=" + PHARMACY_WECHAT_OPEN,
+  url: "https://mp.weixin.qq.com/s/7gzDV-QRvUuQZtyLluEoCg",
   wechatQr: "/pharmacy-wechat.png",
 } as const;
 
 export function matchesPharmacyWechat(query: string) {
-  const terms = query.trim().split(/\s+/u);
+  const terms = query.trim().split(/\s+|(?=微信|公众号|二维码|文章)/u);
   const text = PHARMACY_WECHAT.name + PHARMACY_WECHAT.summary + "二维码";
-  return terms.some(term => term.length >= 2) && terms.every(term => text.includes(term));
+  return terms.some(term => term.length >= 2 && text.includes(term))
+    && terms.every(term => term === "文章" || text.includes(term));
 }

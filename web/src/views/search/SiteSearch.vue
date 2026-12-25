@@ -78,12 +78,12 @@
           </div>
           <strong>{{ displayedServices.length }}</strong>
         </div>
-        <button data-cpu-button="surface"
+        <component data-cpu-button="surface"
           v-for="service in displayedServices"
           :key="service.id || service.url"
-          type="button"
+          :is="service.url === articleLink.href ? 'a' : 'button'"
+          v-bind="service.url === articleLink.href ? articleLink : { type: 'button', onClick: () => openService(service) }"
           class="result-row"
-          @click="openService(service)"
         >
           <span class="result-icon"><AppIcon :legacy="service.icon" name="link" /></span>
           <span class="result-copy">
@@ -91,7 +91,7 @@
             <small>{{ [service.owner, service.description].filter(Boolean).join(" · ") }}</small>
           </span>
           <el-icon><Right /></el-icon>
-        </button>
+        </component>
       </section>
 
       <div v-if="result && !resultCount && !loading" class="cpu-card empty-state">
@@ -113,9 +113,11 @@ import TopicListItem from "@/components/forum/TopicListItem.vue";
 import { searchApi, type SearchResult } from "@/api/search";
 import { useAuthStore } from "@/stores/auth";
 import { isForumDestination } from "@/utils/nativeForumVisibility";
+import { pharmacyArticleLink } from "@/utils/pharmacyWechat";
 import { isCampusAssistantDestination, isNativeForumIntranetOnlyAccount, isMiniGameDestination, shouldHideHarmonyAssistant, shouldHideNativeMiniGames } from "@/utils/clientInfo";
 
 const route = useRoute();
+const articleLink = pharmacyArticleLink();
 const router = useRouter();
 const auth = useAuthStore();
 const searchInput = ref("");
@@ -272,6 +274,7 @@ function normalizeSearchError(searchError: unknown) {
   font: inherit;
 }
 .result-row:last-child { border-bottom: 0; }
+a.result-row { text-decoration: none; }
 .result-row:hover { background: var(--cpu-surface-subtle); }
 .result-row:focus-visible { outline: 2px solid var(--cpu-primary); outline-offset: -2px; }
 .result-icon {

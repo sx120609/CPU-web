@@ -2,14 +2,18 @@
 <import src="../../templates/red.wxml"/>
 <view class="screen {{layout}} dual aside">
   <view class="stack">
-    <button class="card accountEntry" bindtap="showQr" aria-label="查看{{accountName}}公众号二维码">
-      <view class="ico"><image class="icon" src="/assets/messages-square.png"/></view>
-      <view class="grow">
-        <view class="title">{{accountName}}</view>
-        <view class="meta">微信公众号</view>
-      </view>
-      <view class="accountQr"><image class="icon" src="/assets/qr-code.png"/>查看二维码</view>
-    </button>
+    <view class="card accountEntry">
+      <button class="accountArticle" bindtap="openArticle" aria-label="打开{{accountName}}的微信文章">
+        <view class="ico"><image class="icon" src="/assets/messages-square.png"/></view>
+        <view class="grow">
+          <view class="title">{{accountName}}</view>
+          <view class="meta">阅读公众号文章 <image class="icon articleArrow" src="/assets/external-link.png"/></view>
+        </view>
+      </button>
+      <button class="accountQr" bindtap="showQr" aria-label="查看{{accountName}}公众号二维码">
+        <image class="icon" src="/assets/qr-code.png"/>二维码
+      </button>
+    </view>
     <view class="card stack"><view class="section inCard"><text class="h2">常用工具</text></view><template is="quick" data="{{items:campus}}"/></view>
     <view class="redBlock">
       <view class="section"><text class="h2">红色资源</text><text class="meta redMore" bindtap="open" data-page="redlist" hover-class="pressed">全部 ›</text></view>
@@ -33,8 +37,13 @@
     </view>
   </view>
   <view wx:if="{{qrOpen}}" class="overlay" bindtap="closeQr">
-    <view class="sheet stack accountSheet" catchtap="noop">
+    <view class="sheet stack accountSheet {{articleUrl?'articleFallback':''}}" catchtap="noop">
       <view class="between"><text class="h2" user-select>{{accountName}}</text><button class="link" bindtap="closeQr">关闭</button></view>
+      <block wx:if="{{articleUrl}}">
+        <view class="meta">未能打开文章，可复制链接后重试。</view>
+        <text class="accountUrl" user-select>{{articleUrl}}</text>
+        <button class="primary" bindtap="copy" data-value="{{articleUrl}}">复制文章链接</button>
+      </block>
       <image wx:if="{{!qrError}}" class="accountCode" src="/assets/pharmacy-wechat.png" mode="aspectFit"
         aria-label="{{accountName}}公众号二维码" show-menu-by-longpress binderror="qrFailed"/>
       <view class="meta accountHelp" wx:if="{{!qrError}}">长按识别二维码，或用微信扫一扫。</view>
