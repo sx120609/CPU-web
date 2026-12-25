@@ -242,22 +242,16 @@ jobs:
 
           ### 本次更新
 
-          - Windows 版改成标准安装包：双击后只有一条进度条，装完自动打开，不需要管理员权限。以前的版本会先解压到临时目录、再由程序自己复制文件，容易被 Windows 安全中心和杀毒软件当成可疑程序拦下，这一版起不再这样做。
-          - 从旧版升级会装在原来的位置，账号和设置都保留；开始菜单和「应用和功能」里不会多出第二个药大拾间。
-          - 卸载改到 Windows 的「设置 → 应用 → 已安装的应用」里进行，卸载时会一并清除保存在这台电脑上的密码和登录信息。
+          - 在桌面端顶部的“工具”旁新增“红色资源”。从其他标签切回来时，可以接着阅读刚才打开的文章。
+          - 首篇《从石库门到实验台，读懂中国共产党人的精神谱系》已上线。也可以从“服务”进入栏目，或在站内搜索“精神谱系”。
+          - 更新学习通助手和多平台助手面板的图标。
 
-          ### 下载
+          ### 下载与更新
 
-          - **Windows 10 / 11（64 位）**：下载 `CPU-Web-Desktop-__VERSION__-win-x64-installer.exe`。
-          - **Apple Silicon macOS**：下载 `CPU-Web-Desktop-__VERSION__-mac-arm64.dmg`；仅支持 M 系列芯片，不支持 Intel Mac。
+          - **Windows 10 / 11（64 位）** 可下载 `CPU-Web-Desktop-__VERSION__-win-x64-installer.exe`。已安装的用户可在“工具 → 关于”检查客户端更新。
+          - **Apple Silicon Mac（M 系列）** 可在“工具 → 关于”点击“检查客户端更新”，再点“去下载”获取 `CPU-Web-Desktop-__VERSION__-mac-arm64.dmg`。退出应用后手动安装，原有设置会保留。
 
-          ### 首次安装提示
-
-          Windows 下载时若 Edge 显示“通常不会下载”，请在下载列表中点击安装包右侧的下拉箭头，依次选择“保留”与“仍然保留”。运行时若 SmartScreen 拦截，请选择“更多信息”与“仍要运行”。
-
-          macOS 当前未使用 Apple Developer ID 公证。首次打开被拦截时，请前往“系统设置 → 隐私与安全性”，找到本应用并选择“仍要打开”。
-
-          发布页同时附有 SHA-256 校验文件和 macOS 架构验证记录。
+          Mac 版仅提供 arm64 构建，当前采用本地签名，未通过 Apple Developer ID 公证。可用随附的 `SHA256SUMS.txt` 核对安装包，并在 `mac-arm64-architecture.txt` 中查看架构验证记录。
           EOF
           sed -i "s/__VERSION__/$version/g" release-notes.md
 

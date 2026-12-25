@@ -31,7 +31,7 @@ async function main() {
     size: Buffer.byteLength(source, "utf8"),
     sourceUrl: USER_SCRIPT_SOURCE_PATH,
   };
-  assert.deepEqual(identity, { name: "药大拾间·学习通助手", version: "2.2.17" });
+  assert.deepEqual(identity, { name: "药大拾间·学习通助手", version: "2.2.18" });
   assert.match(source, /章节、作业或考试/, "个人中心与课程引导应覆盖章节、作业和考试入口");
   assert.match(source, /customClass:\s*"cpu-learning-guide"/, "学习通引导应使用独立高层级样式");
   assert.match(source, /offset:\s*96/, "学习通引导应避开超星顶部导航");
@@ -130,7 +130,7 @@ async function main() {
       return new Response("", { status: 404 });
     };
 
-    const olderSource = source.replace("// @version      2.2.17", "// @version      2.1.9");
+    const olderSource = source.replace("// @version      2.2.18", "// @version      2.2.17");
     const updated = await checkUserScriptUpdate({
       origin: "https://cputime.cn",
       cacheDirectory,
@@ -143,7 +143,7 @@ async function main() {
     assert.equal(new URL(requests[1]).searchParams.get("sha256"), manifest.sha256, "正文请求应使用发布哈希隔离缓存");
 
     const cached = await readCachedUserScript(cacheDirectory, () => undefined);
-    assert.equal(cached?.manifest.version, "2.2.17");
+    assert.equal(cached?.manifest.version, "2.2.18");
     assert.equal(cached?.source, source);
 
     requests.length = 0;
@@ -177,7 +177,7 @@ async function main() {
   assert.equal(compareUserScriptVersions("4.15.4", "4.15.4"), 0);
   assert.equal(compareUserScriptVersions("4.15.4-beta.2", "4.15.4-beta.1"), 1);
   assert.equal(compareUserScriptVersions("4.15.4", "4.15.4-beta.2"), 1);
-  assert.deepEqual(multiplatformIdentity, { name: "药大拾间·全平台网课助手", version: "4.15.8" });
+  assert.deepEqual(multiplatformIdentity, { name: "药大拾间·全平台网课助手", version: "4.15.9" });
   assert.doesNotThrow(() => validateUserScriptRelease(
     multiplatformSource,
     multiplatformManifest,
@@ -203,7 +203,7 @@ async function main() {
       }
       return new Response("", { status: 404 });
     };
-    const olderSource = multiplatformSource.replace("// @version      4.15.8", "// @version      4.15.7");
+    const olderSource = multiplatformSource.replace("// @version      4.15.9", "// @version      4.15.8");
     assert.deepEqual(
       selectPreferredUserScriptSource(multiplatformSource, olderSource),
       { source: multiplatformSource, origin: "builtin" },
@@ -224,13 +224,13 @@ async function main() {
       () => undefined,
       MULTIPLATFORM_USER_SCRIPT_CHANNEL,
     );
-    assert.equal(cached?.manifest.version, "4.15.8");
+    assert.equal(cached?.manifest.version, "4.15.9");
     assert.equal(cached?.source, multiplatformSource);
 
     requests.length = 0;
     const staleManifest = {
       ...multiplatformManifest,
-      version: "4.15.3",
+      version: "4.15.8",
       sha256: sha256Text(olderSource),
       size: Buffer.byteLength(olderSource, "utf8"),
     };
@@ -253,7 +253,7 @@ async function main() {
       fetchImpl: staleFetch,
     });
     assert.equal(protectedFromDowngrade.status, "current");
-    assert.equal(protectedFromDowngrade.manifest.version, "4.15.8");
+    assert.equal(protectedFromDowngrade.manifest.version, "4.15.9");
     assert.equal(protectedFromDowngrade.source, multiplatformSource);
     assert.equal(requests.length, 1, "an older cloud script must not be downloaded over a newer client");
   } finally {

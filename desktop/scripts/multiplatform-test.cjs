@@ -27,7 +27,7 @@ assert.match(source, /限免期间未开放/, "disabled free-period tiers must b
 
 const header = source.match(/\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/)?.[1] || "";
 assert.match(header, /@name\s+药大拾间·全平台网课助手/);
-assert.match(header, /@version\s+4\.15\.8/);
+assert.match(header, /@version\s+4\.15\.9/);
 assert.match(header, /@connect\s+desktop\.localhost/);
 const connects = [...header.matchAll(/^\s*\/\/\s*@connect\s+(.+?)\s*$/gm)].map((match) => match[1]);
 assert.deepEqual(connects, ["desktop.localhost"], "不得保留外部题库联网权限");
