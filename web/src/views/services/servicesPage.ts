@@ -12,6 +12,7 @@ import { hidesClientDownloads, isStoreAppRestrictedViewer, shouldHideNativeMiniG
 import { detectVenueLaunchMode, openVenueReservationWithoutReferrer } from "@/utils/venueReservation";
 import { readViewCache, writeViewCache } from "@/utils/viewCache";
 import { RED_RESOURCES_PATH, useRedResources } from "./redResources/redResources";
+import { PHARMACY_WECHAT } from "../../../../server/src/shared/pharmacyWechat";
 
 // 校园小工具的可见性、登录要求与打开方式；服务页和“全部小工具”页共用。
 export function useServiceTools() {
@@ -137,6 +138,7 @@ export function useServicesPage() {
   const route = useRoute();
   const site = useSiteStore();
   const electricOpen = ref(false);
+  const pharmacyQrOpen = ref(false);
   // 移动端的搜索词；放在共享状态里，切换布局后切回来仍在。
   const keyword = ref("");
   let disposed = false;
@@ -175,10 +177,16 @@ export function useServicesPage() {
   const libraryAvailable = computed(() => site.pathEnabled("/library"));
   const redResourcesAvailable = computed(() => site.pathEnabled(RED_RESOURCES_PATH));
   /** 学校档案给的站外推荐入口；标了 hiddenInStoreApps 的在 iOS、鸿蒙 App 内不给游客和内网限制账号看。 */
-  const featuredLinks = computed(() => {
+  const visibleLinks = computed(() => {
     const restricted = isStoreAppRestrictedViewer(auth.isLoggedIn, auth.user?.username);
     return site.featuredLinks.filter((link) => !(restricted && link.hiddenInStoreApps));
   });
+  // 只有本校下发了对应入口，才给指定的文章配公众号二维码。其余外链照常显示。
+  const hasPharmacyWechat = computed(() => visibleLinks.value.some(link =>
+    link.url === PHARMACY_WECHAT.url && link.wechatQr === PHARMACY_WECHAT.wechatQr));
+  const featuredLinks = computed(() => visibleLinks.value.filter(link =>
+    !hasPharmacyWechat.value || link.url !== PHARMACY_WECHAT.url));
+  watch(hasPharmacyWechat, visible => { if (!visible) pharmacyQrOpen.value = false; });
   return {
     ...tools,
     redResources,
@@ -187,6 +195,8 @@ export function useServicesPage() {
     campusPortal,
     publicServiceLinks,
     featuredLinks,
+    hasPharmacyWechat,
+    pharmacyQrOpen,
     clientApps,
     libraryAvailable,
     electricOpen,

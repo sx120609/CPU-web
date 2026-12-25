@@ -21,10 +21,11 @@ bundle('secure.cjs', 'secure', {
 })
 fs.mkdirSync('app/assets', {recursive: true})
 fs.copyFileSync(path.join(publicDir,'icon-192-v3.png'), 'app/assets/mark.png')
+fs.copyFileSync(path.join(publicDir,'pharmacy-wechat.png'), 'app/assets/pharmacy-wechat.png')
 fs.writeFileSync('app/assets/campus.png',new Resvg(fs.readFileSync('scripts/campus.svg'),{font:{loadSystemFonts:false}}).render().asPng())
 const tabs = ['house','graduation-cap','calendar-days','layout-grid','user-round']
 const tools = ['calendar-check','calendar-plus','calendar-clock','book-open','clipboard-list','chart-column','file-text','map-pin','bell','contact','zap','search','backpack','messages-square','megaphone','book-marked','library','clock','link','list-checks','arrow-left-right','share-2','notebook-pen','flask-conical','building-2','coffee','mail','sun-moon','badge-check','chevron-left','chevron-right','refresh-cw','plus','settings-2','circle-help','shield-check','external-link','calendar-range','book-open-check','file-check-2','panels-top-left','graduation-cap','heart','moon','users','door-open','timer','circle-check','laptop','scroll-text','file-search','school','pen-line','trash-2','bookmark','globe','scan-line']
-for (const name of new Set([...tabs,...tools])) {
+for (const name of new Set([...tabs,...tools,'qr-code'])) {
   const svg = fs.readFileSync('node_modules/lucide-static/icons/'+name+'.svg','utf8')
   const write = (suffix,color) => {
     const image = new Resvg(svg.replace(/currentColor/g,color), {fitTo:{mode:'width',value:72},font:{loadSystemFonts:false}})

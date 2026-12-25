@@ -5,6 +5,8 @@ import { Errors, ok } from "../utils/response";
 import { withCache } from "../services/cache";
 import { normalizeServiceCard, visibleServiceWhere } from "../services/serviceCards";
 import { searchRedResources } from "../services/redResources";
+import { matchesPharmacyWechat, PHARMACY_WECHAT } from "../shared/pharmacyWechat";
+import { getSchool } from "../schools/registry";
 import { getFeatures, getSiteConfig } from "../services/siteSettings";
 import { resolveForumAccess } from "../services/forumAccess";
 import { visibleBoardSlugFilter } from "../services/retiredBoards";
@@ -251,6 +253,11 @@ searchRouter.get("/", async (req, res, next) => {
       services: mergeSearchServices([
         ...searchCampusAssistantActions(q, assistantContext).map(campusActionToSearchService),
         ...searchRedResources(q),
+        ...(matchesPharmacyWechat(q) && getSchool(schoolId).featuredLinks?.some(link => link.url === PHARMACY_WECHAT.url)
+          ? [{ id: "pharmacy-wechat", code: "PHARMACY_WECHAT", name: PHARMACY_WECHAT.name,
+            url: PHARMACY_WECHAT.url, owner: PHARMACY_WECHAT.summary, category: "校园服务",
+            description: "阅读药学卷王的微信文章", icon: "💬", needSso: false, requireLogin: false }]
+          : []),
         ...services.map(normalizeServiceCard),
       ]).filter((service) => !assistantHidden || !isCampusAssistantDestination(service.url)).slice(0, 10),
     });

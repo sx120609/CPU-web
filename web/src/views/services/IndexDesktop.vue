@@ -32,6 +32,7 @@
         <span><b>{{ clientShortcut.title }}</b><small>{{ clientShortcut.sub }}</small></span>
         <el-icon aria-hidden="true"><ArrowRight /></el-icon>
       </button>
+      <PharmacyWechatCard v-if="hasPharmacyWechat" />
       <a
         v-for="link in featuredLinks"
         :key="link.url"
@@ -135,6 +136,7 @@ import IServicePane from "@/components/jwxt/IServicePane.vue";
 import DormElectricDialog from "@/components/services/DormElectricDialog.vue";
 import AppIcon from "@/components/common/AppIcon.vue";
 import ToolCardDesktop from "./components/ToolCardDesktop.vue";
+import PharmacyWechatCard from "./components/PharmacyWechatCard.vue";
 import { canOfferDesktopClient, hidesClientDownloads } from "@/utils/clientInfo";
 import RedResourceEntries from "./redResources/RedResourceEntries.vue";
 import { RED_RESOURCES_PATH, RED_RESOURCES_TITLE } from "./redResources/redResources";
@@ -152,6 +154,7 @@ const {
   campusPortal,
   publicServiceLinks,
   featuredLinks,
+  hasPharmacyWechat,
   clientApps,
   libraryAvailable,
   redResources,

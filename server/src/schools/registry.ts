@@ -92,6 +92,8 @@ export type SchoolFeaturedLink = {
   name: string;
   summary: string;
   icon: string;
+  /** 站内公众号二维码图片。url 仍然是公开文章，兼容普通外链卡片。 */
+  wechatQr?: string;
   /** 卡片图标的色调。 */
   tone: string;
   url: string;

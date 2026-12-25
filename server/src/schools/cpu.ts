@@ -1,4 +1,5 @@
 import { SCHOOL_MODULE_KEYS } from "./catalog";
+import { PHARMACY_WECHAT } from "../shared/pharmacyWechat";
 import type { SchoolProfile } from "./registry";
 import { cpuClassExamSchedules } from "./cpu/classExams";
 import cpuCampusPlaces from "./cpu/campusPlaces.json";
@@ -57,6 +58,7 @@ export const cpuSchool: SchoolProfile = {
     { name: "就业平台", icon: "work", url: "https://cpu.91job.org.cn/sub-station/home/10316" },
   ],
   featuredLinks: [
+    PHARMACY_WECHAT,
     { name: "CPU Date", summary: "校园交友平台", icon: "user", tone: "#d13a5e", url: "https://cpudate.com", hiddenInStoreApps: true },
   ],
   defaultModules: SCHOOL_MODULE_KEYS,

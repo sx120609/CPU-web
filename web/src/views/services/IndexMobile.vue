@@ -27,7 +27,7 @@
       </button>
     </div>
 
-    <section v-if="matchedShortcuts.length" class="svc-m-shortcuts" aria-label="常用功能">
+    <section v-if="showPharmacyWechat || matchedShortcuts.length" class="svc-m-shortcuts" aria-label="常用功能">
       <button
         v-for="item in matchedShortcuts"
         :key="item.key"
@@ -43,6 +43,7 @@
           <small>{{ item.sub }}</small>
         </span>
       </button>
+      <PharmacyWechatCard v-if="showPharmacyWechat" class="svc-m-wechat" />
     </section>
 
     <section v-if="matchedTools.length || (!searching && toolsError)" class="svc-m-section" aria-labelledby="svc-m-tools-title">
@@ -164,6 +165,8 @@ import IServiceMobilePane from "@/components/jwxt/IServiceMobilePane.vue";
 import DormElectricDialog from "@/components/services/DormElectricDialog.vue";
 import { hidesClientDownloads } from "@/utils/clientInfo";
 import ToolRowMobile from "./components/ToolRowMobile.vue";
+import PharmacyWechatCard from "./components/PharmacyWechatCard.vue";
+import { matchesPharmacyWechat, PHARMACY_WECHAT } from "../../../../server/src/shared/pharmacyWechat";
 import RedResourceEntries from "./redResources/RedResourceEntries.vue";
 import { RED_RESOURCES_PATH, RED_RESOURCES_TITLE } from "./redResources/redResources";
 import { useInjectedServicesPage } from "./servicesPage";
@@ -181,6 +184,7 @@ const {
   campusPortal,
   publicServiceLinks,
   featuredLinks,
+  hasPharmacyWechat,
   clientApps,
   libraryAvailable,
   redResources,
@@ -197,6 +201,8 @@ const appMatches = ref(0);
 const appMatchCount = computed(() => (jwxt.isLoggedIn && campusPortal.value ? appMatches.value : 0));
 const needle = computed(() => keyword.value.trim().toLowerCase());
 const searching = computed(() => Boolean(needle.value));
+const showPharmacyWechat = computed(() => hasPharmacyWechat.value &&
+  (matches(PHARMACY_WECHAT.name, PHARMACY_WECHAT.summary) || matchesPharmacyWechat(needle.value)));
 
 const shortcuts = computed(() => [
   ...(electricAvailable.value ? [{
@@ -241,7 +247,8 @@ const matchedRed = computed(() => (redResourcesAvailable.value
 // 已登录教务时完整应用列表里已包含这些入口，不再重复展示。
 const matchedLinks = computed(() => (jwxt.isLoggedIn ? [] : publicServiceLinks.value.filter((link) => matches(link.name))));
 const hasMatches = computed(() => Boolean(
-  matchedShortcuts.value.length
+  showPharmacyWechat.value
+  || matchedShortcuts.value.length
   || matchedTools.value.length
   || matchedRed.value.length
   || matchedLinks.value.length
@@ -353,6 +360,7 @@ function searchSite() {
 }
 
 .svc-m-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.svc-m-wechat { grid-column: 1 / -1; }
 .svc-m-shortcut {
   display: flex;
   min-width: 0;
