@@ -1,0 +1,26 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} dual">
+  <view class="card stack">
+    <view class="h2">查看共享课表</view><view class="meta">输入同学发来的八位分享码，或粘贴药大拾间的分享链接。</view>
+    <input class="input" value="{{code}}" placeholder="分享码或链接" maxlength="256" bindinput="input" confirm-type="go" bindconfirm="read"/>
+    <button class="primary" loading="{{busy}}" disabled="{{busy}}" bindtap="read">打开课表</button>
+    <view class="meta">只读预览，不会替换自己的课表。</view>
+  </view>
+  <view class="stack">
+    <view class="h2">我的分享</view>
+    <template wx:if="{{!user}}" is="signin"/>
+    <block wx:else>
+      <template is="status" data="{{error,loading}}"/>
+      <view class="card stack tight" wx:for="{{list}}" wx:key="code">
+        <view class="strong">{{item.semester}}</view><view class="meta">更新于 {{item.time}}</view>
+        <view class="h2">{{item.code}}</view>
+        <view class="row wrap"><button class="small primary" open-type="share" data-code="{{item.code}}">发给好友</button>
+          <button class="small" data-value="{{item.code}}" bindtap="copy">复制</button><button class="small danger" data-code="{{item.code}}" bindtap="revoke">撤销</button>
+        </view>
+      </view>
+      <view class="meta" wx:if="{{list.length}}">收到卡片的人可凭分享码查看课表，请只发给信任的人。</view>
+      <button wx:if="{{school}}" disabled="{{busy}}" class="primary" bindtap="publish">生成或更新本学期分享码</button>
+      <button wx:else bindtap="signIn">使用学校账号登录后分享</button>
+    </block>
+  </view>
+</view>

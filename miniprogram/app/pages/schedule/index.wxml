@@ -1,0 +1,165 @@
+<import src="../../templates/base.wxml"/>
+<template name="weekEvents">
+  <view wx:for="{{extras}}" wx:key="index" class="eventRow" data-day="{{item.day}}" bindtap="chooseDay" hover-class="pressed">
+    <text class="tag tone{{item.tone}}">{{item.slot}}</text>
+    <text class="number eventWhen">周{{item.weekday}} {{item.start || '全天'}}</text><text class="grow ellipsis">{{item.name}}</text><text class="arrow">›</text>
+  </view>
+  <view wx:if="{{extraCount>extras.length}}" class="smalltext">共 {{extraCount}} 项日程或考试，点周几查看当天全部安排。</view>
+</template>
+<view class="screen timetable {{layout}} {{color}} {{readOnly?'withTip':''}}">
+  <view wx:if="{{guest}}" class="welcome dual">
+    <view class="hero intro stack scenic">
+      <image class="campusArt" src="/assets/campus.png" mode="aspectFit" aria-hidden="true"/>
+      <view class="row brandRow"><image class="logo" src="/assets/mark.png"/><text class="title">药大拾间</text></view>
+      <view class="introText">
+        <view class="h1">我的课表</view>
+        <view class="sub">{{currentDate}}</view>
+      </view>
+      <view class="row introTags"><text class="stamp">课程与教室</text><text class="stamp">考试安排</text><text class="stamp">日程</text></view>
+      <view class="row welcomeButtons"><button class="white" bindtap="signIn">学校账号登录</button><button class="glass" bindtap="preview">体验示例课表</button></view>
+    </view>
+    <view class="stack">
+      <view wx:if="{{error}}" class="alert">{{error}}</view>
+      <view class="card stack">
+        <view class="between"><text class="h2">常用入口</text><text class="meta">无需学校登录</text></view>
+        <template is="quick" data="{{items:guestTools}}"/>
+      </view>
+      <view class="card stack">
+        <view class="row"><view class="ico"><image class="icon" src="/assets/calendar-days.png"/></view><text class="title">上课、考试和日程</text></view>
+        <view class="meta">登录后同步药大拾间的课程和改课记录。点课程查教室、教师和节次，左右滑动切换日期。</view>
+        <view class="rule"></view>
+        <view class="row" bindtap="open" data-page="legal" data-kind="privacy" hover-class="pressed"><text class="grow meta">独立校园工具 · 非学校官方应用</text><text class="brand mini">隐私政策 ›</text></view>
+      </view>
+    </view>
+  </view>
+  <block wx:elif="{{ready}}">
+    <view wx:if="{{readOnly}}" class="between tip previewTip"><text>{{origin}}</text><text class="strong leave" bindtap="leave">退出</text></view>
+    <view class="toolbar">
+      <view class="between head">
+        <view class="grow titleBlock">
+          <picker class="weekPicker" mode="selector" range="{{weekOptions}}" value="{{weekIndex}}" bindchange="chooseWeek">
+            <view class="row weekPick"><text class="weekTitle">{{periodTitle}}</text><text class="caret">⌄</text></view>
+          </picker>
+          <picker class="termPicker" disabled="{{readOnly}}" mode="selector" range="{{terms}}" range-key="label" value="{{termIndex}}" bindchange="chooseTerm">
+            <view class="termPick ellipsis">{{graduate && !readOnly ? '研究生 · ' : ''}}{{termLabel}}{{readOnly ? '' : ' ▾'}}</view>
+          </picker>
+        </view>
+        <view class="seg modes"><view wx:for="{{views}}" wx:key="key" class="option {{view===item.key?'chosen':''}}" data-view="{{item.key}}" bindtap="switchView">{{item.label}}</view></view>
+        <button class="iconButton" aria-label="课表选项" bindtap="more"><image class="icon" src="/assets/settings-2.png"/></button>
+      </view>
+      <view class="between bar">
+        <view class="meta number grow ellipsis">{{summary || range+' · '+total+' 次课'}}</view>
+        <view wx:if="{{loading}}" class="syncing smalltext">同步中</view>
+        <view class="row arrows">
+          <button class="iconButton" aria-label="上一页" data-by="-1" bindtap="move"><image class="icon" src="/assets/chevron-left.png"/></button>
+          <button class="small brand" bindtap="today">今天</button>
+          <button class="iconButton" aria-label="下一页" data-by="1" bindtap="move"><image class="icon" src="/assets/chevron-right.png"/></button>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{error || warn}}" class="between alert mb">
+      <text class="grow">{{error || warn}}</text>
+      <button class="small" wx:if="{{!school && !readOnly}}" bindtap="signIn">重新登录</button>
+      <button class="small" wx:else bindtap="reload">重试</button>
+    </view>
+    <view wx:if="{{calibration}}" class="tip stack tight mb">
+      <view>{{calibration==='manual'?'已按所选开学日调整，仅本次查看有效。':calibration==='estimate'?'暂未取得研究生校历，当前日期按学期推算，请核对第一周。':'教务未提供有效日期。设置第一周的周一后可查看月历。'}}</view>
+      <view class="between">
+        <picker mode="date" value="{{anchor}}" bindchange="calibrate"><view class="strong">第一周周一　{{calibration==='missing'?'选择日期':anchor}} ▾</view></picker>
+        <button wx:if="{{calibration==='manual'}}" class="small" bindtap="resetDates">恢复</button>
+      </view>
+    </view>
+    <view class="workspace {{view}} {{dates?'':'undated'}}" bindtouchstart="touch" bindtouchend="swipe">
+      <view class="weekTable {{rowHeight<44?'compact':''}}" wx:if="{{view==='week'}}">
+        <view class="gridHead">
+          <view class="axis labelAxis">节次</view>
+          <view class="dayHead {{item.today?'now':''}} {{item.day===focus?'focus':''}}" wx:for="{{days}}" wx:key="day" data-day="{{item.day}}" bindtap="chooseDay">
+            <view class="dayName">{{item.weekday}}</view><view class="dayNum number">{{item.number || '·'}}</view>
+            <text wx:if="{{item.adj}}" class="adjust">{{item.adj}}</text>
+          </view>
+        </view>
+        <view class="weekBody" style="height:{{rowHeight * slots.length}}px">
+          <view class="axis"><view class="period" wx:for="{{slots}}" wx:key="no" style="height:{{rowHeight}}px">
+            <text class="seq">{{item.no}}</text><text class="number">{{item.start}}</text><text class="number" wx:if="{{rowHeight>=55}}">{{item.end}}</text>
+          </view></view>
+          <view class="columns">
+            <view wx:for="{{days}}" wx:for-item="d" wx:key="day" class="col {{d.today?'tinted':''}} {{d.day===focus?'focused':''}}">
+              <view wx:for="{{slots}}" wx:key="no" class="line {{index===4 || index===8?'noon':''}}" style="height:{{rowHeight}}px"></view>
+              <view wx:for="{{d.blocks}}" wx:key="first" class="lesson tone{{item.tone}} {{item.first===item.last?'short':''}} {{item.last-item.first>=2?'tall':''}}" bindtap="inspect" data-day="{{d.day}}" data-index="{{index}}" style="top:{{(item.first-1)*rowHeight+1}}px;height:{{(item.last-item.first+1)*rowHeight-3}}px" hover-class="pressed">
+                <view class="className">{{item.name}}</view><view class="place" wx:if="{{item.place}}">{{item.place}}</view>
+                <view wx:if="{{wide && item.teacher && (rowHeight>=38 || item.last-item.first>1)}}" class="teacher">{{item.teacher}}</view>
+                <text wx:if="{{item.extra}}" class="extra">+{{item.extra}}</text>
+              </view>
+              <view wx:if="{{!d.known}}" class="unknown">待同步</view>
+            </view>
+            <view wx:if="{{nowTop>=0}}" class="nowLine" style="top:{{nowTop}}px"></view>
+          </view>
+        </view>
+        <view class="bottomNotes" wx:if="{{extras.length && !split}}"><template is="weekEvents" data="{{extras,extraCount}}"/></view>
+      </view>
+      <view wx:if="{{view==='month' || (wide && view==='day' && dates)}}" class="monthTable card rows{{month.length/7}}">
+        <view class="monthGrid">
+          <view class="dow {{index>4?'weekend':''}}" wx:for="{{labels}}" wx:key="*this">{{item}}</view>
+          <view class="date {{d.disabled?'disabled':''}} {{d.dim?'dim':''}} {{d.date===selectedDate?'chosenDate':''}}" wx:for="{{month}}" wx:for-item="d" wx:key="date" data-date="{{d.date}}" bindtap="chooseDate" hover-class="pressed">
+            <view class="dateTop"><view class="dateNumber number {{d.date===today?'now':''}}">{{d.number}}</view><text class="dateAdj" wx:if="{{d.adj}}">{{d.adj}}</text></view>
+            <view wx:if="{{d.unknown}}" class="smalltext">···</view>
+            <view class="monthMarks">
+              <view wx:for="{{d.labels}}" wx:key="index" class="tone{{item.tone}} mark ellipsis">{{item.name}}</view>
+            </view>
+            <view class="moreMarks" wx:if="{{d.hidden}}">+{{d.hidden}}</view>
+          </view>
+        </view>
+      </view>
+      <view class="stack daily" wx:if="{{view!=='week' || split}}">
+        <view wx:if="{{view==='day'}}" class="gridHead card strip">
+          <view class="dayHead {{item.today?'now':''}} {{item.day===focus?'focus':''}}" wx:for="{{days}}" wx:key="day" data-day="{{item.day}}" bindtap="chooseDay">
+            <view class="dayName">{{item.weekday}}</view><view class="dayNum number">{{item.number || '·'}}</view>
+          </view>
+        </view>
+        <view class="card stack dayCard">
+          <view class="between dayCardHead">
+            <view class="grow"><view class="eyebrow">当日安排</view><text class="h2">{{fullDate}}</text></view>
+            <button class="small brand" wx:if="{{!readOnly}}" bindtap="addAgenda">＋ 日程</button>
+          </view>
+          <view class="meta dayNote" wx:if="{{note}}">{{note}}</view>
+          <view class="meta" wx:if="{{!known}}">当天的课程尚未同步，请切到对应教学周。</view>
+          <view class="empty dayEmpty" wx:elif="{{!selected.length}}"><image class="icon" src="/assets/coffee.png"/><text>这一天没有安排</text></view>
+          <view class="timeline" wx:if="{{selected.length}}">
+            <view class="slotRow" wx:for="{{selected}}" wx:key="index" bindtap="seeItem" data-index="{{index}}" hover-class="pressed">
+              <view class="clock number"><view class="strong">{{item.start || '全天'}}</view><view class="smalltext">{{item.end}}</view></view>
+              <view class="appointment grow tone{{item.tone}} {{item.done?'done':''}}">
+                <view class="mini slot">{{item.slot}}</view><view class="title break">{{item.name}}</view>
+                <view class="mini break" wx:if="{{item.place || item.teacher}}">{{item.place}} {{item.teacher}}</view>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view wx:if="{{split && view==='week' && extras.length}}" class="card stack">
+          <view class="title">本周日程与考试</view>
+          <template is="weekEvents" data="{{extras,extraCount}}"/>
+        </view>
+        <button wx:if="{{!readOnly}}" class="card allAgenda" bindtap="open" data-page="agenda" data-date="{{selectedDate}}"><image class="icon" src="/assets/calendar-check.png"/><text class="grow">全部日程</text><text class="arrow">›</text></button>
+      </view>
+    </view>
+    <view wx:if="{{unscheduled.length}}" class="card stack mt"><text class="strong">未排定时间的课程</text>
+      <view class="meta" wx:for="{{unscheduled}}" wx:key="index">{{item.name}}　{{item.weeks}} {{item.note}}</view>
+    </view>
+    <view class="overlay" wx:if="{{detail}}" bindtap="close">
+      <view class="sheet stack" catchtap="noop">
+        <view class="between"><text class="title">{{detail.title}}</text><button class="small" bindtap="close">完成</button></view>
+        <view wx:for="{{detail.list}}" wx:key="index" class="appointment stack tight tone{{item.tone}}">
+          <text class="h2" user-select>{{item.name}}</text>
+          <view class="strong">{{item.slot}}　{{item.start}} {{item.end ? '– '+item.end : ''}}</view>
+          <text user-select wx:if="{{item.place || item.teacher}}">{{item.place}}　{{item.teacher}}</text>
+          <text wx:if="{{item.weeks}}" class="mini">{{item.weeks}}</text>
+          <text wx:if="{{item.note}}" class="mini">{{item.note}}</text>
+        </view>
+        <button wx:if="{{!readOnly}}" class="primary" bindtap="addAgenda">添加当天日程</button>
+      </view>
+    </view>
+  </block>
+  <view class="stack" wx:else>
+    <template is="status" data="{{error,loading}}"/>
+    <button wx:if="{{error}}" bindtap="more">切换课表或查看日程</button>
+  </view>
+</view>

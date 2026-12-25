@@ -1,0 +1,5 @@
+<view class="screen {{layout}}"><view class="narrow stack">
+  <view class="tip" wx:if="{{kind==='privacy'}}">小程序请求发送至 miniapp.cputime.cn，由药大拾间现有服务处理。登录凭据默认只保留在当前运行期间。保持登录和离线课表均由你选择，退出时会清除本机登录信息与课表缓存。点开成绩单时，微信会下载临时 PDF 供本机预览，小程序在返回或退出页面时尝试删除该文件。以下为药大拾间通用隐私政策。</view>
+  <view class="card stack"><text user-select wx:for="{{items}}" wx:key="index" class="{{index===0?'h2':'body'}}">{{item.text}}</text></view>
+  <button bindtap="copy" data-value="https://cputime.cn/{{kind}}.html">复制官网原文链接</button>
+</view></view>

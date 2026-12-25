@@ -71,6 +71,7 @@ test('direct entries across route families have valid parents and unsafe from pa
     ['/profile/privacy','/profile'], ['/profile/verification','/profile'], ['/vip','/profile'], ['/sponsor','/profile'],
     ['/messages/qqbot-reminders','/messages'], ['/coursereview/1','/coursereview'],
     ['/services/tools','/services'], ['/services/tools/assessment-form','/services/tools'],
+    ['/services/red-resources','/services'], ['/services/red-resources/spirit-lineage','/services/red-resources'],
     ['/services/tools/yaoda-can-fly','/services/tools'], ['/services/tools/manage','/services/tools'],
     ['/services/tools/questionnaires/q','/services/tools'], ['/services/tools/grade-checks/g','/services/tools/grade_check'],
     ['/services/tools/filestore','/services/tools/file_collect'], ['/services/tools/filestore/submit/f','/services/tools/filestore'],

@@ -150,6 +150,19 @@ test('the compatibility bundle serves the schedule bridge on an old Web deployme
   assert.equal(posts(p, 'header')[0].state.path, '/home');
 });
 
+test('red-resource deep links return to the catalogue and then to campus services', async () => {
+  const list = '/services/red-resources';
+  for (const [path, expected] of [[list + '/spirit-lineage', list], [list, '/services']]) {
+    const { stores, routes } = legacyStores();
+    stores.router.currentRoute.value = { path, fullPath: path, query: {}, meta: {} };
+    const p = page({ stores });
+    vm.runInContext(bootstrap, p.context);
+    vm.runInContext(compatibility, p.context);
+    assert.equal(await p.window.CPUAndroidBack('/home'), true);
+    assert.deepEqual(routes, [expected]);
+  }
+});
+
 test('the dorm page returns to the native timetable and is not a screen-covering dialog', async () => {
   const { stores, routes } = legacyStores();
   stores.router.currentRoute.value = { path: '/dorm-schedule', fullPath: '/dorm-schedule', query: {}, meta: { title: '宿舍课表' } };

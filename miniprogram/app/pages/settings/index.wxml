@@ -1,0 +1,14 @@
+<view class="screen {{layout}}"><view class="narrow stack">
+  <view class="card stack">
+    <view class="title">启动时打开</view>
+    <view class="seg"><view wx:for="{{views}}" wx:key="key" class="option {{item.key===view?'chosen':''}}" bindtap="choose" data-key="view" data-value="{{item.key}}">{{item.label}}视图</view></view>
+    <view class="title mt-sm">课程颜色</view>
+    <view class="seg"><view wx:for="{{colors}}" wx:key="key" class="option {{item.key===color?'chosen':''}}" bindtap="choose" data-key="color" data-value="{{item.key}}">{{item.label}}</view></view>
+    <view class="meta">深色模式跟随微信外观。平板旋转或分屏后会按可用宽度调整布局。</view>
+  </view>
+  <view class="card stack">
+    <view class="between"><text class="title">保留离线课表</text><switch color="#0a8879" checked="{{offline}}" bindchange="cache"/></view>
+    <view class="meta">保持登录时，缓存最近成功同步的一份课表，最长 7 天。退出、换账号或关闭此选项即清除。成绩、考试和日程不写入离线课表。</view>
+    <button bindtap="clearCache">清除本机课表缓存</button>
+  </view>
+</view></view>

@@ -1,0 +1,29 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}}"><view class="narrow stack">
+  <template is="status" data="{{loading,error}}"/>
+  <block wx:if="{{topic}}">
+    <view class="card stack">
+      <view class="brand strong">{{topic.from}}</view><text user-select class="h1 break">{{topic.title}}</text>
+      <view class="meta">{{topic.author}}　{{topic.when}}</view>
+      <text class="body" user-select>{{topic.content}}</text>
+      <image wx:for="{{topic.pictures}}" wx:key="*this" src="{{item}}" mode="widthFix" style="width:100%" data-url="{{item}}" bindtap="preview"/>
+      <view class="row wrap">
+        <button class="small brand" bindtap="like">点赞 {{topic.likeCount}}</button>
+        <button class="small" bindtap="copy" data-value="{{topic.url}}">复制原文链接</button>
+        <button class="small" bindtap="report" data-id="{{topic.id}}" data-type="topic">举报</button>
+      </view>
+    </view>
+    <view class="h2">回复 · {{total}}</view>
+    <view wx:if="{{!topic.locked && user}}" class="card stack">
+      <textarea class="input" maxlength="2000" value="{{reply}}" placeholder="写下回复，友善交流" bindinput="input"/>
+      <button class="primary" loading="{{sending}}" disabled="{{sending}}" bindtap="reply">发布回复</button>
+    </view>
+    <button wx:if="{{!user && !topic.locked}}" bindtap="signIn">登录后回复</button>
+    <view class="card stack" wx:for="{{replies}}" wx:key="id">
+      <view class="between"><text class="strong">{{item.author}}</text><text class="meta">{{item.when}}</text></view>
+      <text class="body" user-select>{{item.content}}</text>
+      <view class="meta" bindtap="report" data-id="{{item.id}}" data-type="reply">举报</view>
+    </view>
+    <button bindtap="more" wx:if="{{replies.length<total}}">更多回复</button>
+  </block>
+</view></view>

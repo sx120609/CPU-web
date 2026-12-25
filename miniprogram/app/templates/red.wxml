@@ -1,0 +1,9 @@
+<template name="redEntries">
+  <view class="redSheet" wx:if="{{list.length}}">
+    <view class="redEntry" wx:for="{{list}}" wx:key="slug" hover-class="redPressed" bindtap="open" data-page="redread" data-id="{{item.slug}}">
+      <view class="redTitle">{{item.title}}</view>
+      <view class="redSummary" wx:if="{{item.summary}}">{{item.summary}}</view>
+      <view class="redMeta"><text class="redKind" wx:if="{{item.category}}">{{item.category}}</text><text class="number">{{item.day}}</text></view>
+    </view>
+  </view>
+</template>

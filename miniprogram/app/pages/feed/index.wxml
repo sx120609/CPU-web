@@ -1,0 +1,16 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}}"><view class="narrow stack">
+  <template is="signin" wx:if="{{kind!=='announce' && !user}}" data="{{message:'登录后加入校园交流。'}}"/>
+  <block wx:else>
+    <view class="row search"><image class="icon" src="/assets/search.png"/><input value="{{q}}" placeholder="搜索标题或内容" bindinput="input" bindconfirm="reload" confirm-type="search" maxlength="100"/><button class="link" bindtap="reload">搜索</button></view>
+    <view class="between">
+      <picker class="grow" wx:if="{{boards.length}}" range="{{boards}}" range-key="name" value="{{board}}" bindchange="select"><view class="chip ellipsis">{{boards[board].name}} ▾</view></picker>
+      <button class="small brand" bindtap="sort">{{sort==='new'?'最新 ↓':'热门 ↓'}}</button>
+      <button class="small primary" wx:if="{{kind==='forum' && user}}" bindtap="post">＋ 发帖</button>
+    </view>
+    <template is="status" data="{{loading,error}}"/>
+    <template is="topicList" data="{{list}}"/>
+    <view class="empty" wx:if="{{!loading && loaded && !list.length}}">没有找到相关内容</view>
+    <button bindtap="more" wx:if="{{list.length<total && list.length}}" disabled="{{loading}}">加载更多</button>
+  </block>
+</view></view>

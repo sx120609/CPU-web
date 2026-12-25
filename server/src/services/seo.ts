@@ -5,6 +5,7 @@ import { isRetiredBoardSlug, visibleBoardSlugFilter } from "./retiredBoards";
 import { enabledBoardTypes, getSiteOrigin, isBoardTypeEnabled, isFeatureOn } from "./siteSettings";
 import { DEFAULT_SCHOOL_ID, findSchool, getSchool, listSchools } from "../schools/registry";
 import { boardSlugKey } from "../schools/forumScope";
+import { redResourceSummaries } from "./redResources";
 
 /** 搜索引擎看到的是默认学校的站点，只收录它的板块和帖子。 */
 const SEO_SCHOOL_ID = DEFAULT_SCHOOL_ID;
@@ -93,6 +94,13 @@ const STATIC_PAGES: Record<string, StaticPage> = {
     description: `${SEO_SCHOOL.brandName}的校园服务入口：课表、教务数据、日程、失物招领、校历与地图、PDF 工具和小游戏。`,
     sitemap: true,
   },
+  "/services/red-resources": {
+    title: "红色资源",
+    description: "从历史事件和人物故事读懂中国共产党人的精神谱系，附原始资料和延伸阅读。",
+    sitemap: true,
+  },
+  ...Object.fromEntries(redResourceSummaries.map(({ slug, title, summary }) =>
+    [`/services/red-resources/${slug}`, { title, description: summary, sitemap: true }])),
   "/services/tools": {
     title: "校园小工具",
     description: `${SEO_SCHOOL.name}校园小工具合集：PDF 工具、校历与地图、场馆预约、在线问卷、文件收集、综测填表等。`,
@@ -248,6 +256,7 @@ const NOSCRIPT_LINKS: Array<[string, string]> = [
   ["/jwxt", "教务数据"],
   ["/services", "校园服务"],
   ["/services/tools", "校园小工具"],
+  ["/services/red-resources", "红色资源"],
   ["/workshop", "创意工坊"],
   ["/download", "客户端下载"],
   ["/about.html", "关于我们"],

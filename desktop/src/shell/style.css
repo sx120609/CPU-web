@@ -50,6 +50,7 @@
   --hue-green-bg: #ddf2e3; --hue-green-ink: #17663a;
   --hue-violet-bg: #ebe3ff; --hue-violet-ink: #5b35c4;
   --hue-orange-bg: #ffe4d2; --hue-orange-ink: #a63f0c;
+  --resources-ink: #b13a26;
   --hue-rose-bg: #fde2e7; --hue-rose-ink: #a3214a;
 
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
@@ -92,6 +93,7 @@
     --hue-green-bg: #14321f; --hue-green-ink: #7fdca0;
     --hue-violet-bg: #2a2050; --hue-violet-ink: #c2adff;
     --hue-orange-bg: #40200f; --hue-orange-ink: #ffb088;
+    --resources-ink: #ef9078;
     --hue-rose-bg: #3d1622; --hue-rose-ink: #ff9db5;
     color-scheme: dark;
   }
@@ -239,6 +241,8 @@ a:hover { text-decoration: underline; }
 /* 首页与工具是常驻标签，宽度固定，标题随路由变化也不会挤动后面的网课标签 */
 .tab[data-kind="site"] { flex: none; width: 168px; }
 .tab[data-kind="tools"] { flex: none; width: auto; padding-right: 14px; }
+.tab[data-kind="resources"] { flex: none; width: auto; padding-right: 14px; }
+.tab[data-kind="resources"] .tab-icon { color: var(--resources-ink); }
 
 /* 网课标签多了会被挤窄，窄到放不下标题时只留平台标记，和浏览器一样 */
 .tab[data-kind="learning"],

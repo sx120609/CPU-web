@@ -1272,6 +1272,7 @@ const createTabs = async (window: BrowserWindow): Promise<void> => {
   tabs = createTabManager(window);
   tabs.openToolsTab();
   tabs.openAssistantTab(loadAssistant);
+  tabs.addResourcesEntry(new URL("/services/red-resources", oauthConfig.origin).href);
   await tabs.openSiteTab(loadSite);
 };
 

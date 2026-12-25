@@ -1,0 +1,9 @@
+/* 红色资源 · 目录 */
+.redColumn {width:100%;max-width:820px;margin:0 auto}
+.redHead {padding:2px 2px 4px}
+.redName {font-family:var(--serif);font-size:26px;line-height:1.4;font-weight:700}
+.pad .redName {font-size:32px}
+.pad .redEntry {padding:22px 26px 22px 42px}
+.pad .redSheet::before {left:22px}
+.pad .redState {padding-left:42px}
+.pad .redTitle {font-size:20px}

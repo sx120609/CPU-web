@@ -1,0 +1,22 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <view class="hero scenic academicHero">
+    <image class="campusArt" src="/assets/campus.png" mode="aspectFit" aria-hidden="true"/>
+    <view class="between">
+      <view class="grow"><view class="eyebrow">中国药科大学</view><view class="h1">教务查询</view><view class="meta mt-sm">{{school ? date : '学校统一认证后可查个人数据'}}</view></view>
+      <button class="white" wx:if="{{!school}}" bindtap="signIn">去登录</button>
+      <button class="white" wx:else bindtap="open" data-page="schedule">看课表</button>
+    </view>
+  </view>
+  <view class="section"><text class="h2">查询</text><text class="meta">{{records.length}} 项</text></view>
+  <view class="grid records">
+    <view class="card record" wx:for="{{records}}" wx:key="title" bindtap="open" data-page="{{item.page}}" data-kind="{{item.kind}}" hover-class="pressed">
+      <view class="ico"><image class="icon" src="/assets/{{item.icon}}.png"/></view>
+      <view class="grow recordText"><view class="title">{{item.title}}</view><view class="smalltext lines" wx:if="{{item.note}}">{{item.note}}</view></view>
+      <text class="arrow">›</text>
+    </view>
+  </view>
+  <view class="section"><text class="h2">课表与日程</text></view>
+  <template is="links" data="{{items:links}}"/>
+  <view class="smalltext footnote">数据来自学校教务系统。考试及成绩以学校正式发布的信息为准。</view>
+</view>

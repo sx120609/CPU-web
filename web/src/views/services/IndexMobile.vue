@@ -19,7 +19,7 @@
         enterkeyhint="search"
         autocomplete="off"
         aria-label="搜索校园服务"
-        :placeholder="jwxt.isLoggedIn && campusPortal ? '搜索工具或校园应用' : '搜索校园工具'"
+        :placeholder="jwxt.isLoggedIn && campusPortal ? '搜索工具、红色资源或校园应用' : '搜索校园工具或红色资源'"
         @keydown.enter="($event.target as HTMLInputElement).blur()"
       />
       <button v-if="keyword" data-cpu-button="surface" type="button" aria-label="清空搜索" @click="keyword = ''">
@@ -84,6 +84,19 @@
           @click="openTool(tool)"
         />
       </div>
+    </section>
+
+    <section v-if="redResourcesAvailable && (!searching || matchedRed.length)" class="rr svc-m-section" aria-labelledby="svc-m-red-title">
+      <header class="svc-m-section-head">
+        <h2 id="svc-m-red-title">{{ RED_RESOURCES_TITLE }}</h2>
+        <router-link v-if="!searching" class="svc-m-red-more" :to="RED_RESOURCES_PATH">全部<el-icon aria-hidden="true"><ArrowRight /></el-icon></router-link>
+      </header>
+      <RedResourceEntries
+        :items="searching ? matchedRed : redItems.slice(0, 3)"
+        :loading="redLoading"
+        :error="redError"
+        @retry="redResources.load"
+      />
     </section>
 
     <section v-if="campusPortal" v-show="!searching || appMatchCount" class="svc-m-section" aria-labelledby="svc-m-apps-title">
@@ -151,6 +164,8 @@ import IServiceMobilePane from "@/components/jwxt/IServiceMobilePane.vue";
 import DormElectricDialog from "@/components/services/DormElectricDialog.vue";
 import { hidesClientDownloads } from "@/utils/clientInfo";
 import ToolRowMobile from "./components/ToolRowMobile.vue";
+import RedResourceEntries from "./redResources/RedResourceEntries.vue";
+import { RED_RESOURCES_PATH, RED_RESOURCES_TITLE } from "./redResources/redResources";
 import { useInjectedServicesPage } from "./servicesPage";
 
 const router = useRouter();
@@ -168,6 +183,8 @@ const {
   featuredLinks,
   clientApps,
   libraryAvailable,
+  redResources,
+  redResourcesAvailable,
   loadToolMetas,
   isLoginRequired,
   toolBadge,
@@ -175,6 +192,7 @@ const {
   keyword,
 } = useInjectedServicesPage();
 
+const { items: redItems, loading: redLoading, error: redError } = redResources;
 const appMatches = ref(0);
 const appMatchCount = computed(() => (jwxt.isLoggedIn && campusPortal.value ? appMatches.value : 0));
 const needle = computed(() => keyword.value.trim().toLowerCase());
@@ -217,11 +235,15 @@ const shortcuts = computed(() => [
 
 const matchedShortcuts = computed(() => shortcuts.value.filter((item) => matches(item.title, item.sub)));
 const matchedTools = computed(() => visibleTools.value.filter((tool) => matches(tool.name, tool.summary, tool.category, tool.description)));
+const matchedRed = computed(() => (redResourcesAvailable.value
+  ? redItems.value.filter((item) => matches(RED_RESOURCES_TITLE, item.title, item.summary, item.category))
+  : []));
 // 已登录教务时完整应用列表里已包含这些入口，不再重复展示。
 const matchedLinks = computed(() => (jwxt.isLoggedIn ? [] : publicServiceLinks.value.filter((link) => matches(link.name))));
 const hasMatches = computed(() => Boolean(
   matchedShortcuts.value.length
   || matchedTools.value.length
+  || matchedRed.value.length
   || matchedLinks.value.length
   || appMatchCount.value,
 ));
@@ -368,6 +390,8 @@ function searchSite() {
   font-weight: 500;
   text-decoration: none;
 }
+
+.svc-m-section-head .svc-m-red-more { color: var(--rr-red); }
 
 .svc-m-warning {
   display: flex;

@@ -11,6 +11,7 @@ import { useSiteStore } from "@/stores/site";
 import { hidesClientDownloads, isStoreAppRestrictedViewer, shouldHideNativeMiniGames } from "@/utils/clientInfo";
 import { detectVenueLaunchMode, openVenueReservationWithoutReferrer } from "@/utils/venueReservation";
 import { readViewCache, writeViewCache } from "@/utils/viewCache";
+import { RED_RESOURCES_PATH, useRedResources } from "./redResources/redResources";
 
 // 校园小工具的可见性、登录要求与打开方式；服务页和“全部小工具”页共用。
 export function useServiceTools() {
@@ -129,6 +130,7 @@ export function useServiceTools() {
 // 搜索词、电费对话框和已加载的工具配置都会保留，也不会重复请求。
 export function useServicesPage() {
   const tools = useServiceTools();
+  const redResources = useRedResources();
   const { auth } = tools;
   const jwxt = useJwxtStore();
   const router = useRouter();
@@ -171,6 +173,7 @@ export function useServicesPage() {
   const publicServiceLinks = computed(() => site.publicLinks);
   const clientApps = computed(() => site.clientAppsAvailable);
   const libraryAvailable = computed(() => site.pathEnabled("/library"));
+  const redResourcesAvailable = computed(() => site.pathEnabled(RED_RESOURCES_PATH));
   /** 学校档案给的站外推荐入口；标了 hiddenInStoreApps 的在 iOS、鸿蒙 App 内不给游客和内网限制账号看。 */
   const featuredLinks = computed(() => {
     const restricted = isStoreAppRestrictedViewer(auth.isLoggedIn, auth.user?.username);
@@ -178,6 +181,8 @@ export function useServicesPage() {
   });
   return {
     ...tools,
+    redResources,
+    redResourcesAvailable,
     jwxt,
     campusPortal,
     publicServiceLinks,

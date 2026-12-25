@@ -4,6 +4,7 @@ import { prisma } from "../prisma";
 import { Errors, ok } from "../utils/response";
 import { withCache } from "../services/cache";
 import { normalizeServiceCard, visibleServiceWhere } from "../services/serviceCards";
+import { searchRedResources } from "../services/redResources";
 import { getFeatures, getSiteConfig } from "../services/siteSettings";
 import { resolveForumAccess } from "../services/forumAccess";
 import { visibleBoardSlugFilter } from "../services/retiredBoards";
@@ -249,6 +250,7 @@ searchRouter.get("/", async (req, res, next) => {
       })),
       services: mergeSearchServices([
         ...searchCampusAssistantActions(q, assistantContext).map(campusActionToSearchService),
+        ...searchRedResources(q),
         ...services.map(normalizeServiceCard),
       ]).filter((service) => !assistantHidden || !isCampusAssistantDestination(service.url)).slice(0, 10),
     });

@@ -1,0 +1,14 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}}"><view class="narrow stack">
+  <template is="status" data="{{loading,error}}"/>
+  <view class="card stack" wx:if="{{entry}}">
+    <view class="h1">{{entry.name}}</view><view class="meta">{{entry.owner}}　{{entry.category}}</view>
+    <view class="body">{{entry.description}}</view>
+    <text user-select wx:if="{{entry.materials}}">办理材料　{{entry.materials}}</text>
+    <text wx:if="{{entry.duration}}">办理时间　{{entry.duration}}</text>
+    <text user-select wx:if="{{entry.contact}}">联系方式　{{entry.contact}}</text>
+    <block wx:if="{{link}}"><text class="meta break" user-select>{{link}}</text>
+      <button class="primary" bindtap="copy" data-value="{{link}}">复制链接到浏览器打开</button>
+    </block>
+  </view>
+</view></view>

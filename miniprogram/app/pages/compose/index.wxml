@@ -1,0 +1,24 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}}"><view class="narrow stack">
+  <template wx:if="{{!user}}" is="signin"/>
+  <block wx:else>
+    <template is="status" data="{{error,loading}}"/>
+    <form bindsubmit="submit"><view class="card stack">
+      <picker wx:if="{{kind==='topic'}}" range="{{boards}}" range-key="name" value="{{board}}" bindchange="select">
+        <view class="input">{{boards[board].name || '选择板块'}} ▾</view>
+      </picker>
+      <input class="input" name="title" placeholder="{{kind==='topic'?'标题':'物品名称'}}" maxlength="{{kind==='topic'?120:80}}"/>
+      <textarea class="input" name="content" style="height:165px" maxlength="3000" placeholder="{{kind==='topic'?'正文':'描述外观和经过，隐去关键认领细节'}}"/>
+      <block wx:if="{{kind!=='topic'}}">
+        <input class="input" name="campus" placeholder="校区" maxlength="40"/>
+        <input class="input" name="location" placeholder="事发地点" maxlength="100"/>
+        <view class="row"><picker class="grow" mode="date" value="{{date}}" end="{{today}}" bindchange="date"><view class="input">{{date}} ▾</view></picker>
+        <picker class="grow" mode="time" value="{{time}}" bindchange="time"><view class="input">{{time}} ▾</view></picker></view>
+        <input wx:if="{{kind==='found'}}" class="input" name="storage" placeholder="物品存放位置" maxlength="160"/>
+        <input class="input" name="contact" placeholder="联系方式" maxlength="120"/>
+      </block>
+      <view class="meta">发布前请阅读 <text class="brand" bindtap="open" data-page="legal" data-kind="community-rules">社区治理规则</text></view>
+      <button class="primary large" loading="{{sending}}" disabled="{{sending}}" form-type="submit">提交发布</button>
+    </view></form>
+  </block>
+</view></view>

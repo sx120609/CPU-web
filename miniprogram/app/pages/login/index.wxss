@@ -1,0 +1,5 @@
+.loginbox {margin:6vh auto 0;max-width:446px}
+.pad .loginbox {margin-top:10vh}
+.mark {width:52px;height:52px;border-radius:15px}
+.captcha {width:94px;height:40px;flex:none;border-radius:8px;background:white}
+checkbox {transform:scale(.82);margin-right:-5px}

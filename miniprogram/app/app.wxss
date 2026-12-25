@@ -1,0 +1,252 @@
+/* 药大拾间 · 小程序全局样式（Claude 2026-12-18 适配版，原版见 1.0.0 交付包）
+   布局层级：.screen.phone（<700，含 320 小屏和 500–699 分屏）
+             .screen.pad.portrait（700 起竖屏，744/820/1024 竖）
+             .screen.pad.landscape（960 起横屏，1024/1180/1366）
+   间距、圆角从变量取，页面样式不再各写一套数值。 */
+page {
+  --bg:#f3f6f6; --panel:#fff; --ink:#162e32; --secondary:#496267; --muted:#687e83; --hair:#e6eded;
+  --soft:#eff5f4; --brand:#087d70; --fill:#0a8879; --hint:#e0f4ed; --warn:#9e501c; --warm:#fff0dd;
+  --danger:#b64343; --shadow:0 3px 15px rgba(14,54,56,.035); --lift:0 6px 22px rgba(14,54,56,.07);
+  --scrim:rgba(10,26,26,.34);
+  --gap:12px; --pagex:16px; --radius:18px; --tap:44px;
+  background:var(--bg); color:var(--ink); font:15px/1.53 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-color-scheme:dark) {
+  page {
+    --bg:#11191b; --panel:#1a2628; --ink:#edf7f6; --secondary:#bdcecf; --muted:#99afb1; --hair:#2a393c;
+    --soft:#223335; --brand:#61d5c3; --fill:#087f73; --hint:#193e39; --warn:#ffc386; --warm:#402e21;
+    --danger:#ff9595; --shadow:none; --lift:0 0 0 1px #2a393c; --scrim:rgba(0,0,0,.55);
+  }
+}
+view,scroll-view,navigator,button,input,textarea,picker,image,text {box-sizing:border-box}
+
+/* ---------- 按钮：单手触控 ≥42px ---------- */
+button {display:flex;width:auto;min-width:0;align-items:center;justify-content:center;gap:6px;margin:0;padding:0 16px;min-height:var(--tap);line-height:1.35;border:0;border-radius:12px;background:var(--soft);color:var(--ink);font-size:15px;font-weight:600}
+button:not([size]) {width:auto}
+button::after {border:0}
+button[disabled] {opacity:.48;color:var(--muted);background-color:var(--soft)}
+button.primary,.primary {background:var(--fill);color:#fff}
+button.primary {box-shadow:0 4px 12px rgba(8,125,112,.18)}
+button.danger {color:var(--danger)}
+button.link {background:transparent;padding:0 4px;min-height:40px;color:var(--brand);font-weight:500}
+button.small {min-height:36px;padding:0 13px;font-size:14px;border-radius:10px;white-space:nowrap}
+button.large {min-height:50px;font-size:16px;border-radius:14px}
+button.iconButton {width:42px;height:42px;min-height:42px;padding:0;flex-shrink:0;border-radius:12px}
+button.button-hover,.pressed {opacity:.65}
+
+/* ---------- 页面容器与断点变量 ---------- */
+.screen {width:100%;max-width:1340px;margin:0 auto;padding:16px var(--pagex) calc(26px + env(safe-area-inset-bottom))}
+.pad {--gap:16px; --pagex:28px; --radius:20px}
+.landscape {--gap:20px; --pagex:36px}
+.pad.screen {padding:22px var(--pagex) calc(30px + env(safe-area-inset-bottom))}
+.landscape.screen {padding-top:24px}
+.narrow {width:100%;max-width:650px;margin:0 auto}
+.landscape .narrow {max-width:760px}
+
+.row,.between,.center {display:flex;align-items:center;gap:10px}
+.between {justify-content:space-between}
+.center {justify-content:center}
+.start {align-items:flex-start}
+.end {justify-content:flex-end}
+.wrap {flex-wrap:wrap}
+.grow {flex:1;min-width:0}
+.fixed {flex-shrink:0}
+.stack {display:flex;flex-direction:column;gap:var(--gap);min-width:0}
+.stack.tight {gap:6px}
+
+/* 网格：手机 2 列 → 分屏 3 列 → iPad 竖 3 列 → 横屏 4 列 */
+.grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.pad .grid,.pad.grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+.landscape .grid,.landscape.grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+/* 双栏：.dual 可在 .screen 自身（我的、分享、服务），也可在内部 */
+.dual {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);align-items:start}
+.pad .dual,.pad.dual {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.landscape .dual,.landscape.dual {gap:24px}
+.landscape .aside,.landscape.aside {grid-template-columns:minmax(300px,.8fr) minmax(0,1.5fr);gap:24px}
+
+/* ---------- 文字层级 ---------- */
+.section {padding:4px 2px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px}
+.section .meta {padding:6px 0 6px 12px}
+.h1 {font-size:25px;line-height:1.32;font-weight:700;letter-spacing:-.5px}
+.h2 {font-size:18px;line-height:1.4;font-weight:650}
+.title {font-size:16px;font-weight:600;line-height:1.48}
+.pad .h1 {font-size:29px}
+.landscape .h1 {font-size:31px}
+.pad .h2 {font-size:19px}
+.meta {font-size:13px;line-height:1.55;color:var(--muted)}
+.pad .meta {font-size:14px}
+.smalltext {font-size:12px;line-height:1.5;color:var(--muted)}
+.pad .smalltext {font-size:13px}
+.strong {font-weight:600}
+.brand {color:var(--brand)}
+.sub {color:var(--secondary)}
+.faint {color:var(--muted)}
+.number {font-variant-numeric:tabular-nums}
+.money {font-size:36px;line-height:1.3;font-weight:700;letter-spacing:-.8px}
+.ellipsis {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lines {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.body {font-size:16px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
+.break {overflow-wrap:anywhere;word-break:break-word}
+
+/* ---------- 卡片与列表 ---------- */
+.card {background:var(--panel);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);min-width:0}
+.pad .card {padding:20px}
+.card.flush {padding:0 16px;overflow:hidden}
+.pad .card.flush {padding:0 20px}
+.item {padding:15px 0;min-width:0}
+.item+.item {border-top:1px solid var(--hair)}
+.row.item {min-height:56px}
+.rule {height:1px;background:var(--hair);margin:8px 0}
+.icon {width:22px;height:22px;flex-shrink:0}
+.ico {display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:13px;background:var(--hint);flex:none}
+.pad .ico {width:46px;height:46px;border-radius:14px}
+.pad .ico .icon {width:24px;height:24px}
+.arrow {font-size:22px;font-weight:400;color:var(--muted);line-height:1}
+.tag {display:inline-flex;align-items:center;justify-content:center;min-height:23px;padding:2px 8px;color:var(--brand);background:var(--hint);border-radius:7px;font-size:12px;font-weight:500;white-space:nowrap}
+.tag.warm {color:var(--warn);background:var(--warm)}
+.mini {font-size:12px;line-height:1.5}
+.mt {margin-top:14px}
+.mb {margin-bottom:14px}
+.mt-sm {margin-top:5px}
+.space {height:14px}
+
+/* ---------- 分段、选项、标签、输入 ---------- */
+.seg {padding:3px;display:flex;align-items:center;gap:2px;border-radius:12px;background:var(--soft)}
+.seg .option {flex:1;text-align:center;font-size:14px;font-weight:500;line-height:36px;min-height:36px;border-radius:9px;white-space:nowrap;color:var(--muted)}
+.seg .chosen {background:var(--panel);color:var(--brand);box-shadow:0 1px 4px rgba(20,40,40,.08);font-weight:650}
+.pad .seg .option {line-height:38px;min-height:38px;font-size:15px}
+.chips {display:flex;gap:8px;flex-wrap:wrap}
+.chip {display:inline-flex;align-items:center;min-height:36px;padding:0 14px;font-size:14px;background:var(--panel);color:var(--secondary);border-radius:18px;box-shadow:inset 0 0 0 1px var(--hair)}
+.chip.on {background:var(--fill);color:#fff;box-shadow:none;font-weight:600}
+.input,input.input,textarea.input {width:100%;padding:0 14px;height:48px;border-radius:12px;background:var(--soft);font-size:16px;color:var(--ink)}
+view.input {display:flex;align-items:center;justify-content:space-between;gap:4px}
+textarea.input {height:112px;padding:12px 14px;line-height:1.6}
+.search {background:var(--panel);padding:0 14px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--hair)}
+.search input {flex:1;height:48px;min-width:0;font-size:16px}
+.label {font-size:13px;color:var(--secondary);margin-bottom:6px;font-weight:500}
+.pad .label {font-size:14px}
+
+/* ---------- 提示与状态 ---------- */
+.alert {background:var(--warm);color:var(--warn);padding:11px 14px;border-radius:12px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.tip {background:var(--hint);color:var(--brand);padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.6}
+.empty {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--muted);padding:40px 20px;line-height:1.7}
+.empty .title {color:var(--ink)}
+.pad .empty {padding:56px 28px}
+.loading {color:var(--muted);font-size:13px;text-align:center;padding:16px}
+
+/* ---------- 品牌主视觉：青绿渐变 + 校钟插画 ---------- */
+.hero {position:relative;overflow:hidden;background:linear-gradient(118deg,#075d58,#078a78 72%,#16a084);color:#fff;border-radius:calc(var(--radius) + 3px);padding:22px 20px}
+.pad .hero {padding:26px}
+.landscape .hero {padding:30px}
+.scenic .campusArt {position:absolute;right:-3%;bottom:-5%;width:50%;height:86%;pointer-events:none;opacity:.8}
+.scenic > view {position:relative}
+.hero .meta,.hero .smalltext {color:#d3f3ea}
+.hero .sub {color:#d8f2ec}
+.hero .white {background:#fff;color:#086f64}
+.hero .glass {background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.hero .stamp {padding:6px 11px;background:rgba(255,255,255,.16);font-size:13px;border-radius:9px;white-space:nowrap}
+@media (prefers-color-scheme:dark) {
+  .hero {background:linear-gradient(118deg,#0a3f3c,#0a6158 72%,#0f7766)}
+}
+
+/* ---------- 四列工具入口 ---------- */
+.quick {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 4px}
+.quickItem {display:flex;flex-direction:column;align-items:center;gap:7px;font-size:13px;line-height:1.35;white-space:nowrap;padding:4px 0;border-radius:14px;min-width:0}
+.quickItem > view:last-child {max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pad .quick {gap:20px 8px}
+.pad .quickItem {font-size:14px;gap:9px}
+
+/* ---------- 浮层：手机底部抽屉，iPad 居中卡片 ---------- */
+.overlay {position:fixed;z-index:90;top:0;bottom:0;left:0;right:0;background:var(--scrim);display:flex;justify-content:center;align-items:flex-end}
+.sheet {width:100%;max-height:86vh;overflow-y:auto;background:var(--panel);padding:12px 18px calc(20px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.08)}
+.sheet::before {content:"";display:block;width:38px;height:5px;border-radius:3px;background:var(--hair);margin:0 auto 14px}
+.pad .overlay {align-items:center}
+.pad .sheet {width:520px;max-width:calc(100% - 64px);max-height:80vh;padding:26px;border-radius:24px;box-shadow:var(--lift)}
+.pad .sheet::before {display:none}
+.landscape .sheet {width:560px}
+
+/* ---------- 320 小屏：收紧间距，不缩字号 ---------- */
+@media (max-width:355px) {
+  page {--pagex:12px; --gap:10px}
+  .card {padding:13px}
+  .card.flush {padding:0 13px}
+  .hero {padding:18px 15px}
+  .h1 {font-size:23px}
+  .row,.between,.center {gap:8px}
+  .quick {gap:14px 2px}
+  .ico {width:40px;height:40px}
+  button {padding:0 12px}
+}
+
+/* ---------- 500–699 窄分屏：仍为 phone 布局，利用多出的宽度 ---------- */
+@media (min-width:500px) and (max-width:699px) {
+  .phone {--pagex:22px; --gap:14px}
+  .phone .grid,.phone.grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .phone .quick {gap:18px 8px}
+  .phone .narrow {max-width:600px}
+}
+@media (min-width:600px) and (max-width:699px) {
+  .phone .dual,.phone.dual {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+}
+
+/* ---------- 矮窗口（手机横屏 812×~330 会落到 pad portrait） ---------- */
+@media (max-height:520px) {
+  .pad.screen {padding-top:12px}
+  .pad .hero {padding:18px 22px}
+  .pad .sheet {max-height:92vh;padding:18px 22px}
+  .pad .empty {padding:24px 20px}
+}
+
+@media (prefers-color-scheme:dark) { .icon {filter:brightness(1.55) saturate(.72)} }
+
+/* ===== 重绘补充（Claude 2026-12-18 第二轮）：模板与通用部件 ===== */
+.eyebrow {font-size:12px;font-weight:600;letter-spacing:1px;color:var(--brand)}
+.hero .eyebrow {color:#bfeee2}
+/* 区块标题前的品牌短竖条 */
+.mark-title {position:relative;padding-left:11px}
+.mark-title::before {content:"";position:absolute;left:0;top:22%;bottom:22%;width:4px;border-radius:2px;background:var(--fill)}
+/* 列表入口 */
+.linkItem {gap:12px}
+.ico.soft {width:36px;height:36px;border-radius:11px}
+.ico.soft .icon {width:20px;height:20px}
+.pad .ico.soft {width:40px;height:40px}
+.ico.large {width:56px;height:56px;border-radius:18px}
+.ico.large .icon {width:28px;height:28px}
+/* 话题列表 */
+.topic .from {color:var(--brand);font-weight:600}
+.topic .title {font-size:16px}
+/* 工具入口文字 */
+.quickLabel {max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+/* 加载 */
+.loading {display:flex;align-items:center;justify-content:center;gap:8px}
+.loadingDot {width:7px;height:7px;border-radius:50%;background:var(--brand);opacity:.7}
+.signinCard {padding-top:36px;padding-bottom:32px}
+.signinCard button {min-width:160px}
+/* 抽屉里的竖向表单和长详情：子项不被压扁，内容滚动 */
+.sheet > view,.sheet > input,.sheet > textarea,.sheet > picker,.sheet > button,.sheet > text {flex-shrink:0}
+.sheet {-webkit-overflow-scrolling:touch}
+.stack > .input,.stack > input,.stack > picker,.stack > textarea {flex-shrink:0}
+
+/* ===== 红色资源（Claude 2026-12-25）：暖朱红 + 纸面，目录在服务页和列表页共用 ===== */
+page {
+  --red:#b13a26; --red-soft:#f8e9e2; --red-rule:#e3bcae; --red-paper:#fdf9f1; --red-line:#eadfd4;
+  --serif:"Songti SC","Noto Serif SC","Source Han Serif SC","Noto Serif CJK SC",STSong,SimSun,serif;
+}
+@media (prefers-color-scheme:dark) {
+  page {--red:#ef9078; --red-soft:#3d2a25; --red-rule:#69443a; --red-paper:#222726; --red-line:#3b3b37}
+}
+.redSheet {position:relative;overflow:hidden;border:1px solid var(--red-line);border-radius:var(--radius);background:var(--red-paper)}
+.redSheet::before {content:"";position:absolute;top:0;bottom:0;left:14px;width:1px;background:var(--red-rule)}
+.redEntry {padding:15px 16px 15px 30px}
+.redEntry+.redEntry {border-top:1px solid var(--red-line)}
+.redPressed {background:var(--red-soft)}
+.redTitle {font-family:var(--serif);font-size:17px;line-height:1.5;font-weight:700;overflow-wrap:anywhere;text-wrap:balance}
+.redSummary {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px;color:var(--secondary);font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.pad .redSummary {font-size:14px}
+.redMeta {display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:7px;color:var(--muted);font-size:12px;line-height:1.6}
+.pad .redMeta {font-size:13px}
+.redKind {color:var(--red);font-weight:500}
+.redState {display:flex;align-items:center;gap:12px;min-height:88px;padding:16px 16px 16px 30px;color:var(--secondary);font-size:14px;line-height:1.7}
+.section .redMore {color:var(--red)}
+button.redButton {background:var(--red-soft);color:var(--red)}

@@ -1,0 +1,23 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <view class="row search"><image class="icon" src="/assets/search.png"/><input placeholder="部门、业务或办公室" maxlength="160" bindinput="input" confirm-type="search" bindconfirm="search"/><button class="link" bindtap="search">查询</button></view>
+  <view class="between wrap">
+    <picker range="{{campuses}}" value="{{campus}}" bindchange="select" data-key="campus"><view class="chip">{{campuses[campus]}} ▾</view></picker>
+    <picker range="{{categories}}" value="{{category}}" bindchange="select" data-key="category"><view class="chip">{{categories[category]}} ▾</view></picker>
+    <text class="meta" wx:if="{{loaded}}">{{total}} 条</text>
+  </view>
+  <template is="status" data="{{loading,error}}"/>
+  <view class="dual">
+    <view class="card stack" wx:for="{{list}}" wx:key="id">
+      <view><view class="title">{{item.department}}</view><view class="sub mt-sm" wx:if="{{item.office}}">{{item.office}}</view></view>
+      <view wx:if="{{item.purpose}}">{{item.purpose}}</view>
+      <view class="meta" wx:if="{{item.address || item.hours}}">{{item.address}} {{item.hours}}</view>
+      <view class="row wrap" wx:if="{{item.phones.length || item.emails.length}}">
+        <text class="tag" wx:for="{{item.phones}}" wx:for-item="p" wx:key="*this" user-select bindtap="number" data-number="{{p}}">{{p}}</text>
+        <text class="brand break" wx:for="{{item.emails}}" wx:for-item="mail" wx:key="*this" user-select bindtap="copy" data-value="{{mail}}">{{mail}}</text>
+      </view>
+    </view>
+  </view>
+  <view class="card empty" wx:if="{{!loading && loaded && !list.length}}">未查到相关部门</view>
+  <button wx:if="{{loaded && list.length<total}}" bindtap="more" disabled="{{loading}}">加载更多</button>
+</view>

@@ -1,0 +1,25 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} dual">
+  <view class="stack">
+    <view class="hero stack scenic profile">
+      <image class="campusArt" src="/assets/campus.png" mode="aspectFit" aria-hidden="true"/>
+      <view class="row"><image src="/assets/mark.png" class="avatar"/>
+        <view class="grow"><view class="h2 ellipsis">{{user ? user.nickname || '药大同学' : '登录药大拾间'}}</view>
+          <view class="meta ellipsis">{{user ? user.college || '中国药科大学' : '同步课表、日程与消息'}}</view></view>
+        <button wx:if="{{!user}}" class="white small" bindtap="signIn">登录</button>
+        <button wx:else class="glass small" bindtap="rename" loading="{{renaming}}">改昵称</button>
+      </view>
+      <view wx:if="{{pending}}" class="meta pendingName">昵称审核中　{{pending}}</view>
+      <view wx:if="{{user}}" class="between mini status"><text class="stamp">{{school?'学校认证已连接':'已登录站内账号'}}</text><text wx:if="{{!school}}" bindtap="signIn">学校认证 ›</text></view>
+    </view>
+    <template is="status" data="{{error,loading}}"/>
+    <view class="section"><text class="h2">我的</text></view>
+    <template is="links" data="{{items:mine}}"/>
+  </view>
+  <view class="stack">
+    <view class="section"><text class="h2">关于</text></view>
+    <template is="links" data="{{items:info}}"/>
+    <button wx:if="{{user}}" class="danger logout" bindtap="logout">退出登录</button>
+    <view class="center smalltext">药大拾间 1.0.1 · 微信小程序</view>
+  </view>
+</view>

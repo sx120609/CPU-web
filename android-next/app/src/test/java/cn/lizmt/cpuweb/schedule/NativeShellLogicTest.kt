@@ -49,6 +49,21 @@ class NativeShellLogicTest {
     }
 
     @Test
+    fun redResourcesAreSelectableBesideToolsAndBelongToServices() {
+        val items = DestinationCatalog.builtIns
+        val tools = items.indexOfFirst { it.id == "tools" }
+        assertTrue(tools >= 0)
+        val section = items[tools + 1]
+        assertEquals("redresources", section.id)
+        assertEquals("/services/red-resources", section.route)
+        assertTrue(section.tabEligible)
+        assertFalse(section.requiresAuth)
+        val article = section.route + "/spirit-lineage?from=share"
+        assertTrue(DestinationCatalog.routeContains(section.route, article))
+        assertEquals(DestinationCatalog.SERVICES, DestinationCatalog.legacySection(article))
+    }
+
+    @Test
     fun tabsFollowTheIosMapping() {
         assertTrue(ShellRoutes.isSchedulePath("/schedule?refresh=1"))
         assertEquals("home", DestinationCatalog.legacySection("/forum/topic/3"))

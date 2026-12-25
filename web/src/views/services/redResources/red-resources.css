@@ -1,0 +1,144 @@
+/* 红色资源：暖朱红 + 纸面。只在这个栏目的页面里引入，颜色不外溢到全站主题。 */
+.rr {
+  --rr-red: #b13a26;
+  --rr-red-soft: color-mix(in srgb, var(--rr-red) 9%, var(--cpu-card));
+  --rr-rule: color-mix(in srgb, var(--rr-red) 34%, var(--cpu-card));
+  --rr-paper: color-mix(in srgb, #f8efdf 34%, var(--cpu-card));
+  --rr-line: color-mix(in srgb, #8a5a3c 17%, var(--cpu-card));
+  --rr-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif;
+  min-width: 0;
+  color: var(--cpu-text);
+}
+
+html[data-theme="dark"] .rr {
+  --rr-red: #ef9078;
+  --rr-paper: color-mix(in srgb, #5c4030 13%, var(--cpu-card));
+  --rr-line: color-mix(in srgb, #d9a78a 17%, var(--cpu-card));
+}
+
+.rr :is(a, button) { -webkit-tap-highlight-color: transparent; }
+.rr :is(a, button, h1, article):focus-visible { outline: 2px solid var(--rr-red); outline-offset: 2px; }
+.rr h1:focus { outline: 0; }
+
+/* 目录：一张纸，左侧一道朱红栏线 */
+.rr-sheet {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--rr-line);
+  border-radius: var(--cpu-radius-l);
+  background: var(--rr-paper);
+}
+.rr-sheet::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  width: 1px;
+  background: var(--rr-rule);
+  content: "";
+  pointer-events: none;
+}
+
+.rr-list { margin: 0; padding: 0; list-style: none; }
+.rr-list > li + li { border-top: 1px solid var(--rr-line); }
+.rr-entry {
+  display: block;
+  padding: 15px 16px 15px 30px;
+  color: inherit;
+  text-decoration: none;
+}
+.rr-entry:focus-visible { outline-offset: -3px !important; }
+.rr-entry:active { background: var(--rr-red-soft); }
+.rr-entry-title {
+  display: block;
+  text-wrap: balance;
+  color: var(--cpu-text);
+  font-family: var(--rr-serif);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rr-entry-summary {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--cpu-text-secondary);
+  font-size: var(--cpu-fs-s);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.rr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 7px;
+  color: var(--cpu-text-secondary);
+  font-size: var(--cpu-fs-xs);
+  line-height: 1.6;
+}
+.rr-meta b { color: var(--rr-red); font-weight: 500; }
+.rr-meta time { font-variant-numeric: tabular-nums; }
+
+@media (hover: hover) {
+  .rr-entry:hover { background: var(--rr-red-soft); }
+  .rr-entry:hover .rr-entry-title { color: var(--rr-red); }
+}
+
+/* 加载、失败、空、找不到 */
+.rr-state {
+  display: flex;
+  min-height: 104px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 18px 16px 18px 30px;
+}
+.rr-state b { font-size: var(--cpu-fs-m); font-weight: 500; }
+.rr-state p { margin: 0; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); line-height: 1.7; }
+.rr-action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rr-red);
+  font: inherit;
+  font-size: var(--cpu-fs-m);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--rr-rule);
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+.rr-action:disabled { opacity: .6; cursor: default; }
+
+.rr-skeleton { padding: 18px 16px 18px 30px; }
+.rr-skeleton i {
+  display: block;
+  height: 12px;
+  margin-top: 11px;
+  border-radius: 3px;
+  background: var(--rr-line);
+  animation: rr-breathe 1.5s ease-in-out infinite alternate;
+}
+.rr-skeleton i:first-child { width: 56%; height: 17px; margin-top: 0; }
+.rr-skeleton i:last-child { width: 34%; }
+@keyframes rr-breathe { from { opacity: .9; } to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .rr-skeleton i { animation: none; } }
+
+/* 页头 */
+.rr-back {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 3px;
+  color: var(--cpu-text-secondary);
+  font-size: var(--cpu-fs-s);
+  text-decoration: none;
+}
+.rr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -1,0 +1,41 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <view class="dual homeTop">
+    <view class="hero stack scenic today" bindtap="open" data-page="schedule" hover-class="pressed">
+      <image class="campusArt" src="/assets/campus.png" mode="aspectFit" aria-hidden="true"/>
+      <view class="between"><view class="row"><image class="mark" src="/assets/mark.png"/><text class="strong">药大拾间</text></view><text class="stamp">查看课表 ›</text></view>
+      <view class="todayText">
+        <view class="eyebrow">今天</view>
+        <view class="h1 number">{{date}}</view>
+        <view class="meta">{{user ? (user.nickname || '同学')+'，今天也要记得看日程。' : '中国药科大学 · 独立校园工具'}}</view>
+      </view>
+    </view>
+    <view class="card quickCard">
+      <view class="section inCard"><text class="h2">常用工具</text></view>
+      <template is="quick" data="{{items:quick}}"/>
+    </view>
+  </view>
+  <template is="status" data="{{loading,error}}"/>
+  <view class="dual">
+    <view>
+      <view class="section"><text class="h2 mark-title">校园公告</text><text class="meta" bindtap="open" data-page="feed" data-kind="announce" hover-class="pressed">全部 ›</text></view>
+      <template is="topicList" data="{{list:news}}"/>
+      <view wx:if="{{!news.length && !loading && !error}}" class="empty card"><image class="icon" src="/assets/megaphone.png"/><text>暂无公告</text></view>
+    </view>
+    <view class="stack">
+      <view>
+        <view class="section"><text class="h2 mark-title">校园交流</text></view>
+        <view class="card"><template is="quick" data="{{items:community}}"/></view>
+      </view>
+      <view wx:if="{{hot.length}}">
+        <view class="section"><text class="h2 mark-title">热门讨论</text><text class="meta" bindtap="open" data-page="feed" data-kind="forum" hover-class="pressed">更多 ›</text></view>
+        <template is="topicList" data="{{list:hot}}"/>
+      </view>
+      <view class="card stack joinCard" wx:elif="{{!user}}">
+        <view class="row"><view class="ico"><image class="icon" src="/assets/messages-square.png"/></view><view class="title grow">登录后加入讨论</view></view>
+        <view class="meta">使用学校账号或已有站内账号，查看校园话题和最新消息。</view>
+        <button class="primary" bindtap="signIn">登录药大拾间</button>
+      </view>
+    </view>
+  </view>
+</view>

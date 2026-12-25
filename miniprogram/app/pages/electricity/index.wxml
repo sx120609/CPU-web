@@ -1,0 +1,12 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}}"><view class="narrow stack">
+  <template is="signin" wx:if="{{!user}}" data="{{message:'查询当前账号所关联宿舍的用电情况。'}}"/>
+  <block wx:else>
+    <template is="status" data="{{error,loading}}"/>
+    <block wx:if="{{result}}">
+      <view class="hero stack"><view class="meta">剩余电费</view><view class="money number">{{result.balance}}</view><view class="sub">{{result.where}}</view></view>
+      <view class="card flush"><view class="between item" wx:for="{{result.rows}}" wx:key="label"><text class="sub">{{item.label}}</text><text class="strong number">{{item.value}}</text></view></view>
+      <view class="meta">数据由学校电表系统提供，下拉刷新。</view>
+    </block>
+  </block>
+</view></view>

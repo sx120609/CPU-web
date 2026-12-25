@@ -1,0 +1,36 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <view class="row"><view class="seg grow">
+    <view wx:for="{{filters}}" wx:key="key" class="option {{kind===item.key?'chosen':''}}" bindtap="select" data-kind="{{item.key}}">{{item.label}}</view>
+  </view><button class="primary" bindtap="publish">＋ 发布</button></view>
+  <view class="row search"><image class="icon" src="/assets/search.png"/><input placeholder="搜索物品、地点" maxlength="100" bindinput="input" bindconfirm="search" confirm-type="search"/><button class="link" bindtap="search">搜索</button></view>
+  <template is="status" data="{{loading,error}}"/>
+  <view class="dual">
+    <view class="card stack" wx:for="{{list}}" wx:key="id" bindtap="inspect" data-id="{{item.id}}" hover-class="pressed">
+      <view class="row"><text class="tag {{item.kind==='lost'?'warm':''}}">{{item.kind==='lost'?'寻物':'招领'}}</text><text class="title grow ellipsis">{{item.title}}</text><text class="meta">{{item.status==='claimed'?'已认领':''}}</text></view>
+      <view class="sub lines" wx:if="{{item.desc}}">{{item.desc}}</view>
+      <view class="between meta"><text class="grow ellipsis">{{item.where}}</text><text>{{item.when}}</text></view>
+    </view>
+  </view>
+  <button wx:if="{{list.length<total && list.length}}" bindtap="more" disabled="{{loading}}">加载更多</button>
+  <view class="empty" wx:if="{{loaded && !list.length}}">未找到相关记录</view>
+  <view wx:if="{{item}}" class="overlay" bindtap="close">
+    <view class="sheet stack" catchtap="noop">
+      <view class="between"><text class="h2 break">{{item.title}}</text><button class="small" bindtap="close">关闭</button></view>
+      <view class="meta">{{item.where}} · {{item.when}}</view>
+      <text class="body" user-select>{{item.desc}}</text>
+      <text wx:if="{{item.storage}}" user-select>存放处　{{item.storage}}</text>
+      <text wx:if="{{item.contact}}" user-select>联系方式　{{item.contact}}</text>
+      <button wx:if="{{item.topicId}}" bindtap="open" data-page="article" data-id="{{item.topicId}}">查看原帖</button>
+      <view class="tip" wx:if="{{item.status==='claimed' || item.applied}}">{{item.applied?'已提交认领信息':'已认领'}}</view>
+      <block wx:elif="{{!item.mine}}">
+        <button wx:if="{{!user}}" bindtap="signIn">登录后联系</button>
+        <form wx:else bindsubmit="claim"><view class="stack">
+          <textarea class="input" name="message" maxlength="1000" placeholder="填写线索或认领说明"/>
+          <input class="input" name="contact" maxlength="120" placeholder="联系方式"/>
+          <button class="primary" form-type="submit" loading="{{sending}}">提交联系信息</button>
+        </view></form>
+      </block>
+    </view>
+  </view>
+</view>

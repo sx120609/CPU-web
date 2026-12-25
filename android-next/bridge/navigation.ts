@@ -17,7 +17,7 @@ export function parentRoute(path: string, fallback = '/home'): string {
   if (/^\/services\/tools\/filestore\/(submit|status)\//.test(path)) return '/services/tools/filestore';
   if (/^\/services\/tools\/grade-checks\//.test(path)) return '/services/tools/grade_check';
   if (/^\/services\/tools\/file-collections\//.test(path) || path === '/services/tools/filestore') return '/services/tools/file_collect';
-  for (const root of ['/services/tools', '/services', '/profile', '/messages', '/coursereview', '/forum']) {
+  for (const root of ['/services/tools', '/services/red-resources', '/services', '/profile', '/messages', '/coursereview', '/forum']) {
     if (path.startsWith(root + '/')) return root;
   }
   if (path === '/vip' || path === '/sponsor' || path === '/admin') return '/profile';

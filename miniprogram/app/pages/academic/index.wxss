@@ -1,0 +1,18 @@
+/* 教务 · Claude 重绘（第三轮：入口名任何宽度和大字号下都完整显示） */
+.academicHero {padding-top:24px;padding-bottom:24px}
+.academicHero .campusArt {width:42%;opacity:.35;bottom:-14%}
+.academicHero .eyebrow {font-size:12px;letter-spacing:2px;color:#bfeee2;margin-bottom:2px}
+/* 默认（手机 2 列、500–699 分屏 3 列）：竖排卡片——图标与箭头一行，名称独占整行宽度 */
+.record {display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"ico . arrow" "text text text";align-items:center;row-gap:10px;padding:14px;min-height:0}
+.record .ico {grid-area:ico}
+.record .arrow {grid-area:arrow;font-size:20px}
+.recordText {grid-area:text;min-width:0}
+.recordText .title {white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.35}
+.recordText .smalltext {margin-top:2px}
+/* iPad（卡片≥200px）：横排，名称仍可换行而不截断 */
+.pad .record {grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ico text arrow";column-gap:12px;padding:16px 18px;min-height:84px}
+.footnote {padding:0 4px;text-align:center}
+@media (max-width:355px) {
+  .record {padding:12px}
+  .record .arrow {display:none}
+}

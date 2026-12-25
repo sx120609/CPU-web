@@ -1,0 +1,81 @@
+{
+  "pages": [
+    "pages/schedule/index",
+    "pages/home/index",
+    "pages/academic/index",
+    "pages/services/index",
+    "pages/me/index",
+    "pages/login/index",
+    "pages/record/index",
+    "pages/agenda/index",
+    "pages/contacts/index",
+    "pages/feed/index",
+    "pages/article/index",
+    "pages/lost/index",
+    "pages/electricity/index",
+    "pages/messages/index",
+    "pages/share/index",
+    "pages/legal/index",
+    "pages/courses/index",
+    "pages/compose/index",
+    "pages/settings/index",
+    "pages/calendar/index",
+    "pages/service/index",
+    "pages/redlist/index",
+    "pages/redread/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "药大拾间",
+    "backgroundColor": "@bg",
+    "navigationBarBackgroundColor": "@head",
+    "navigationBarTextStyle": "@text",
+    "pageOrientation": "portrait",
+    "enablePullDownRefresh": false
+  },
+  "resizable": true,
+  "darkmode": true,
+  "themeLocation": "theme.json",
+  "sitemapLocation": "sitemap.json",
+  "style": "v2",
+  "networkTimeout": {
+    "request": 96000
+  },
+  "tabBar": {
+    "color": "@muted",
+    "selectedColor": "@accent",
+    "borderStyle": "@line",
+    "backgroundColor": "@head",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "首页",
+        "iconPath": "assets/house-off.png",
+        "selectedIconPath": "assets/house.png"
+      },
+      {
+        "pagePath": "pages/academic/index",
+        "text": "教务",
+        "iconPath": "assets/graduation-cap-off.png",
+        "selectedIconPath": "assets/graduation-cap.png"
+      },
+      {
+        "pagePath": "pages/schedule/index",
+        "text": "课表",
+        "iconPath": "assets/calendar-days-off.png",
+        "selectedIconPath": "assets/calendar-days.png"
+      },
+      {
+        "pagePath": "pages/services/index",
+        "text": "服务",
+        "iconPath": "assets/layout-grid-off.png",
+        "selectedIconPath": "assets/layout-grid.png"
+      },
+      {
+        "pagePath": "pages/me/index",
+        "text": "我的",
+        "iconPath": "assets/user-round-off.png",
+        "selectedIconPath": "assets/user-round.png"
+      }
+    ]
+  }
+}

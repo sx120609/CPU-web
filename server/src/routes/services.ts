@@ -8,8 +8,19 @@ import { queryDormElectric } from "../services/dormElectric";
 import { isFeatureOn } from "../services/siteSettings";
 import { isSchoolModuleEnabled, requestSchoolId } from "../schools/modules";
 import { resolveSchoolId } from "../schools/registry";
+import { findRedResource, redResourceSummaries } from "../services/redResources";
 
 export const servicesRouter = Router();
+
+servicesRouter.get("/red-resources", (_req, res) => {
+  ok(res, { items: redResourceSummaries });
+});
+
+servicesRouter.get("/red-resources/:slug", (req, res, next) => {
+  const article = findRedResource(req.params.slug);
+  if (!article) return next(Errors.notFound("未找到这篇红色资源"));
+  ok(res, article);
+});
 
 servicesRouter.get("/", async (req, res, next) => {
   try {

@@ -1,0 +1,20 @@
+/* 首页 · Claude 重绘 */
+.mark {width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.32)}
+.today {min-height:186px;justify-content:space-between}
+.today .campusArt {opacity:.56;bottom:-9%}
+.todayText {margin-top:18px}
+.today .eyebrow {font-size:12px;letter-spacing:2px;color:#bfeee2;margin-bottom:2px}
+.today .h1 {font-size:30px}
+.today .meta {max-width:72%;white-space:normal;overflow-wrap:anywhere;margin-top:4px}
+.quickCard {padding-top:10px}
+.section.inCard {padding:0 0 12px;min-height:32px}
+.joinCard .ico {width:40px;height:40px}
+.pad .homeTop {align-items:stretch}
+.pad .today {min-height:236px}
+.pad .today .h1 {font-size:34px}
+.pad .quickCard {display:flex;flex-direction:column;justify-content:center}
+.landscape .today .h1 {font-size:38px}
+@media (max-width:355px) {
+  .today {min-height:168px}
+  .today .h1 {font-size:26px}
+}

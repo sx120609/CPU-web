@@ -1,0 +1,18 @@
+{
+  "description": "药大拾间 微信小程序",
+  "miniprogramRoot": "app/",
+  "compileType": "miniprogram",
+  "projectname": "cputime-wechat",
+  "appid": "wx5e05f0b78a401bc9",
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "urlCheck": true,
+    "postcss": true,
+    "minified": true,
+    "minifyWXML": true,
+    "minifyWXSS": true,
+    "uploadWithSourceMap": false,
+    "ignoreUploadUnusedFiles": false
+  }
+}

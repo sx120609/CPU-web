@@ -106,6 +106,10 @@ const tabIcon = (tab) => {
     holder.append(icon("tools"));
     return holder;
   }
+  if (tab.kind === "resources") {
+    holder.append(icon("book"));
+    return holder;
+  }
   if (tab.kind === "assistant") {
     holder.append(icon("spark"));
     return holder;

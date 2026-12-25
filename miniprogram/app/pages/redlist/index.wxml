@@ -1,0 +1,10 @@
+<import src="../../templates/base.wxml"/>
+<import src="../../templates/red.wxml"/>
+<view class="screen {{layout}}"><view class="redColumn stack">
+  <view class="redHead"><view class="redName">红色资源</view><view class="meta" wx:if="{{list.length}}">共 {{list.length}} 篇</view></view>
+  <view wx:if="{{error}}" class="redSheet redState"><view class="grow">{{error}}</view><button class="small redButton" bindtap="reload">重试</button></view>
+  <view wx:elif="{{loading && !list.length}}" class="redSheet redState">正在加载…</view>
+  <view wx:elif="{{loaded && !list.length}}" class="redSheet redState">还没有内容，发布后会显示在这里。</view>
+  <template is="redEntries" data="{{list}}"/>
+  <button wx:if="{{standalone}}" class="link" bindtap="open" data-page="services">返回校园服务</button>
+</view></view>

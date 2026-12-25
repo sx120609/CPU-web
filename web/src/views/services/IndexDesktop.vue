@@ -71,6 +71,14 @@
       </div>
     </section>
 
+    <section v-if="redResourcesAvailable" class="rr svc-d-section" aria-labelledby="svc-d-red-title">
+      <header class="svc-d-section-head">
+        <h2 id="svc-d-red-title" class="pk-h2">{{ RED_RESOURCES_TITLE }}</h2>
+        <router-link class="pk-pill svc-d-red-more" :to="RED_RESOURCES_PATH">全部内容<el-icon aria-hidden="true"><ArrowRight /></el-icon></router-link>
+      </header>
+      <RedResourceEntries :items="redItems.slice(0, 3)" :loading="redLoading" :error="redError" @retry="redResources.load" />
+    </section>
+
     <section v-if="campusPortal" class="svc-d-section" aria-labelledby="svc-d-apps-title">
       <header class="svc-d-section-head">
         <div>
@@ -128,6 +136,8 @@ import DormElectricDialog from "@/components/services/DormElectricDialog.vue";
 import AppIcon from "@/components/common/AppIcon.vue";
 import ToolCardDesktop from "./components/ToolCardDesktop.vue";
 import { canOfferDesktopClient, hidesClientDownloads } from "@/utils/clientInfo";
+import RedResourceEntries from "./redResources/RedResourceEntries.vue";
+import { RED_RESOURCES_PATH, RED_RESOURCES_TITLE } from "./redResources/redResources";
 import { useInjectedServicesPage } from "./servicesPage";
 import "@/styles/page-kit.css";
 
@@ -144,11 +154,15 @@ const {
   featuredLinks,
   clientApps,
   libraryAvailable,
+  redResources,
+  redResourcesAvailable,
   loadToolMetas,
   isLoginRequired,
   toolBadge,
   openTool,
 } = useInjectedServicesPage();
+
+const { items: redItems, loading: redLoading, error: redError } = redResources;
 
 // 桌面客户端的能力只在 Windows / macOS 上可用；iPad、安卓平板和 App 内看到的是与手机相同的通用下载入口。
 const clientShortcut = canOfferDesktopClient()
@@ -192,6 +206,7 @@ const clientShortcut = canOfferDesktopClient()
 .svc-d-section-head .pk-h2 { font-size: var(--cpu-fs-l); }
 .svc-d-warning { align-items: center; justify-content: space-between; }
 .svc-d-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 12px; }
+.svc-d-red-more { color: var(--rr-red); }
 .svc-d-tools[aria-busy="true"] { opacity: .72; }
 
 .svc-d-gate { display: flex; align-items: center; gap: 16px; }

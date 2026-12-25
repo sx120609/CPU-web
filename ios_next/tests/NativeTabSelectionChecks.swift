@@ -73,6 +73,10 @@ final class NativeScheduleStore {
 struct NativeTabSelectionChecks {
     @MainActor
     static func main() async {
+        for path in ["/services/red-resources", "/services/red-resources/spirit-lineage?from=share"] {
+            precondition(ShellTab.from(path: path) == .services, "Reading stays in the services tab")
+            precondition(!NativePageChrome.usesPageNavigation(path))
+        }
         for path in ["/forum/topic/42", "/post?board=general", "/post/42/edit", "/services/tools/yaoda-can-fly", "/services/tools/voicehub", "/voicehub/songs", "/search/ai", "/search/ai?q=1"] {
             precondition(NativePageChrome.usesPageNavigation(path), "Detail/immersive routes must own both bars: \(path)")
             precondition(!NativePageChrome.showsPostButton(path), "Detail routes must not carry a floating compose button")

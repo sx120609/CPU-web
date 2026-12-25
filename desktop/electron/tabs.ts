@@ -24,8 +24,8 @@ const isWebUrl = (value: string): boolean => {
 };
 
 // site：主站；assistant：拾间AI（同一个站点，单独一个标签，页面按“应用模式”渲染）；
-// tools：外壳自己的工具页；agent：拾间AI 做任务时用的浏览器，登录状态独立，没有任何桥。
-export type TabKind = "site" | "assistant" | "tools" | "learning" | "workbench" | "agent";
+// tools：外壳自己的工具页；resources：红色资源的常驻入口，没有自己的视图，点了在主站标签里打开；agent：拾间AI 做任务时用的浏览器，登录状态独立，没有任何桥。
+export type TabKind = "site" | "assistant" | "tools" | "resources" | "learning" | "workbench" | "agent";
 
 export type TabState = {
   id: string;
@@ -628,6 +628,43 @@ export class TabManager {
   }
 
   /**
+   * 红色资源的常驻入口，和工具并列。它不建视图：点击走已有的 activate，由主站标签打开固定的栏目地址。
+   * 排在工具前面，保证最后一个常驻标签仍是工具——关掉末尾的网课标签时会退到那里。
+   */
+  addResourcesEntry(url: string): void {
+    if (this.tabs.some((tab) => tab.kind === "resources")) return;
+    this.counter += 1;
+    const tab: Tab = {
+      id: `resources-${this.counter}`,
+      kind: "resources",
+      title: "红色资源",
+      url,
+      loading: false,
+      closable: false
+    };
+    const toolsIndex = this.tabs.findIndex((item) => item.kind === "tools");
+    this.tabs.splice(toolsIndex < 0 ? this.tabs.length : toolsIndex, 0, tab);
+    this.emit();
+  }
+
+  /** 主站已经在这个栏目里就只切过去，保留正在读的那一篇。 */
+  private openResources(url: string): void {
+    const site = this.tabs.find((tab) => tab.kind === "site" && tab.view);
+    if (!site?.view) return;
+    try {
+      const current = new URL(site.view.webContents.getURL());
+      const target = new URL(url);
+      if (current.origin === target.origin && (current.pathname === target.pathname || current.pathname.startsWith(`${target.pathname}/`))) {
+        this.activate(site.id);
+        return;
+      }
+    } catch {
+      // 主站还没有加载出地址，直接打开栏目
+    }
+    void this.navigateSite(url);
+  }
+
+  /**
    * trusted 表示这个地址来自已经在学习通标签里的页面（它自己的跳转或弹窗）。
    * 这类地址不再要求命中站点白名单 —— 超星登录与文档预览会跳到白名单外的域名，
    * 把它们踢去外部浏览器会直接把会话断在半路。
@@ -681,6 +718,10 @@ export class TabManager {
   activate(id: string): void {
     const tab = this.find(id);
     if (!tab) return;
+    if (tab.kind === "resources") {
+      this.openResources(tab.url);
+      return;
+    }
     if (tab.kind === "assistant" && !tab.view) this.materializeAssistant(tab);
     this.activeId = id;
     this.layout();

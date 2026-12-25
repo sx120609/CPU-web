@@ -1,0 +1,302 @@
+/* 课表 · Claude 重绘 2026-12-18
+   层级：周次（最大）> 学期（可点的次级行）> 本页摘要 > 星期栏 > 课程块。
+   .weekBody 的顶部位置由 JS 实测后算 rowHeight，可以自由调整上方高度。 */
+
+.timetable.screen {padding:10px 8px calc(20px + env(safe-area-inset-bottom))}
+.timetable.pad {padding:16px 24px calc(26px + env(safe-area-inset-bottom))}
+.timetable.landscape {padding:18px 32px calc(26px + env(safe-area-inset-bottom))}
+
+/* ---------- 欢迎页（未登录） ---------- */
+.welcome {padding:6px 8px}
+.intro {gap:16px;padding:24px 22px 22px;min-height:330px;justify-content:space-between}
+.intro .logo {width:34px;height:34px;border:1px solid rgba(255,255,255,.28);border-radius:10px}
+.intro .brandRow .title {letter-spacing:1px}
+.introText {margin-top:18px}
+.intro .h1 {font-size:32px;letter-spacing:1px}
+.intro .sub {margin-top:4px;font-size:15px}
+.introTags {gap:6px;flex-wrap:wrap}
+.welcomeButtons {gap:10px}
+.welcomeButtons button {flex:1;padding:0 8px;white-space:nowrap;min-height:48px;border-radius:14px}
+.intro .campusArt {width:66%;right:-6%;bottom:22%;max-height:62%;opacity:.62}
+.pad .intro {min-height:420px;padding:32px}
+.pad .intro .h1 {font-size:40px}
+.pad .intro .campusArt {width:62%;bottom:20%;opacity:.7}
+.landscape .welcome {padding:6px 0}
+.landscape .intro {min-height:460px}
+
+/* ---------- 工具栏 ---------- */
+.toolbar {margin-bottom:8px}
+.head,.bar {padding:0 6px}
+.head {gap:10px}
+.titleBlock {min-width:0}
+.weekPick {gap:4px}
+.weekTitle {font-size:24px;line-height:1.35;font-weight:750;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.caret {color:var(--brand);font-size:18px;line-height:1;margin-top:-6px}
+.termPick {display:inline-block;max-width:100%;margin-top:2px;padding:2px 9px;font-size:12px;line-height:1.6;color:var(--secondary);background:var(--panel);border-radius:8px;box-shadow:inset 0 0 0 1px var(--hair)}
+.modes {width:126px;background:var(--hair);flex-shrink:0}
+.modes .option {padding:0 2px}
+.head .iconButton {background:var(--panel);box-shadow:inset 0 0 0 1px var(--hair)}
+.bar {min-height:46px;margin-top:6px}
+.bar .meta {color:var(--secondary);font-size:13px}
+.syncing {padding:2px 8px;border-radius:8px;background:var(--hint);color:var(--brand)}
+.arrows {gap:2px;flex-shrink:0}
+.arrows .iconButton {background:none;width:36px}
+.arrows .icon {width:19px;height:19px}
+.arrows .small {background:var(--panel);min-width:58px;box-shadow:inset 0 0 0 1px var(--hair)}
+.leave {padding:4px 0 4px 12px}
+
+.pad .weekTitle {font-size:28px}
+.pad .termPick {font-size:13px}
+.pad .modes {width:198px}
+.pad .bar {margin-bottom:4px}
+.pad .bar .meta {font-size:14px}
+
+/* 横屏：工具栏一行，左标题右导航 */
+.landscape .toolbar {display:flex;align-items:center;gap:24px;margin-bottom:14px}
+.landscape .toolbar .head {flex:1;min-width:0}
+.landscape .toolbar .bar {width:36%;margin:0;gap:8px;border-left:1px solid var(--hair);padding-left:24px}
+.landscape .arrows .iconButton {width:42px}
+.landscape .arrows .icon {width:21px;height:21px}
+
+/* ---------- 工作区 ---------- */
+.workspace {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.landscape .week,.landscape .month {grid-template-columns:minmax(0,1fr) minmax(280px,28%);gap:20px}
+.pad .day {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.pad .day.undated {grid-template-columns:minmax(0,1fr);max-width:740px;margin:0 auto}
+.landscape .daily {position:sticky;top:18px}
+
+/* ---------- 周课表 ---------- */
+.weekTable,.gridHead {background:var(--panel);border-radius:18px}
+.weekTable {box-shadow:var(--shadow);padding:0 3px 6px 1px}
+.weekTable .gridHead {position:sticky;top:0;z-index:3;border-radius:18px 18px 0 0;border-bottom:1px solid var(--hair)}
+.gridHead,.weekBody,.columns {display:flex}
+.gridHead {padding:6px 0;align-items:center}
+.gridHead.strip {padding:8px}
+.axis {width:34px;flex:none;text-align:center;font-size:10px;color:var(--muted)}
+.labelAxis {font-size:11px;font-weight:600;color:var(--secondary)}
+.dayHead,.col {flex:1;position:relative;min-width:0}
+.dayHead {display:flex;flex-direction:column;justify-content:center;min-height:42px;padding:3px 0;text-align:center;line-height:1.25;border-radius:11px;margin:0 1px}
+.dayName {font-size:11px;opacity:.75}
+.dayNum {font-size:17px;font-weight:700}
+.dayHead.focus {background:var(--hint);color:var(--brand);box-shadow:inset 0 0 0 1.5px var(--brand)}
+.dayHead.now {background:var(--fill);color:#fff;box-shadow:0 3px 10px rgba(8,125,112,.24)}
+.dayHead.now .dayName {opacity:.92}
+.adjust {position:absolute;top:0;right:2px;padding:0 3px;font-size:10px;line-height:1.4;color:var(--warn);background:var(--warm);border-radius:4px}
+
+.columns {flex:1;position:relative;min-width:0}
+.period {display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.35}
+.seq {font-size:13px;font-weight:650;color:var(--secondary)}
+.line,.period {border-top:1px solid var(--hair)}
+.line.noon {border-top:1px dashed #c5d5d5}
+.col {border-left:1px solid var(--hair)}
+.tinted {background:var(--hint)}
+.nowLine {position:absolute;z-index:2;background:#ef7b52;height:1.5px;left:-1px;right:0;pointer-events:none}
+.nowLine::before {position:absolute;content:"";width:7px;height:7px;top:-3px;left:-2px;border-radius:50%;background:#ef7b52}
+
+/* 课程块：名称会收行，教室永远留一行 */
+.lesson {position:absolute;left:1px;right:1px;display:flex;flex-direction:column;padding:5px 3px 5px 5px;border-radius:8px;overflow:hidden;font-size:12px;line-height:1.22;box-shadow:inset 2.5px 0 0 var(--pen)}
+.className {flex:0 1 auto;min-height:0;font-weight:650;word-break:break-all;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tall .className {-webkit-line-clamp:5}
+.place,.teacher {flex:none;font-size:11px;line-height:1.25;margin-top:3px;word-break:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.place {font-weight:500;opacity:.9}
+.teacher {opacity:.7;-webkit-line-clamp:1}
+.short {padding-top:3px;padding-bottom:3px}
+.short .className {-webkit-line-clamp:2}
+.short .place,.short .teacher {display:none}
+.lesson.pressed {opacity:.7}
+.extra {position:absolute;right:1px;bottom:1px;color:#fff;background:var(--fill);border-radius:4px;padding:1px 4px;font-size:10px;font-weight:600}
+.unknown {position:absolute;top:8px;left:0;right:0;text-align:center;color:var(--muted);font-size:11px}
+.bottomNotes {padding:10px 8px 4px;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--hair);margin-top:4px}
+.eventRow {display:flex;align-items:center;gap:8px;min-height:40px;font-size:13px}
+.eventWhen {color:var(--secondary);flex:none}
+.eventRow .arrow {font-size:18px}
+
+.pad .axis {width:50px;font-size:11px}
+.pad .dayHead {min-height:50px}
+.pad .dayName {font-size:13px}
+.pad .dayNum {font-size:20px}
+.pad .lesson {padding:7px 6px 7px 9px;left:2px;right:2px;border-radius:10px;font-size:14px;line-height:1.3;box-shadow:inset 3px 0 0 var(--pen)}
+.pad .place,.pad .teacher {font-size:12px;margin-top:3px}
+.pad .short {padding-top:4px;font-size:13px}
+.pad .compact .lesson {padding:5px 4px 5px 8px;font-size:13px;line-height:1.22}
+.pad .compact .short {padding-top:3px}
+.pad .compact .place,.pad .compact .teacher {margin-top:2px}
+.pad .compact .period {line-height:1.2}
+
+/* ---------- 月历 ---------- */
+.monthTable.card {padding:8px}
+.monthGrid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.dow {text-align:center;color:var(--muted);font-size:12px;line-height:30px;font-weight:600}
+.dow.weekend {color:var(--brand)}
+.date {position:relative;text-align:center;border-radius:12px;min-height:58px;padding:4px 1px}
+.date.disabled {opacity:.25}
+.date.dim {color:var(--muted)}
+.dateTop {display:flex;align-items:center;justify-content:center;gap:2px}
+.dateNumber {display:inline-block;padding:2px 3px;min-width:28px;border-radius:9px;font-size:15px;font-weight:600}
+.dateNumber.now {background:var(--fill);color:#fff}
+.dateAdj {font-size:10px;color:var(--warn)}
+.chosenDate {box-shadow:inset 0 0 0 2px var(--brand);background:var(--hint)}
+.monthMarks {display:flex;justify-content:center;gap:3px;margin-top:5px}
+.mark {font-size:0;width:6px;height:6px;border-radius:50%;background:currentColor!important}
+.moreMarks {font-size:10px;color:var(--muted);margin-top:2px;line-height:1.2}
+.pad .monthTable.card {padding:12px}
+.pad .month .date {min-height:100px;padding:6px 4px;text-align:left}
+.pad .month .dateTop {justify-content:flex-start}
+.pad .month .monthMarks {flex-direction:column;gap:3px}
+.pad .month .mark {width:100%;height:auto;font-size:11px;line-height:1.5;border-radius:5px;background:var(--paper)!important;padding:1px 5px;text-align:left}
+.pad .moreMarks {font-size:11px;padding-left:4px;text-align:left}
+
+/* ---------- 当日安排 ---------- */
+.dayCard {gap:12px}
+.eyebrow {font-size:12px;font-weight:600;color:var(--brand);letter-spacing:1px;margin-bottom:2px}
+.dayCard .h2 {font-variant-numeric:tabular-nums}
+.dayNote {padding:8px 12px;border-radius:10px;background:var(--warm);color:var(--warn)}
+.dayEmpty {padding:28px 10px;gap:8px}
+.dayEmpty .icon {width:28px;height:28px;opacity:.6}
+.timeline {position:relative;display:flex;flex-direction:column;gap:10px}
+.timeline::before {content:"";position:absolute;left:56px;top:6px;bottom:6px;width:1px;background:var(--hair)}
+.slotRow {display:flex;align-items:stretch;gap:12px}
+.clock {width:46px;flex:none;text-align:right;padding-top:12px;font-variant-numeric:tabular-nums;line-height:1.3}
+.clock .strong {font-size:15px}
+.appointment {padding:11px 14px 12px 16px;border-radius:13px;overflow-wrap:anywhere;box-shadow:inset 3px 0 0 var(--pen)}
+.appointment .slot {opacity:.8}
+.done {text-decoration:line-through;opacity:.6}
+.allAgenda {justify-content:flex-start;gap:10px;min-height:52px;font-weight:600;color:var(--ink)}
+.allAgenda .arrow {font-size:20px}
+.landscape .daily .card {box-shadow:var(--lift)}
+
+/* ---------- 课程配色（浅 / 深） ---------- */
+.tone0 {--paper:#d8f3ec;--pen:#135e53}
+.tone1 {--paper:#dfeaff;--pen:#244f91}
+.tone2 {--paper:#ece4fe;--pen:#61438b}
+.tone3 {--paper:#ffecd3;--pen:#864d17}
+.tone4 {--paper:#fbe0e9;--pen:#8b375b}
+.tone5 {--paper:#d9effc;--pen:#1c5874}
+.tone6 {--paper:#e4efd0;--pen:#486424}
+.tone7 {--paper:#e8e6ff;--pen:#484497}
+.tone8 {--paper:#ffe3db;--pen:#a73c23}
+.tone9 {--paper:#ffefca;--pen:#865f0d}
+.lesson,.appointment,.mark,.tag.tone8,.tag.tone9 {background:var(--paper);color:var(--pen)}
+.mono .lesson {background:var(--hint);color:var(--brand);box-shadow:inset 2.5px 0 0 var(--brand)}
+@media (prefers-color-scheme:dark) {
+  .tone0 {--paper:#183f3a;--pen:#9be4d3}
+  .tone1 {--paper:#213857;--pen:#b9d2ff}
+  .tone2 {--paper:#3a3152;--pen:#ddc4ff}
+  .tone3 {--paper:#4a3521;--pen:#ffcf95}
+  .tone4 {--paper:#512d40;--pen:#ffb9d7}
+  .tone5 {--paper:#1d3e50;--pen:#a6dcfb}
+  .tone6 {--paper:#31442c;--pen:#d5ecab}
+  .tone7 {--paper:#34335a;--pen:#c8c7ff}
+  .tone8 {--paper:#532f28;--pen:#ffbeab}
+  .tone9 {--paper:#4a3822;--pen:#ffda85}
+  .tinted {background:rgba(97,213,195,.07)}
+  .dayHead.now {box-shadow:none}
+  .line.noon {border-top-color:#3c5154}
+}
+
+/* ---------- 320–360 小屏 ---------- */
+@media (max-width:360px) {
+  .timetable.screen {padding-left:5px;padding-right:5px}
+  .head {gap:6px}
+  .weekTitle {font-size:21px}
+  .modes {width:104px}
+  .modes .option {font-size:13px}
+  .axis {width:28px;font-size:10px}
+  .seq {font-size:12px}
+  .lesson {padding:4px 2px 4px 4px;font-size:11.5px}
+  .place {font-size:11px}
+  .arrows .iconButton {width:32px}
+  .arrows .small {min-width:50px}
+  .intro {padding:18px 14px;min-height:300px}
+  .intro .h1 {font-size:28px}
+  .welcomeButtons button {font-size:14px;padding:0 6px}
+  .clock {width:42px}
+  .timeline::before {left:51px}
+}
+
+/* ---------- 500–699 窄分屏 ---------- */
+@media (min-width:500px) and (max-width:699px) {
+  .timetable.phone {padding-left:14px;padding-right:14px}
+  .phone .axis {width:42px;font-size:11px}
+  .phone .lesson {padding:6px 4px 6px 7px;font-size:13px;line-height:1.28;left:2px;right:2px}
+  .phone .place {font-size:12px}
+  .phone .modes {width:156px}
+  .phone .date {min-height:68px}
+  .phone .welcome {padding:6px 0}
+}
+
+/* ---------- 宽横屏 1300+ ---------- */
+@media (min-width:1300px) {
+  .landscape .week,.landscape .month {grid-template-columns:minmax(0,1fr) minmax(330px,26%);gap:24px}
+  .landscape .lesson {font-size:15px}
+  .landscape .place,.landscape .teacher {font-size:13px}
+}
+
+/* ---------- 矮窗口（手机横屏） ---------- */
+@media (max-height:520px) {
+  .pad .intro {min-height:0;padding:20px 24px}
+  .pad .intro .h1 {font-size:30px}
+  .introText {margin-top:6px}
+  .pad .month .date {min-height:64px}
+}
+
+/* ===== 第三轮调校（Claude）：短窗口与横屏月历 ===== */
+/* 示例/只读提示条：单行、紧凑，“退出”保留 40px 点按高度 */
+.previewTip {padding:4px 6px 4px 14px;min-height:40px;margin-bottom:8px;font-size:13px}
+.previewTip .leave {display:flex;align-items:center;min-height:36px;padding:0 10px;border-radius:9px}
+/* 手机：收紧工具栏竖向间距，7 列与按钮尺寸不变 */
+.timetable.phone {padding-top:8px}
+.phone .toolbar {margin-bottom:6px}
+.phone .bar {min-height:42px;margin-top:2px}
+.phone .weekTable .gridHead {padding:4px 0}
+.phone .dayHead {min-height:38px;padding:2px 0}
+/* 横屏：学期标签与周次同一行，工具栏只占一行高 */
+.landscape .titleBlock {display:flex;align-items:center;gap:12px}
+.landscape .termPick {margin-top:0}
+.landscape .toolbar {margin-bottom:10px}
+.landscape .previewTip {margin-bottom:10px}
+.timetable.landscape {padding-top:14px}
+/* 矮窗口（≤820 高）：继续收紧 */
+@media (max-height:820px) {
+  .pad .weekTable .gridHead {padding:4px 0}
+  .pad .dayHead {min-height:44px}
+  .landscape .weekTitle {font-size:26px}
+}
+
+/* 横屏月历：格高随可用高度和行数变化。
+   固定开销≈ 顶部留白 14 + 工具栏 56 + 间距 10 + 卡片内边距 24 + 星期行 30 + 底部 26 + 行间距，
+   有提示条时再加 50。100vh 在小程序页面内即窗口可用高度。 */
+.landscape .month .date {min-height:60px;padding:4px 6px}
+.landscape .monthTable.card {padding:10px 12px}
+.landscape .month .moreMarks {position:absolute;top:6px;right:6px;margin:0;padding:0 5px;border-radius:6px;background:var(--soft);line-height:18px;font-size:11px}
+.landscape .month .monthMarks {margin-top:4px}
+.landscape .rows4 .date {min-height:max(60px,calc((100vh - 200px) / 4))}
+.landscape .rows5 .date {min-height:max(60px,calc((100vh - 204px) / 5))}
+.landscape .rows6 .date {min-height:max(56px,calc((100vh - 208px) / 6))}
+.withTip.landscape .rows4 .date {min-height:max(60px,calc((100vh - 250px) / 4))}
+.withTip.landscape .rows5 .date {min-height:max(60px,calc((100vh - 254px) / 5))}
+.withTip.landscape .rows6 .date {min-height:max(56px,calc((100vh - 258px) / 6))}
+
+/* ===== 第四轮（Claude）：长学期名不挤压周次、不压住日周月 ===== */
+.weekPicker {flex:none;max-width:100%}
+.weekPick {flex-wrap:nowrap;white-space:nowrap}
+.weekTitle {white-space:nowrap;flex:none}
+.caret {flex:none}
+.termPicker {display:block;min-width:0;max-width:100%;overflow:hidden}
+.termPick {display:block;width:max-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head .titleBlock {overflow:hidden}
+.head .modes,.head .iconButton {position:relative;z-index:1}
+/* 横屏同行：周次固定宽度，学期只占剩余空间并省略 */
+.landscape .titleBlock {flex-wrap:nowrap}
+.landscape .termPicker {flex:0 1 auto}
+.landscape .termPick {max-width:100%}
+.landscape .weekTitle {font-size:26px}
+
+/* ===== 第五轮（Claude）：361–369 宽，双位月份“2026年11月”时保住下拉箭头 ===== */
+@media (min-width:361px) and (max-width:369px) {
+  .head {gap:7px}
+  .weekTitle {font-size:22px;letter-spacing:-.6px}
+  .weekPick {gap:2px}
+  .modes {width:114px}
+  .modes .option {font-size:13px}
+}

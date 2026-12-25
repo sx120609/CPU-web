@@ -65,6 +65,7 @@ object DestinationCatalog {
         Destination("coursereview", "课程点评", "star", DestinationKind.Web, "/coursereview"),
         Destination("workshop", "创意工坊", "extension", DestinationKind.Web, "/workshop"),
         Destination("tools", "小工具", "build", DestinationKind.Web, "/services/tools"),
+        Destination("redresources", "红色资源", "book", DestinationKind.Web, "/services/red-resources"),
         Destination("post", "发帖", "edit", DestinationKind.Web, "/post", tabEligible = false, requiresAuth = true),
         Destination("voicehub", "点歌台", "music", DestinationKind.Web, "/voicehub", tabEligible = false),
         Destination("download", "客户端下载", "download", DestinationKind.Web, "/download", tabEligible = false),

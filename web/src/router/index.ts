@@ -210,6 +210,8 @@ export const router = createRouter({
         { path: "coursereview/:id", name: "course", component: () => import("@/views/coursereview/Course.vue"), meta: { title: "课程", public: true } },
         { path: "services", name: "services", component: loadServicesView, meta: { title: "校园服务", public: true } },
         { path: "services/tools", name: "service-tools", component: () => import("@/views/services/Tools.vue"), meta: { title: "校园小工具", public: true } },
+        { path: "services/red-resources", name: "red-resources", component: () => import("@/views/services/redResources/Index.vue"), meta: { title: "红色资源", public: true } },
+        { path: "services/red-resources/:slug", name: "red-resource", component: () => import("@/views/services/redResources/Article.vue"), meta: { title: "红色资源", public: true } },
         // 日程在课表里：旧链接和提醒通知打开课表的「日程与待办」，原生 App 交给原生课表
         // （`CPUTimeNative.openAgenda`）。只有还在用网页编辑日程的旧版原生 App 留在这个页面
         // （页面自己提示登录，不要先被带去登录页）。

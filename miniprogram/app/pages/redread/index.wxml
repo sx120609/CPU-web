@@ -1,0 +1,31 @@
+<view class="screen {{layout}}"><view class="narrow stack">
+  <view wx:if="{{error}}" class="redSheet redState"><view class="grow">{{error}}</view><button class="small redButton" bindtap="reload">重试</button></view>
+  <view wx:elif="{{loading && !article}}" class="redSheet redState">正在加载…</view>
+  <view wx:elif="{{missing}}" class="redSheet redState redMissing">
+    <view class="strong">没有找到这篇内容</view>
+    <view class="meta">链接可能不完整，或者内容已经下线。</view>
+    <button class="small redButton" bindtap="all">查看全部红色资源</button>
+  </view>
+  <block wx:if="{{article}}">
+    <view class="paper">
+      <view class="paperHead">
+        <view class="redMeta"><text class="redKind" wx:if="{{article.category}}">{{article.category}}</text><text class="number">{{article.day}}</text></view>
+        <text class="paperTitle" user-select>{{article.title}}</text>
+        <text class="paperLead" wx:if="{{article.summary}}" user-select>{{article.summary}}</text>
+      </view>
+      <view class="chapter" wx:for="{{article.sections}}" wx:key="key" wx:for-item="part">
+        <text class="chapterName" wx:if="{{part.heading}}" user-select>{{part.heading}}</text>
+        <view class="paragraph" wx:for="{{part.paragraphs}}" wx:key="*this"><text class="paragraphText" user-select>{{item}}</text></view>
+      </view>
+      <view class="sources" wx:if="{{article.sources.length}}">
+        <view class="strong">资料来源</view>
+        <view class="source" wx:for="{{article.sources}}" wx:key="key">
+          <view class="grow"><text class="break" user-select>{{item.name}}</text><view class="smalltext break" wx:if="{{item.host}}">{{item.host}}</view></view>
+          <button class="small redButton fixed" wx:if="{{item.url}}" aria-label="复制来源链接：{{item.name}}" bindtap="copy" data-value="{{item.url}}">复制链接</button>
+        </view>
+        <view class="smalltext">复制后可在浏览器中打开。</view>
+      </view>
+    </view>
+    <button class="link redLink" bindtap="all">查看全部红色资源</button>
+  </block>
+</view></view>

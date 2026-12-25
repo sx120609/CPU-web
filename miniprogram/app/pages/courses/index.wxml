@@ -1,0 +1,25 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <template wx:if="{{!user}}" is="signin" data="{{message:'使用药大拾间账号后可以查看课程目录和同学的点评。'}}"/>
+  <block wx:elif="{{!course}}">
+    <view class="row search"><image class="icon" src="/assets/search.png"/><input placeholder="课程名或教师名" value="{{q}}" bindinput="input" bindconfirm="search" confirm-type="search"/><button class="link" bindtap="search">搜索</button></view>
+    <view class="between"><text class="meta">{{total}} 门课程</text><button bindtap="sort" class="small">{{sort==='hot'?'热门优先':'推荐优先'}} ⇅</button></view>
+    <template is="status" data="{{loading,error}}"/>
+    <view class="dual">
+      <view wx:for="{{list}}" wx:key="id" class="card stack tight" bindtap="select" data-index="{{index}}" hover-class="pressed">
+        <view class="between"><text class="title grow break">{{item.name}}</text><text class="tag">{{item.count?'推荐 '+item.score:'暂无评分'}}</text></view>
+        <view class="meta">{{item.code}} {{item.unit}} {{item.category}}</view>
+        <view class="between"><text class="grow sub ellipsis">{{item.teachers}}</text><text class="meta">{{item.count}} 条点评 ›</text></view>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{loaded && !list.length}}">没有找到相关课程</view>
+    <button wx:if="{{list.length && list.length<total}}" bindtap="more" disabled="{{loading}}">加载更多</button>
+  </block>
+  <view class="narrow stack" wx:else>
+    <view class="between"><text class="h2 grow">{{course.name}}</text><button class="small" bindtap="close">返回列表</button></view>
+    <template is="status" data="{{loading,error}}"/>
+    <template is="topicList" data="{{list:reviews}}"/>
+    <view class="empty" wx:if="{{!loading && !error && !reviews.length}}">暂无点评</view>
+    <button wx:if="{{reviews.length && reviews.length<reviewCount}}" bindtap="nextReviews">更多点评</button>
+  </view>
+</view>

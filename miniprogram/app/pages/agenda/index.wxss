@@ -1,0 +1,18 @@
+/* 日程 · Claude 重绘 */
+.days {gap:4px}
+.date {padding:7px 0;text-align:center;border-radius:12px;min-height:52px;display:flex;flex-direction:column;justify-content:center}
+.date .title {font-variant-numeric:tabular-nums}
+.check {flex:none;width:28px;height:28px;border:2px solid var(--brand);border-radius:50%;text-align:center;line-height:24px;font-size:14px;font-weight:700}
+.active {color:#fff;background:var(--fill);border-color:var(--fill)}
+.strike {color:var(--muted);text-decoration:line-through}
+.agendaItem {align-items:flex-start}
+.agendaItem .check {margin-top:2px}
+.agendaItem .arrow {align-self:center}
+/* 表单：竖向堆叠时不允许被压扁 */
+.sheet > .input,.sheet > picker,.sheet > input,.sheet > textarea,.sheet > .row {flex-shrink:0}
+.sheet .row picker {min-width:0}
+.sheet .row .small {flex:none;min-height:48px}
+.sheet {max-height:90vh}
+@media (max-width:355px) {
+  .sheet .row .input {padding:0 10px}
+}

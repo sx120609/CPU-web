@@ -1,0 +1,42 @@
+<view class="screen {{layout}}">
+  <view class="loginbox stack">
+    <view class="row mb">
+      <image src="/assets/mark.png" class="mark"/>
+      <view><view class="h2">药大拾间</view><view class="meta">中国药科大学 · 独立校园工具</view></view>
+    </view>
+    <view class="card stack" wx:if="{{authStep}}">
+      <view class="h2">数据授权安全协议</view>
+      <view class="body">同意后，药大拾间可按你的操作读取课表、考试、成绩等教务数据，供你本人查看。日程与站内账号同步。小程序不保存学校密码或验证码。</view>
+      <view class="body">勾选保持登录时，本机将保存登录凭据直至退出或失效。离线课表可在显示设置中单独开启。请勿在共用设备上保持登录。</view>
+      <button class="primary large" bindtap="finish" disabled="{{seconds>0}}">{{seconds>0?'请先阅读 '+seconds+' 秒':'同意并继续'}}</button>
+      <button bindtap="cancel">不同意，返回</button>
+    </view>
+    <view class="card" wx:else>
+      <view class="seg mb">
+        <view class="option {{mode==='school'?'chosen':''}}" bindtap="change" data-mode="school">学校统一认证</view>
+        <view class="option {{mode==='site'?'chosen':''}}" bindtap="change" data-mode="site">站内账号</view>
+      </view>
+      <view class="meta mb">{{mode==='school'?'首次通过学校验证会创建或关联药大拾间账号。':'供单独开通的站内账号使用，教务查询需要学校认证。'}}</view>
+      <form bindsubmit="submit">
+        <view class="stack">
+          <block wx:if="{{mode==='school'}}"><input class="input" name="username" maxlength="128" placeholder="学号 / 工号"/><input class="input" name="password" maxlength="1024" password placeholder="学校统一认证密码"/></block>
+          <block wx:else><input class="input" name="username" maxlength="128" placeholder="站内用户名"/><input class="input" name="password" password maxlength="128" placeholder="站内密码"/></block>
+          <view wx:if="{{needCaptcha}}" class="row">
+            <input name="captcha" class="input grow" maxlength="16" placeholder="验证码"/>
+            <image mode="aspectFit" class="captcha" src="{{captcha}}" wx:if="{{captcha}}" bindtap="refreshCaptcha"/>
+            <button class="small" bindtap="refreshCaptcha">换一张</button>
+          </view>
+          <view class="alert" wx:if="{{error}}">{{error}}</view>
+          <checkbox-group bindchange="check" data-field="remember"><label class="row meta"><checkbox value="yes" color="#0a8879"/>在此设备保持登录</label></checkbox-group>
+          <view class="row wrap mini">
+            <checkbox-group bindchange="check" data-field="agree"><label class="row"><checkbox value="yes" color="#0a8879"/>已阅读并同意</label></checkbox-group>
+            <text class="brand" bindtap="open" data-page="legal" data-kind="privacy">隐私政策</text>
+            <text class="brand" bindtap="open" data-page="legal" data-kind="terms">用户协议</text>
+          </view>
+          <button class="primary large" form-type="submit" loading="{{waiting}}" disabled="{{waiting}}">{{waiting?'正在验证':'登录'}}</button>
+        </view>
+      </form>
+    </view>
+    <view class="smalltext center" wx:if="{{!authStep}}">小程序不保存密码和验证码</view>
+  </view>
+</view>

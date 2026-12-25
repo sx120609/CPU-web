@@ -1,0 +1,20 @@
+{
+  "light": {
+    "bg": "#f4f7f7",
+    "ink": "#1c292c",
+    "head": "#ffffff",
+    "text": "black",
+    "line": "white",
+    "muted": "#76828c",
+    "accent": "#0f8879"
+  },
+  "dark": {
+    "bg": "#11191b",
+    "ink": "#edf8f7",
+    "head": "#182325",
+    "text": "white",
+    "line": "black",
+    "muted": "#a4b5b6",
+    "accent": "#5ce0c5"
+  }
+}

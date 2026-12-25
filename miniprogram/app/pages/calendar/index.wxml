@@ -1,0 +1,18 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <template wx:if="{{!school}}" is="signin" data="{{schoolOnly:true}}"/>
+  <block wx:else>
+    <picker wx:if="{{terms.length}}" mode="selector" range="{{terms}}" range-key="label" value="{{term}}" bindchange="change">
+      <view class="card between"><text>学期</text><text class="brand">{{terms[term].label}} ▾</text></view>
+    </picker>
+    <template is="status" data="{{error,loading}}"/>
+    <view class="dual">
+      <view wx:for="{{weeks}}" wx:key="week" class="card stack tight">
+        <view class="between"><text class="title">第 {{item.week}} 周</text><text class="tag" wx:if="{{item.today}}">本周</text></view>
+        <view class="sub number">{{item.start}} 至 {{item.end}}</view>
+        <view class="tip" wx:for="{{item.notes}}" wx:key="*this">{{item}}</view>
+      </view>
+    </view>
+    <view class="empty" wx:if="{{!loading && !error && !weeks.length}}">教务暂未提供教学周历</view>
+  </block>
+</view>

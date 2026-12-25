@@ -1,0 +1,9 @@
+/* 我的 · Claude 重绘 */
+.profile {min-height:150px;justify-content:center}
+.profile .campusArt {width:40%;opacity:.3;bottom:-18%}
+.avatar {width:56px;height:56px;border-radius:17px;flex:none;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08)}
+.profile .status {margin-top:4px}
+.pendingName {padding:6px 10px;border-radius:9px;background:rgba(255,255,255,.12)}
+.logout {background:var(--panel);box-shadow:inset 0 0 0 1px var(--hair);min-height:48px}
+.pad .profile {min-height:180px}
+.pad .avatar {width:64px;height:64px;border-radius:19px}

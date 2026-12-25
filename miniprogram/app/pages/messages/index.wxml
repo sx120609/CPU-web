@@ -1,0 +1,13 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}}"><view class="narrow stack">
+  <template is="signin" wx:if="{{!user}}"/>
+  <block wx:else>
+    <view class="between"><text class="h2">站内通知</text><button wx:if="{{list.length}}" class="small brand" loading="{{marking}}" bindtap="all">全部已读</button></view>
+    <template is="status" data="{{error,loading}}"/>
+    <view wx:for="{{list}}" wx:key="id" class="card stack tight" bindtap="read" data-index="{{index}}">
+      <view class="row"><view class="tag" wx:if="{{!item.read}}">未读</view><view class="title grow">{{item.title}}</view></view>
+      <view class="body sub">{{item.text}}</view><view class="between meta"><text>{{item.when}}</text><text>{{item.topicId?'查看话题 ›':item.read?'已读':'点此标为已读'}}</text></view>
+    </view>
+    <view wx:if="{{!loading && !error && !list.length}}" class="empty">暂无消息</view>
+  </block>
+</view></view>

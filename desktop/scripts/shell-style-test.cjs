@@ -41,6 +41,9 @@ assert.match(html, /id="brand-home"[^>]*aria-label="返回药大拾间首页"/, 
 assert.match(renderer, /brand-home[\s\S]*shell\.tabs\.openHome\(\)/, "点击首页按钮必须调用首页导航");
 assert.match(css, /\.tab\[data-kind="site"\]\s*\{\s*flex:\s*none;\s*width:\s*\d+px;/, "首页标签必须保持固定宽度，标题随路由变化不挤动其他标签");
 assert.match(css, /\.tab\[data-kind="tools"\]\s*\{\s*flex:\s*none;/, "工具标签不得随标签栏伸缩");
+assert.match(css, /\.tab\[data-kind="resources"\]\s*\{\s*flex:\s*none;/, "红色资源入口与工具标签同级，保持可见");
+assert.match(html, /id="i-book"/, "红色资源入口使用的书本图标必须存在");
+assert.match(main, /addResourcesEntry\(new URL\("\/services\/red-resources", oauthConfig\.origin\)/, "红色资源只打开当前主站的固定目录");
 assert.doesNotMatch(css, /\.tab\[data-active="true"\]\s*\{[^}]*font-weight/, "激活标签不得改字重，否则标签会变宽把旁边的标签推开");
 
 // 主窗口隐藏系统标题栏，标签栏兼任标题栏：高度两端一致、能拖动窗口、给系统窗口按钮让位

@@ -1,0 +1,24 @@
+/* 红色资源 · 正文：一张纸，窄屏让出全部宽度给文字 */
+.paper {padding:22px 18px 24px;border:1px solid var(--red-line);border-top:3px solid var(--red);border-radius:4px 4px var(--radius) var(--radius);background:var(--red-paper)}
+.paperHead {padding-bottom:18px;border-bottom:1px solid var(--red-rule)}
+.paperHead .redMeta {margin:0 0 8px}
+.paperTitle {display:block;font-family:var(--serif);font-size:25px;line-height:1.45;font-weight:700;overflow-wrap:anywhere;text-wrap:balance}
+.paperLead {display:block;margin-top:12px;color:var(--secondary);font-size:15px;line-height:1.85;overflow-wrap:anywhere}
+.chapter {margin-top:26px}
+.chapterName {display:block;margin-bottom:8px;color:var(--red);font-family:var(--serif);font-size:19px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}
+.paragraphText {display:block;font-family:var(--serif);font-size:17px;line-height:1.95;text-align:justify;text-indent:2em;overflow-wrap:anywhere}
+.paragraph+.paragraph {margin-top:12px}
+.sources {margin-top:32px;padding-top:18px;border-top:1px solid var(--red-rule)}
+.source {display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px;line-height:1.6;min-width:0}
+.source+.source {border-top:1px solid var(--red-line)}
+.redMissing {flex-direction:column;align-items:flex-start;gap:8px}
+button.redLink {color:var(--red);align-self:center}
+.pad .paper {padding:42px 48px 44px}
+.pad .paperTitle {font-size:31px;max-width:17em}
+.landscape .paperTitle {font-size:29px;max-width:none}
+.pad .paperLead {font-size:16px}
+.pad .chapter {margin-top:34px}
+.pad .chapterName {font-size:21px}
+.pad .paragraphText {font-size:18px;line-height:2}
+.pad .source {font-size:15px}
+@media (max-width:355px) { .paper {padding:18px 14px 20px} .paperTitle {font-size:23px} }

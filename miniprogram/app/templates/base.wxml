@@ -1,0 +1,41 @@
+<template name="status">
+  <view wx:if="{{error}}" class="alert between">
+    <view class="grow">{{error}}</view>
+    <button class="small" bindtap="reload">重试</button>
+  </view>
+  <view class="loading" wx:elif="{{loading}}"><text class="loadingDot"></text>正在加载…</view>
+</template>
+<template name="signin">
+  <view class="card empty signinCard">
+    <view class="ico large"><image class="icon" src="/assets/shield-check.png"/></view>
+    <view class="title">{{schoolOnly ? '请使用学校账号登录' : '登录后即可查看'}}</view>
+    <view class="meta">{{message || '使用药大拾间账号，继续查看你的个人数据。'}}</view>
+    <button class="primary" bindtap="signIn">去登录</button>
+  </view>
+</template>
+<template name="quick">
+  <view class="quick">
+    <view class="quickItem" wx:for="{{items}}" wx:key="title" hover-class="pressed" bindtap="open" data-page="{{item.page}}" data-kind="{{item.kind}}">
+      <view class="ico"><image class="icon" src="/assets/{{item.icon}}.png"/></view>
+      <view class="quickLabel">{{item.title}}</view>
+    </view>
+  </view>
+</template>
+<template name="links">
+  <view class="card flush">
+    <view class="row item linkItem" wx:for="{{items}}" wx:key="title" hover-class="pressed" bindtap="open" data-page="{{item.page}}" data-kind="{{item.kind}}">
+      <view class="ico soft"><image class="icon" src="/assets/{{item.icon}}.png"/></view>
+      <view class="grow"><view class="strong">{{item.title}}</view><view class="meta" wx:if="{{item.note}}">{{item.note}}</view></view>
+      <text class="arrow">›</text>
+    </view>
+  </view>
+</template>
+<template name="topicList">
+  <view class="card flush">
+    <view wx:for="{{list}}" wx:key="id" class="item topic" hover-class="pressed" bindtap="open" data-page="article" data-id="{{item.id}}">
+      <view class="between smalltext"><text class="from">{{item.from}}</text><text class="number">{{item.when}}</text></view>
+      <view class="title mt-sm lines">{{item.title}}</view>
+      <view wx:if="{{item.summary}}" class="meta mt-sm lines">{{item.summary}}</view>
+    </view>
+  </view>
+</template>

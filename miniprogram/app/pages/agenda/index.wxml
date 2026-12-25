@@ -1,0 +1,61 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <template wx:if="{{!user}}" is="signin" data="{{message:'日程与药大拾间其他设备同步。'}}"/>
+  <view wx:else class="dual">
+    <view class="card stack">
+      <view class="between">
+        <picker mode="date" value="{{date}}" bindchange="pick"><view class="h2">{{fullDate}} ▾</view></picker>
+        <button class="small brand" bindtap="pick">今天</button>
+      </view>
+      <view class="row days">
+        <view class="grow date {{date===item.date?'active':item.today?'brand':''}}" wx:for="{{dates}}" wx:key="date" bindtap="pick" data-date="{{item.date}}">
+          <view class="mini">{{item.weekday}}</view><view class="title">{{item.number}}</view>
+        </view>
+      </view>
+      <view class="between"><button class="link" bindtap="move" data-delta="-7">‹ 上周</button><button class="link" bindtap="filter">{{all?'按天查看':'所有日程'}}</button><button class="link" bindtap="move" data-delta="7">下周 ›</button></view>
+      <button class="primary large" bindtap="add">＋ 新建日程</button>
+      <view class="smalltext">日程会同步到你的其他设备。使用北京时间。</view>
+    </view>
+    <view class="stack">
+      <view class="between"><text class="h2">{{all?'所有日程':'当天安排'}}</text><text class="meta">{{total}} 项</text></view>
+      <template is="status" data="{{error,loading}}"/>
+      <view wx:if="{{!loading && !error && !items.length}}" class="card empty">暂无日程</view>
+      <view class="card row agendaItem" wx:for="{{items}}" hover-class="pressed" wx:key="id" bindtap="openItem" data-id="{{item.id}}">
+        <view wx:if="{{!all || item.repeat==='none'}}" class="check {{item.checked?'active':''}}" catchtap="toggle" data-id="{{item.id}}" aria-label="切换完成状态">{{item.checked?'✓':''}}</view>
+        <view class="grow stack tight">
+          <view class="title break {{item.checked?'strike':''}}">{{item.title}}</view>
+          <view class="meta">{{all?(item.date || '无日期'):''}} {{item.start || (item.date?'全天':'')}} {{item.end?'– '+item.end:''}} {{item.repeat!=='none'?item.rule:''}}</view>
+          <view wx:if="{{item.location}}" class="meta break">{{item.location}}</view>
+          <view wx:if="{{item.note}}" class="sub break lines">{{item.note}}</view>
+        </view>
+        <text class="arrow">›</text>
+      </view>
+      <button wx:if="{{total>items.length}}" bindtap="more">显示更多</button>
+    </view>
+  </view>
+  <view wx:if="{{edit}}" class="overlay" bindtap="close">
+    <view class="sheet stack" catchtap="noop">
+      <view class="between"><view class="h2">{{edit.createdAt?'编辑日程':'新建日程'}}</view><button class="small" bindtap="close">取消</button></view>
+      <input class="input" placeholder="日程标题" maxlength="60" value="{{edit.title}}" data-key="title" bindinput="field"/>
+      <picker mode="date" value="{{edit.date || date}}" bindchange="field" data-key="date"><view class="input">日期　{{edit.date || '无日期'}} ▾</view></picker>
+      <view class="row">
+        <picker class="grow" mode="time" value="{{edit.start || '08:00'}}" bindchange="field" data-key="start"><view class="input">{{edit.start || '开始时间'}}</view></picker>
+        <picker class="grow" mode="time" value="{{edit.end || '09:00'}}" bindchange="field" data-key="end"><view class="input">{{edit.end || '结束时间'}}</view></picker>
+        <button class="small" bindtap="clearTime">全天</button>
+      </view>
+      <picker mode="selector" range="{{repeats}}" range-key="label" value="{{repeatIndex}}" bindchange="field" data-key="repeat"><view class="input">重复　{{repeats[repeatIndex].label}} ▾</view></picker>
+      <view wx:if="{{edit.repeat!=='none'}}" class="row">
+        <picker class="grow" mode="date" start="{{edit.date}}" value="{{edit.until || edit.date}}" bindchange="field" data-key="until"><view class="input">截止　{{edit.until || '长期'}} ▾</view></picker>
+        <button class="small" wx:if="{{edit.until}}" bindtap="clearUntil">长期</button>
+      </view>
+      <picker mode="selector" range="{{reminders}}" range-key="label" value="{{remindIndex}}" bindchange="field" data-key="remind"><view class="input">提醒　{{reminders[remindIndex].label}} ▾</view></picker>
+      <text class="smalltext" wx:if="{{edit.remind>=0}}">提醒设置同步到支持通知的客户端。小程序不发送推送。</text>
+      <input class="input" placeholder="地点（选填）" maxlength="40" value="{{edit.location}}" data-key="location" bindinput="field"/>
+      <textarea class="input" placeholder="备注（选填）" maxlength="1000" value="{{edit.note}}" data-key="note" bindinput="field"/>
+      <view class="row">
+        <button wx:if="{{edit.createdAt}}" class="danger" bindtap="remove" disabled="{{saving}}">删除</button>
+        <button class="primary grow" bindtap="save" disabled="{{saving}}" loading="{{saving}}">保存日程</button>
+      </view>
+    </view>
+  </view>
+</view>

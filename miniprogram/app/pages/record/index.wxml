@@ -1,0 +1,38 @@
+<import src="../../templates/base.wxml"/>
+<view class="screen {{layout}} stack">
+  <template is="signin" wx:if="{{!school}}" data="{{schoolOnly:true,message:'通过学校统一认证后可查看'+title+'。'}}"/>
+  <block wx:else>
+    <view class="between wrap">
+      <view class="h1">{{title}}</view>
+      <picker wx:if="{{terms.length}}" mode="selector" range="{{terms}}" range-key="label" value="{{term}}" bindchange="change" data-key="term">
+        <view class="chip brand">{{terms[term].label}} ▾</view>
+      </picker>
+      <picker wx:if="{{kind==='free-rooms'}}" mode="date" value="{{date}}" bindchange="change" data-key="date"><view class="chip brand">{{date}} ▾</view></picker>
+    </view>
+    <view class="hero row" wx:if="{{stats.length}}">
+      <view class="grow" wx:for="{{stats}}" wx:key="label"><view class="meta">{{item.label}}</view><view class="h1 number mt-sm">{{item.value}}</view></view>
+    </view>
+    <view class="card row" wx:if="{{kind==='grades'}}">
+      <view class="grow"><view class="strong">成绩单 PDF</view><view class="smalltext">从学校获取，仅供个人预览</view></view>
+      <button bindtap="pdf" class="small brand" disabled="{{downloading}}" loading="{{downloading}}">{{downloading?'正在获取':'选择版本'}}</button>
+    </view>
+    <view class="row search">
+      <image class="icon" src="/assets/search.png"/><input placeholder="筛选当前结果" value="{{keyword}}" bindinput="search"/>
+    </view>
+    <picker wx:if="{{slots.length}}" mode="selector" range="{{slots}}" value="{{slot}}" bindchange="slot"><view class="card between"><text>空闲时段</text><text class="brand strong">{{slots[slot]}} ▾</text></view></picker>
+    <view wx:if="{{hint}}" class="meta">{{hint}}</view>
+    <template is="status" data="{{loading,error}}"/>
+    <block wx:if="{{loaded}}">
+      <view class="meta">共 {{count}} 条</view>
+      <view class="dual results">
+        <view class="card stack tight" wx:for="{{rows}}" wx:key="id">
+          <view class="between"><text class="title grow break" user-select>{{item.name}}</text><text class="brand h2 number" wx:if="{{item.value}}">{{item.value}}</text></view>
+          <text class="sub break" wx:if="{{item.subtitle}}" user-select>{{item.subtitle}}</text>
+          <text class="meta break" wx:if="{{item.detail}}" user-select>{{item.detail}}</text>
+        </view>
+      </view>
+      <button wx:if="{{rows.length<count}}" bindtap="more">显示更多</button>
+      <view wx:if="{{!rows.length}}" class="card empty">没有符合条件的记录</view>
+    </block>
+  </block>
+</view>

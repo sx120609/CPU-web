@@ -1,0 +1,27 @@
+<import src="../../templates/base.wxml"/>
+<import src="../../templates/red.wxml"/>
+<view class="screen {{layout}} dual aside">
+  <view class="stack">
+    <view class="card stack"><view class="section inCard"><text class="h2">常用工具</text></view><template is="quick" data="{{items:campus}}"/></view>
+    <view class="redBlock">
+      <view class="section"><text class="h2">红色资源</text><text class="meta redMore" bindtap="open" data-page="redlist" hover-class="pressed">全部 ›</text></view>
+      <template is="redEntries" data="{{list:reds}}"/>
+      <view wx:if="{{redError}}" class="redSheet redState"><view class="grow">{{redError}}</view><button class="small redButton" bindtap="loadRed">重试</button></view>
+      <view wx:elif="{{redLoading && !reds.length}}" class="redSheet redState">正在加载…</view>
+      <view wx:elif="{{redReady && !reds.length}}" class="redSheet redState">还没有内容，发布后会显示在这里。</view>
+    </view>
+    <view class="card stack"><view class="section inCard"><text class="h2">校园生活</text></view><template is="quick" data="{{items:community}}"/></view>
+  </view>
+  <view>
+    <view class="section"><text class="h2">办事指南</text><text class="meta">中国药科大学</text></view>
+    <template is="status" data="{{loading,error}}"/>
+    <view class="card flush">
+      <view class="row item linkItem" wx:for="{{services}}" wx:key="id" bindtap="openService" data-id="{{item.id}}" hover-class="pressed">
+        <view class="ico soft"><image class="icon" src="/assets/link.png"/></view>
+        <view class="grow"><view class="title ellipsis">{{item.name}}</view><view class="meta ellipsis">{{item.owner || item.description}}</view></view>
+        <text class="arrow">›</text>
+      </view>
+      <view wx:if="{{!services.length && !loading && !error}}" class="empty">暂无办事指南</view>
+    </view>
+  </view>
+</view>
