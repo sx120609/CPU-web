@@ -1,5 +1,5 @@
 <template>
-  <div class="epay-pane" v-loading="loading">
+  <div class="epay-pane admin-sections" v-loading="loading">
     <el-alert
       v-if="loadError"
       type="error"
@@ -315,9 +315,9 @@ function requestMessage(error: unknown) {
   flex-direction: column;
   gap: 16px;
   padding: 18px;
-  border: 1px solid #e7edf5;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--cpu-border-soft);
+  border-radius: var(--cpu-radius-l);
+  background: var(--cpu-card);
 }
 .panel-head,
 .result-head {
@@ -330,13 +330,13 @@ function requestMessage(error: unknown) {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: #111827;
+  color: var(--cpu-text);
 }
 .section-desc {
   margin: 6px 0 0;
   font-size: 13px;
   line-height: 1.6;
-  color: #667085;
+  color: var(--cpu-text-secondary);
 }
 .form-grid,
 .preview-grid {
@@ -358,7 +358,7 @@ function requestMessage(error: unknown) {
 }
 .field-label {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
 }
 .pay-checks {
   display: flex;
@@ -371,13 +371,14 @@ function requestMessage(error: unknown) {
 }
 .meta-row {
   display: flex;
+  overflow-wrap: anywhere;
   flex-wrap: wrap;
   gap: 8px 14px;
   padding: 10px 12px;
-  border: 1px solid #edf2f7;
+  border: 1px solid var(--cpu-border-soft);
   border-radius: 8px;
-  background: #f8fafc;
-  color: #4b5563;
+  background: var(--cpu-surface-subtle);
+  color: var(--cpu-text-secondary);
   font-size: 12px;
 }
 .actions-row {
@@ -402,18 +403,19 @@ function requestMessage(error: unknown) {
 .result-title {
   font-size: 14px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--cpu-text);
   word-break: break-all;
 }
 .result-sub {
   margin-top: 4px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
 }
 @media (max-width: 768px) {
   .settings-panel {
     padding: 14px;
   }
+  .panel-head :deep(.el-tag) { align-self: flex-start; }
   .panel-head,
   .result-head,
   .actions-row {
@@ -422,7 +424,7 @@ function requestMessage(error: unknown) {
   }
   .form-grid,
   .preview-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .field--wide {
     grid-column: auto;

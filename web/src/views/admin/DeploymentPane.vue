@@ -1,5 +1,5 @@
 <template>
-  <div class="deployment-pane">
+  <div class="deployment-pane admin-sections">
     <section class="deploy-hero">
       <div class="deploy-copy">
         <div class="eyebrow">主站运维</div>
@@ -246,15 +246,13 @@ onBeforeUnmount(() => {
   padding: 24px;
   border: 1px solid color-mix(in srgb, var(--cpu-primary) 20%, var(--cpu-border-soft));
   border-radius: 16px;
-  background:
-    radial-gradient(circle at 92% 10%, color-mix(in srgb, var(--cpu-primary) 18%, transparent), transparent 30%),
-    linear-gradient(135deg, color-mix(in srgb, var(--cpu-primary) 8%, var(--cpu-card)), var(--cpu-card));
+  background: color-mix(in srgb, var(--cpu-primary) 5%, var(--cpu-card));
 }
 
 .deploy-copy { max-width: 720px; }
 .eyebrow {
   margin-bottom: 5px;
-  color: var(--cpu-primary);
+  color: var(--cpu-hue-brand-ink);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -298,11 +296,11 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.status-card small { font-size: 11px; line-height: 1.5; }
+.status-card small { font-size: 12px; line-height: 1.5; }
 .commit { font-family: var(--cpu-font-mono); }
-.phase-running { color: #2563eb; }
-.phase-success { color: #059669; }
-.phase-failed { color: #dc2626; }
+.phase-running { color: var(--sj-aux); }
+.phase-success { color: var(--cpu-success); }
+.phase-failed { color: var(--cpu-danger); }
 
 .log-panel {
   overflow: hidden;

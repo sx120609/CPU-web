@@ -1,5 +1,5 @@
 <template>
-  <VChart :option="option" autoresize />
+  <VChart :option="option" :theme="theme" autoresize />
 </template>
 
 <script setup lang="ts">
@@ -10,8 +10,10 @@ import { GridComponent, LegendComponent, TooltipComponent } from "echarts/compon
 import type { EChartsOption } from "echarts";
 import VChart from "vue-echarts/csp";
 import "vue-echarts/csp/style.css";
+import { useAdminChartTheme } from "./useAdminChartTheme";
 
 use([CanvasRenderer, LineChart, GridComponent, LegendComponent, TooltipComponent]);
 
 defineProps<{ option: EChartsOption }>();
+const theme = useAdminChartTheme();
 </script>

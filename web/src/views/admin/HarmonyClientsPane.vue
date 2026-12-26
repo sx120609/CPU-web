@@ -219,7 +219,7 @@ function baseChart(dates: string[]): EChartsOption {
   return {
     animation: false,
     grid: { left: 8, right: 8, top: 34, bottom: 8, containLabel: true },
-    legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8, textStyle: { color: "#94a3b8", fontSize: 11 } },
+    legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 8 },
     tooltip: {
       trigger: "axis",
       confine: true,
@@ -232,15 +232,12 @@ function baseChart(dates: string[]): EChartsOption {
       boundaryGap: false,
       data: dates.map((date) => date.slice(5).replace("-", "/")),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: "#dbe4f0" } },
-      axisLabel: { color: "#94a3b8", fontSize: 10, interval: (index: number) => index === 0 || index === lastIndex || index % step === 0 },
+      axisLabel: { interval: (index: number) => index === 0 || index === lastIndex || index % step === 0 },
     },
     yAxis: {
       type: "value",
       minInterval: 1,
       splitNumber: 3,
-      axisLabel: { color: "#94a3b8", fontSize: 10 },
-      splitLine: { lineStyle: { color: "rgba(148, 163, 184, 0.18)" } },
     },
   };
 }

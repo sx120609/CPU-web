@@ -53,10 +53,10 @@
       </el-table-column>
       <el-table-column label="标题" min-width="280">
         <template #default="{ row }">
-          <AppIcon v-if="row.globalPinned" name="pin" style="color:#b45309;margin-right:4px" />
-          <AppIcon v-if="row.pinned" name="pin" style="color:#dc2626;margin-right:4px" />
+          <AppIcon v-if="row.globalPinned" name="pin" style="color:var(--cpu-accent);margin-right:4px" />
+          <AppIcon v-if="row.pinned" name="pin" style="color:var(--cpu-danger);margin-right:4px" />
           <AppIcon v-if="row.locked" name="lock" style="margin-right:4px" />
-          <span v-if="row.hidden" style="color:#9ca3af;text-decoration:line-through">{{ row.title }}</span>
+          <span v-if="row.hidden" style="color:var(--cpu-text-muted);text-decoration:line-through">{{ row.title }}</span>
           <a v-else :href="`/forum/topic/${row.id}`" target="_blank" rel="noopener noreferrer">{{ row.title }}</a>
         </template>
       </el-table-column>
@@ -444,8 +444,8 @@ async function rejectReview(row: any) {
   display: -webkit-box;
   margin-top: 3px;
   overflow: hidden;
-  color: #7c8797;
-  font-size: 11px;
+  color: var(--cpu-text-muted);
+  font-size: 12px;
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -461,10 +461,10 @@ a:hover { text-decoration: underline; }
 }
 .topic-card {
   padding: 14px;
-  border: 1px solid #e7edf5;
+  border: 1px solid var(--cpu-border-soft);
   border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  background: var(--cpu-card);
+  box-shadow: var(--cpu-shadow-sm);
 }
 .topic-title {
   display: flex;
@@ -476,27 +476,27 @@ a:hover { text-decoration: underline; }
 }
 .topic-title a {
   flex: 1 1 100%;
-  color: #111827;
+  color: var(--cpu-text);
 }
 .topic-title a.hidden {
-  color: #9ca3af;
+  color: var(--cpu-text-muted);
   text-decoration: line-through;
 }
 .state {
   border-radius: 4px;
-  background: #f3f4f6;
-  color: #4b5563;
+  background: var(--cpu-surface-subtle);
+  color: var(--cpu-text-secondary);
   padding: 1px 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
-.state.danger { color: #dc2626; background: #fef2f2; }
-.muted-state { color: #9ca3af; }
+.state.danger { color: var(--cpu-danger); background: var(--cpu-danger-soft); }
+.muted-state { color: var(--cpu-text-muted); }
 .topic-meta {
   display: grid;
   gap: 4px;
   margin-top: 8px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
   font-size: 12px;
 }
 .author-cell {
@@ -506,13 +506,13 @@ a:hover { text-decoration: underline; }
   line-height: 1.35;
 }
 .author-real {
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
   font-size: 12px;
 }
 .mobile-list :deep(.el-empty) {
   grid-column: 1 / -1;
 }
-.risk-note { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+.risk-note { font-size: 12px; color: var(--cpu-text-muted); margin-top: 2px; }
 .action-trigger { justify-content: center; }
 .more-icon { margin-left: 2px; transform: rotate(90deg); }
 

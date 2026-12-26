@@ -1062,16 +1062,12 @@ function errorMessage(error: unknown, fallback: string) {
   --dm-theirs: var(--cpu-surface-subtle);
   --dm-mine: var(--cpu-button-primary);
   --dm-mine-ink: var(--cpu-button-on-primary);
-  --dm-warn-ink: #a15c07;
+  --dm-warn-ink: var(--cpu-hue-orange-ink);
 }
 .dm :deep(.ws-body) { height: 100%; padding: 0; max-width: none; }
 .dm :deep(.ws-scroll) { overflow: hidden; scrollbar-gutter: auto; }
 .dm.ws--docked :deep(.ws-head) { display: none; }
 .dm .dm-chat { height: 100%; }
-html[data-theme="dark"] .dm,
-html[data-theme="dark"] .dm-chat {
-  --dm-warn-ink: var(--cpu-warn);
-}
 
 .dm-count {
   display: inline-grid;
@@ -1081,7 +1077,7 @@ html[data-theme="dark"] .dm-chat {
   place-items: center;
   padding: 0 5px;
   border-radius: var(--cpu-radius-pill);
-  color: #fff;
+  color: var(--cpu-card);
   background: var(--cpu-danger);
   font-size: var(--cpu-fs-xs);
   font-weight: 500;

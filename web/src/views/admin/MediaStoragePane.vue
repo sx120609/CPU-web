@@ -1,5 +1,5 @@
 <template>
-  <div class="media-storage-pane">
+  <div class="media-storage-pane admin-sections">
     <el-alert type="info" :closable="false" show-icon class="info-banner">
       <template #title>
         仅管理员可见
@@ -1191,10 +1191,10 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   flex-direction: column;
   gap: 16px;
   padding: 18px;
-  border: 1px solid #e7edf5;
+  border: 1px solid var(--cpu-border-soft);
   border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.04);
+  background: var(--cpu-card);
+  box-shadow: var(--cpu-shadow-sm);
 }
 
 .section-head {
@@ -1208,14 +1208,14 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: #111827;
+  color: var(--cpu-text);
 }
 
 .section-desc {
   margin: 6px 0 0;
   font-size: 13px;
   line-height: 1.7;
-  color: #667085;
+  color: var(--cpu-text-secondary);
 }
 
 .storage-layout {
@@ -1239,26 +1239,27 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
 .summary-pill {
   padding: 6px 10px;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #22539f;
+  background: var(--cpu-hue-blue-bg);
+  color: var(--cpu-hue-blue-ink);
   font-size: 12px;
   font-weight: 600;
 }
 
 .storage-meta {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 8px;
   font-size: 13px;
-  color: #475467;
+  color: var(--cpu-text-secondary);
 }
 
 .storage-error {
-  color: #c2410c;
+  color: var(--cpu-hue-orange-ink);
 }
 
 .storage-hint {
-  color: #667085;
+  color: var(--cpu-text-secondary);
   line-height: 1.7;
 }
 
@@ -1273,9 +1274,9 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  border: 1px solid #cce8e1;
+  border: 1px solid color-mix(in srgb, var(--cpu-primary) 24%, var(--cpu-border-soft));
   border-radius: 14px;
-  background: linear-gradient(135deg, #f3fbf9 0%, #ffffff 70%);
+  background: color-mix(in srgb, var(--cpu-primary) 4%, var(--cpu-card));
 }
 
 .static-provider-grid {
@@ -1289,14 +1290,14 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--cpu-border-soft);
   border-radius: 14px;
-  background: #ffffff;
+  background: var(--cpu-card);
 }
 
 .static-provider-card.is-active {
-  border-color: #20a98c;
-  box-shadow: 0 0 0 2px rgba(32, 169, 140, 0.1);
+  border-color: var(--cpu-primary);
+  box-shadow: 0 0 0 2px var(--cpu-primary-soft);
 }
 
 .static-provider-head {
@@ -1317,6 +1318,8 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
 }
 
 .storage-field {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1328,7 +1331,7 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
 
 .field-label {
   font-size: 12px;
-  color: #667085;
+  color: var(--cpu-text-secondary);
 }
 
 .storage-actions,
@@ -1345,8 +1348,8 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   gap: 10px;
   padding: 14px;
   border-radius: 14px;
-  background: #fcfdff;
-  border: 1px dashed #d7e2f0;
+  background: var(--cpu-surface-subtle);
+  border: 1px dashed var(--cpu-border);
 }
 
 .storage-drive-row {
@@ -1410,7 +1413,7 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
 .card-title {
   font-size: 15px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--cpu-text);
 }
 
 .migration-errors {
@@ -1425,8 +1428,8 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   gap: 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #fff7ed;
-  color: #9a3412;
+  background: var(--cpu-hue-orange-bg);
+  color: var(--cpu-hue-orange-ink);
   font-size: 13px;
 }
 
@@ -1458,12 +1461,12 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
 
 .file-path {
   font-weight: 600;
-  color: #1f2937;
+  color: var(--cpu-text);
   word-break: break-all;
 }
 
 .file-link {
-  color: #2563eb;
+  color: var(--sj-aux);
   font-size: 12px;
   word-break: break-all;
 }

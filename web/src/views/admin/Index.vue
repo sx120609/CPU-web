@@ -305,7 +305,6 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
       right: 0,
       itemWidth: 14,
       itemHeight: 8,
-      textStyle: { color: "#64748b", fontSize: 11 },
     },
     grid: {
       left: 8,
@@ -339,12 +338,7 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
       boundaryGap: false,
       data: dailyActiveSeries.value.map((item) => item.date.slice(5).replace("-", "/")),
       axisTick: { show: false },
-      axisLine: {
-        lineStyle: { color: "#dbe4f0" },
-      },
       axisLabel: {
-        color: "#94a3b8",
-        fontSize: 10,
         interval: (index: number) => index === 0 || index === lastIndex || index % 7 === 0,
       },
     },
@@ -352,15 +346,10 @@ const dailyActiveChartOption = computed<EChartsOption>(() => {
       type: "value",
       minInterval: 1,
       splitNumber: 3,
-      axisLabel: {
-        color: "#94a3b8",
-        fontSize: 10,
-      },
       axisLine: { show: false },
       axisTick: { show: false },
       splitLine: {
         lineStyle: {
-          color: "rgba(148, 163, 184, 0.18)",
           type: "dashed",
         },
       },
@@ -470,6 +459,8 @@ function requestMessage(error: unknown) {
   background: var(--cpu-card);
   border: 1px solid var(--cpu-border-soft);
 }
+/* 自带多个独立面板的分区直接使用工作台底色，避免卡片外再套一层卡片。 */
+.admin-pane:has(> .admin-sections) { padding: 0; border: 0; background: transparent; }
 .admin-pane :deep(.el-pagination) { max-width: 100%; flex-wrap: wrap; gap: 6px; }
 .admin-pane :deep(.el-table) { max-width: 100%; }
 /* 客户端统计共用的日期筛选。小屏保留全部日期范围和刷新入口。 */

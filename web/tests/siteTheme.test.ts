@@ -113,3 +113,29 @@ test("every non-classic site theme palette meets WCAG AA contrast in light and d
     assert.ok(contrast(primary, onPrimary) >= 4.5, `${name} dark primary on button ink < 4.5`);
   }
 });
+
+test("workspace surfaces retain readable labels and supporting text in both appearances", () => {
+  const css = readFileSync(path.join(webRoot, "src/views/search/sjTheme.css"), "utf8");
+  const themes = [...css.matchAll(/^(?:html\[data-theme="dark"\] )?\.sj-theme\s*\{([^}]+)\}/gmu)];
+  assert.equal(themes.length, 2);
+  for (const [rule, body] of themes) {
+    const colors = new Map([...body.matchAll(/--cpu-([\w-]+):\s*(#[\da-f]{6});/giu)].map(([, key, hex]) => [key, hex]));
+    for (const ink of ["text", "text-secondary", "text-muted"]) {
+      for (const surface of ["bg", "card", "surface-soft", "surface-subtle"]) {
+        const fg = colors.get(ink);
+        const bg = colors.get(surface);
+        assert.ok(fg && bg && contrast(fg, bg) >= 4.5, `${rule.split("{")[0]} ${ink} on ${surface} (${fg} on ${bg})`);
+      }
+    }
+  }
+});
+
+test("admin forms and record cards use themed surfaces even with saved records", () => {
+  for (const pane of ["Sponsor", "Epay", "Database", "MediaStorage", "Feeds", "Announcements", "Boards", "Topics"]) {
+    const source = readFileSync(path.join(webRoot, `src/views/admin/${pane}Pane.vue`), "utf8");
+    const style = source.split("<style scoped>")[1];
+    assert.ok(style, pane);
+    // A fixed pale fill under inherited dark-mode text was invisible on populated cards.
+    assert.doesNotMatch(style, /background(?:-color)?:[^;{}]*(?:#(?:fff\b|[ef][\da-f][ef][\da-f][ef][\da-f]\b)|\bwhite\b)/iu, pane);
+  }
+});

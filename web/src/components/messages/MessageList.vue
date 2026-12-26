@@ -186,7 +186,7 @@ function categoryIcon(category?: string | null) {
   min-width: 0;
 }
 .tag-reply { background: rgba(59, 130, 246, 0.14); color: var(--cpu-text-secondary); }
-.tag-like { background: rgba(239, 68, 68, 0.14); color: var(--cpu-danger); }
+.tag-like { background: var(--cpu-danger-soft); color: var(--cpu-danger); }
 .tag-system { background: rgba(124, 58, 237, 0.14); color: var(--cpu-text-secondary); }
 .tag-school { background: rgba(34, 197, 94, 0.14); color: var(--cpu-hue-green-ink); }
 .tag-service-tool { background: rgba(14, 165, 233, 0.14); color: var(--cpu-hue-blue-ink); }

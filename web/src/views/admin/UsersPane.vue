@@ -930,7 +930,7 @@ async function deleteUser(row: any) {
 .login-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .login-flags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
 .login-time { font-size: 12px; color: var(--cpu-text-secondary); }
-.login-empty { font-size: 12px; color: #9ca3af; }
+.login-empty { font-size: 12px; color: var(--cpu-text-muted); }
 .anon-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .anon-main { font-size: 13px; font-weight: 600; color: var(--cpu-text); }
 .anon-sub { font-size: 12px; color: var(--cpu-text-secondary); }
@@ -950,7 +950,7 @@ async function deleteUser(row: any) {
   border: 1px solid var(--cpu-border-soft);
   border-radius: 14px;
   background: var(--cpu-card);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--cpu-shadow-sm);
 }
 .mobile-card-head {
   display: flex;

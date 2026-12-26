@@ -12,7 +12,7 @@
   --cpu-track: rgba(61, 57, 41, 0.13);
   --cpu-text: #1f1e1d;
   --cpu-text-secondary: #4a4844;
-  --cpu-text-muted: #73716a;
+  --cpu-text-muted: #69665f;
   --sj-inset: #f3f1eb;
   --sj-fill: rgba(61, 57, 41, 0.07);
   --sj-fill-2: rgba(61, 57, 41, 0.13);
@@ -35,7 +35,7 @@ html[data-theme="dark"] .sj-theme {
   --cpu-track: rgba(250, 249, 245, 0.16);
   --cpu-text: #faf9f5;
   --cpu-text-secondary: #d1cfc5;
-  --cpu-text-muted: #a6a39a;
+  --cpu-text-muted: #b4b1a8;
   --sj-inset: #1f1e1d;
   --sj-fill: rgba(250, 249, 245, 0.08);
   --sj-fill-2: rgba(250, 249, 245, 0.15);

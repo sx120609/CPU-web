@@ -43,7 +43,7 @@
           · {{ portal.sessionAutoRelogin ? `已存 ${portal.sessionAccount} 的密码，过期自动重登` : "没存密码，过期后要重新绑定" }}
           <template v-if="portal.lastRunAt">
             · 上次同步{{ fmtRelative(portal.lastRunAt) }}
-            <b :style="{ color: portal.lastRunOk ? '#16a34a' : '#dc2626' }">{{ portal.lastRunOk ? "成功" : "失败" }}</b>
+            <b :style="{ color: portal.lastRunOk ? 'var(--cpu-success)' : 'var(--cpu-danger)' }">{{ portal.lastRunOk ? "成功" : "失败" }}</b>
           </template>
         </template>
         <template v-else>还没有绑定登录态，门户公告不会同步。</template>
@@ -96,14 +96,14 @@
       <el-table-column label="上次" width="170">
         <template #default="{ row }">
           <span v-if="!row.lastRunAt" class="muted">—</span>
-          <span v-else :style="{ color: row.lastRunOk ? '#16a34a' : '#dc2626' }">
+          <span v-else :style="{ color: row.lastRunOk ? 'var(--cpu-success)' : 'var(--cpu-danger)' }">
             {{ fmtRelative(row.lastRunAt) }} · <AppIcon :name="row.lastRunOk ? 'success' : 'close'" />
           </span>
         </template>
       </el-table-column>
       <el-table-column label="错误" min-width="200">
         <template #default="{ row }">
-          <span v-if="row.lastError" style="font-size:11px;color:#dc2626">{{ row.lastError.slice(0, 80) }}</span>
+          <span v-if="row.lastError" style="font-size:12px;color:var(--cpu-danger)">{{ row.lastError.slice(0, 80) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="108" fixed="right" align="center">
@@ -147,7 +147,7 @@
           <span>
             上次：
             <b v-if="!row.lastRunAt" class="muted">—</b>
-            <b v-else :style="{ color: row.lastRunOk ? '#16a34a' : '#dc2626' }">
+            <b v-else :style="{ color: row.lastRunOk ? 'var(--cpu-success)' : 'var(--cpu-danger)' }">
               {{ fmtRelative(row.lastRunAt) }} · {{ row.lastRunOk ? '成功' : '失败' }}
             </b>
           </span>
@@ -364,19 +364,19 @@ function requestMessage(error: unknown) {
   gap: 12px;
   width: 100%;
 }
-.muted { color: #9ca3af; }
-.portal-card { padding: 14px; border: 1px solid #e7edf5; border-radius: 14px; background: #fff; }
+.muted { color: var(--cpu-text-muted); }
+.portal-card { padding: 14px; border: 1px solid var(--cpu-border-soft); border-radius: 14px; background: var(--cpu-card); }
 .portal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.portal-head b { display: block; color: #111827; font-size: 14px; }
-.portal-head span { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; line-height: 1.5; }
+.portal-head b { display: block; color: var(--cpu-text); font-size: 14px; }
+.portal-head span { display: block; margin-top: 2px; color: var(--cpu-text-secondary); font-size: 12px; line-height: 1.5; }
 .portal-actions { display: flex; flex: none; gap: 8px; }
-.portal-state { margin: 10px 0 0; color: #374151; font-size: 12px; }
-.portal-hint { margin: 0; color: #6b7280; font-size: 12px; line-height: 1.6; }
-.dept-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #eef2f7; }
-.dept-title { grid-column: 1 / -1; color: #6b7280; font-size: 12px; }
-.dept-row { display: flex; min-height: 28px; align-items: center; gap: 8px; color: #111827; font-size: 13px; }
+.portal-state { margin: 10px 0 0; color: var(--cpu-text-secondary); font-size: 12px; }
+.portal-hint { margin: 0; color: var(--cpu-text-secondary); font-size: 12px; line-height: 1.6; }
+.dept-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--cpu-border-soft); }
+.dept-title { grid-column: 1 / -1; color: var(--cpu-text-secondary); font-size: 12px; }
+.dept-row { display: flex; min-height: 28px; align-items: center; gap: 8px; color: var(--cpu-text); font-size: 13px; }
 .dept-row span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dept-row em { flex: none; color: #9ca3af; font-size: 12px; font-style: normal; }
+.dept-row em { flex: none; color: var(--cpu-text-muted); font-size: 12px; font-style: normal; }
 .admin-table { display: block; }
 .mobile-list {
   display: none;
@@ -386,10 +386,10 @@ function requestMessage(error: unknown) {
 }
 .feed-card {
   padding: 14px;
-  border: 1px solid #e7edf5;
+  border: 1px solid var(--cpu-border-soft);
   border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  background: var(--cpu-card);
+  box-shadow: var(--cpu-shadow-sm);
 }
 .feed-head {
   display: flex;
@@ -399,24 +399,24 @@ function requestMessage(error: unknown) {
 }
 .feed-head b {
   display: block;
-  color: #111827;
+  color: var(--cpu-text);
   font-size: 14px;
 }
 .feed-head span {
   display: block;
   margin-top: 2px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
   font-size: 12px;
 }
 .feed-meta {
   display: grid;
   gap: 5px;
   margin-top: 10px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
-.feed-error { color: #dc2626; }
+.feed-error { color: var(--cpu-danger); }
 .mobile-actions {
   margin-top: 12px;
 }

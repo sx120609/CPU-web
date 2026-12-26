@@ -1,5 +1,5 @@
 <template>
-  <section class="database-pane">
+  <section class="database-pane admin-sections">
     <div class="hero">
       <div>
         <h2>数据管理</h2>
@@ -411,7 +411,7 @@ function handleRestoreSuccess(result: DatabaseRestoreResult) {
 .hero p,
 .action-card p {
   margin: 0;
-  color: #5b6472;
+  color: var(--cpu-text-secondary);
   line-height: 1.6;
 }
 
@@ -423,27 +423,27 @@ function handleRestoreSuccess(result: DatabaseRestoreResult) {
 
 .status-card,
 .action-card {
-  border: 1px solid #e5edf7;
+  border: 1px solid var(--cpu-border-soft);
   border-radius: 14px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  background: var(--cpu-card);
   padding: 16px 18px;
 }
 
 .danger-card {
-  border-color: #f7d8d8;
-  background: linear-gradient(180deg, #fffefe 0%, #fff7f7 100%);
+  border-color: color-mix(in srgb, var(--cpu-danger) 32%, var(--cpu-border-soft));
+  background: color-mix(in srgb, var(--cpu-danger) 5%, var(--cpu-card));
 }
 
 .label {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
 }
 
 .value {
   margin-top: 6px;
   font-size: 18px;
   font-weight: 700;
-  color: #12314f;
+  color: var(--cpu-text);
   line-height: 1.35;
 }
 
@@ -454,7 +454,7 @@ function handleRestoreSuccess(result: DatabaseRestoreResult) {
 .hint {
   margin-top: 6px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
   line-height: 1.5;
 }
 
@@ -478,14 +478,14 @@ function handleRestoreSuccess(result: DatabaseRestoreResult) {
 .restore-file {
   font-size: 14px;
   font-weight: 600;
-  color: #12314f;
+  color: var(--cpu-text);
   word-break: break-all;
 }
 
 .restore-file-hint {
   margin-top: 4px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--cpu-text-secondary);
 }
 
 .hidden-file-input {

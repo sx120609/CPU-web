@@ -207,3 +207,32 @@ test('late questionnaire data cannot replace a different tool after a sidebar sw
   assert.equal(state.questionnaires.value[0].title, '反馈')
   assert.equal(state.loading.value, false)
 })
+
+test('sponsor category identity survives editing the identifier and removing another category', async () => {
+  let saved
+  const adminApi = { updateSponsorConfig: async payload => (saved = payload) }
+  const pane = load('views/admin/SponsorPane.vue', {
+    '@/api/admin': { adminApi },
+    'element-plus': { ElMessage: { success() {} } },
+  }, {}).default.setup({}, { expose() {} })
+  const categories = pane.config.categories
+  const before = categories.length
+  await pane.addCategory()
+  const draft = categories.at(-1)
+  const key = pane.categoryKey(draft)
+  draft.id = categories[0].id
+  assert.notEqual(key, pane.categoryKey(categories[0]))
+  draft.id = '  Weekend-Fund  '
+  assert.equal(pane.categoryKey(draft), key)
+  pane.setFeaturedCategory(before, true)
+  pane.removeCategory(0)
+  assert.equal(pane.categoryKey(categories.at(-1)), key)
+  assert.equal(categories.filter(category => category.featured).length, 1)
+  pane.presetAmountsText.value = '5，10,20'
+  await pane.saveConfig()
+  assert.equal(saved.categories.at(-1).id, 'weekend-fund')
+  assert.equal(saved.categories.at(-1).featured, true)
+  assert.deepEqual(Object.keys(saved.categories.at(-1)).sort(),
+    ['deadline', 'description', 'enabled', 'featured', 'goalAmount', 'id', 'title'])
+  assert.deepEqual([...saved.presetAmounts], [5, 10, 20])
+})

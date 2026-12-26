@@ -222,7 +222,7 @@ function buildChartOption(kind: "traffic" | "requests"): EChartsOption {
     animation: false,
     color: [colors.tencent, colors.aliyun],
     grid: { left: 14, right: 18, top: 42, bottom: 20, containLabel: true },
-    legend: { top: 4, textStyle: { color: "#64748b", fontSize: 12 } },
+    legend: { top: 4 },
     tooltip: {
       trigger: "axis",
       confine: true,
@@ -235,12 +235,12 @@ function buildChartOption(kind: "traffic" | "requests"): EChartsOption {
         return [title, ...rows.map((item: any) => `${item.marker}${item.seriesName}：${kind === "traffic" ? formatBytes(Number(item.value?.[1] ?? item.value)) : formatCount(Number(item.value?.[1] ?? item.value))}`)].join("<br/>");
       },
     },
-    xAxis: { type: "time", axisLabel: { color: "#94a3b8", hideOverlap: true }, axisLine: { lineStyle: { color: "#dbe4f0" } }, axisTick: { show: false } },
+    xAxis: { type: "time", axisTick: { show: false } },
     yAxis: {
       type: "value",
       min: 0,
-      axisLabel: { color: "#94a3b8", formatter: (value: number) => kind === "traffic" ? formatBytes(value) : compactCount(value) },
-      splitLine: { lineStyle: { color: "rgba(148, 163, 184, 0.18)", type: "dashed" } },
+      axisLabel: { formatter: (value: number) => kind === "traffic" ? formatBytes(value) : compactCount(value) },
+      splitLine: { lineStyle: { type: "dashed" } },
     },
     series: providerList.value.filter((provider) => provider.points.length).map((provider) => ({
       name: providerName(provider.provider),

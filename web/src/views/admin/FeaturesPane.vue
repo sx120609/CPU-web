@@ -618,8 +618,8 @@ function requestMessage(error: unknown) {
   flex-shrink: 0;
   padding: 8px 12px;
   border-radius: 999px;
-  background: rgba(54, 208, 183, 0.14);
-  color: var(--cpu-primary-light);
+  background: var(--cpu-hue-brand-bg);
+  color: var(--cpu-hue-brand-ink);
   font-size: 12px;
   font-weight: 600;
 }
@@ -737,8 +737,8 @@ function requestMessage(error: unknown) {
   font-weight: 600;
 }
 .toggle-pill.on {
-  background: rgba(54, 208, 183, 0.16);
-  color: var(--cpu-primary-light);
+  background: var(--cpu-hue-brand-bg);
+  color: var(--cpu-hue-brand-ink);
 }
 .summary-row {
   display: flex;

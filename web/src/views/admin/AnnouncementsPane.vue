@@ -290,13 +290,13 @@ async function removeAnn(a: any) {
   justify-content: space-between;
   align-items: flex-start;
   padding: 10px 0;
-  border-bottom: 1px dashed #f1f5f9;
+  border-bottom: 1px dashed var(--cpu-border-soft);
 }
 .ann-row:last-child { border-bottom: none; }
 .ann-main { flex: 1; min-width: 0; }
-.ann-title { font-size: 14px; font-weight: 600; color: #1f2937; display: flex; gap: 6px; align-items: center; }
-.ann-content { font-size: 13px; color: #4b5563; margin: 4px 0 4px; }
-.ann-meta { font-size: 11px; color: #9ca3af; }
+.ann-title { font-size: 14px; font-weight: 600; color: var(--cpu-text); display: flex; gap: 6px; align-items: center; }
+.ann-content { font-size: 13px; color: var(--cpu-text-secondary); margin: 4px 0 4px; }
+.ann-meta { font-size: 12px; color: var(--cpu-text-muted); }
 .action-trigger { justify-content: center; }
 .more-icon { margin-left: 2px; transform: rotate(90deg); }
 .target-picker {
