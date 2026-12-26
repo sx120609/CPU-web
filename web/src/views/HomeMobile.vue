@@ -562,15 +562,15 @@ function requestMessage(requestError: unknown) {
 .home-stream { display: flex; max-width: 860px; margin: 0 auto; flex-direction: column; gap: 12px; color: var(--cpu-text); font-size: var(--cpu-fs-m); line-height: 1.6; }
 .home-entry { display: flex; flex-direction: column; gap: 12px; }
 
-.quick-grid, .hot-strip, .home-feed-list, .service-list { border: 1px solid var(--cpu-border-soft); }
+/* 顶部入口直接排在页面上，留出卡片层级给榜单和正文。 */
+.home-stream :deep(.site-search-bar) { border-color: transparent; }
+.home-stream :deep(.site-search-bar:focus-within) { border-color: var(--cpu-primary); }
 .quick-grid {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   align-items: stretch;
-  background: var(--cpu-card);
-  border-radius: var(--cpu-radius-l);
-  padding: 4px;
+  padding: 0;
 }
 .quick-grid button {
   display: flex;
@@ -578,7 +578,7 @@ function requestMessage(requestError: unknown) {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 6px 0 4px;
+  padding: 3px 0;
   border: 0;
   border-radius: var(--cpu-radius-m);
   background: transparent;
@@ -595,12 +595,12 @@ function requestMessage(requestError: unknown) {
 .quick-icon {
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
   color: var(--cpu-hue-ink);
-  background: color-mix(in srgb, var(--cpu-hue-bg) 72%, var(--cpu-card));
-  font-size: 20px;
+  background: var(--cpu-hue-bg);
+  font-size: 22px;
   line-height: 1;
 }
 .forum-access-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: var(--cpu-radius-m); background: var(--cpu-accent-soft); color: var(--cpu-accent); font-size: var(--cpu-fs-s); line-height: 1.5; }
@@ -637,9 +637,10 @@ function requestMessage(requestError: unknown) {
 .service-state a { color: var(--cpu-primary); text-decoration: none; }
 
 /* 分段控件 */
-.feed-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: var(--cpu-radius-m); background: var(--cpu-track); }
+.feed-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .feed-tabs button { min-height: 44px; border: 0; border-radius: 8px; background: none; color: var(--cpu-text-secondary); font: inherit; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.feed-tabs button.active { background: var(--cpu-card); color: var(--cpu-hue-brand-ink); font-weight: 600; }
+.feed-tabs button.active { position: relative; color: var(--cpu-hue-brand-ink); font-weight: 600; }
+.feed-tabs button.active::after { content: ""; position: absolute; inset: auto 0 0; width: 24px; height: 3px; margin: auto; border-radius: 2px; background: currentColor; }
 
 /* 信息流是一整块分组，帖子之间用细线分隔 */
 .home-feed-list { display: flex; min-height: 140px; flex-direction: column; overflow: hidden; border-radius: var(--cpu-radius-l); background: var(--cpu-card); }

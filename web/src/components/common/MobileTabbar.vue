@@ -30,7 +30,7 @@ defineProps<{
 </script>
 
 <style scoped>
-.tabbar { display: grid; height: 100%; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--cpu-glass-bg); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: inset 0 1px 0 var(--cpu-border-soft); }
+.tabbar { display: grid; height: 100%; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--cpu-glass-bg); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: inset 0 0.5px 0 var(--cpu-border-soft); }
 .tabbar-item { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.3; text-decoration: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; }
 .tabbar-item .el-icon { width: min(46px, 88%); height: 28px; font-size: 21px; border-radius: 10px; }
 .tabbar-item.is-active { color: var(--cpu-hue-brand-ink); font-weight: 600; }

@@ -57,6 +57,26 @@ html[data-theme="dark"] {
   }
 }
 
+html[data-cpu-mobile-palette] {
+  --bg: var(--cpu-frame-light, #f2f3f5);
+  --surface-soft: #eceef1;
+  --line: #e4e6ea;
+  --line-strong: #d5d9df;
+  --text: #16191d;
+  --text-2: #4e5661;
+  --text-3: #5c6470;
+}
+html[data-cpu-mobile-palette][data-theme="dark"] {
+  --bg: var(--cpu-frame-dark, #0e1012);
+  --surface: #1a1d21;
+  --surface-soft: #23272c;
+  --line: #2b3036;
+  --line-strong: #3a4048;
+  --text: #eceef1;
+  --text-2: #c2c9d2;
+  --text-3: #a4adba;
+}
+
 * { box-sizing: border-box; }
 
 html {
@@ -80,6 +100,14 @@ a { color: var(--brand); text-decoration: none; }
   border-radius: var(--r-s);
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+html[data-cpu-mobile-palette] {
+  background: var(--bg);
+}
+html[data-cpu-mobile-palette] .legal-bar {
+  background: var(--bg);
+  box-shadow: none;
 }
 
 /* 顶栏 */

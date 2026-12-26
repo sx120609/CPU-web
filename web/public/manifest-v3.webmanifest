@@ -6,8 +6,8 @@
   "start_url": "/schedule?source=pwa-v3",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#edf4ff",
-  "theme_color": "#168776",
+  "background_color": "#f2f3f5",
+  "theme_color": "#f2f3f5",
   "icons": [
     {
       "src": "/icon-192-v3.png?v=20260830",

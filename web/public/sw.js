@@ -6,7 +6,7 @@ const YAODA_GAME_PATH = "/services/tools/yaoda-can-fly";
 const YAODA_GAME_RELEASE = "20260904-v3";
 const STATIC_PREFIXES = ["/assets/", "/brand/", "/splash/"];
 const PRECACHE_URLS = [
-  "/manifest-v3.webmanifest?v=20260830",
+  "/manifest-v3.webmanifest?v=20261226",
   "/apple-touch-icon-v3.png?v=20260830",
   "/icon-192-v3.png?v=20260830",
   "/icon-512-v3.png?v=20260830",
@@ -91,7 +91,7 @@ function offlineShellResponse() {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#168776" />
+    <meta name="theme-color" content="#f2f3f5" />
     <title>药大拾间 · 离线课表</title>
     <script>
       (() => {
@@ -102,6 +102,7 @@ function offlineShellResponse() {
         }
         document.documentElement.dataset.theme = mode;
         document.documentElement.style.colorScheme = mode;
+        document.querySelector('meta[name="theme-color"]').content = mode === "dark" ? "#0e1012" : "#f2f3f5";
       })();
     </script>
     <style>
@@ -109,24 +110,23 @@ function offlineShellResponse() {
       html, body {
         margin: 0;
         min-height: 100%;
-        background:
-          radial-gradient(circle at 18% 0%, rgba(174, 211, 255, 0.56), transparent 30%),
-          radial-gradient(circle at 88% 14%, rgba(183, 232, 219, 0.42), transparent 28%),
-          linear-gradient(180deg, #edf4ff 0%, #f7fbff 42%, #f8fafc 100%);
+        background: #f2f3f5;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
         color: #172033;
       }
       body {
-        padding: 24px 16px;
+        padding: calc(24px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+          calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
         box-sizing: border-box;
       }
       .card {
+        box-sizing: border-box;
         width: min(100%, 520px);
+        overflow-wrap: anywhere;
         margin: 0 auto;
         padding: 24px 22px 20px;
-        border-radius: 20px;
-        background: rgba(255, 255, 255, 0.92);
-        box-shadow: 0 18px 48px rgba(15, 23, 42, 0.10);
+        border-radius: 14px;
+        background: #fff;
       }
       .badge {
         display: inline-flex;
@@ -134,7 +134,7 @@ function offlineShellResponse() {
         padding: 6px 10px;
         border-radius: 999px;
         background: rgba(22, 135, 118, 0.10);
-        color: #168776;
+        color: #086f63;
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.02em;
@@ -202,14 +202,14 @@ function offlineShellResponse() {
         color: #526071;
       }
       .course .note {
-        color: #6b7280;
+        color: #5c6470;
       }
       .empty {
         border: 1px dashed rgba(148, 163, 184, 0.38);
         border-radius: 16px;
         background: rgba(248, 250, 252, 0.82);
         padding: 20px 16px;
-        color: #64748b;
+        color: #5c6470;
         text-align: center;
         line-height: 1.6;
       }
@@ -221,51 +221,58 @@ function offlineShellResponse() {
         margin-top: 16px;
       }
       a, button {
-        color: #168776;
+        color: #086f63;
         text-decoration: none;
-        font-weight: 700;
         font: inherit;
+        font-weight: 700;
       }
       button {
         border: 0;
         border-radius: 999px;
+        min-height: 44px;
         padding: 10px 14px;
-        background: #168776;
+        background: #086f63;
         color: #ffffff;
         cursor: pointer;
       }
       .secondary-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
         color: #516072;
         font-weight: 600;
       }
       html[data-theme="dark"],
       html[data-theme="dark"] body {
-        background: linear-gradient(180deg, #07110f 0%, #0b1715 48%, #101816 100%);
-        color: #e5f4f1;
+        background: #0e1012;
+        color: #eceef1;
       }
       html[data-theme="dark"] .card {
-        background: #14201d;
-        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+        background: #1a1d21;
+      }
+      html[data-theme="dark"] button {
+        color: #04302a;
+        background: #36d0b7;
       }
       html[data-theme="dark"] .day-group,
       html[data-theme="dark"] .empty {
         border-color: rgba(142, 166, 160, 0.24);
-        background: #101816;
+        background: #0e1012;
       }
       html[data-theme="dark"] .course {
         border-color: rgba(142, 166, 160, 0.20);
-        background: #1a2825;
+        background: #23272c;
         box-shadow: none;
       }
       html[data-theme="dark"] p,
       html[data-theme="dark"] .course .meta {
-        color: #b6c9c4;
+        color: #c2c9d2;
       }
       html[data-theme="dark"] .hint,
       html[data-theme="dark"] .course .note,
       html[data-theme="dark"] .empty,
       html[data-theme="dark"] .secondary-link {
-        color: #8ea6a0;
+        color: #a4adba;
       }
       html[data-theme="dark"] .badge,
       html[data-theme="dark"] .day-head {

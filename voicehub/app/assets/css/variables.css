@@ -40,6 +40,34 @@ html[data-theme='dark'] {
   --sj-scrim: rgb(0 0 0 / 50%);
 }
 
+/* 和主站在手机上保持同一片底色，顶栏、下方手势区以及覆盖层一起切换。 */
+html[data-cpu-mobile-palette] {
+  --sj-bg: var(--cpu-frame-light, #f2f3f5);
+  --sj-inset: #e8ebef;
+  --sj-text: #16191d;
+  --sj-sub: #4e5661;
+  --sj-muted: #5c6470;
+  --sj-line: #e4e6ea;
+  --sj-border: #d5d9df;
+  --sj-fill: rgb(27 36 46 / 6%);
+  --sj-hover: rgb(27 36 46 / 4%);
+}
+html[data-cpu-mobile-palette='ios'] {
+  --sj-card: #f2f2f7;
+}
+html[data-cpu-mobile-palette][data-theme='dark'] {
+  --sj-bg: var(--cpu-frame-dark, #0e1012);
+  --sj-inset: #131619;
+  --sj-card: #1a1d21;
+  --sj-text: #eceef1;
+  --sj-sub: #c2c9d2;
+  --sj-muted: #a4adba;
+  --sj-line: #2b3036;
+  --sj-border: #3a4048;
+  --sj-fill: rgb(236 238 241 / 8%);
+  --sj-hover: rgb(236 238 241 / 5%);
+}
+
 :root {
   --primary: var(--sj-accent);
   --primary-hover: var(--sj-strong);

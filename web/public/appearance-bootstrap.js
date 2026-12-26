@@ -22,8 +22,36 @@
       delete root.dataset.cpuTheme;
     }
   } catch {}
+  // 原生状态栏在 WebView 外面。首屏、旋转及跨窗口拖动时就让页面底色接上外壳。
+  // 鸿蒙从网页取色；安卓两个版本用各自的 CpuTheme，iOS 用 systemBackground。
+  const ua = navigator.userAgent;
+  const native = /CPUTimeNative\//i.test(ua);
+  const platform = !native || /CPUWebHarmonyApp/i.test(ua) ? "mobile"
+    : /CPUWebNextApp/i.test(ua) ? "next"
+    : /CPUWebScheduleApp|Android/i.test(ua) ? "android" : "ios";
+  const frame = {
+    ios: ["#ffffff", "#000000"],
+    android: ["#f7f8f6", "#111416"],
+    next: ["#f3f4f3", "#0e0f10"],
+  }[platform];
+  if (frame) {
+    root.style.setProperty?.("--cpu-frame-light", frame[0]);
+    root.style.setProperty?.("--cpu-frame-dark", frame[1]);
+  }
+  const compact = window.matchMedia?.("(max-width: 768px), (pointer: coarse) and (max-width: 1023px)");
+  const phone = native || /iPhone|iPod|Android.*Mobile|CPUWeb(?:Flutter|Harmony|IOS|Schedule)App/i.test(ua);
   const themeColor = document.querySelector("meta[name='theme-color']");
-  if (themeColor) themeColor.setAttribute("content", resolved === "dark" ? "#262624" : "#faf9f5");
+  const paintFrame = () => {
+    const mobile = phone || compact?.matches;
+    if (mobile) root.dataset.cpuMobilePalette = platform;
+    else delete root.dataset.cpuMobilePalette;
+    if (!themeColor) return;
+    const fallback = frame || (mobile ? ["#f2f3f5", "#0e1012"] : ["#faf9f5", "#262624"]);
+    const page = window.getComputedStyle?.(root).getPropertyValue("--cpu-bg").trim();
+    themeColor.setAttribute("content", page || fallback[Number(root.dataset.theme === "dark")]);
+  };
+  paintFrame();
+  compact?.addEventListener?.("change", paintFrame);
 
   // 安卓 App 里的窄屏手机（360dp，或系统“显示大小”调大后的 320dp）：同样的字号和间距比 iPhone 上显得大一圈，
   // 一屏放的内容也少。这里把页面按 393 宽的手机来排，再整体缩到窗口宽。比例只看设备的短边，横屏、分屏时

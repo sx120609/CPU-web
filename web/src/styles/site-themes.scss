@@ -23,7 +23,7 @@
   --cpu-primary-dark: #{$primary-dark};
   --cpu-primary-soft: #{$primary-soft};
   --cpu-on-primary: #ffffff;
-  --cpu-bg: #{$bg};
+  --cpu-bg: var(--cpu-frame-light, #{$bg});
   --cpu-surface-soft: #{$surface-soft};
   --cpu-surface-subtle: #{$surface-subtle};
   --cpu-border: #{$border};
@@ -60,7 +60,7 @@
   --cpu-primary-dark: #{$primary-dark};
   --cpu-primary-soft: #{color.change($primary, $alpha: 0.14)};
   --cpu-on-primary: #{$on-primary};
-  --cpu-bg: #{$bg};
+  --cpu-bg: var(--cpu-frame-dark, #{$bg});
   --cpu-surface-soft: #{$surface-soft};
   --cpu-surface-subtle: #{$surface-subtle};
   --cpu-border: #{$border};

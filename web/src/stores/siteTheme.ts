@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import { syncBrowserThemeColor } from "./appearance";
 
 /**
  * 站点主题：和浅色 / 深色（stores/appearance.ts）相互独立，每套主题同时提供浅色与深色配色。
@@ -52,7 +53,7 @@ let stylesRequested = false;
 export function preloadSiteThemeStyles() {
   if (stylesRequested || typeof document === "undefined") return;
   stylesRequested = true;
-  void import("@/styles/site-themes.scss").catch(() => {
+  void import("@/styles/site-themes.scss").then(syncBrowserThemeColor).catch(() => {
     stylesRequested = false;
   });
 }
@@ -62,6 +63,7 @@ function applySiteTheme(theme: SiteTheme) {
   const root = document.documentElement;
   if (theme === DEFAULT_SITE_THEME) delete root.dataset.cpuTheme;
   else root.dataset.cpuTheme = theme;
+  syncBrowserThemeColor();
 }
 
 export const useSiteThemeStore = defineStore("siteTheme", {

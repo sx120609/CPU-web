@@ -5,10 +5,15 @@ export type ResolvedAppearance = "light" | "dark";
 
 const STORAGE_KEY = "cpu-appearance-mode-v1";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
-const THEME_COLORS: Record<ResolvedAppearance, string> = {
-  light: "#faf9f5",
-  dark: "#262624",
-};
+
+/** 浏览器工具栏与安全区使用当前页面的实际底色，包含延迟加载的自选主题。 */
+export function syncBrowserThemeColor() {
+  if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return;
+  const meta = document.querySelector<HTMLMetaElement>("meta[name='theme-color']");
+  if (!meta) return;
+  const background = getComputedStyle(document.documentElement).getPropertyValue("--cpu-bg").trim();
+  if (background && meta.content !== background) meta.content = background;
+}
 
 let mediaQuery: MediaQueryList | null = null;
 let mediaListenerInstalled = false;
@@ -52,8 +57,7 @@ function applyAppearance(mode: AppearanceMode) {
   root.dataset.appearanceMode = mode;
   root.classList.toggle("dark", resolved === "dark");
   root.style.colorScheme = resolved;
-  const themeMeta = document.querySelector<HTMLMetaElement>("meta[name='theme-color']");
-  if (themeMeta) themeMeta.content = THEME_COLORS[resolved];
+  syncBrowserThemeColor();
 }
 
 export const useAppearanceStore = defineStore("appearance", {

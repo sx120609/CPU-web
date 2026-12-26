@@ -1920,7 +1920,7 @@ html[data-theme="dark"] .assistant-widget {
   min-height: 0;
 }
 
-/* 拾间 AI 与工作台整页铺满，顶栏、底栏和页面用同一套暖色；
+/* 拾间 AI 与工作台整页铺满，顶栏、底栏和页面共用当前底色；
    底部给标签栏留的位置仍由各端规则决定。 */
 .layout-root--sj {
   --sj-rail-width: 256px;
@@ -2397,6 +2397,7 @@ html[data-theme="dark"] .assistant-widget {
     padding: 0;
   }
 
+  .topbar { box-shadow: none; }
   .topbar-inner {
     height: 52px;
     padding: 0 4px 0 16px;

@@ -123,15 +123,17 @@ test("every non-classic site theme palette meets WCAG AA contrast in light and d
 
 test("site and workspace surfaces retain readable labels and supporting text in both appearances", () => {
   const css = readFileSync(path.join(webRoot, "src/styles/surfaces.css"), "utf8");
-  const themes = [...css.matchAll(/^(?:html\[data-theme="dark"\] )?\.sj-theme\s*\{([^}]+)\}/gmu)];
-  assert.equal(themes.length, 2);
-  for (const [rule, body] of themes) {
-    const colors = new Map([...body.matchAll(/--cpu-([\w-]+):\s*(#[\da-f]{6});/giu)].map(([, key, hex]) => [key, hex]));
+  const themes = [...css.matchAll(/([^{}]+)\{([^{}]*--cpu-text-muted:[^{}]+)\}/gu)];
+  // Desktop + mobile, each in light and dark. Mobile inherits the white card in light mode.
+  assert.equal(themes.length, 4);
+  for (const [, rule, body] of themes) {
+    const colors = new Map([...body.matchAll(/--cpu-([\w-]+):\s*(?:var\(--cpu-frame-\w+,\s*)?(#[\da-f]{6})\)?;/giu)].map(([, key, hex]) => [key, hex]));
+    if (rule.includes(":root:where(")) colors.set("card", "#ffffff");
     for (const ink of ["text", "text-secondary", "text-muted"]) {
       for (const surface of ["bg", "card", "surface-soft", "surface-subtle"]) {
         const fg = colors.get(ink);
         const bg = colors.get(surface);
-        assert.ok(fg && bg && contrast(fg, bg) >= 4.5, `${rule.split("{")[0]} ${ink} on ${surface} (${fg} on ${bg})`);
+        assert.ok(fg && bg && contrast(fg, bg) >= 4.5, `${rule.trim()} ${ink} on ${surface} (${fg} on ${bg})`);
       }
     }
   }

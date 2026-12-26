@@ -49,7 +49,7 @@ import "./styles/buttons.scss";
 
 const SCHEDULE_OFFLINE_WARMUP_MESSAGE = "cpu-schedule-offline-warmup";
 const SCHEDULE_OFFLINE_STATIC_URLS = [
-  "/manifest-v3.webmanifest?v=20260830",
+  "/manifest-v3.webmanifest?v=20261226",
   "/apple-touch-icon-v3.png?v=20260830",
   "/icon-192-v3.png?v=20260830",
   "/icon-512-v3.png?v=20260830",

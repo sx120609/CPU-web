@@ -103,7 +103,7 @@ export default defineNuxtConfig({
       // Served by the main site: lets the app's native timetable recover when
       // its shared web view was left on this page (no-op in browsers).
       script: [
-        { src: `${appBaseURL}appearance.js?v=20261226`, tagPosition: 'head' },
+        { src: `${appBaseURL}appearance.js?v=20261226-2`, tagPosition: 'head' },
         { src: '/native-shell-return.js', async: true }
       ]
     }

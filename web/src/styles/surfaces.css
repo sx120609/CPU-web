@@ -1,7 +1,6 @@
-/* 全站与拾间 AI 用同一套中性色。用户的主题色由 site-themes.scss 提供，工作台保留暖灰底。 */
+/* 桌面端的工作台保留拾间 AI 的暖灰。手机上统一继承根节点，包括弹层和原生壳的自定义配色。 */
 :root,
-.layout-root--sj,
-.sj-theme {
+:where(html:not([data-cpu-mobile-palette])) :is(.layout-root--sj, .sj-theme) {
   --cpu-bg: #faf9f5;
   --cpu-card: #ffffff;
   --cpu-surface: #ffffff;
@@ -26,8 +25,7 @@
   --sj-serif: "Tiempos Text", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 html[data-theme="dark"],
-html[data-theme="dark"] .layout-root--sj,
-html[data-theme="dark"] .sj-theme {
+html[data-theme="dark"]:where(:not([data-cpu-mobile-palette])) :is(.layout-root--sj, .sj-theme) {
   --cpu-bg: #262624;
   --cpu-card: #30302e;
   --cpu-surface: #30302e;
@@ -49,4 +47,47 @@ html[data-theme="dark"] .sj-theme {
   --sj-scrim: rgba(0, 0, 0, 0.5);
   --sj-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
   --sj-composer-shadow: none;
+}
+
+/* 手机浏览器沿用原来的冷灰底。WebView 上下沿接原生壳，故意保留低优先级，
+   让用户选择的主题和 NEXT 的纯黑模式可以继续覆盖。 */
+:root:where([data-cpu-mobile-palette]) {
+  --cpu-bg: var(--cpu-frame-light, #f2f3f5);
+  --cpu-surface-soft: #f5f6f8;
+  --cpu-surface-subtle: #eceef1;
+  --cpu-border: #d5d9df;
+  --cpu-border-soft: #e4e6ea;
+  --cpu-track: #e4e6ea;
+  --cpu-text: #16191d;
+  --cpu-text-secondary: #4e5661;
+  --cpu-text-muted: #5c6470;
+  --cpu-glass-bg: color-mix(in srgb, var(--cpu-bg) 90%, transparent);
+  --sj-inset: #e8ebef;
+  --sj-fill: rgb(27 36 46 / 6%);
+  --sj-fill-2: rgb(27 36 46 / 12%);
+  --sj-hover: rgb(27 36 46 / 4%);
+  --sj-scrim: rgb(10 15 20 / 32%);
+}
+:root:where([data-cpu-mobile-palette="ios"]:not([data-theme="dark"])) {
+  /* systemBackground 本身是白色，分组和搜索框使用系统浅灰。 */
+  --cpu-card: #f2f2f7;
+}
+html[data-theme="dark"]:where([data-cpu-mobile-palette]) {
+  --cpu-bg: var(--cpu-frame-dark, #0e1012);
+  --cpu-card: #1a1d21;
+  --cpu-surface: #1e2226;
+  --cpu-surface-soft: #23272c;
+  --cpu-surface-subtle: #2a2f35;
+  --cpu-border: #3a4048;
+  --cpu-border-soft: #2b3036;
+  --cpu-track: #23272c;
+  --cpu-text: #eceef1;
+  --cpu-text-secondary: #c2c9d2;
+  --cpu-text-muted: #a4adba;
+  --cpu-glass-bg: color-mix(in srgb, var(--cpu-bg) 90%, transparent);
+  --sj-inset: #131619;
+  --sj-fill: rgb(236 238 241 / 8%);
+  --sj-fill-2: rgb(236 238 241 / 14%);
+  --sj-hover: rgb(236 238 241 / 5%);
+  --sj-scrim: rgb(0 0 0 / 50%);
 }
