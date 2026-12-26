@@ -1,32 +1,46 @@
 <template>
-  <div class="pdf-tool-panel">
-    <div v-if="needsLogin" class="pdf-login-panel">
-      <el-icon><Lock /></el-icon>
-      <div>
-        <h3>登录后使用 PDF 工具</h3>
-        <p>管理员已将这个工具设为登录后可用。</p>
-      </div>
-      <el-button type="primary" @click="goLogin">去登录</el-button>
-      <PrivacyPolicyNotice compact />
-    </div>
-
-    <template v-else>
-      <section class="pdf-toolbar" aria-label="PDF 工具模式">
-        <button data-cpu-button="option"
+  <WorkspaceShell
+    title="PDF 工具"
+    back-to="/services/tools"
+    back-label="返回校园小工具"
+    :active="activeMode"
+  >
+    <template #sidebar="{ close }">
+      <nav aria-label="PDF 工具模式">
+        <button
           v-for="mode in modeOptions"
           :key="mode.key"
           type="button"
-          class="mode-button"
-          :class="{ active: activeMode === mode.key }"
-          @click="activeMode = mode.key"
+          class="ws-item"
+          :aria-current="activeMode === mode.key ? 'page' : undefined"
+          :disabled="busy || needsLogin"
+          @click="close(); selectMode(mode.key)"
         >
-          <el-icon><component :is="mode.icon" /></el-icon>
+          <el-icon aria-hidden="true"><component :is="mode.icon" /></el-icon>
           <span>{{ mode.label }}</span>
           <small>{{ mode.badge }}</small>
         </button>
-      </section>
+      </nav>
+    </template>
+    <template #footer><p class="ws-caption">文件只在当前设备处理</p></template>
+    <template v-if="canManage" #actions>
+      <button type="button" class="ws-icon" title="管理 PDF 工具" aria-label="管理 PDF 工具" @click="$emit('manage')">
+        <SjIcon name="gear" />
+      </button>
+    </template>
 
-      <section class="pdf-workbench">
+    <template #default="{ open, docked }">
+      <div v-if="needsLogin" class="pdf-login-panel">
+        <el-icon><Lock /></el-icon>
+        <div>
+          <h3>登录后使用 PDF 工具</h3>
+          <p>管理员已将这个工具设为登录后可用。</p>
+        </div>
+        <el-button type="primary" @click="goLogin">去登录</el-button>
+        <PrivacyPolicyNotice compact />
+      </div>
+
+      <section v-else class="pdf-workbench">
         <div class="upload-panel">
           <input
             ref="fileInput"
@@ -80,7 +94,10 @@
               <h3>{{ activeModeMeta.label }}</h3>
               <p>{{ activeModeMeta.summary }}</p>
             </div>
-            <span>{{ activeModeMeta.badge }}</span>
+            <span v-if="docked">{{ activeModeMeta.badge }}</span>
+            <button v-else type="button" class="mode-switch" aria-haspopup="dialog" :disabled="busy" @click="open">
+              切换模式<SjIcon name="chevdown" />
+            </button>
           </div>
 
           <div v-if="singlePdfMode" class="control-grid">
@@ -169,18 +186,20 @@
             <span>{{ busy ? progressText || '处理中' : activeModeMeta.action }}</span>
           </button>
 
-          <div class="result-strip" :class="{ active: resultText }">
+          <div role="status" class="result-strip" :class="{ active: resultText }">
             <el-icon><DocumentChecked /></el-icon>
             <span>{{ resultText || requirementText }}</span>
           </div>
         </div>
       </section>
     </template>
-  </div>
+  </WorkspaceShell>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue";
+import SjIcon from "@/views/search/SjIcon.vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Close,
@@ -215,7 +234,8 @@ interface LocalFile {
   pages?: number;
 }
 
-const props = defineProps<{ requireLogin?: boolean }>();
+const props = defineProps<{ requireLogin?: boolean; canManage?: boolean }>();
+defineEmits<{ manage: [] }>();
 const route = useRoute();
 const router = useRouter();
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -249,7 +269,7 @@ const modeOptions: Array<{
   action: string;
   icon: unknown;
 }> = [
-  { key: "merge", label: "合并", badge: "PDF x2", summary: "按左侧顺序合成一个 PDF。", action: "合并并下载", icon: Files },
+  { key: "merge", label: "合并", badge: "PDF x2", summary: "按文件列表的顺序合成一个 PDF。", action: "合并并下载", icon: Files },
   { key: "split", label: "拆分", badge: "页码", summary: "按页码导出一个 PDF 或逐页打包。", action: "拆分并下载", icon: Scissor },
   { key: "compress", label: "压缩", badge: "图片版", summary: "将每页重新渲染后生成更小的 PDF。", action: "压缩并下载", icon: CopyDocument },
   { key: "images_to_pdf", label: "图片转 PDF", badge: "IMG", summary: "把图片按顺序生成 PDF。", action: "生成 PDF", icon: Picture },
@@ -278,6 +298,11 @@ const requirementText = computed(() => {
   if (activeMode.value === "images_to_pdf") return "至少添加 1 张图片。";
   return "选择一个 PDF 后即可处理。";
 });
+
+function selectMode(mode: PdfMode) {
+  if (activeMode.value !== mode) resultText.value = "";
+  activeMode.value = mode;
+}
 
 function goLogin() {
   router.push({ name: "login", query: { redirect: route.fullPath } });
@@ -661,10 +686,7 @@ function formatBytes(bytes: number) {
 </script>
 
 <style scoped>
-.pdf-tool-panel {
-  display: grid;
-  gap: 14px;
-}
+.ws-item small { color: var(--cpu-text-muted); font-weight: 400; font-size: 12px; }
 
 .pdf-login-panel {
   display: grid;
@@ -700,63 +722,6 @@ function formatBytes(bytes: number) {
   font-size: var(--cpu-fs-s);
 }
 
-.pdf-toolbar {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
-  gap: 8px;
-}
-
-.mode-button {
-  min-height: 76px;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  gap: 4px 8px;
-  align-items: center;
-  border: 1px solid var(--cpu-border-soft);
-  border-radius: var(--cpu-radius-m);
-  background: var(--cpu-card);
-  color: var(--cpu-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  padding: 11px 12px;
-  transition: border-color 0.16s, box-shadow 0.16s, transform 0.16s;
-}
-
-.mode-button:hover,
-.mode-button.active {
-  border-color: var(--cpu-primary);
-}
-
-.mode-button.active {
-  background: var(--cpu-primary-soft);
-}
-
-.mode-button .el-icon {
-  grid-row: 1 / span 2;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--cpu-radius-m);
-  display: grid;
-  place-items: center;
-  background: var(--cpu-surface-soft);
-  color: var(--cpu-primary);
-  font-size: var(--cpu-fs-l);
-}
-
-.mode-button span {
-  color: var(--cpu-text);
-  font-size: var(--cpu-fs-s);
-  font-weight: 700;
-  min-width: 0;
-}
-
-.mode-button small {
-  color: var(--cpu-text-muted);
-  font-size: var(--cpu-fs-xs);
-}
-
 .pdf-workbench {
   display: grid;
   grid-template-columns: minmax(280px, 0.95fr) minmax(320px, 1.05fr);
@@ -766,8 +731,9 @@ function formatBytes(bytes: number) {
 
 .upload-panel,
 .settings-panel {
+  min-width: 0;
   border: 1px solid var(--cpu-border-soft);
-  border-radius: var(--cpu-radius-m);
+  border-radius: 16px;
   background: var(--cpu-card);
   padding: 14px;
 }
@@ -930,6 +896,21 @@ function formatBytes(bytes: number) {
   line-height: 1.6;
 }
 
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 44px;
+  border-radius: 10px;
+  border: none;
+  padding: 0 10px;
+  color: var(--cpu-primary);
+  background: var(--sj-fill);
+  cursor: pointer;
+  font: inherit;
+}
+
 .panel-heading > span {
   flex: 0 0 auto;
   border-radius: var(--cpu-radius-pill);
@@ -1015,19 +996,12 @@ function formatBytes(bytes: number) {
 
 @media (max-width: 900px) {
   .pdf-workbench {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 640px) {
-  .pdf-toolbar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .mode-button {
-    min-height: 72px;
-    padding: 10px;
-  }
+  .file-actions button { min-width: 44px; min-height: 44px; }
 
   .file-row {
     grid-template-columns: 40px minmax(0, 1fr);

@@ -1,5 +1,11 @@
 <template>
-  <div v-if="tool" class="pk-page tool-detail">
+  <PdfToolPanel
+    v-if="tool?.componentKey === 'pdf_tools'"
+    :require-login="requireLogin"
+    :can-manage="canManage"
+    @manage="openToolManage('pdf_tools')"
+  />
+  <div v-else-if="tool" class="pk-page tool-detail">
     <header class="pk-head">
       <router-link class="pk-back" to="/services/tools"><el-icon aria-hidden="true"><ArrowLeft /></el-icon>校园小工具</router-link>
       <div class="pk-title">
@@ -15,7 +21,6 @@
     </header>
 
     <ToolFeedbackPanel v-if="tool.componentKey === 'feedback'" />
-    <PdfToolPanel v-else-if="tool.componentKey === 'pdf_tools'" :require-login="requireLogin" />
     <SchoolCalendarPanel v-else-if="tool.componentKey === 'school_calendar'" />
     <VenueReservationPanel v-else-if="tool.componentKey === 'venue_reservation'" />
     <CompoundLookupPanel v-else-if="tool.componentKey === 'compound_lookup'" />

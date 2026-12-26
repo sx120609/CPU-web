@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="busy.visible"
     width="380px"
-    class="fs-busy-dialog"
+    class="fs-busy-dialog sj-theme"
     modal-class="cpu-overlay-above-native-bar"
     append-to-body
     align-center

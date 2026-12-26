@@ -1,66 +1,47 @@
 <template>
-  <div class="admin-page">
+  <div class="admin-page" :class="{ 'is-dark': dark }">
     <ClientOnly>
       <div class="admin-layout" @touchend="handleTouchEnd" @touchstart="handleTouchStart">
-        <!-- 左侧导航栏 -->
-        <AdminSidebar
-          :is-open="sidebarOpen"
-          :active-tab="activeTab"
-          :current-user="currentUser"
-          :permissions="permissions"
-          :site-title="siteTitle"
-          @navigate="handleNavigate"
-          @close="closeSidebar"
-          @logout="handleLogout"
-        />
-
-        <!-- 移动端侧边栏遮罩 -->
-        <div
-          v-if="sidebarOpen"
-          class="fixed inset-0 bg-[rgba(31,42,31,0.26)] backdrop-blur-sm z-40 lg:hidden transition-opacity duration-300"
-          @click="closeSidebar"
-        />
-
-        <!-- 主内容区域 -->
-        <main
-          class="admin-main flex-1 flex flex-col min-h-0 overflow-hidden lg:ml-64 relative bg-[#f6f8f2] text-[#1f2a1f]"
+        <component
+          :is="docked ? 'div' : 'dialog'"
+          ref="panel"
+          class="admin-panel"
+          aria-label="药苑之声管理导航"
+          @click.self="closeSidebar"
+          @close="sidebarOpen = false"
         >
-          <header
-            class="admin-header shrink-0 flex items-center justify-between px-4 md:px-8 border-b border-[#d5dfcd] bg-[#fbfdf8]/90 backdrop-blur-xl z-30"
-          >
-            <div class="flex items-center gap-3">
-              <button
-                class="lg:hidden p-2 text-[#526452] hover:bg-[#e8efe1] rounded-lg transition-colors"
-                @click="toggleSidebar"
-              >
-                <Menu :size="20" />
+          <AdminSidebar
+            :is-open="sidebarOpen"
+            :active-tab="activeTab"
+            :current-user="currentUser"
+            :permissions="permissions"
+            :site-title="siteTitle"
+            @navigate="handleNavigate"
+            @close="closeSidebar"
+            @logout="handleLogout"
+          />
+        </component>
+
+        <main class="admin-main">
+          <header class="admin-header">
+            <template v-if="!docked">
+              <NuxtLink class="header-icon" to="/" aria-label="返回药苑之声"><ChevronLeft :size="18" /></NuxtLink>
+              <button class="header-icon" type="button" aria-label="打开管理侧栏" :aria-expanded="sidebarOpen" aria-haspopup="dialog" @click="openSidebar">
+                <Menu :size="18" />
               </button>
-              <h1 class="text-xl font-bold tracking-tight">{{ getPageTitle() }}</h1>
-            </div>
-            <div class="flex items-center gap-4">
-              <!-- 这里可以添加顶部操作按钮 -->
-            </div>
+            </template>
+            <h1>{{ getPageTitle() }}</h1>
           </header>
 
-          <div
-            ref="contentScroller"
-            class="admin-content-scroll flex-1 min-h-0 custom-scrollbar p-4 md:p-8 overflow-y-auto"
-            @scroll="handleContentScroll"
-          >
-            <!-- 移动端返回顶部按钮 -->
-            <button
-              v-if="showBackToTop"
-              aria-label="返回顶部"
-              class="admin-back-to-top fixed bottom-8 right-8 p-3 bg-[#2f7d4f] text-white rounded-full shadow-lg hover:bg-[#246a41] transition-all z-50"
-              @click="scrollToTop"
-            >
-              <ChevronUp :size="24" />
+          <div ref="contentScroller" class="admin-content-scroll" @scroll="handleContentScroll">
+            <button v-if="showBackToTop" type="button" aria-label="返回顶部" class="admin-back-to-top" @click="scrollToTop">
+              <ChevronUp :size="20" />
             </button>
 
             <!-- 数据概览 -->
             <div
               v-if="activeTab === 'overview' && permissions.canAccessPage('overview')"
-              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+              class="admin-body"
             >
               <LazyAdminOverviewDashboard @navigate="handleNavigate" />
             </div>
@@ -68,7 +49,7 @@
             <!-- 歌曲管理 -->
             <div
               v-if="activeTab === 'songs' && permissions.canAccessPage('songs')"
-              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+              class="admin-body"
             >
               <LazyAdminSongManagement />
             </div>
@@ -76,7 +57,7 @@
             <!-- 排期管理 -->
             <div
               v-if="activeTab === 'schedule' && permissions.canAccessPage('schedule')"
-              class="animate-in fade-in slide-in-from-bottom-4 duration-500 h-full"
+              class="admin-body admin-body--schedule"
             >
               <AdminScheduleManager />
             </div>
@@ -84,7 +65,7 @@
             <!-- 数据分析 -->
             <div
               v-if="activeTab === 'data-analysis' && permissions.canAccessPage('data-analysis')"
-              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+              class="admin-body"
             >
               <LazyAdminDataAnalysisPanel />
             </div>
@@ -92,7 +73,7 @@
             <!-- 消息管理 -->
             <div
               v-if="activeTab === 'notifications' && permissions.canAccessPage('notifications')"
-              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+              class="admin-body"
             >
               <LazyAdminNotificationSender />
             </div>
@@ -100,7 +81,7 @@
             <!-- 站点配置 -->
             <div
               v-if="activeTab === 'site-config' && permissions.canAccessPage('site-config')"
-              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+              class="admin-body"
             >
               <LazyAdminSiteConfigManager />
             </div>
@@ -108,7 +89,7 @@
             <!-- QQ 音乐配置 -->
             <div
               v-if="activeTab === 'qq-music' && permissions.canAccessPage('qq-music')"
-              class="animate-in fade-in slide-in-from-bottom-4 duration-500"
+              class="admin-body"
             >
               <LazyAdminQQMusicManager />
             </div>
@@ -122,7 +103,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
-import { Menu, ChevronUp } from 'lucide-vue-next'
+import { Menu, ChevronUp, ChevronLeft } from 'lucide-vue-next'
 import { useAuth } from '~/composables/useAuth'
 import { navigateToCpuWeb } from '~/utils/cpuWebNavigation'
 import { usePermissions } from '~/composables/usePermissions'
@@ -130,8 +111,6 @@ import { useSiteConfig } from '~/composables/useSiteConfig'
 
 // 使用站点配置
 const { siteTitle, initSiteConfig } = useSiteConfig()
-
-// 导入组件
 
 // 页面元数据
 definePageMeta({
@@ -146,7 +125,19 @@ useHead({
 // 响应式数据
 const activeTab = ref('overview')
 const currentUser = ref(null)
+const panel = ref(null)
+const docked = ref(false)
 const sidebarOpen = ref(false)
+const dark = ref(false)
+let wideScreen
+let darkScheme
+
+// 控制台和主站在同一个域名下，沿用用户选择的外观，公开点歌页保持原样。
+function syncAppearance() {
+  let mode
+  try { mode = localStorage.getItem('cpu-appearance-mode-v1') } catch {}
+  dark.value = mode === 'dark' || (mode !== 'light' && darkScheme.matches)
+}
 const showBackToTop = ref(false)
 const contentScroller = ref(null)
 const beforeNavigateHooks = ref([])
@@ -171,6 +162,7 @@ const permissions = usePermissions()
 const getPageTitle = () => {
   const titles = {
     overview: '数据概览',
+    'data-analysis': '数据分析',
     songs: '歌曲管理',
     schedule: '排期管理',
     notifications: '主站通知',
@@ -216,6 +208,8 @@ const handleLogout = async () => {
 
 // 导航方法
 const handleNavigate = async (tab) => {
+  // 先关闭模态侧栏，让未保存确认框能接收焦点。
+  closeSidebar()
   if (tab === 'module-permissions') {
     navigateToCpuWeb('module-permissions')
     return
@@ -232,31 +226,28 @@ const handleNavigate = async (tab) => {
   showBackToTop.value = false
   await nextTick()
   contentScroller.value?.scrollTo({ top: 0 })
-  // 移动端点击导航后关闭侧边栏
-  if (window.innerWidth <= 768) {
-    closeSidebar()
-  }
 }
 
-// 侧边栏控制方法
-const toggleSidebar = () => {
-  sidebarOpen.value = !sidebarOpen.value
+function openSidebar() {
+  if (docked.value || !panel.value || panel.value.open) return
+  panel.value.showModal()
+  sidebarOpen.value = true
+  panel.value.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
 }
 
-const closeSidebar = () => {
+function closeSidebar() {
+  if (panel.value?.open) panel.value.close()
   sidebarOpen.value = false
 }
 
-// 监听窗口大小变化，大屏幕时自动关闭移动端侧边栏
-const handleResize = () => {
-  if (window.innerWidth > 768) {
-    sidebarOpen.value = false
-  }
+function syncLayout() {
+  closeSidebar()
+  docked.value = wideScreen.matches
 }
 
 // 返回顶部功能
 const scrollToTop = () => {
-  contentScroller.value?.scrollTo({ top: 0, behavior: 'smooth' })
+  contentScroller.value?.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
 
 // 监听滚动事件
@@ -287,28 +278,28 @@ const handleSwipe = () => {
   const minSwipeDistance = 50
 
   // 只在移动端处理滑动手势
-  if (window.innerWidth > 768) return
+  if (docked.value) return
 
   // 水平滑动距离大于垂直滑动距离，且超过最小滑动距离
   if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > minSwipeDistance) {
     if (deltaX > 0 && touchStartX < 50) {
       // 从左边缘向右滑动，打开侧边栏
-      sidebarOpen.value = true
+      openSidebar()
     } else if (deltaX < 0 && sidebarOpen.value) {
       // 向左滑动，关闭侧边栏
-      sidebarOpen.value = false
+      closeSidebar()
     }
   }
 }
 
-const handleDocumentDoubleClick = () => {
-  if (window.innerWidth <= 768 && sidebarOpen.value) {
-    closeSidebar()
-  }
-}
-
-// 生命周期
 onMounted(async () => {
+  wideScreen = window.matchMedia('(min-width: 1024px)')
+  darkScheme = window.matchMedia('(prefers-color-scheme: dark)')
+  syncLayout()
+  syncAppearance()
+  wideScreen.addEventListener('change', syncLayout)
+  darkScheme.addEventListener('change', syncAppearance)
+  window.addEventListener('storage', syncAppearance)
   // 初始化站点配置
   await initSiteConfig()
 
@@ -340,58 +331,117 @@ onMounted(async () => {
   if (typeof document !== 'undefined') {
     document.title = dynamicTitle.value
   }
-
-  // 添加窗口大小监听器
-  window.addEventListener('resize', handleResize)
-
-  // 添加双击关闭侧边栏事件
-  document.addEventListener('dblclick', handleDocumentDoubleClick)
 })
 
-// 组件卸载时清理事件监听器
 onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-  document.removeEventListener('dblclick', handleDocumentDoubleClick)
+  wideScreen?.removeEventListener('change', syncLayout)
+  darkScheme?.removeEventListener('change', syncAppearance)
+  window.removeEventListener('storage', syncAppearance)
 })
 </script>
 
 <style scoped>
+/* VoiceHub 独立打包。与主站拾间 AI 的中性色、断点和导航尺寸一致。 */
 .admin-page {
-  width: 100%;
+  --sj-bg: #faf9f5;
+  --sj-card: #fff;
+  --sj-inset: #f3f1eb;
+  --sj-text: #1f1e1d;
+  --sj-sub: #4a4844;
+  --sj-muted: #73716a;
+  --sj-line: rgb(31 30 29 / 10%);
+  --sj-fill: rgb(61 57 41 / 7%);
+  --sj-hover: rgb(61 57 41 / 5%);
+  --sj-accent: #08776b;
+  --sj-scrim: rgb(31 30 29 / 30%);
   height: 100vh;
   height: 100dvh;
-  min-height: 0;
   overflow: hidden;
+  background: var(--sj-bg);
+  color: var(--sj-text);
 }
-
+.admin-page.is-dark {
+  --sj-bg: #262624;
+  --sj-card: #30302e;
+  --sj-inset: #1f1e1d;
+  --sj-text: #faf9f5;
+  --sj-sub: #d1cfc5;
+  --sj-muted: #a6a39a;
+  --sj-line: rgb(250 249 245 / 10%);
+  --sj-fill: rgb(250 249 245 / 8%);
+  --sj-hover: rgb(250 249 245 / 5%);
+  --sj-accent: #38d3be;
+  --sj-scrim: rgb(0 0 0 / 50%);
+  color-scheme: dark;
+}
 .admin-layout {
   display: flex;
   width: 100%;
   height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  background: #f6f8f2;
-  color: #1f2a1f;
-  position: relative;
+  box-sizing: border-box;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
-
-.admin-main {
+.admin-panel { flex: none; width: 256px; min-height: 0; }
+dialog.admin-panel {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
   height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
 }
-
+dialog.admin-panel::backdrop { background: var(--sj-scrim); }
+.admin-main { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
 .admin-header {
-  min-height: 4rem;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: calc(52px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 24px 0;
 }
-
+.admin-header h1 { margin: 0 4px; font-size: 16px; line-height: 1.4; font-weight: 600; }
+.header-icon, .admin-back-to-top {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: var(--sj-sub);
+  background: transparent;
+  text-decoration: none;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.admin-layout :deep(:is(a, button):focus-visible) { outline: 2px solid var(--sj-accent); outline-offset: -2px; }
 .admin-content-scroll {
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
 }
-
-/*
- * 管理中心只允许内容区滚动。若 Nuxt 外层保留 100vh 页面滚动，
- * 移动端地址栏收放时会多出一小段外层滚动，并让内部内容的底部不可达。
- */
+.admin-body {
+  box-sizing: border-box;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 16px 24px calc(40px + env(safe-area-inset-bottom, 0px));
+}
+.admin-back-to-top {
+  position: fixed;
+  z-index: 20;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 50%;
+  background: var(--sj-card);
+  color: var(--sj-accent);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 12%), inset 0 0 0 1px var(--sj-line);
+}
 :global(html.voicehub-admin-viewport),
 :global(body.voicehub-admin-viewport),
 :global(body.voicehub-admin-viewport #__nuxt),
@@ -404,73 +454,33 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1023px) {
-  .admin-header {
-    min-height: calc(4rem + env(safe-area-inset-top, 0px));
-    padding-top: env(safe-area-inset-top, 0px);
-  }
+  .admin-header { padding-inline: 6px 10px; min-height: calc(48px + env(safe-area-inset-top, 0px)); }
+  .admin-content-scroll { scrollbar-gutter: auto; }
+  .admin-body { padding: 10px 16px calc(32px + env(safe-area-inset-bottom, 0px)); }
+  .admin-body--schedule { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .admin-body :deep(input:not([type="checkbox"], [type="radio"], [type="range"])),
+  .admin-body :deep(textarea),
+  .admin-body :deep(select) { font-size: 16px; }
+  .admin-body :deep(button:not([role="switch"])) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-page :deep(:is(.animate-ping, .animate-pulse)) { animation: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open].admin-panel :deep(.admin-sidebar) { animation: enter-panel 220ms cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes enter-panel { from { opacity: 0; transform: translateX(-16px); } }
 
-  .admin-content-scroll {
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  .admin-back-to-top {
-    right: max(1rem, env(safe-area-inset-right, 0px));
-    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  }
-}
-
-/* 自定义滚动条样式 */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: #edf3e7;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #c3d0ba;
-  border-radius: 10px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #b2c2a8;
-}
-
-/* 后台统一浅色校园风（覆盖子组件中的深色 Tailwind 类） */
-.admin-layout :deep([class*='bg-zinc-950']) {
-  background-color: #f3f8ef !important;
-}
-
-.admin-layout :deep([class*='bg-zinc-900']) {
-  background-color: #ffffff !important;
-}
-
-.admin-layout :deep([class*='bg-zinc-800']) {
-  background-color: #eaf1e4 !important;
-}
-
-.admin-layout :deep([class*='border-zinc-900']),
-.admin-layout :deep([class*='border-zinc-800']),
-.admin-layout :deep([class*='border-zinc-700']) {
-  border-color: #cfdbc7 !important;
-}
-
-.admin-layout :deep(.text-zinc-100),
-.admin-layout :deep(.text-zinc-200) {
-  color: #1f2a1f !important;
-}
-
-.admin-layout :deep(.text-zinc-300),
-.admin-layout :deep(.text-zinc-400) {
-  color: #475947 !important;
-}
-
-.admin-layout :deep(.text-zinc-500),
-.admin-layout :deep(.text-zinc-600) {
-  color: #6b7b6b !important;
-}
-
-.admin-layout :deep(.shadow-black\/20),
-.admin-layout :deep(.shadow-black\/40),
-.admin-layout :deep(.shadow-2xl) {
-  box-shadow: 0 18px 30px rgba(43, 61, 43, 0.12) !important;
-}
+/* 管理面板沿用 Tailwind 的中性色工具类，覆盖公开页的固定浅色主题。 */
+.admin-page .admin-body :deep(:is(.bg-zinc-950, [class*='bg-zinc-950/'], [class~='bg-[#f8fbf5]'])) { background-color: var(--sj-inset) !important; }
+.admin-page .admin-body :deep(:is(.bg-zinc-900, [class*='bg-zinc-900/'], .bg-white)) { background-color: var(--sj-card) !important; }
+.admin-page .admin-body :deep(:is(.bg-zinc-800, [class*='bg-zinc-800/'])) { background-color: var(--sj-fill) !important; }
+.admin-page .admin-body :deep(:is([class*='border-zinc-'], [class~='border-[#d5dfcd]'], [class~='border-[#cfdbc7]'])) { border-color: var(--sj-line) !important; }
+.admin-page .admin-body :deep(:is(.text-zinc-100, .text-zinc-200, .text-zinc-800, [class~='text-[#1f2a1f]'])) { color: var(--sj-text) !important; }
+.admin-page .admin-body :deep(:is(.text-zinc-300, .text-zinc-400, .text-zinc-700, [class~='text-[#526452]'])) { color: var(--sj-sub) !important; }
+.admin-page .admin-body :deep(:is(.text-zinc-500, .text-zinc-600, [class~='text-[#6c7c6c]'])) { color: var(--sj-muted) !important; }
+.admin-page .admin-body :deep(:is([class~='text-[#2f7d4f]'], [class*='text-blue-'])) { color: var(--sj-accent) !important; }
+.admin-page .admin-body :deep(:is(.bg-blue-600, .bg-blue-700, [class~='bg-[#2f7d4f]'])) { background-color: #08776b !important; color: #fff !important; }
+.admin-page .admin-body :deep(:is(.bg-blue-600, .bg-blue-700):hover) { background-color: #086259 !important; }
+.admin-page .admin-body :deep(:is(.shadow-lg, .shadow-xl, .shadow-2xl)) { box-shadow: none !important; }
 </style>

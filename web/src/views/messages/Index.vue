@@ -1,85 +1,45 @@
 <template>
-  <div class="msg-page" :class="{ 'is-private': tab === 'private' }" v-loading="loading && tab !== 'private'">
-    <div class="page-head">
-      <div class="page-head-main">
-        <h2 class="page-title">消息中心</h2>
-        <span v-if="tab !== 'settings' && tab !== 'private'" class="page-sub">{{ unreadCount ? `${unreadCount} 条未读` : "当前全部已读" }}</span>
-        <span v-else-if="tab === 'settings'" class="page-sub settings-page-sub">管理通知渠道与订阅偏好</span>
-        <span v-else class="page-sub private-page-sub">查看会话与站内私信</span>
-      </div>
-      <div v-if="tab !== 'settings' && tab !== 'private' && unreadCount" class="page-head-actions">
+  <div class="msg-page">
+    <DirectMessages v-if="tab === 'private' && !auth.forumHidden" @notices-read="onDirectNoticesRead">
+      <template #modes="{ close }">
+        <MessageModes :tab="tab" :unread="unreadCount" @select="close(); selectMessageMode($event)" />
+      </template>
+    </DirectMessages>
+    <WorkspaceShell
+      v-show="tab !== 'private'"
+      class="message-workspace"
+      title="消息中心"
+      back-to="/home"
+      back-label="返回首页"
+      :items="noticeSections"
+      :active="tab"
+      :heading="tab === 'settings' ? '通知设置' : undefined"
+      @select="tab = $event"
+    >
+      <template v-if="!compact" #tools="{ close }">
+        <MessageModes :tab="tab" :unread="unreadCount" @select="close(); selectMessageMode($event)" />
+      </template>
+      <template #footer>
+        <router-link to="/messages/tool-reminders" class="ws-item"><el-icon aria-hidden="true"><Bell /></el-icon>小工具提醒规则</router-link>
+      </template>
+      <template v-if="tab !== 'settings' && unreadCount" #actions>
         <el-button text :loading="markingAll" :disabled="markingAll" @click="readAll">全部标为已读</el-button>
+      </template>
+
+      <MessageModes v-if="compact" class="message-modes" :tab="tab" :unread="unreadCount" @select="selectMessageMode" />
+      <div v-if="pageError" class="cpu-card page-error">
+        <el-empty :description="pageError">
+          <el-button type="primary" @click="loadPage">重试</el-button>
+        </el-empty>
       </div>
-      <nav class="mobile-message-modes" aria-label="消息中心主要功能">
-        <button v-if="!auth.forumHidden" data-cpu-button="option"
-          type="button"
-          :class="{ active: tab === 'private' }"
-          :aria-current="tab === 'private' ? 'page' : undefined"
-          @click="selectMobileMessageMode('private')"
-        >
-          <span class="mode-icon"><el-icon><ChatDotRound /></el-icon></span>
-          <span class="mode-copy"><b>私聊</b><small>会话消息</small></span>
-          <span v-if="msg.directUnreadCount" class="mode-count">{{ Math.min(msg.directUnreadCount, 99) }}</span>
-        </button>
-        <button data-cpu-button="option" type="button" :class="{ active: tab !== 'settings' && tab !== 'private' }" :aria-current="tab !== 'settings' && tab !== 'private' ? 'page' : undefined" @click="selectMobileMessageMode('all')">
-          <span class="mode-icon"><el-icon><Bell /></el-icon></span>
-          <span class="mode-copy"><b>通知</b><small>{{ unreadCount ? `${unreadCount} 条未读` : "全部已读" }}</small></span>
-          <span v-if="unreadCount" class="mode-count">{{ Math.min(unreadCount, 99) }}</span>
-        </button>
-        <button data-cpu-button="option" type="button" :class="{ active: tab === 'settings' }" :aria-current="tab === 'settings' ? 'page' : undefined" @click="selectMobileMessageMode('settings')">
-          <span class="mode-icon"><el-icon><Setting /></el-icon></span>
-          <span class="mode-copy"><b>设置</b><small>通知渠道</small></span>
-        </button>
-      </nav>
-    </div>
-    <nav v-if="tab !== 'private' && tab !== 'settings'" class="mobile-notice-filters" aria-label="通知分类">
-      <button data-cpu-button="option"
-        v-for="item in visibleNoticeTabs"
-        :key="item.name"
-        type="button"
-        :class="{ active: tab === item.name }"
-        :aria-current="tab === item.name ? 'page' : undefined"
-        @click="tab = item.name"
-      >
-        <span>{{ item.label }}</span>
-        <small v-if="unreadForTab(item.name)">{{ Math.min(unreadForTab(item.name), 99) }}</small>
-      </button>
-    </nav>
-    <div v-if="pageError && tab !== 'private'" class="cpu-card page-error">
-      <el-empty :description="pageError">
-        <el-button type="primary" @click="loadPage">重试</el-button>
-      </el-empty>
-    </div>
-    <el-tabs v-else v-model="tab" class="cpu-card messages-tabs" :class="{ 'is-private': tab === 'private' }">
-      <el-tab-pane v-if="!auth.forumHidden" name="private" lazy>
-        <template #label>
-          <span class="private-tab-label">
-            私聊
-            <span v-if="msg.directUnreadCount" class="private-tab-count">{{ Math.min(msg.directUnreadCount, 99) }}</span>
-          </span>
-        </template>
-        <DirectMessages @notices-read="onDirectNoticesRead" />
-      </el-tab-pane>
-      <el-tab-pane label="全部" name="all">
-        <MessageList :list="filteredMessages('')" @read="onRead" @open="openNotification" />
-      </el-tab-pane>
-      <el-tab-pane v-if="!auth.forumHidden" label="回复 / 提及" name="reply">
-        <MessageList :list="filteredMessages('reply')" @read="onRead" @open="openNotification" />
-      </el-tab-pane>
-      <el-tab-pane v-if="!auth.forumHidden" label="点赞" name="like">
-        <MessageList :list="filteredMessages('like')" @read="onRead" @open="openNotification" />
-      </el-tab-pane>
-      <el-tab-pane v-if="!auth.forumHidden" label="系统 / 站务" name="system">
-        <MessageList :list="filteredMessages('system')" @read="onRead" @open="openNotification" />
-      </el-tab-pane>
-      <el-tab-pane label="小工具" name="service-tool">
-        <MessageList :list="filteredMessages('service-tool')" @read="onRead" @open="openNotification" />
-      </el-tab-pane>
-      <el-tab-pane label="失物招领" name="lost-found">
-        <MessageList :list="filteredMessages('lost-found')" @read="onRead" @open="openNotification" />
-      </el-tab-pane>
-      <el-tab-pane label="设置" name="settings">
-        <div v-if="settings" class="settings">
+      <div v-else class="message-panel" v-loading="loading">
+        <MessageList
+          v-if="tab !== 'settings' && tab !== 'private'"
+          :list="filteredMessages(tab === 'all' ? '' : tab)"
+          @read="onRead"
+          @open="openNotification"
+        />
+        <div v-if="settings" v-show="tab === 'settings'" class="settings">
           <h4>通知渠道</h4>
           <div class="notify-channel-card wechat-channel-card" v-loading="wechatLoading">
             <div class="notify-channel-head">
@@ -217,11 +177,11 @@
           </button>
           <el-button type="primary" :loading="saving" :disabled="saving" class="save-btn" @click="saveSettings">保存设置</el-button>
         </div>
-        <el-empty v-else description="设置暂不可用" />
-      </el-tab-pane>
-    </el-tabs>
+        <el-empty v-else-if="tab === 'settings' && !loading" description="设置暂不可用" />
+      </div>
+    </WorkspaceShell>
 
-    <el-dialog v-model="detailOpen" title="通知详情" width="620px" append-to-body class="notice-dialog">
+    <el-dialog v-model="detailOpen" title="通知详情" width="min(620px, 94vw)" append-to-body class="notice-dialog sj-theme">
       <div v-if="activeNotice" class="notice-detail">
         <div class="notice-head">
           <h3 class="notice-title">{{ activeNotice.title }}</h3>
@@ -284,7 +244,10 @@ import { navigateNoticeTarget } from "@/utils/noticeNavigation";
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { ArrowRight, Bell, ChatDotRound, Setting } from "@element-plus/icons-vue";
+import { ArrowRight, Bell } from "@element-plus/icons-vue";
+import { useWorkspaceCompact } from "@/utils/workspaceLayout";
+import MessageModes from "./MessageModes.vue";
+import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue";
 import MessageList from "@/components/messages/MessageList.vue";
 import DirectMessages from "@/components/messages/DirectMessages.vue";
 import { messageApi } from "@/api/message";
@@ -301,20 +264,22 @@ const route = useRoute();
 const router = useRouter();
 const msg = useMessageStore();
 const auth = useAuthStore();
+const compact = useWorkspaceCompact();
 
 const messageTabs = new Set(["all", "private", "reply", "like", "system", "service-tool", "lost-found", "settings"]);
 type NoticeTab = "all" | "reply" | "like" | "system" | "service-tool" | "lost-found";
-const mobileNoticeTabs: Array<{ name: NoticeTab; label: string }> = [
-  { name: "all", label: "全部" },
-  { name: "reply", label: "回复" },
-  { name: "like", label: "点赞" },
-  { name: "system", label: "系统" },
-  { name: "service-tool", label: "小工具" },
-  { name: "lost-found", label: "失物招领" },
+const noticeTabs: Array<{ key: NoticeTab; label: string; icon: string }> = [
+  { key: "all", label: "全部通知", icon: "bell" },
+  { key: "reply", label: "回复与提及", icon: "forum" },
+  { key: "like", label: "点赞", icon: "like" },
+  { key: "system", label: "系统与站务", icon: "announcement" },
+  { key: "service-tool", label: "小工具", icon: "tools" },
+  { key: "lost-found", label: "失物招领", icon: "box" },
 ];
 const tab = ref(normalizeMessageTab(route.query.tab));
-const visibleNoticeTabs = computed(() => mobileNoticeTabs.filter((item) =>
-  !auth.forumHidden || !["reply", "like", "system"].includes(item.name)));
+const noticeSections = computed(() => noticeTabs
+  .filter((item) => !auth.forumHidden || !["reply", "like", "system"].includes(item.key))
+  .map((item) => ({ ...item, badge: unreadForTab(item.key) })));
 const list = ref<any[]>([]);
 const settings = ref<any>(null);
 const wechatProfile = ref<WechatProfile | null>(null);
@@ -405,14 +370,12 @@ watch(tab, (value) => {
   router.replace({ query: nextQuery }).catch(() => null);
 });
 
-function selectMobileMessageMode(value: "private" | "all" | "settings") {
+function selectMessageMode(value: "private" | "all" | "settings") {
+  if (tab.value === "private" && value === "private") {
+    void router.replace({ query: { ...route.query, ...directMessageQueryReset() } });
+    return;
+  }
   tab.value = value;
-  const nextQuery = {
-    ...route.query,
-    tab: value === "all" ? undefined : value,
-    ...directMessageQueryReset(),
-  };
-  router.replace({ query: nextQuery }).catch(() => null);
 }
 
 function directMessageQueryReset() {
@@ -889,34 +852,9 @@ function normalizeMessageSettings(value: any) {
 <style scoped lang="scss">
 @use "../../styles/compact" as *;
 
-.msg-page { display: flex; flex-direction: column; gap: 10px; }
-.page-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.page-head-main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.page-title { margin: 0; font-size: var(--cpu-fs-xl); }
-.page-sub {
-  color: var(--cpu-text-secondary);
-  font-size: var(--cpu-fs-s);
-}
-.settings-page-sub { display: none; }
-.page-head-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-shrink: 0;
-}
-.mobile-message-modes,
-.mobile-notice-filters {
-  display: none;
-}
+.message-workspace { --ws-width: 920px; }
+.message-modes { margin-bottom: 14px; }
+.message-panel { min-height: 120px; }
 .cpu-card {
   background: var(--cpu-card);
   border-radius: var(--cpu-radius-l);
@@ -961,25 +899,6 @@ function normalizeMessageSettings(value: any) {
 
 .settings h4 { margin: 8px 0 6px; color: var(--cpu-text); }
 .hint { font-size: var(--cpu-fs-xs); color: var(--cpu-text-secondary); margin: 0 0 10px; }
-.private-tab-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.private-tab-count {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--cpu-radius-pill);
-  background: var(--cpu-danger);
-  color: #fff;
-  font-size: var(--cpu-fs-xs);
-  font-weight: 700;
-  line-height: 1;
-  box-sizing: border-box;
-}
 .notify-channel-card {
   display: flex;
   flex-direction: column;
@@ -1183,225 +1102,6 @@ function normalizeMessageSettings(value: any) {
 }
 
 @include compact-layout {
-  .msg-page {
-    width: 100%;
-    max-width: 860px;
-    margin: 0 auto;
-    gap: 13px;
-  }
-
-  .page-head {
-    align-items: center;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 14px;
-    border: 1px solid var(--cpu-border-soft);
-    border-radius: var(--cpu-radius-l);
-    background: var(--cpu-card);
-    box-shadow: var(--cpu-shadow-sm);
-  }
-
-  .page-title {
-    font-size: var(--cpu-fs-l);
-    line-height: 1.25;
-  }
-
-  .settings-page-sub { display: inline; }
-
-  .page-head-main {
-    min-width: 0;
-    width: auto;
-    flex: 1;
-  }
-
-  .page-head-actions {
-    flex: 0 0 auto;
-  }
-
-  .page-head-actions .el-button {
-    width: auto;
-    margin-left: 0;
-    padding-inline: 4px;
-    font-size: var(--cpu-fs-xs);
-  }
-
-  .cpu-card {
-    border-radius: var(--cpu-radius-l);
-    padding: 14px;
-  }
-
-  .messages-tabs {
-    margin: 0;
-    padding: 10px;
-    min-width: 0;
-    overflow: hidden;
-    background: var(--cpu-surface-soft);
-  }
-
-  .messages-tabs :deep(.el-tabs__header) {
-    display: none;
-  }
-
-  .mobile-message-modes {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
-    margin-top: 2px;
-    padding: 4px;
-    border: 1px solid var(--cpu-border-soft);
-    border-radius: var(--cpu-radius-m);
-    background: var(--cpu-surface-soft);
-  }
-
-  .mobile-message-modes button {
-    position: relative;
-    display: grid;
-    min-width: 0;
-    min-height: 52px;
-    grid-template-columns: 24px minmax(0, 1fr);
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-    border: 0;
-    border-radius: var(--cpu-radius-m);
-    background: var(--cpu-card);
-    color: var(--cpu-text-secondary);
-    text-align: left;
-    cursor: pointer;
-    touch-action: manipulation;
-  }
-
-  .mobile-message-modes button.active {
-    background: var(--cpu-primary);
-    color: #fff;
-  }
-
-  .mobile-message-modes button:focus-visible,
-  .mobile-notice-filters button:focus-visible {
-    outline: 2px solid var(--cpu-primary);
-    outline-offset: 2px;
-  }
-
-  .mode-icon {
-    display: grid;
-    width: 24px;
-    height: 24px;
-    place-items: center;
-    font-size: var(--cpu-fs-l);
-  }
-
-  .mode-copy {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .mode-copy b {
-    color: inherit;
-    font-size: var(--cpu-fs-xs);
-    line-height: 1.3;
-  }
-
-  .mode-copy small {
-    overflow: hidden;
-    color: inherit;
-    font-size: var(--cpu-fs-xs);
-    line-height: 1.35;
-    opacity: .72;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .mode-count {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 4px;
-    display: grid;
-    place-items: center;
-    border: 2px solid var(--cpu-card);
-    border-radius: var(--cpu-radius-pill);
-    background: var(--cpu-danger);
-    color: #fff;
-    font-size: var(--cpu-fs-xs);
-    font-weight: 700;
-    line-height: 1;
-    box-sizing: border-box;
-  }
-
-  .mobile-message-modes button.active .mode-count {
-    border-color: var(--cpu-primary);
-  }
-
-  .mobile-notice-filters {
-    display: flex;
-    min-width: 0;
-    gap: 5px;
-    padding: 4px;
-    border: 1px solid var(--cpu-border-soft);
-    border-radius: var(--cpu-radius-m);
-    background: var(--cpu-card);
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: none;
-    scroll-snap-type: inline proximity;
-  }
-
-  .mobile-notice-filters::-webkit-scrollbar {
-    display: none;
-  }
-
-  .mobile-notice-filters button {
-    display: inline-flex;
-    min-width: max-content;
-    min-height: 36px;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--cpu-radius-m);
-    background: transparent;
-    color: var(--cpu-text-secondary);
-    font-size: var(--cpu-fs-xs);
-    font-weight: 500;
-    cursor: pointer;
-    scroll-snap-align: start;
-    touch-action: manipulation;
-  }
-
-  .mobile-notice-filters button.active {
-    background: var(--cpu-primary);
-    color: #fff;
-  }
-
-  .mobile-notice-filters small {
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--cpu-radius-pill);
-    background: var(--cpu-primary-soft);
-    color: var(--cpu-primary);
-    font-size: var(--cpu-fs-xs);
-    line-height: 1;
-  }
-
-  .mobile-notice-filters button.active small {
-    background: rgba(255, 255, 255, .2);
-    color: #fff;
-  }
-
-  .messages-tabs :deep(.el-tabs__content) {
-    overflow: visible;
-  }
-
   .switch-item {
     padding: 12px;
   }
@@ -1505,54 +1205,7 @@ function normalizeMessageSettings(value: any) {
   }
 }
 
-@include compact-layout {
-  /* 会话列表随页面滚动；打开会话后的全屏聊天窗口由 DirectMessages 自己定位 */
-  .msg-page.is-private {
-    gap: 8px;
-  }
-
-  .msg-page.is-private .page-head {
-    display: flex;
-    padding: 8px;
-    border-radius: var(--cpu-radius-l);
-  }
-
-  .msg-page.is-private .page-head-main,
-  .msg-page.is-private .page-head-actions {
-    display: none;
-  }
-
-  .msg-page.is-private .mobile-message-modes {
-    margin-top: 0;
-  }
-
-  .messages-tabs.is-private {
-    margin: 0;
-    padding: 0;
-    border-radius: var(--cpu-radius-l);
-    overflow: hidden;
-    background: var(--cpu-card);
-  }
-}
-
-/* Compact tablets above phone width: keep the single-pane chat phone-sized rather than 860px wide. */
-@media (min-width: 769px) {
-  :where(html[data-cpu-layout="compact"]) .msg-page.is-private {
-    max-width: 760px;
-  }
-}
-
 @media (max-width: 420px) {
-  .page-head {
-    padding: 12px;
-  }
-
-  .mobile-message-modes button {
-    grid-template-columns: 22px minmax(0, 1fr);
-    gap: 4px;
-    padding-inline: 6px;
-  }
-
   .notify-channel-toggle,
   .switch-item,
   .notify-channel-actions {
@@ -1571,97 +1224,4 @@ function normalizeMessageSettings(value: any) {
   }
 }
 
-/* 桌面端和移动端用同一套导航：先选私聊 / 通知 / 设置，通知再按分类筛选；不再露出一排原生标签页。
-   Follows the rendered tree rather than width, so compact tablets above 768px keep the phone styles. */
-@include expanded-only {
-  .msg-page { width: 100%; max-width: 1080px; margin: 0 auto; gap: 14px; }
-  .page-head { flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 0 2px; }
-  .page-title { font-size: var(--cpu-fs-xl); font-weight: 700; letter-spacing: -.01em; }
-  .page-head-actions { order: 3; }
-  .cpu-card { border-radius: var(--cpu-radius-l); }
-  .messages-tabs :deep(.el-tabs__header) { display: none; }
-
-  .mobile-message-modes {
-    display: inline-flex;
-    order: 2;
-    gap: 4px;
-    margin-left: auto;
-    padding: 4px;
-    border-radius: var(--cpu-radius-l);
-    background: var(--cpu-surface-subtle);
-  }
-  .mobile-message-modes button {
-    --cpu-button-fill: transparent;
-    --cpu-button-ink: var(--cpu-text-secondary);
-    --cpu-button-hover-fill: transparent;
-    --cpu-button-hover-ink: var(--cpu-text);
-    --cpu-button-radius: 9px;
-    position: relative;
-    display: inline-flex;
-    height: 36px;
-    align-items: center;
-    gap: 6px;
-    padding: 0 14px;
-    font-size: var(--cpu-fs-m);
-    cursor: pointer;
-  }
-  .mobile-message-modes button.active {
-    --cpu-button-fill: var(--cpu-card);
-    --cpu-button-ink: var(--cpu-primary);
-    --cpu-button-hover-fill: var(--cpu-card);
-    --cpu-button-hover-ink: var(--cpu-primary);
-    box-shadow: var(--cpu-shadow-sm) !important;
-  }
-  .mode-icon { display: inline-flex; font-size: var(--cpu-fs-l); }
-  .mode-copy b { font-weight: 500; }
-  .mode-copy small { display: none; }
-  .mode-count {
-    display: inline-grid;
-    min-width: 18px;
-    height: 18px;
-    place-items: center;
-    padding: 0 5px;
-    border-radius: var(--cpu-radius-pill);
-    background: var(--cpu-danger);
-    color: #fff;
-    font-size: var(--cpu-fs-xs);
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .mobile-notice-filters { display: flex; flex-wrap: wrap; gap: 8px; }
-  .mobile-notice-filters button {
-    --cpu-button-fill: var(--cpu-card);
-    --cpu-button-ink: var(--cpu-text-secondary);
-    --cpu-button-hover-fill: var(--cpu-surface-soft);
-    --cpu-button-hover-ink: var(--cpu-text);
-    --cpu-button-radius: 999px;
-    display: inline-flex;
-    min-height: 34px;
-    align-items: center;
-    gap: 6px;
-    padding: 0 14px;
-    border-color: var(--cpu-border-soft) !important;
-    font-size: var(--cpu-fs-s);
-    cursor: pointer;
-  }
-  .mobile-notice-filters button.active {
-    --cpu-button-fill: var(--cpu-button-primary);
-    --cpu-button-ink: var(--cpu-button-on-primary);
-    --cpu-button-hover-fill: var(--cpu-button-primary);
-    --cpu-button-hover-ink: var(--cpu-button-on-primary);
-    border-color: transparent !important;
-  }
-  .mobile-notice-filters small {
-    display: inline-grid;
-    min-width: 16px;
-    height: 16px;
-    place-items: center;
-    padding: 0 4px;
-    border-radius: var(--cpu-radius-pill);
-    background: color-mix(in srgb, currentColor 16%, transparent);
-    font-size: var(--cpu-fs-xs);
-    line-height: 1;
-  }
-}
 </style>

@@ -80,6 +80,7 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
   const denied = ref(false);
   const loadError = ref("");
   const detailLoading = ref(false);
+  const detailError = ref("");
   const saving = ref(false);
   const repairing = ref(false);
   const zipDownloading = ref(false);
@@ -162,16 +163,22 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
   });
 
   watch(selectedTaskId, (id) => {
+    // 换任务或退回列表时，上一条请求即使晚到也不能把旧任务的操作带回来。
+    ++detailSeq;
+    detailLoading.value = false;
+    detailError.value = "";
+    submissionQuery.value = "";
+    if (detail.value?.id !== id) detail.value = null;
     if (id) {
       if (id !== detail.value?.id) void loadDetail(id);
       return;
     }
-    if (options.autoSelectFirst.value && tasks.value.length) openTask(tasks.value[0].id, { replace: true });
+    if (options.autoSelectFirst.value && tasks.value.length) openTask(tasks.value[0].id);
     else detail.value = null;
   });
 
   watch(options.autoSelectFirst, (auto) => {
-    if (auto && !selectedTaskId.value && tasks.value.length) openTask(tasks.value[0].id, { replace: true });
+    if (auto && !selectedTaskId.value && tasks.value.length) openTask(tasks.value[0].id);
   });
 
   async function load() {
@@ -209,20 +216,25 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     detail.value = null;
     if (selectedTaskId.value || options.autoSelectFirst.value) {
       const first = options.autoSelectFirst.value ? tasks.value[0] : undefined;
-      if (first) openTask(first.id, { replace: true });
+      if (first) openTask(first.id);
       else clearTaskQuery();
     }
   }
 
   async function loadDetail(id: number) {
+    if (id !== selectedTaskId.value) return;
     const seq = ++detailSeq;
+    detailError.value = "";
     detailLoading.value = !detail.value || detail.value.id !== id;
     try {
       const next = await filestoreApi.task(id);
       if (seq !== detailSeq) return;
       detail.value = next;
     } catch (error) {
-      if (seq === detailSeq) ElMessage.error(requestErrorMessage(error, "任务详情加载失败"));
+      if (seq !== detailSeq) return;
+      const message = requestErrorMessage(error, "任务详情加载失败");
+      if (detail.value) ElMessage.error(message);
+      else detailError.value = message;
     } finally {
       if (seq === detailSeq) detailLoading.value = false;
     }
@@ -232,14 +244,15 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     return detail.value ? loadDetail(detail.value.id) : Promise.resolve();
   }
 
-  function openTask(id: number, opts: { replace?: boolean } = {}) {
-    if (id !== detail.value?.id) submissionQuery.value = "";
+  function openTask(id: number) {
     const location = { query: { ...route.query, task: String(id) } };
     if (selectedTaskId.value === id) {
       if (detail.value?.id !== id) void loadDetail(id);
       return;
     }
-    void (opts.replace ? router.replace(location) : router.push(location));
+    // 手机从列表进入只新增一条历史记录，切换或新建任务都复用这条详情记录。
+    if (options.autoSelectFirst.value || selectedTaskId.value) void router.replace(location);
+    else void router.push(location);
   }
 
   function clearTaskQuery() {
@@ -366,6 +379,7 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
       return false;
     }
     saving.value = true;
+    const previousId = selectedTaskId.value;
     try {
       const payload = buildFilestorePayload(draft);
       const saved = editorMode.value === "edit" && editingId.value
@@ -375,7 +389,7 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
       ElMessage.success(editorMode.value === "edit" ? "任务已更新" : "任务已创建");
       tasks.value = await filestoreApi.tasks();
       if (selectedTaskId.value === saved.id) await loadDetail(saved.id);
-      else openTask(saved.id, { replace: options.autoSelectFirst.value });
+      else if (selectedTaskId.value === previousId) openTask(saved.id);
       return true;
     } catch (error) {
       ElMessage.error(requestErrorMessage(error, "保存失败"));
@@ -737,7 +751,8 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
         || users[0];
       if (!target) throw new Error("未找到可绑定的文件收集管理员");
       if (!await confirmAction("确认绑定", `确认绑定给 ${target.displayName}（${target.username}）？`, "绑定", false)) return;
-      detail.value = await filestoreApi.bindOwner(task.id, target.userId);
+      const updated = await filestoreApi.bindOwner(task.id, target.userId);
+      if (selectedTaskId.value === task.id) detail.value = updated;
       tasks.value = await filestoreApi.tasks();
       ElMessage.success("创建者已更新");
     } catch (error) {
@@ -750,6 +765,7 @@ export function useFilestoreWorkspace(options: { autoSelectFirst: Ref<boolean> }
     denied,
     loadError,
     detailLoading,
+    detailError,
     saving,
     repairing,
     zipDownloading,

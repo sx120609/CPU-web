@@ -1475,13 +1475,14 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   gap: 6px;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1140px) {
   .storage-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 820px), (min-width: 1024px) and (max-width: 1140px) {
+  .storage-layout > * { min-width: 0; overflow-wrap: anywhere; }
   .settings-card,
   .storage-drive-box,
   .migration-result {
@@ -1497,11 +1498,11 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   }
 
   .storage-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .static-provider-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .filter-state,
@@ -1515,7 +1516,7 @@ function webStaticProviderShortLabel(value: WebStaticProvider) {
   }
 
   .migration-error-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

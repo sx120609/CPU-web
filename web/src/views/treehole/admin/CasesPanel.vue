@@ -101,7 +101,7 @@
         <el-button type="danger" plain :disabled="revealReason.trim().length < 4" :loading="saving" @click="requestReveal">提交溯源申请</el-button>
       </div>
     </section>
-    <section v-else class="th-group th-empty th-case-detail"><p>选择左侧的工单查看详情。</p></section>
+    <section v-else-if="cases.length" class="th-group th-empty th-case-detail"><p>选择工单查看详情。</p></section>
   </div>
 </template>
 

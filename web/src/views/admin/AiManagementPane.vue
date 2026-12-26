@@ -71,7 +71,7 @@ const section = ref<"routing" | "configuration" | "usage" | "cost" | "tasks" | "
   flex-shrink: 0;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 860px), (min-width: 1024px) and (max-width: 1180px) {
   .pane-heading {
     align-items: stretch;
     flex-direction: column;

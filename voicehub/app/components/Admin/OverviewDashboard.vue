@@ -1,16 +1,16 @@
 <template>
-  <div class="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+  <div class="space-y-4 sm:space-y-6">
     <!-- 统计卡片网格 -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+    <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
       <div
         v-for="(stat, i) in statCards"
         :key="i"
-        class="bg-zinc-900/40 border border-zinc-800 rounded-2xl p-6 relative overflow-hidden group hover:border-zinc-700 transition-all shadow-lg shadow-black/20"
+        class="bg-zinc-900/40 border border-zinc-800 rounded-2xl p-3 sm:p-5 relative overflow-hidden"
       >
-        <div class="flex justify-between items-start mb-4">
+        <div class="flex justify-between items-start mb-2 sm:mb-4">
           <div
             :class="[
-              'p-3 rounded-xl border',
+              'p-2 sm:p-3 rounded-xl border',
               stat.color === 'blue'
                 ? 'bg-blue-500/10 text-blue-500 border-blue-500/20'
                 : stat.color === 'emerald'
@@ -20,7 +20,7 @@
                     : 'bg-zinc-500/10 text-zinc-500 border-zinc-500/20'
             ]"
           >
-            <component :is="stat.icon" :size="24" />
+            <component :is="stat.icon" :size="18" />
           </div>
           <div
             v-if="stat.trend"
@@ -36,15 +36,15 @@
         </div>
         <div>
           <p class="text-zinc-500 text-sm font-medium">{{ stat.label }}</p>
-          <h4 class="text-3xl font-bold tracking-tight text-zinc-100">{{ stat.value }}</h4>
+          <h4 class="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-100">{{ stat.value }}</h4>
         </div>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <!-- 最近活动 -->
       <div
-        class="lg:col-span-5 bg-zinc-900/40 border border-zinc-800 rounded-3xl overflow-hidden flex flex-col shadow-lg shadow-black/20"
+        class="lg:col-span-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col"
       >
         <div class="px-6 py-5 border-b border-zinc-800 flex items-center justify-between">
           <h3 class="text-lg font-bold flex items-center gap-2">
@@ -110,7 +110,7 @@
 
       <!-- 系统状态 -->
       <div
-        class="lg:col-span-4 bg-zinc-900/40 border border-zinc-800 rounded-xl overflow-hidden flex flex-col shadow-lg shadow-black/20"
+        class="lg:col-span-4 bg-zinc-900/40 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col"
       >
         <div class="px-6 py-5 border-b border-zinc-800 flex items-center justify-between">
           <h3 class="text-lg font-bold flex items-center gap-2">
@@ -151,7 +151,7 @@
 
       <!-- 快速操作 -->
       <div
-        class="lg:col-span-3 bg-zinc-900/40 border border-zinc-800 rounded-3xl overflow-hidden flex flex-col shadow-lg shadow-black/20"
+        class="lg:col-span-3 bg-zinc-900/40 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col"
       >
         <div class="px-6 py-5 border-b border-zinc-800">
           <h3 class="text-lg font-bold flex items-center gap-2">

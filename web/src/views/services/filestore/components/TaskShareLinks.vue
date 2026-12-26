@@ -1,61 +1,52 @@
 <template>
   <section v-if="detail" class="fs-share" aria-label="分享链接">
     <div v-for="link in links" :key="link.kind" class="fs-share-row">
-      <span class="fs-share-tile" :style="{ '--tone': link.tone }" aria-hidden="true"><el-icon><component :is="link.icon" /></el-icon></span>
-      <div class="fs-share-copy">
+      <SjIcon :name="link.icon" />
+      <a :href="link.url" target="_blank" rel="noopener" :title="link.url">
         <b>{{ link.label }}</b>
-        <a :href="link.url" target="_blank" rel="noopener">{{ link.url }}</a>
-      </div>
-      <el-button :icon="CopyDocument" :aria-label="`复制${link.label}`" @click="copyLink(link.kind)">{{ compact ? "" : "复制" }}</el-button>
+        <span>{{ link.url }}</span>
+      </a>
+      <button class="ws-icon" type="button" :aria-label="'复制' + link.label" :title="'复制' + link.label" @click="copyLink(link.kind)">
+        <SjIcon name="copy" />
+      </button>
     </div>
-    <p class="fs-share-note">提交者不需要账号；成功名单只展示已提交记录和文件名，不公开文件内容。</p>
+    <p>提交无需登录。成功名单只展示提交记录和文件名，不公开文件内容。</p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { CopyDocument, List, Upload } from "@element-plus/icons-vue";
+import SjIcon from "@/views/search/SjIcon.vue";
 import { useInjectedFilestoreWorkspace } from "../workspace";
 
-defineProps<{ compact?: boolean }>();
 const { detail, submitUrl, statusUrl, copyLink } = useInjectedFilestoreWorkspace();
 const links = computed(() => [
-  { kind: "submit" as const, label: "提交链接", url: submitUrl.value, icon: Upload, tone: "#0f766e" },
-  { kind: "status" as const, label: "成功名单", url: statusUrl.value, icon: List, tone: "#2563eb" },
+  { kind: "submit" as const, label: "提交链接", url: submitUrl.value, icon: "link" },
+  { kind: "status" as const, label: "成功名单", url: statusUrl.value, icon: "task" },
 ]);
 </script>
 
 <style scoped>
-.fs-share {
-  --fs-tile-fill: 11%;
-  --fs-tile-ink: 100%;
+.fs-share { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+.fs-share-row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 14px 12px;
-  border: 1px solid var(--cpu-border-soft);
-  border-radius: var(--cpu-radius-l);
-  background: var(--cpu-card);
-  box-shadow: var(--cpu-shadow-sm);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: var(--sj-hover);
+  box-shadow: inset 0 0 0 1px var(--cpu-border-soft);
 }
-.fs-share-row { display: flex; align-items: center; gap: 11px; padding: 6px 0; }
-.fs-share-row + .fs-share-row { border-top: 1px solid var(--cpu-border-soft); }
-.fs-share-tile {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: var(--cpu-radius-m);
-  background: color-mix(in srgb, var(--tone) var(--fs-tile-fill), var(--cpu-card));
-  color: color-mix(in srgb, var(--tone) var(--fs-tile-ink), var(--cpu-text));
-  font-size: var(--cpu-fs-l);
+.fs-share-row > svg { flex: none; color: var(--cpu-primary); font-size: 18px; }
+.fs-share-row a { display: flex; flex: 1; flex-direction: column; min-width: 0; color: var(--cpu-text); font-size: 13px; text-decoration: none; }
+.fs-share-row b { font-weight: 500; }
+.fs-share-row span { overflow: hidden; color: var(--cpu-text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.fs-share-row a:hover span { color: var(--cpu-primary); text-decoration: underline; }
+.fs-share p { grid-column: 1 / -1; margin: 0 2px; color: var(--cpu-text-muted); font-size: 12px; }
+@media (max-width: 640px) {
+  .fs-share { gap: 6px 8px; }
+  .fs-share-row { gap: 2px; padding: 2px 4px 2px 10px; }
+  .fs-share-row a { min-height: 44px; justify-content: center; }
+  .fs-share-row > svg, .fs-share-row span { display: none; }
 }
-.fs-share-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 1px; }
-.fs-share-copy b { font-size: var(--cpu-fs-s); font-weight: 500; }
-.fs-share-copy a { overflow: hidden; color: var(--cpu-text-secondary); font-family: var(--cpu-font-mono); font-size: var(--cpu-fs-xs); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
-.fs-share-copy a:hover { color: var(--cpu-primary); text-decoration: underline; }
-.fs-share-row .el-button { flex: 0 0 auto; margin: 0; }
-.fs-share-note { margin: 4px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.6; }
-:global(html[data-theme="dark"] .fs-share) { --fs-tile-fill: 20%; --fs-tile-ink: 46%; }
 </style>

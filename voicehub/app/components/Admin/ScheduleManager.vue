@@ -1,9 +1,10 @@
 <template>
-  <div class="space-y-6 pb-24 md:pb-8">
+  <div class="space-y-5">
     <!-- 日期选择器 -->
     <div class="relative bg-zinc-900/50 border border-zinc-800/50 rounded-2xl p-1 overflow-hidden">
       <div class="flex items-center" @touchstart.stop>
         <button
+          aria-label="查看更早日期"
           :disabled="isFirstDateVisible"
           class="p-2 text-zinc-500 hover:text-zinc-300 disabled:opacity-30 transition-colors"
           @click="scrollDates('left')"
@@ -28,6 +29,7 @@
             v-for="date in availableDates"
             :key="date.value"
             :data-date="date.value"
+            :aria-pressed="selectedDate === date.value"
             :class="[
               'flex flex-col items-center justify-center min-w-[64px] h-16 rounded-lg transition-all duration-200 border',
               selectedDate === date.value
@@ -47,6 +49,7 @@
         <button
           :disabled="isLastDateVisible"
           class="p-2 text-zinc-500 hover:text-zinc-300 disabled:opacity-30 transition-colors"
+          aria-label="查看后续日期"
           @click="scrollDates('right')"
         >
           <svg
@@ -146,7 +149,7 @@
 
     <div v-else>
       <div
-        class="lg:hidden sticky -top-4 -mx-4 -mt-4 z-20 flex p-1 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800 shadow-xl mb-4 pt-4"
+        class="lg:hidden sticky top-0 z-20 flex p-1 rounded-xl bg-zinc-950/90 backdrop-blur-md border border-zinc-800 mb-4"
       >
         <button
           :class="[
@@ -652,23 +655,26 @@
 
       <!-- 移动端底部操作栏 -->
       <div
-        class="lg:hidden fixed bottom-0 left-0 right-0 z-40 p-3 bg-zinc-950/90 backdrop-blur-xl border-t border-zinc-800 flex items-center gap-3 pb-6"
+        class="schedule-mobile-actions lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-zinc-950/90 backdrop-blur-xl border-t border-zinc-800 flex items-center"
       >
         <!-- 次要操作栏 (图标按钮) -->
         <button
           class="p-3 bg-zinc-900 border border-zinc-800 text-zinc-400 rounded-xl flex items-center justify-center active:scale-95 transition-all"
+          aria-label="下载排期"
           @click="openDownloadDialog"
         >
           <Download class="w-5 h-5" />
         </button>
         <button
           class="p-3 bg-zinc-900 border border-zinc-800 text-zinc-400 rounded-xl flex items-center justify-center active:scale-95 transition-all"
+          aria-label="保存草稿"
           @click="saveDraft"
         >
           <Save class="w-5 h-5" />
         </button>
         <button
           class="p-3 bg-zinc-900 border border-zinc-800 text-emerald-500 rounded-xl flex items-center justify-center active:scale-95 transition-all"
+          aria-label="全部标记为已播放"
           @click="markAllAsPlayed"
         >
           <CheckCircle2 class="w-5 h-5" />
@@ -676,6 +682,7 @@
         <button
           class="p-3 bg-zinc-900 border border-zinc-800 text-blue-500 rounded-xl flex items-center justify-center active:scale-95 transition-all"
           title="仅发布排期"
+          aria-label="仅发布排期"
           @click="publishSchedule"
         >
           <Send class="w-5 h-5" />
@@ -2377,6 +2384,16 @@ const handleTouchReturnToDraggable = async () => {
 </script>
 
 <style scoped>
+.schedule-mobile-actions {
+  gap: 8px;
+  padding: 10px max(10px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+}
+.schedule-mobile-actions button { min-height: 44px; white-space: nowrap; letter-spacing: 0; }
+.schedule-mobile-actions button:not(:last-child) { width: 44px; flex: none; padding: 0; }
+@media (max-width: 359px) {
+  .schedule-mobile-actions { gap: 6px; }
+  .schedule-mobile-actions button:last-child svg { display: none; }
+}
 /* 隐藏滚动条但保留功能 */
 .scrollbar-hide::-webkit-scrollbar {
   display: none;

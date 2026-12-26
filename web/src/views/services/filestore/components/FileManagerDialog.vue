@@ -3,7 +3,7 @@
     v-model="fileManagerVisible"
     :fullscreen="isMobileLayout"
     width="760px"
-    class="fs-files-dialog"
+    class="fs-files-dialog sj-theme"
     modal-class="cpu-overlay-above-native-bar"
     append-to-body
     :align-center="!isMobileLayout"
@@ -16,9 +16,9 @@
     </template>
 
     <div class="fs-files-tools">
-      <el-input v-model="fileQuery" :prefix-icon="Search" clearable placeholder="搜索文件名、姓名、编号" />
+      <el-input v-model="fileQuery" :prefix-icon="Search" clearable aria-label="搜索文件名、姓名、编号" placeholder="文件名、姓名或编号" />
       <el-dropdown trigger="click" @command="onRepair">
-        <el-button :loading="repairing" :icon="Tools">修复文件名</el-button>
+        <el-button :loading="repairing" :icon="Tools" aria-label="修复文件名" title="修复文件名">修复文件名</el-button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="local">修复乱码文件名</el-dropdown-item>
@@ -34,19 +34,20 @@
         <span>{{ allFiles.length ? "换个关键词再试。" : "提交者上传后会显示在这里。" }}</span>
       </div>
       <article v-for="item in filteredFiles" :key="item.file.id" class="fs-files-row">
-        <FileBadge :name="item.file.storedName" :size="38" />
+        <FileBadge class="fs-file-badge" :name="item.file.storedName" :size="38" />
         <div class="fs-files-copy">
           <b :title="item.file.storedName">{{ item.file.storedName }}</b>
-          <span>{{ item.owner }}<template v-if="item.identifier"> · {{ item.identifier }}</template> · {{ formatBytes(item.file.size) }}</span>
+          <span>{{ item.owner }}<template v-if="item.identifier"> · {{ item.identifier }}</template> · <span class="fs-file-size">{{ formatBytes(item.file.size) }}</span></span>
         </div>
-        <div class="fs-files-actions">
-          <el-tooltip content="查看" placement="top" :disabled="isMobileLayout || !canHover">
+        <FileActions v-if="isMobileLayout" :file="item.file" />
+        <div v-else class="fs-files-actions">
+          <el-tooltip content="查看" placement="top" :disabled="!canHover">
             <el-button text :icon="View" aria-label="查看" @click="previewFile(item.file)" />
           </el-tooltip>
-          <el-tooltip content="下载" placement="top" :disabled="isMobileLayout || !canHover">
+          <el-tooltip content="下载" placement="top" :disabled="!canHover">
             <el-button text :icon="Download" aria-label="下载" @click="downloadFile(item.file)" />
           </el-tooltip>
-          <el-tooltip content="删除" placement="top" :disabled="isMobileLayout || !canHover">
+          <el-tooltip content="删除" placement="top" :disabled="!canHover">
             <el-button text type="danger" :icon="Delete" aria-label="删除" @click="deleteFile(item.file)" />
           </el-tooltip>
         </div>
@@ -59,12 +60,13 @@
 import { computed } from "vue";
 import { Delete, Download, Search, Tools, View } from "@element-plus/icons-vue";
 import { formatBytes } from "@/views/services/fileCollectExport";
-import { useMobileLayout } from "@/utils/mobileLayout";
+import { useWorkspaceCompact } from "@/utils/workspaceLayout";
 import { useFormFactor } from "@/utils/formFactor";
 import { useInjectedFilestoreWorkspace } from "../workspace";
+import FileActions from "./FileActions.vue";
 import FileBadge from "./FileBadge.vue";
 
-const isMobileLayout = useMobileLayout();
+const isMobileLayout = useWorkspaceCompact();
 const formFactor = useFormFactor();
 // Tap-only devices open tooltips on the emulated mouseenter and leave them hanging; the buttons carry aria-labels.
 const canHover = computed(() => formFactor.value.canHover);
@@ -115,6 +117,17 @@ function onRepair(command: "local" | "remote") {
 :global(.fs-files-dialog.is-fullscreen .el-dialog__body) { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 
 @include compact-layout {
-  .fs-files-tools .el-button { padding-inline: 10px; }
+  .fs-files-tools .el-button { min-width: 44px; min-height: 44px; padding-inline: 10px; }
+  .fs-files-tools :deep(.el-input__inner) { font-size: 16px; }
+  .fs-files-row { gap: 8px; padding: 8px; }
+  .fs-files-copy b, .fs-files-copy > span { white-space: normal; overflow-wrap: anywhere; }
+  .fs-files-copy b { word-break: keep-all; }
+  .fs-files-copy .fs-file-size { white-space: nowrap; }
+}
+@media (max-width: 359px) {
+  .fs-file-badge { display: none; }
+}
+@media (max-width: 480px) {
+  .fs-files-tools .el-button :deep(> span) { display: none; }
 }
 </style>

@@ -424,7 +424,8 @@ async function removeBinding(row: any) {
 </script>
 
 <style scoped>
-.wechat-pane { display: grid; gap: 16px; }
+.wechat-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere; }
+.wechat-pane > *, .menu-preview-group { min-width: 0; }
 .pane-section { padding: 18px; border: 1px solid var(--cpu-border); border-radius: 14px; background: var(--cpu-surface); }
 .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .compact-head { margin-bottom: 12px; }
@@ -450,10 +451,10 @@ async function removeBinding(row: any) {
 .section-actions { display: flex; gap: 10px; margin-top: 8px; }
 .binding-search { max-width: 360px; margin-bottom: 14px; }
 .table-sub { display: block; margin-top: 3px; color: var(--cpu-text-secondary); }
-@media (max-width: 760px) {
+@media (max-width: 820px), (min-width: 1024px) and (max-width: 1140px) {
   .pane-section { padding: 14px; }
   .section-head { align-items: stretch; flex-direction: column; }
-  .form-grid, .template-grid, .endpoint-grid, .switch-grid, .menu-preview-grid { grid-template-columns: 1fr; }
+  .form-grid, .template-grid, .endpoint-grid, .switch-grid, .menu-preview-grid { grid-template-columns: minmax(0, 1fr); }
   .secret-row, .section-actions { align-items: stretch; flex-direction: column; }
 }
 </style>

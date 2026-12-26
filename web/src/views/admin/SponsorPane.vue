@@ -458,7 +458,7 @@ async function editMessage(row: any) {
 .category-config-head p { margin: 4px 0 0; color: #667085; font-size: 12px; }
 .category-config-list { display: grid; gap: 10px; }
 .category-config-card { padding: 14px; border: 1px solid #e7edf5; border-radius: 10px; background: #f8fafc; }
-.category-config-title { margin-bottom: 12px; }
+.category-config-title { margin-bottom: 12px; flex-wrap: wrap; }
 .category-config-title > div { display: flex; align-items: center; gap: 8px; }
 .category-fields { align-items: end; }
 .native-date-input {

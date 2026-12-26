@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-[1600px] mx-auto space-y-10 pb-20">
+  <div class="max-w-[1600px] mx-auto space-y-5 sm:space-y-8">
     <!-- 加载状态 -->
     <div
       v-if="isLoading && !hasInitialData"
@@ -49,8 +49,9 @@
           <h2 class="text-3xl font-black text-[#1f2a1f] tracking-tight">数据中心</h2>
           <p class="text-sm text-[#526452] mt-1 font-medium">洞察校园声音背后的互动趋势与影响力</p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <button
+            aria-label="刷新数据"
             :disabled="isLoading"
             class="p-2.5 bg-white border border-[#cfdbc7] rounded-full text-[#526452] hover:text-[#2f7d4f] hover:border-[#9eb79a] transition-all group disabled:opacity-50"
             @click="refreshAllData"
@@ -58,7 +59,7 @@
             <RefreshCw :size="18" :class="{ 'animate-spin': isLoading }" />
           </button>
           <div
-            class="px-3 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-full flex items-center gap-2"
+            class="shrink-0 px-3 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-full flex items-center gap-2"
           >
             <div class="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
             <span class="text-[10px] font-black text-blue-400 uppercase tracking-widest"
@@ -78,15 +79,15 @@
       </div>
 
       <!-- 第一行：关键绩效指标 (KPI) -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         <div
           v-for="(stat, i) in kpiStats"
           :key="i"
-          class="group relative p-6 bg-zinc-900/40 border border-zinc-800/60 rounded-[2rem] overflow-hidden hover:border-zinc-700 transition-all hover:shadow-2xl hover:shadow-black/40"
+          class="group relative p-3 sm:p-5 bg-zinc-900/40 border border-zinc-800/60 rounded-2xl overflow-hidden"
         >
           <div class="flex justify-between items-start">
             <div
-              :class="`p-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-zinc-400 group-hover:text-${stat.color}-400 group-hover:border-${stat.color}-500/30 transition-all`"
+              :class="`p-2 sm:p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 group-hover:text-${stat.color}-400 group-hover:border-${stat.color}-500/30 transition-all`"
             >
               <component :is="stat.icon" :size="20" />
             </div>
@@ -103,10 +104,10 @@
             </div>
           </div>
           <div class="mt-4">
-            <h4 class="text-3xl font-black text-zinc-100 tracking-tighter">
+            <h4 class="text-2xl sm:text-3xl font-bold text-zinc-100 tracking-tight">
               {{ formatNumber(stat.value) }}
             </h4>
-            <p class="text-[10px] font-black text-zinc-600 uppercase tracking-[0.2em] mt-1">
+            <p class="text-xs font-medium text-zinc-600 mt-1">
               {{ stat.label }}
             </p>
           </div>
@@ -135,7 +136,7 @@
                 <span class="text-xs font-bold text-zinc-500">人在线</span>
               </div>
             </div>
-            <div class="relative z-10 w-24 h-24 flex items-center justify-center">
+            <div class="relative z-10 w-16 h-16 sm:w-24 sm:h-24 flex items-center justify-center">
               <div class="absolute inset-0 bg-blue-500/20 rounded-full animate-ping opacity-20" />
               <div class="absolute inset-4 bg-blue-500/20 rounded-full animate-pulse opacity-40" />
               <Activity class="text-blue-500" :size="32" />
@@ -155,7 +156,7 @@
                 <span class="text-xs font-bold text-zinc-500">首歌曲</span>
               </div>
             </div>
-            <div class="relative z-10 w-24 h-24 flex items-center justify-center">
+            <div class="relative z-10 w-16 h-16 sm:w-24 sm:h-24 flex items-center justify-center">
               <div
                 class="absolute inset-0 bg-emerald-500/20 rounded-full animate-ping opacity-10"
               />

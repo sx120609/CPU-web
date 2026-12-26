@@ -16,7 +16,7 @@
 .sj :deep(.sj-spark.is-busy .small) { transform-origin: 18.5px 18.5px; animation: sj-breathe 1.8s ease-in-out infinite; }
 
 /* ---------- 侧栏 ---------- */
-.sj-side { display: flex; width: 256px; flex: none; flex-direction: column; min-height: 0; gap: 10px; padding: 14px 10px 12px; background: var(--sj-inset); box-shadow: 0.5px 0 0 var(--cpu-border-soft); }
+.sj-side { display: flex; width: var(--sj-rail-width, 256px); flex: none; flex-direction: column; min-height: 0; gap: 10px; padding: 14px 10px 12px; background: var(--sj-inset); box-shadow: 0.5px 0 0 var(--cpu-border-soft); }
 .sj-side--overlay { position: absolute; z-index: 6; inset: 0 auto 0 0; width: min(300px, 84%); background: var(--cpu-bg); box-shadow: var(--sj-shadow); animation: sj-slide-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .sj-scrim { position: absolute; z-index: 5; inset: 0; background: var(--sj-scrim); }
 .sj-side-top { display: flex; flex: none; align-items: center; gap: 6px; min-height: 36px; }

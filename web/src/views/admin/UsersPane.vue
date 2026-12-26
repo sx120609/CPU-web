@@ -905,6 +905,7 @@ async function deleteUser(row: any) {
 }
 .filter-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--cpu-border-soft);
@@ -980,14 +981,14 @@ async function deleteUser(row: any) {
 @media (max-width: 768px) {
   .admin-table { display: none; }
   .filter-panel { padding: 10px; }
-  .filter-row,
-  .actions { width: 100%; }
-  .search-input,
-  .filter-select,
-  .sort-select,
-  .date-range { width: 100%; }
+  .main-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-input { grid-column: 1 / -1; }
+  .main-row > *, .sub-row > * { width: 100%; min-width: 0; max-width: 100%; }
+  .sub-row :deep(.el-date-editor) { width: 100%; min-width: 0; }
+  .sub-row :deep(.el-range-input) { min-width: 0; }
   .actions { justify-content: flex-start; margin-left: 0; }
-  .actions :deep(.el-button) { flex: 1; min-width: 96px; margin-left: 0; }
+  .actions :deep(.el-button) { flex: 1; min-width: 0; padding-inline: 6px; margin-left: 0; }
+  .actions :deep(.el-button--primary) { flex: 1.5; }
   .mobile-list {
     display: grid;
     grid-template-columns: 1fr;

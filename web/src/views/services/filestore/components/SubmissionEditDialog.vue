@@ -2,7 +2,7 @@
   <el-dialog
     v-model="submissionEditVisible"
     width="min(520px, calc(100vw - 32px))"
-    class="fs-edit-dialog"
+    class="fs-edit-dialog sj-theme"
     modal-class="cpu-overlay-above-native-bar"
     append-to-body
     align-center

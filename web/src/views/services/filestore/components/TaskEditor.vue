@@ -5,7 +5,7 @@
     :size="isMobileLayout ? '100%' : 'min(1160px, 100vw)'"
     :with-header="false"
     :before-close="beforeClose"
-    :class="['fs-editor', { 'cpu-sheet-full': isMobileLayout }]"
+    :class="['fs-editor', 'sj-theme', { 'cpu-sheet-full': isMobileLayout }]"
     append-to-body
   >
     <div class="fs-ed">
@@ -95,7 +95,11 @@
             <div class="fs-page-card fs-page-hero">
               <el-input
                 ref="titleInput"
-                v-model="draft.title"
+                :model-value="draft.title"
+                type="textarea"
+                @update:model-value="draft.title = $event.replace(/[\r\n]+/g, ' ')"
+                :autosize="{ minRows: 1, maxRows: 5 }"
+                @keydown.enter="($event as KeyboardEvent).isComposing || $event.preventDefault()"
                 class="fs-page-title"
                 :class="{ 'is-error': titleError }"
                 maxlength="80"
@@ -350,7 +354,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { ArrowDown, Clock, Close, CopyDocument, DocumentAdd, Lock, MagicStick, MoreFilled, Plus, UploadFilled, View } from "@element-plus/icons-vue";
 import { filestoreApi, type FilestoreField, type FilestoreSurveyField, type FilestoreTemplate } from "@/api/filestore";
 import type { QuestionnaireFieldType } from "@/api/tools";
-import { useMobileLayout } from "@/utils/mobileLayout";
+import { useWorkspaceCompact } from "@/utils/workspaceLayout";
 import EditorFieldItem from "./EditorFieldItem.vue";
 import EditorQuestionItem from "./EditorQuestionItem.vue";
 import NamingBuilder, { type NamingToken } from "./NamingBuilder.vue";
@@ -385,7 +389,7 @@ import { useInjectedFilestoreWorkspace } from "../workspace";
 const ADVANCED_KEY = "cpu-filestore-editor-advanced";
 const IDENTITY_PRIORITY = ["student_id", "student_no", "exam_id", "id", "number", "no", "name", "group", "team", "姓名", "学号", "组别"];
 
-const isMobileLayout = useMobileLayout();
+const isMobileLayout = useWorkspaceCompact();
 const {
   viewer,
   saving,
@@ -999,14 +1003,14 @@ function readAdvanced() {
   box-shadow: var(--cpu-shadow-sm);
 }
 .fs-page-hero { gap: 6px; padding: 18px 16px; }
-.fs-page-title :deep(.el-input__wrapper),
+.fs-page-title :deep(.el-textarea__inner),
 .fs-page-desc :deep(.el-textarea__inner) { padding-left: 4px; background: transparent; box-shadow: none; }
-.fs-page-title :deep(.el-input__wrapper:hover),
+.fs-page-title :deep(.el-textarea__inner:hover),
 .fs-page-desc :deep(.el-textarea__inner:hover) { background: var(--cpu-surface-soft); }
-.fs-page-title :deep(.el-input__wrapper.is-focus),
+.fs-page-title :deep(.el-textarea__inner:focus),
 .fs-page-desc :deep(.el-textarea__inner:focus) { background: var(--cpu-card); box-shadow: 0 0 0 1px var(--cpu-primary) inset; }
-.fs-page-title :deep(.el-input__inner) { height: 40px; color: var(--cpu-text); font-size: var(--cpu-fs-xl); font-weight: 700; }
-.fs-page-title.is-error :deep(.el-input__wrapper) { box-shadow: 0 0 0 1px var(--cpu-danger) inset; }
+.fs-page-title :deep(.el-textarea__inner) { resize: none; line-height: 1.5; color: var(--cpu-text); font-size: var(--cpu-fs-xl); font-weight: 700; }
+.fs-page-title.is-error :deep(.el-textarea__inner) { box-shadow: 0 0 0 1px var(--cpu-danger) inset; }
 .fs-page-error { margin: 0 4px; color: var(--cpu-danger); font-size: var(--cpu-fs-xs); }
 .fs-page-desc :deep(.el-textarea__inner) { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-m); line-height: 1.7; resize: none; }
 .fs-page-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 4px 0; }
@@ -1170,6 +1174,7 @@ function readAdvanced() {
   .fs-ed-head { gap: 4px; padding-right: 10px; }
   .fs-ed-head h2 { overflow: hidden; font-size: var(--cpu-fs-m); text-overflow: ellipsis; white-space: nowrap; }
   .fs-ed-head.is-canvas h2 { display: none; }
+  .fs-ed-head .el-button.is-circle, .fs-ed-head :deep(.el-button.is-text) { width: 44px; min-height: 44px; padding: 0; }
   .fs-ed-advanced { white-space: nowrap; }
   .fs-compose { padding: 28px 16px calc(32px + var(--fs-ed-bottom)); }
   .fs-compose-actions { flex-direction: column; align-items: stretch; }

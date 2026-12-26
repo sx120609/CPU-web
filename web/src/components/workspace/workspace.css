@@ -1,0 +1,253 @@
+/* 与拾间 AI 共用 sj-theme、侧栏宽度、顶栏和安全区。只在工作台内部替换组件库的中性色。 */
+.ws {
+  --ws-pad: 24px;
+  --ws-left: var(--cpu-safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --ws-right: var(--cpu-safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --ws-bottom: var(--sj-chrome-bottom, 0px);
+  --cpu-shadow-sm: none;
+  --el-bg-color: var(--cpu-card);
+  --el-bg-color-page: var(--cpu-bg);
+  --el-bg-color-overlay: var(--cpu-card);
+  --el-border-color: var(--cpu-border);
+  --el-border-color-light: var(--cpu-border-soft);
+  --el-border-color-lighter: var(--cpu-border-soft);
+  --el-fill-color: var(--sj-fill);
+  --el-fill-color-light: var(--cpu-surface-soft);
+  --el-fill-color-lighter: var(--cpu-surface-subtle);
+  --el-fill-color-blank: var(--cpu-card);
+  --el-text-color-primary: var(--cpu-text);
+  --el-text-color-regular: var(--cpu-text-secondary);
+  --el-text-color-secondary: var(--cpu-text-muted);
+  --el-text-color-placeholder: var(--cpu-text-muted);
+  display: flex;
+  box-sizing: border-box;
+  padding-inline: var(--ws-left) var(--ws-right);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--cpu-bg);
+  color: var(--cpu-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.keyboard-open .ws { --ws-bottom: 0px; }
+.ws :where(.ws-icon, .ws-item, .ws-new, .ws-switch button) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 160ms, color 160ms;
+  -webkit-tap-highlight-color: transparent;
+}
+.ws :where(button, a, summary):focus-visible { outline: 2px solid var(--cpu-primary); outline-offset: 2px; }
+.ws .ws-item:focus-visible { outline-offset: -2px; }
+.ws :is(.ws-new, .ws-item, .ws-icon):disabled { cursor: default; opacity: .45; }
+.ws .ws-icon { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 10px; color: var(--cpu-text-secondary); font-size: 18px; }
+
+.ws-panel { container: ws-panel / size; flex: none; width: var(--sj-rail-width, 256px); min-height: 0; }
+.ws-side {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  gap: 10px;
+  padding: 10px 10px 12px;
+  background: var(--sj-inset);
+  box-shadow: .5px 0 0 var(--cpu-border-soft);
+}
+.ws-side-head { display: flex; align-items: center; gap: 4px; min-height: 36px; }
+.ws-side-head strong { flex: 1; font-size: 16px; font-weight: 600; }
+.ws-side-head strong:first-child { padding-left: 10px; }
+.ws .ws-new, .ws .ws-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.ws .ws-new { color: var(--cpu-primary); font-weight: 500; font-size: 14px; }
+.ws .ws-new svg, .ws-item > :is(.el-icon, .sj-icon) { flex: none; font-size: 16px; }
+.ws-item > .el-icon { color: var(--cpu-text-secondary); }
+.ws-item > span:first-of-type { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.ws-item[aria-current]:not([aria-current="false"]) { background: var(--sj-fill); font-weight: 500; }
+.ws-item[aria-current] > .el-icon { color: var(--cpu-primary); }
+.ws-items, .ws-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sj-fill-2) transparent;
+  overflow-anchor: none;
+}
+.ws-group, .ws-caption, .ws-empty {
+  margin: 0 10px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--cpu-text-secondary);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ws-group { display: flex; align-items: center; justify-content: space-between; margin-block: 14px 4px; }
+.ws-group:first-child { margin-top: 2px; }
+.ws-empty { margin-block: 20px; text-align: center; }
+.ws-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--sj-fill);
+  color: var(--cpu-text-secondary);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+.ws-search {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--sj-fill);
+  border-radius: 10px;
+  color: var(--cpu-text-muted);
+}
+.ws-search svg { flex: none; font-size: 14px; }
+.ws-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  padding: 0;
+  outline: 0;
+  color: var(--cpu-text);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  appearance: none;
+}
+.ws-search input::placeholder { color: var(--cpu-text-secondary); }
+.ws-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--cpu-primary) 50%, transparent); }
+.ws-switch { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--sj-fill); }
+.ws .ws-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 5px;
+  min-height: 30px;
+  border-radius: 8px;
+  color: var(--cpu-text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ws-switch button:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"]) {
+  color: var(--cpu-text);
+  background: var(--cpu-card);
+  font-weight: 500;
+  box-shadow: 0 0 0 .5px var(--cpu-border-soft), 0 1px 2px rgba(0, 0, 0, .05);
+}
+
+.ws-main { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; }
+.ws-head { display: flex; flex: none; align-items: center; gap: 6px; min-height: 52px; padding: 0 14px 0 var(--ws-pad); }
+.ws-head h1 { flex: 1; min-width: 0; overflow: hidden; margin: 0 4px; font-size: 16px; font-weight: 600; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+.ws-head .el-button + .el-button { margin-left: 0; }
+.ws-scroll { position: relative; scrollbar-gutter: stable both-edges; }
+.ws-body {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--ws-width, 1128px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 16px var(--ws-pad) calc(40px + var(--ws-bottom));
+}
+
+/* 抽屉在浏览器顶层，遮罩点击只在侧栏以外关闭。 */
+dialog.ws-panel {
+  position: fixed;
+  inset: var(--cpu-overlay-viewport-top, 0px) 0 auto;
+  width: 100%;
+  height: var(--cpu-overlay-viewport-height, 100%);
+  max-width: none;
+  max-height: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+}
+dialog.ws-panel::backdrop { background: var(--sj-scrim); }
+dialog.ws-panel .ws-side {
+  width: min(calc(300px + var(--ws-left)), 84%);
+  padding-left: calc(10px + var(--ws-left));
+  padding-bottom: calc(12px + max(var(--ws-bottom), var(--cpu-ios-bottom-clearance, 0px), var(--cpu-harmony-bottom-clearance, 0px)));
+  background: var(--cpu-bg);
+  box-shadow: var(--sj-shadow);
+  animation: ws-slide 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.keyboard-open dialog.ws-panel .ws-side { padding-bottom: 12px; }
+.ws--list .ws-panel { width: 100%; }
+.ws--list .ws-side { background: var(--cpu-bg); max-width: 720px; margin-inline: auto; box-shadow: none; }
+.layout-root--chat-chrome .ws-head, .layout-root--chat-chrome .ws-side {
+  padding-top: var(--cpu-safe-area-inset-top, 0px);
+}
+.ws-side { padding-bottom: calc(12px + var(--ws-bottom)); }
+/* 横屏键盘可能只留下不到 200px。让整个侧栏滚动，避免工具和页脚挤没列表。 */
+@container ws-panel (max-height: 350px) {
+  .ws-side {
+    gap: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: 50px;
+  }
+  .ws-side > * { flex-shrink: 0; }
+  .ws-side > .ws-items { flex: 1 0 auto; overflow: visible; }
+  .ws-side > .ws-search { position: sticky; top: 0; z-index: 1; background: var(--cpu-card); }
+}
+@container ws-panel (min-width: 450px) and (max-height: 350px) {
+  .ws--list .ws-side:has(> .ws-new) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-rows: max-content;
+  }
+  .ws--list .ws-side > :is(.ws-search, .ws-items) { grid-column: 1 / -1; }
+}
+@keyframes ws-slide { from { opacity: 0; transform: translateX(-16px); } }
+@media (hover: hover) {
+  .ws :is(.ws-new, .ws-item):not(:disabled):not([aria-current]):hover { background: var(--sj-hover); }
+  .ws .ws-icon:not(:disabled):hover { color: var(--cpu-text); background: var(--sj-fill); }
+  .ws-switch button:hover { color: var(--cpu-text); }
+}
+@media (max-width: 1023px) {
+  .ws { --ws-pad: 16px; }
+  .ws-head { min-height: 48px; gap: 0; padding-inline: 6px 10px; }
+  .ws-scroll { scrollbar-gutter: auto; }
+  .ws-body { padding-top: 10px; }
+}
+@media (max-width: 1023px), (pointer: coarse) {
+  .ws-side-head { min-height: 44px; }
+  .ws .ws-icon { width: 44px; height: 44px; }
+  .ws .ws-item, .ws .ws-new, .ws .ws-switch button { min-height: 44px; }
+  .ws .ws-item { font-size: 14px; }
+  .ws-search input { height: 42px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.ws-panel .ws-side { animation: none; }
+  .ws :where(.ws-icon, .ws-item, .ws-new, .ws-switch button) { transition: none; }
+}

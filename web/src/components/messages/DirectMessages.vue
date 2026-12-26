@@ -1,17 +1,19 @@
 <template>
-  <div class="dm" :class="{ 'is-chat-floating': floatChat }">
-    <aside class="dm-side">
-      <div class="dm-side-head">
-        <div class="dm-side-title">
-          <h3>私聊</h3>
-          <span v-if="totalUnread" class="dm-count">{{ Math.min(totalUnread, 99) }}</span>
-        </div>
-      </div>
-      <label v-if="conversations.length > 5 || searchQuery" class="dm-search">
-        <el-icon><Search /></el-icon>
-        <input v-model="searchQuery" type="search" placeholder="搜索会话" aria-label="搜索会话" />
-      </label>
-
+  <WorkspaceShell
+    class="dm"
+    title="消息中心"
+    heading="私聊"
+    back-to="/home"
+    back-label="返回首页"
+    :active="String(activeConversation?.id || '')"
+    :show-list="isNarrow"
+    :inert="floatChat || undefined"
+  >
+    <template #tools="{ close }">
+      <slot name="modes" :close="close" />
+      <WorkspaceSearch v-if="conversations.length > 5 || searchQuery" v-model="searchQuery" label="搜索会话" />
+    </template>
+    <template #sidebar="{ close }">
       <div v-if="listLoading && !conversations.length" class="dm-side-state">
         <span class="dm-spinner" aria-hidden="true"></span>
         <span>正在加载会话…</span>
@@ -34,7 +36,7 @@
           :class="{ 'is-active': activeConversation?.id === conversation.id, 'is-unread': conversation.unreadCount > 0 }"
           :aria-current="activeConversation?.id === conversation.id ? 'true' : undefined"
           :aria-label="`打开与 ${conversationDisplayName(conversation)} 的私聊${conversation.unreadCount ? `，${conversation.unreadCount} 条未读` : ''}`"
-          @click="openConversation(conversation.id)"
+          @click="close(); openConversation(conversation.id)"
         >
           <UserAvatar
             :size="44"
@@ -60,11 +62,11 @@
         </button>
         <p v-if="searchQuery && !filteredConversations.length" class="dm-list-empty">没有匹配“{{ searchQuery }}”的会话</p>
       </div>
-    </aside>
+    </template>
 
     <!-- 手机上聊天窗口挂到 body 下，按可视视口定位，不受页面滚动和外层卡片高度影响 -->
     <Teleport to="body" :disabled="!floatChat">
-    <section class="dm-chat" :class="{ 'is-floating': floatChat, 'is-keyboard': floatChat && keyboardOpen, 'is-under-shell-header': shellDrawsHeader }">
+    <section class="dm-chat sj-theme" :class="{ 'is-floating': floatChat, 'is-keyboard': floatChat && keyboardOpen, 'is-under-shell-header': shellDrawsHeader }">
       <header v-if="floatChat && !activeCounterpart" class="dm-chat-head">
         <button type="button" class="dm-icon-btn dm-back" aria-label="返回会话列表" title="返回会话列表" @click="backToList">
           <el-icon><ArrowLeft /></el-icon>
@@ -267,11 +269,13 @@
       :target-id="reportTarget.id"
       :target-label="reportTarget.label"
     />
-  </div>
+  </WorkspaceShell>
 </template>
 
 <script setup lang="ts">
-import { useMobileLayout } from "@/utils/mobileLayout";
+import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue";
+import WorkspaceSearch from "@/components/workspace/WorkspaceSearch.vue";
+import { useWorkspaceCompact } from "@/utils/workspaceLayout";
 import { isHarmonyNativeApp, nativeShellOwnsChrome } from "@/utils/clientInfo";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
@@ -309,7 +313,6 @@ const router = useRouter();
 const auth = useAuthStore();
 
 const conversations = ref<DirectConversation[]>([]);
-const totalUnread = ref(0);
 const activeConversation = ref<DirectConversation | null>(null);
 const pendingTarget = ref<DirectMessageUser | null>(null);
 const pendingTargetRemark = ref<string | null>(null);
@@ -328,7 +331,7 @@ const messageError = ref("");
 const messageScroller = ref<HTMLElement | null>(null);
 const messageThread = ref<HTMLElement | null>(null);
 // Phones, touch tablets below 1024 px and app shells share one layout decision with the rest of the site.
-const isNarrow = useMobileLayout();
+const isNarrow = useWorkspaceCompact();
 const composerFocused = ref(false);
 // 鸿蒙壳的原生导航栏盖在网页底部，键盘弹出才被键盘遮住。收起键盘后输入框可能仍有焦点，
 // 所以那里按视口是否真的变矮判断，不能只看焦点。
@@ -576,7 +579,6 @@ async function loadConversationList() {
     const result = await directMessageApi.conversations({ cacheTtlMs: 0, suppressErrorMessage: true });
     if (disposed) return;
     conversations.value = result.conversations;
-    totalUnread.value = result.totalUnread;
     if (activeConversation.value) {
       const updated = result.conversations.find((item) => item.id === activeConversation.value?.id);
       if (updated) activeConversation.value = updated;
@@ -716,7 +718,6 @@ async function loadMessages(replace: boolean) {
       suppressErrorMessage: true,
     });
     if (disposed || seq !== messageSeq || activeConversation.value?.id !== conversationId) return;
-    const previousUnread = conversations.value.find((item) => item.id === conversationId)?.unreadCount || 0;
     activeConversation.value = result.conversation;
     upsertConversation(result.conversation);
     if (replace) {
@@ -725,7 +726,6 @@ async function loadMessages(replace: boolean) {
     } else {
       mergeMessages(result.messages);
     }
-    totalUnread.value = Math.max(0, totalUnread.value - previousUnread);
     const row = conversations.value.find((item) => item.id === conversationId);
     if (row) row.unreadCount = 0;
     emit("notices-read", conversationId);
@@ -1064,18 +1064,10 @@ function errorMessage(error: unknown, fallback: string) {
   --dm-mine-ink: var(--cpu-button-on-primary);
   --dm-warn-ink: #a15c07;
 }
-.dm {
-  display: grid;
-  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
-  /* 225px 是顶栏、页头和标签栏的高度，再留出卡片与页面底部内边距，让输入框落在首屏内 */
-  height: clamp(480px, calc(100dvh - 290px), 860px);
-  min-height: 0;
-  overflow: hidden;
-  color: var(--cpu-text);
-  background: var(--cpu-card);
-  border: 1px solid var(--cpu-border-soft);
-  border-radius: var(--cpu-radius-l);
-}
+.dm :deep(.ws-body) { height: 100%; padding: 0; max-width: none; }
+.dm :deep(.ws-scroll) { overflow: hidden; scrollbar-gutter: auto; }
+.dm.ws--docked :deep(.ws-head) { display: none; }
+.dm .dm-chat { height: 100%; }
 html[data-theme="dark"] .dm,
 html[data-theme="dark"] .dm-chat {
   --dm-warn-ink: var(--cpu-warn);
@@ -1177,71 +1169,6 @@ html[data-theme="dark"] .dm-chat {
 }
 
 /* ---------- 会话列表 ---------- */
-.dm-side {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  border-right: 1px solid var(--cpu-border-soft);
-  background: var(--cpu-surface-soft);
-}
-.dm-side-head {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 60px;
-  padding: 0 12px 0 18px;
-}
-.dm-side-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.dm-side-title h3 {
-  margin: 0;
-  font-size: var(--cpu-fs-l);
-  font-weight: 500;
-}
-.dm-search {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  margin: 0 12px 8px;
-  padding: 0 12px;
-  border: 1px solid var(--cpu-border-soft);
-  border-radius: var(--cpu-radius-m);
-  color: var(--cpu-text-muted);
-  background: var(--cpu-card);
-  transition: border-color 0.15s ease;
-}
-.dm-search:focus-within {
-  border-color: var(--cpu-border-soft);
-}
-.dm-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  color: var(--cpu-text);
-  background: transparent;
-  font: inherit;
-  font-size: var(--cpu-fs-s);
-}
-.dm-search input::placeholder {
-  color: var(--cpu-text-muted);
-}
-.dm-list {
-  flex: 1;
-  min-height: 0;
-  padding: 0 8px 10px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
 .dm-row {
   display: flex;
   align-items: center;
@@ -1261,7 +1188,7 @@ html[data-theme="dark"] .dm-chat {
   background: var(--dm-hover);
 }
 .dm-row.is-active {
-  background: var(--cpu-primary-soft);
+  background: var(--sj-fill);
 }
 .dm-row-copy {
   display: flex;
@@ -1324,6 +1251,7 @@ html[data-theme="dark"] .dm-chat {
   line-height: 1.6;
   text-align: center;
 }
+.dm-side-state { min-height: 220px; }
 .dm-side-state b,
 .dm-chat-state b {
   margin-top: 4px;
@@ -1734,59 +1662,25 @@ html[data-theme="dark"] .dm-chat {
   overscroll-behavior: none;
 }
 
-/* Same switch as the rest of the site, so iPad portrait gets the full-screen chat too. */
 @include compact-layout {
-  .dm {
-    display: block;
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-    overflow: visible;
-    border: 0;
-    box-sizing: border-box;
-  }
-  .dm.is-chat-floating .dm-side {
-    display: none;
-  }
-  .dm-side {
-    border-right: 0;
-    background: var(--cpu-card);
-  }
-  /* “私聊”和未读数已经在页面顶部的切换条里 */
-  .dm-side-head {
-    display: none;
-  }
-  .dm-search {
-    margin: 8px 8px 4px;
-  }
-  .dm-list {
-    padding: 4px;
-    overflow: visible;
-  }
-  .dm-row {
-    padding: 10px 8px;
-  }
-  .dm-side-state {
-    min-height: 260px;
-  }
+  .dm-row { padding: 10px 8px; }
+}
 
-  .dm-chat:not(.is-floating) {
-    display: none;
-  }
+.dm-chat.is-floating {
   /* 可视视口由 overlayViewport.ts 写在根节点上：键盘弹出时高度跟着缩，
      页面被系统推上去时 top 跟着移，输入区始终贴在键盘上沿。 */
-  .dm-chat.is-floating {
-    position: fixed;
-    z-index: 1200;
-    top: var(--cpu-overlay-viewport-top, 0px);
-    right: 0;
-    left: 0;
-    height: var(--cpu-overlay-viewport-height, 100dvh);
-    color: var(--cpu-text);
-    background: var(--cpu-card);
-    font-size: var(--cpu-fs-m);
-    overscroll-behavior: contain;
-  }
+  position: fixed;
+  z-index: 1200;
+  top: var(--cpu-overlay-viewport-top, 0px);
+  right: 0;
+  left: 0;
+  padding-inline: var(--cpu-safe-area-inset-left, env(safe-area-inset-left, 0px)) var(--cpu-safe-area-inset-right, env(safe-area-inset-right, 0px));
+  height: var(--cpu-overlay-viewport-height, 100dvh);
+  color: var(--cpu-text);
+  background: var(--cpu-bg);
+  font-size: var(--cpu-fs-m);
+  overscroll-behavior: contain;
+  .dm-icon-btn, .dm-send { width: 44px; height: 44px; }
   .dm-back {
     display: grid;
     margin-right: -4px;
@@ -1798,7 +1692,7 @@ html[data-theme="dark"] .dm-chat {
     height: 52px;
     padding: var(--cpu-safe-area-inset-top, 0px) 4px 0;
   }
-  .dm-chat.is-under-shell-header .dm-chat-head {
+  &.is-under-shell-header .dm-chat-head {
     padding-top: 0;
   }
   .dm-peer {
@@ -1815,7 +1709,7 @@ html[data-theme="dark"] .dm-chat {
     padding: 6px 8px calc(6px + max(env(safe-area-inset-bottom, 0px), var(--cpu-ios-bottom-clearance, 0px), var(--cpu-harmony-bottom-clearance, 0px)));
     border-top: 1px solid var(--cpu-border-soft);
   }
-  .dm-chat.is-keyboard .dm-dock {
+  &.is-keyboard .dm-dock {
     padding-bottom: 6px;
   }
   .dm-composer {
@@ -1832,7 +1726,7 @@ html[data-theme="dark"] .dm-chat {
   .dm-hint {
     margin-top: 5px;
   }
-  .dm-chat.is-keyboard .dm-hint {
+  &.is-keyboard .dm-hint {
     display: none;
   }
 }

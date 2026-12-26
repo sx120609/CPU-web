@@ -76,4 +76,11 @@ onMounted(load);
 .mb { margin-bottom: 14px; } .config-form { max-width: 720px; }
 .hint { width: 100%; line-height: 1.5; } .state { overflow-wrap: anywhere; }
 .actions { justify-content: flex-end; margin-top: 18px; }
+@media (max-width: 600px) {
+  .config-form :deep(.el-form-item) { flex-direction: column; }
+  .config-form :deep(.el-form-item__label) { width: 100% !important; justify-content: flex-start; }
+  .config-form :deep(.el-radio-group) { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+  .config-form :deep(.el-radio-button__inner) { width: 100%; justify-content: center; }
+  .pane-head, .actions { flex-wrap: wrap; }
+}
 </style>

@@ -1,138 +1,139 @@
 <template>
-  <div class="admin-page">
-    <div class="admin-head">
-      <h1 class="title"><AppIcon name="tools" /> 管理后台</h1>
-      <div class="user-tag">
-        <el-select
-          v-if="isPlatformAdmin && managedSchools.length > 1"
-          :model-value="managedSchoolId"
-          size="small"
-          class="admin-school-select"
-          aria-label="正在管理的学校"
-          @change="switchManagedSchool"
-        >
-          <el-option v-for="item in managedSchools" :key="item.id" :label="`管理：${item.brandName}`" :value="item.id" />
-        </el-select>
-        <router-link v-if="auth.isAdmin" to="/workshop/review"><el-button size="small">创意工坊审核</el-button></router-link>
-        <el-button v-if="canOpenVoiceHub" size="small" @click="openVoiceHubDashboard">
-          药苑之声控制台
-        </el-button>
-        <el-tag :type="auth.user?.role === 'admin' ? 'danger' : 'warning'" size="small">
-          {{ adminIdentityLabel }}
-        </el-tag>
-        <span class="me">{{ auth.user?.nickname }}</span>
+  <WorkspaceShell
+    title="管理后台"
+    class="admin-workspace"
+    back-to="/home"
+    back-label="返回首页"
+    :heading="current?.label"
+    :items="filteredSections"
+    :active="current?.key"
+    @select="selectSection"
+  >
+    <template #tools>
+      <WorkspaceSearch v-if="sections.length > 5" v-model="query" label="搜索管理分区" />
+      <p v-if="query && !filteredSections.length" class="ws-empty">没有匹配的分区</p>
+    </template>
+    <template #footer>
+      <div class="admin-links">
+        <router-link v-if="auth.isAdmin" class="ws-item" to="/workshop/review"><AppIcon name="box" />创意工坊审核</router-link>
+        <a v-if="canOpenVoiceHub" class="ws-item" href="/voicehub/dashboard"><AppIcon name="service" />药苑之声控制台</a>
+        <p class="ws-caption">{{ auth.user?.nickname }} · {{ adminIdentityLabel }}</p>
       </div>
-    </div>
+    </template>
+    <template #actions>
+      <el-select
+        v-if="isPlatformAdmin && managedSchools.length > 1"
+        :model-value="managedSchoolId"
+        class="admin-school-select"
+        aria-label="正在管理的学校"
+        @change="switchManagedSchool"
+      >
+        <el-option v-for="item in managedSchools" :key="item.id" :label="'管理：' + item.brandName" :value="item.id" />
+      </el-select>
+      <button v-if="current?.key === 'overview'" type="button" class="ws-icon" aria-label="刷新概览" title="刷新概览" :disabled="overviewLoading" @click="loadOverview">
+        <AppIcon name="sync" />
+      </button>
+    </template>
 
-    <el-alert
-      v-if="isCoreStaff && overviewError"
-      type="warning"
-      :closable="false"
-      show-icon
-      class="overview-alert"
-      :title="overviewError"
-    >
-      <template #default>
-        <el-button size="small" :loading="overviewLoading" @click="loadOverview">重试</el-button>
-      </template>
-    </el-alert>
+    <template v-if="current?.key === 'overview'">
+      <el-alert
+        v-if="overviewError"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="overview-alert"
+        :title="overviewError"
+      >
+        <template #default>
+          <el-button size="small" :loading="overviewLoading" @click="loadOverview">重试</el-button>
+        </template>
+      </el-alert>
 
-    <!-- 概览数据 -->
-    <div class="overview" v-if="isCoreStaff && overview" v-loading="overviewLoading">
-      <div class="ov-card">
-        <div class="ov-num">{{ overview.users }}</div>
-        <div class="ov-lbl">用户</div>
-        <div class="ov-sub">{{ overview.banned || 0 }} 封禁 · {{ overview.todayLogins || 0 }} 今日登录</div>
-      </div>
-      <div class="ov-card">
-        <div class="ov-num">{{ overview.topics }}</div>
-        <div class="ov-lbl">帖子</div>
-        <div class="ov-sub">{{ overview.todayTopics }} 今日新帖 · {{ overview.hiddenTopics || 0 }} 已隐</div>
-      </div>
-      <div class="ov-card">
-        <div class="ov-num">{{ overview.replies }}</div>
-        <div class="ov-lbl">回复</div>
-      </div>
-      <div class="ov-card">
-        <div class="ov-num">{{ overview.iosClients }} / {{ overview.androidClients }} / {{ overview.harmonyClients }}</div>
-        <div class="ov-lbl">iOS / 安卓 / 鸿蒙（使用人数）</div>
-      </div>
-      <div class="ov-card" title="使用人数按账号去重；同一账号用过两类客户端时会分别计入，两类人数不能直接相加。历史 iOS 记录无法区分安装方式，单独列为“未区分”。原生 App 的安装量、设备日活和版本分布见「iOS 客户端」页。">
-        <div class="ov-num">{{ overview.iosNativeClients }} / {{ overview.iosPwaClients }}</div>
-        <div class="ov-lbl">iOS 原生 / Safari 主屏幕版</div>
-        <div class="ov-sub">{{ overview.todayIosNativeLogins }} / {{ overview.todayIosPwaLogins }} 今日登录</div>
-        <div class="ov-sub">历史未区分 {{ overview.iosUnclassifiedClients }} 人 · 两类可重叠</div>
-      </div>
-      <div class="ov-card">
-        <div class="ov-num">{{ overview.desktopClients }}</div>
-        <div class="ov-lbl">PC 客户端</div>
-        <div class="ov-sub">{{ overview.todayDesktopLogins }} 今日登录 · Windows / macOS</div>
-      </div>
-      <div class="ov-card" title="使用人数按账号去重。今日登录指当天在小程序登录过的账号，之后再用网页或 App 登录也照样计入。这项统计上线前的小程序登录记作网页，无法区分。">
-        <div class="ov-num">{{ overview.miniProgramClients ?? 0 }}</div>
-        <div class="ov-lbl">微信小程序（使用人数）</div>
-        <div class="ov-sub">{{ overview.todayMiniProgramLogins ?? 0 }} 今日登录 · {{ miniProgramSummary }}</div>
-      </div>
-      <div class="ov-card">
-        <div class="ov-num">{{ overview.feeds }} / {{ overview.boards }}</div>
-        <div class="ov-lbl">同步源 / 板块</div>
-      </div>
-      <div class="ov-card ov-card-wide">
-        <div class="ov-card-head">
-          <div>
-            <div class="ov-num">{{ dailyActiveToday }}</div>
-            <div class="ov-lbl">今日登录</div>
-            <div class="ov-sub">{{ dailyActiveSummary }}</div>
-          </div>
-          <span class="ov-chip">按登录去重</span>
+      <el-skeleton v-else-if="!overview" :rows="7" animated />
+      <div v-else class="overview" v-loading="overviewLoading">
+        <div class="ov-card">
+          <div class="ov-num">{{ overview.users }}</div>
+          <div class="ov-lbl">用户</div>
+          <div class="ov-sub">{{ overview.banned || 0 }} 封禁 · {{ overview.todayLogins || 0 }} 今日登录</div>
         </div>
-        <DailyActiveChart
-          v-if="dailyActiveSeries.length"
-          class="ov-chart"
-          :option="dailyActiveChartOption"
-        />
+        <div class="ov-card">
+          <div class="ov-num">{{ overview.topics }}</div>
+          <div class="ov-lbl">帖子</div>
+          <div class="ov-sub">{{ overview.todayTopics }} 今日新帖 · {{ overview.hiddenTopics || 0 }} 已隐</div>
+        </div>
+        <div class="ov-card">
+          <div class="ov-num">{{ overview.replies }}</div>
+          <div class="ov-lbl">回复</div>
+        </div>
+        <div class="ov-card">
+          <div class="ov-num">{{ overview.boards }}</div>
+          <div class="ov-lbl">板块</div>
+          <div class="ov-sub">{{ overview.feeds }} 个同步源</div>
+        </div>
+        <div class="ov-card ov-card-wide">
+          <div class="ov-card-head">
+            <div>
+              <div class="ov-num">{{ dailyActiveToday }}</div>
+              <div class="ov-lbl">今日登录</div>
+              <div class="ov-sub">{{ dailyActiveSummary }}</div>
+            </div>
+            <span class="ov-chip">按登录去重</span>
+          </div>
+          <DailyActiveChart
+            v-if="dailyActiveSeries.length"
+            class="ov-chart"
+            :option="dailyActiveChartOption"
+          />
+        </div>
+        <section class="ov-card ov-card-wide">
+          <h2 class="ov-heading">客户端使用人数</h2>
+          <dl class="ov-platforms">
+            <div><dt>iOS</dt><dd>{{ overview.iosClients }}</dd></div>
+            <div><dt>安卓</dt><dd>{{ overview.androidClients }}</dd></div>
+            <div><dt>鸿蒙</dt><dd>{{ overview.harmonyClients }}</dd></div>
+            <div>
+              <dt>PC 客户端</dt><dd>{{ overview.desktopClients }}</dd>
+              <dd class="ov-sub">今日登录 {{ overview.todayDesktopLogins }}</dd>
+              <dd class="ov-sub">Windows / macOS</dd>
+            </div>
+            <div>
+              <dt>微信小程序</dt><dd>{{ overview.miniProgramClients ?? 0 }}</dd>
+              <dd class="ov-sub">今日登录 {{ overview.todayMiniProgramLogins ?? 0 }}</dd>
+              <dd class="ov-sub">{{ miniProgramSummary }}</dd>
+            </div>
+          </dl>
+          <h3 class="ov-heading">iOS 安装方式</h3>
+          <dl class="ov-platforms ov-ios">
+            <div>
+              <dt>原生 App</dt><dd>{{ overview.iosNativeClients }}</dd>
+              <dd class="ov-sub">今日登录 {{ overview.todayIosNativeLogins }}</dd>
+            </div>
+            <div>
+              <dt>Safari 主屏幕版</dt><dd>{{ overview.iosPwaClients }}</dd>
+              <dd class="ov-sub">今日登录 {{ overview.todayIosPwaLogins }}</dd>
+            </div>
+            <div><dt>历史未区分</dt><dd>{{ overview.iosUnclassifiedClients }}</dd></div>
+          </dl>
+          <p class="ov-sub">各项按账号去重，同一人可使用多种客户端。小程序单独统计前的登录记录计入网页。</p>
+        </section>
       </div>
+    </template>
+    <div v-else-if="current?.pane" :key="current.key" class="admin-pane">
+      <component :is="current.pane" />
+      <HarmonyLiveViewPane v-if="current.key === 'harmony-clients'" />
     </div>
-
-    <el-tabs v-model="tab" class="cpu-card">
-      <el-tab-pane v-if="canManageUsers" name="users"><template #label><AppIcon name="user" /> 用户与模块权限</template><UsersPane v-if="tab === 'users'" /></el-tab-pane>
-      <el-tab-pane name="boards" v-if="auth.isAdmin"><template #label><AppIcon name="board" /> 板块</template><BoardsPane v-if="tab === 'boards'" /></el-tab-pane>
-      <el-tab-pane v-if="isCoreStaff" name="topics"><template #label><AppIcon name="document" /> 帖子</template><TopicsPane v-if="tab === 'topics'" /></el-tab-pane>
-      <el-tab-pane v-if="isCoreStaff" name="forum-reports"><template #label><AppIcon name="shield" /> 举报</template><ForumReportsPane v-if="tab === 'forum-reports'" /></el-tab-pane>
-      <el-tab-pane v-if="isCoreStaff" name="account-verifications"><template #label><AppIcon name="check" /> 拾间认证</template><AccountVerificationsPane v-if="tab === 'account-verifications'" /></el-tab-pane>
-      <el-tab-pane v-if="isCoreStaff" name="manual-reviews"><template #label><AppIcon name="shield" /> 人工审核</template><ManualReviewsPane v-if="tab === 'manual-reviews'" /></el-tab-pane>
-      <el-tab-pane v-if="canManageLostFound" name="lost-found"><template #label><AppIcon name="service" /> 失物招领</template><LostFoundPane v-if="tab === 'lost-found'" /></el-tab-pane>
-      <el-tab-pane name="navigation" v-if="isPlatformAdmin"><template #label><AppIcon name="menu" /> 顶部导航</template><NavigationPane v-if="tab === 'navigation'" /></el-tab-pane>
-      <el-tab-pane name="feeds" v-if="isPlatformAdmin"><template #label><AppIcon name="sync" /> 同步源</template><FeedsPane v-if="tab === 'feeds'" /></el-tab-pane>
-      <el-tab-pane name="jwxt-agents" v-if="isPlatformAdmin"><template #label><AppIcon name="school" /> 教务节点</template><JwxtAgentsPane v-if="tab === 'jwxt-agents'" /></el-tab-pane>
-      <el-tab-pane name="schools" v-if="auth.isAdmin"><template #label><AppIcon name="school" /> 学校与功能</template><SchoolsPane v-if="tab === 'schools'" /></el-tab-pane>
-      <el-tab-pane name="schedule-terms" v-if="auth.isAdmin && site.pathEnabled('/schedule')"><template #label><AppIcon name="calendar" /> 课表校历</template><ScheduleTermsPane v-if="tab === 'schedule-terms'" /></el-tab-pane>
-      <el-tab-pane name="apns" v-if="isPlatformAdmin"><template #label><AppIcon name="service" /> APNs 推送</template><ApnsPane v-if="tab === 'apns'" /></el-tab-pane>
-      <el-tab-pane name="announcements" v-if="auth.isAdmin"><template #label><AppIcon name="announcement" /> 公告</template><AnnouncementsPane v-if="tab === 'announcements'" /></el-tab-pane>
-      <el-tab-pane name="forum-ads" v-if="auth.isAdmin"><template #label><AppIcon name="promotion" /> 论坛广告</template><ForumAdsPane v-if="tab === 'forum-ads'" /></el-tab-pane>
-      <el-tab-pane name="vip-gift-codes" v-if="isPlatformAdmin"><template #label><AppIcon name="gift" /> VIP 礼品码</template><VipGiftCodesPane v-if="tab === 'vip-gift-codes'" /></el-tab-pane>
-      <el-tab-pane name="lucky-draw" v-if="isPlatformAdmin"><template #label><AppIcon name="gift" /> 抽奖活动</template><LuckyDrawPane v-if="tab === 'lucky-draw'" /></el-tab-pane>
-      <el-tab-pane name="epay" v-if="isPlatformAdmin"><template #label><AppIcon name="card" /> 支付对接</template><EpayPane v-if="tab === 'epay'" /></el-tab-pane>
-      <el-tab-pane name="sponsor" v-if="isPlatformAdmin"><template #label><AppIcon name="star" /> 赞助</template><SponsorPane v-if="tab === 'sponsor'" /></el-tab-pane>
-      <el-tab-pane name="wechat" v-if="isPlatformAdmin"><template #label><AppIcon name="forum" /> 微信服务号</template><WechatServicePane v-if="tab === 'wechat'" /></el-tab-pane>
-      <el-tab-pane name="ai" v-if="isPlatformAdmin"><template #label><AppIcon name="ai" /> AI 管理</template><AiManagementPane v-if="tab === 'ai'" /></el-tab-pane>
-      <el-tab-pane name="deployment" v-if="isPlatformAdmin"><template #label><AppIcon name="promotion" /> 更新部署</template><DeploymentPane v-if="tab === 'deployment'" /></el-tab-pane>
-      <el-tab-pane name="database" v-if="isPlatformAdmin"><template #label><AppIcon name="database" /> 数据备份</template><DatabasePane v-if="tab === 'database'" /></el-tab-pane>
-      <el-tab-pane name="ios-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="chart" /> iOS 客户端</template><IosClientsPane v-if="tab === 'ios-clients'" /></el-tab-pane>
-      <el-tab-pane name="android-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 安卓客户端</template><AndroidClientsPane v-if="tab === 'android-clients'" /></el-tab-pane>
-      <el-tab-pane name="harmony-clients" v-if="isPlatformAdmin"><template #label><AppIcon name="mobile" /> 鸿蒙客户端</template><template v-if="tab === 'harmony-clients'"><HarmonyClientsPane /><HarmonyLiveViewPane /></template></el-tab-pane>
-      <el-tab-pane name="desktop-installs" v-if="isPlatformAdmin"><template #label><AppIcon name="desktop" /> 桌面端安装</template><DesktopInstallsPane v-if="tab === 'desktop-installs'" /></el-tab-pane>
-      <el-tab-pane name="cloud-usage" v-if="isPlatformAdmin"><template #label><AppIcon name="chart" /> 云资源用量</template><CloudUsagePane v-if="tab === 'cloud-usage'" /></el-tab-pane>
-      <el-tab-pane name="media-storage" v-if="isPlatformAdmin"><template #label><AppIcon name="folder" /> 媒体存储</template><MediaStoragePane v-if="tab === 'media-storage'" /></el-tab-pane>
-      <el-tab-pane name="filestore-settings" v-if="isPlatformAdmin"><template #label><AppIcon name="box" /> 文件收集</template><FilestoreSettingsPane v-if="tab === 'filestore-settings'" /></el-tab-pane>
-      <el-tab-pane name="features" v-if="isPlatformAdmin"><template #label><AppIcon name="settings" /> 功能开关</template><FeaturesPane v-if="tab === 'features'" /></el-tab-pane>
-    </el-tabs>
-  </div>
+    <el-empty v-else :description="canOpenVoiceHub ? '在药苑之声控制台管理广播站' : '当前账号暂无可用的管理分区'">
+      <a v-if="canOpenVoiceHub" class="admin-console-link" href="/voicehub/dashboard">进入药苑之声控制台</a>
+      <router-link v-else class="admin-console-link" to="/home">返回首页</router-link>
+    </el-empty>
+  </WorkspaceShell>
 </template>
 
 <script setup lang="ts">
+import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue";
+import WorkspaceSearch from "@/components/workspace/WorkspaceSearch.vue";
 import AppIcon from "@/components/common/AppIcon.vue";
-import { computed, defineAsyncComponent, ref, onMounted, watch } from "vue";
+import { computed, defineAsyncComponent, ref, onMounted } from "vue";
 import type { EChartsOption } from "echarts";
 import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
@@ -213,38 +214,58 @@ function switchManagedSchool(value: string) {
   // 各个面板各自缓存了数据，整页重新载入最稳。
   window.location.reload();
 }
-const PLATFORM_ADMIN_TABS = new Set(["navigation", "feeds", "jwxt-agents", "apns", "announcements", "vip-gift-codes", "lucky-draw", "epay", "sponsor", "wechat", "ai", "deployment", "database", "ios-clients", "android-clients", "harmony-clients", "desktop-installs", "cloud-usage", "media-storage", "filestore-settings", "features"]);
 
-function allowedAdminTab(value: string) {
-  if (PLATFORM_ADMIN_TABS.has(value)) return isPlatformAdmin.value;
-  if (value === "users") return canManageUsers.value;
-  if (value === "lost-found") return canManageLostFound.value;
-  if (value === "deployment") return auth.isAdmin;
-  if (value === "forum-ads") return auth.isAdmin;
-  if (value === "vip-gift-codes") return auth.isAdmin;
-  if (value === "schedule-terms") return auth.isAdmin;
-  if (value === "schools") return auth.isAdmin;
-  if (value === "apns") return auth.isAdmin;
-  if (value === "ios-clients") return auth.isAdmin;
-  if (value === "android-clients") return auth.isAdmin;
-  if (value === "harmony-clients") return auth.isAdmin;
-  if (value === "desktop-installs") return auth.isAdmin;
-  return isCoreStaff.value;
+// 导航、深链接和实际渲染的面板从同一份权限列表取值，搜索只过滤导航。
+const sections = computed(() => [
+  { key: "overview", label: "数据概览", icon: "chart", pane: null, allowed: isCoreStaff.value },
+  { key: "users", label: "用户与模块权限", group: "社区与用户", icon: "user", pane: UsersPane, allowed: canManageUsers.value },
+  { key: "account-verifications", label: "拾间认证", group: "社区与用户", icon: "check", pane: AccountVerificationsPane, allowed: isCoreStaff.value },
+  { key: "boards", label: "板块", group: "社区与用户", icon: "board", pane: BoardsPane, allowed: auth.isAdmin },
+  { key: "topics", label: "帖子", group: "社区与用户", icon: "document", pane: TopicsPane, allowed: isCoreStaff.value },
+  { key: "forum-reports", label: "举报", group: "社区与用户", icon: "shield", pane: ForumReportsPane, allowed: isCoreStaff.value },
+  { key: "manual-reviews", label: "人工审核", group: "社区与用户", icon: "shield", pane: ManualReviewsPane, allowed: isCoreStaff.value },
+  { key: "lost-found", label: "失物招领", group: "社区与用户", icon: "service", pane: LostFoundPane, allowed: canManageLostFound.value },
+  { key: "schools", label: "学校与功能", group: "校园服务", icon: "school", pane: SchoolsPane, allowed: auth.isAdmin },
+  { key: "schedule-terms", label: "课表校历", group: "校园服务", icon: "calendar", pane: ScheduleTermsPane, allowed: auth.isAdmin && site.pathEnabled('/schedule') },
+  { key: "announcements", label: "公告", group: "校园服务", icon: "announcement", pane: AnnouncementsPane, allowed: auth.isAdmin },
+  { key: "forum-ads", label: "论坛广告", group: "校园服务", icon: "promotion", pane: ForumAdsPane, allowed: auth.isAdmin },
+  { key: "filestore-settings", label: "文件收集", group: "校园服务", icon: "box", pane: FilestoreSettingsPane, allowed: isPlatformAdmin.value },
+  { key: "navigation", label: "顶部导航", group: "站点设置", icon: "menu", pane: NavigationPane, allowed: isPlatformAdmin.value },
+  { key: "features", label: "功能开关", group: "站点设置", icon: "settings", pane: FeaturesPane, allowed: isPlatformAdmin.value },
+  { key: "feeds", label: "同步源", group: "站点设置", icon: "sync", pane: FeedsPane, allowed: isPlatformAdmin.value },
+  { key: "jwxt-agents", label: "教务节点", group: "站点设置", icon: "school", pane: JwxtAgentsPane, allowed: isPlatformAdmin.value },
+  { key: "ai", label: "AI 管理", group: "站点设置", icon: "ai", pane: AiManagementPane, allowed: isPlatformAdmin.value },
+  { key: "wechat", label: "微信服务号", group: "站点设置", icon: "forum", pane: WechatServicePane, allowed: isPlatformAdmin.value },
+  { key: "apns", label: "APNs 推送", group: "站点设置", icon: "service", pane: ApnsPane, allowed: isPlatformAdmin.value },
+  { key: "lucky-draw", label: "抽奖活动", group: "活动与支付", icon: "gift", pane: LuckyDrawPane, allowed: isPlatformAdmin.value },
+  { key: "vip-gift-codes", label: "VIP 礼品码", group: "活动与支付", icon: "gift", pane: VipGiftCodesPane, allowed: isPlatformAdmin.value },
+  { key: "sponsor", label: "赞助", group: "活动与支付", icon: "star", pane: SponsorPane, allowed: isPlatformAdmin.value },
+  { key: "epay", label: "支付对接", group: "活动与支付", icon: "card", pane: EpayPane, allowed: isPlatformAdmin.value },
+  { key: "ios-clients", label: "iOS 客户端", group: "客户端", icon: "chart", pane: IosClientsPane, allowed: isPlatformAdmin.value },
+  { key: "android-clients", label: "安卓客户端", group: "客户端", icon: "mobile", pane: AndroidClientsPane, allowed: isPlatformAdmin.value },
+  { key: "harmony-clients", label: "鸿蒙客户端", group: "客户端", icon: "mobile", pane: HarmonyClientsPane, allowed: isPlatformAdmin.value },
+  { key: "desktop-installs", label: "桌面端安装", group: "客户端", icon: "desktop", pane: DesktopInstallsPane, allowed: isPlatformAdmin.value },
+  { key: "cloud-usage", label: "云资源用量", group: "运维", icon: "chart", pane: CloudUsagePane, allowed: isPlatformAdmin.value },
+  { key: "media-storage", label: "媒体存储", group: "运维", icon: "folder", pane: MediaStoragePane, allowed: isPlatformAdmin.value },
+  { key: "database", label: "数据备份", group: "运维", icon: "database", pane: DatabasePane, allowed: isPlatformAdmin.value },
+  { key: "deployment", label: "更新部署", group: "运维", icon: "promotion", pane: DeploymentPane, allowed: isPlatformAdmin.value },
+].filter((section) => section.allowed));
+const query = ref("");
+const filteredSections = computed(() => {
+  const text = query.value.trim().toLowerCase();
+  return text ? sections.value.filter((item) => [item.group, item.label, item.key].join(" ").toLowerCase().includes(text)) : sections.value;
+});
+const current = computed(() => {
+  const tab = typeof route.query.tab === "string" ? route.query.tab : "";
+  const key = ["ai-review", "ai-usage", "ai-quota"].includes(tab) ? "ai" : tab;
+  return sections.value.find((item) => item.key === key) ?? sections.value[0];
+});
+
+function selectSection(key: string) {
+  if (key === current.value?.key) return;
+  void router.replace({ query: { ...route.query, tab: key } });
 }
 
-function normalizeAdminTab(value: string) {
-  return ["ai-review", "ai-usage", "ai-quota"].includes(value) ? "ai" : value;
-}
-
-function defaultAdminTab() {
-  const requested = typeof route.query.tab === "string" ? normalizeAdminTab(route.query.tab) : "";
-  if (requested && allowedAdminTab(requested)) return requested;
-  if (canManageUsers.value) return "users";
-  if (canManageLostFound.value) return "lost-found";
-  return "topics";
-}
-
-const tab = ref(defaultAdminTab());
 const overview = ref<AdminOverview | null>(null);
 const overviewLoading = ref(false);
 const overviewError = ref("");
@@ -413,10 +434,6 @@ onMounted(() => {
   }
 });
 
-function openVoiceHubDashboard() {
-  window.location.href = "/voicehub/dashboard";
-}
-
 async function loadOverview() {
   if (!isCoreStaff.value) return;
   overviewLoading.value = true;
@@ -438,31 +455,31 @@ function requestMessage(error: unknown) {
   return error instanceof Error ? error.message : "";
 }
 
-watch(() => route.query.tab, (next) => {
-  const normalized = typeof next === "string" ? normalizeAdminTab(next) : "";
-  if (normalized && normalized !== tab.value && allowedAdminTab(normalized)) {
-    tab.value = normalized;
-  }
-});
-
-watch(tab, (next) => {
-  if (route.query.tab === next) return;
-  router.replace({
-    query: {
-      ...route.query,
-      tab: next,
-    },
-  }).catch(() => null);
-});
 </script>
 
 <style scoped>
-.admin-page { display: flex; flex-direction: column; gap: 16px; }
-.admin-head { display: flex; justify-content: space-between; align-items: center; }
-.title { margin: 0; font-size: 24px; }
-.user-tag { display: flex; gap: 8px; align-items: center; }
-.admin-school-select { width: 160px; }
-.me { font-size: 13px; color: var(--cpu-text-secondary); }
+.admin-workspace { --ws-width: 1360px; }
+.admin-console-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--cpu-primary); }
+.admin-school-select { width: min(38vw, 180px); }
+.admin-links { border-top: 1px solid var(--cpu-border-soft); padding-top: 8px; }
+.admin-links p { margin-block: 8px 0; }
+.admin-pane {
+  min-width: 0;
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--cpu-card);
+  border: 1px solid var(--cpu-border-soft);
+}
+.admin-pane :deep(.el-pagination) { max-width: 100%; flex-wrap: wrap; gap: 6px; }
+.admin-pane :deep(.el-table) { max-width: 100%; }
+/* 客户端统计共用的日期筛选。小屏保留全部日期范围和刷新入口。 */
+.admin-pane :deep(.head-actions) { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.admin-pane :deep(.head-actions .el-radio-group) { max-width: 100%; }
+@media (max-width: 480px) {
+  .admin-pane :deep(.head-actions .el-radio-group) { width: 100%; flex-wrap: wrap; }
+  .admin-pane :deep(.head-actions .el-radio-button) { flex: 1 0 72px; }
+  .admin-pane :deep(.head-actions .el-radio-button__inner) { width: 100%; justify-content: center; padding-inline: 6px; }
+}
 .overview-alert :deep(.el-alert__content) {
   display: flex;
   align-items: center;
@@ -473,24 +490,17 @@ watch(tab, (next) => {
 
 .overview {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  /* 和图表同一行的小卡片不跟着图表拉高。 */
-  align-items: start;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 .ov-card {
   background: var(--cpu-card);
   border: 1px solid var(--cpu-border-soft);
-  border-radius: 8px;
-  padding: 14px 16px;
+  border-radius: 14px;
+  padding: 16px 18px;
   min-width: 0;
 }
-.ov-card-wide {
-  grid-column: span 2;
-  background:
-    radial-gradient(circle at top right, rgba(59, 130, 246, 0.12), transparent 30%),
-    linear-gradient(135deg, var(--cpu-surface-subtle) 0%, var(--cpu-card) 54%, rgba(59, 130, 246, 0.08) 100%);
-}
+.ov-card-wide { grid-column: 1 / -1; }
 .ov-card-head {
   display: flex;
   align-items: flex-start;
@@ -501,108 +511,47 @@ watch(tab, (next) => {
   flex: none;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(37, 99, 235, 0.1);
-  color: #1d4ed8;
-  font-size: 11px;
+  background: var(--sj-fill);
+  color: var(--cpu-text-secondary);
+  font-size: 12px;
   font-weight: 600;
 }
-.ov-num { font-size: 24px; font-weight: 700; color: var(--cpu-primary); line-height: 1; white-space: nowrap; }
-.ov-lbl { font-size: 12px; color: var(--cpu-text-secondary); margin-top: 4px; }
-.ov-sub { font-size: 11px; color: var(--cpu-text-secondary); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ov-chart {
-  margin-top: 10px;
-  height: 180px;
-  width: 100%;
-}
-.cpu-card {
-  background: var(--cpu-card);
-  border: 1px solid var(--cpu-border-soft);
-  border-radius: 12px;
-  padding: 12px 16px;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.04);
-}
-
-.cpu-card:hover {
-  transform: none;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.04);
-}
-
-@media (max-width: 1100px) {
-  .overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ov-card-wide { grid-column: span 3; }
-}
-
+.ov-num { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; overflow-wrap: anywhere; }
+.ov-lbl { font-size: 13px; color: var(--cpu-text-secondary); margin-top: 4px; }
+.ov-sub { font-size: 12px; color: var(--cpu-text-muted); margin-top: 3px; }
+.ov-heading { font-size: 15px; font-weight: 600; margin: 0; }
+.ov-platforms { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.ov-platforms dt { font-size: 13px; color: var(--cpu-text-secondary); }
+.ov-platforms dd { margin: 0; overflow-wrap: anywhere; }
+.ov-platforms dd:first-of-type { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ov-platforms + .ov-heading { border-top: 1px solid var(--cpu-border-soft); padding-top: 14px; }
+.ov-ios { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+p.ov-sub { margin: 0; }
+.ov-chart { margin-top: 10px; height: 200px; width: 100%; }
 @media (max-width: 720px) {
-  .admin-page { gap: 12px; }
-  .admin-head { align-items: flex-start; gap: 10px; flex-direction: column; }
-  .title { font-size: 21px; }
-  .user-tag { width: 100%; justify-content: space-between; }
-  .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .ov-card { padding: 12px; }
-  .ov-num { font-size: 21px; }
-  .ov-card-wide { grid-column: span 2; }
-  .ov-card-head {
-    flex-direction: column;
-    gap: 8px;
-  }
-  .ov-chip {
-    align-self: flex-start;
-  }
-  .ov-chart {
-    height: 160px;
-  }
-  .cpu-card {
-    margin: 0 -4px;
-    padding: 8px 8px 12px;
-    border-radius: 10px;
-  }
-  .cpu-card :deep(.el-tabs__header) {
-    margin-bottom: 10px;
-    overflow: hidden;
-  }
-  .cpu-card :deep(.el-tabs__nav-wrap) {
-    height: 40px;
-    max-height: 40px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    overscroll-behavior-y: none;
-    touch-action: pan-x;
-  }
-  .cpu-card :deep(.el-tabs__nav-wrap::-webkit-scrollbar) {
-    display: none;
-  }
-  .cpu-card :deep(.el-tabs__nav-scroll) {
-    height: 40px;
-    max-height: 40px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    overscroll-behavior-y: none;
-    touch-action: pan-x;
-  }
-  .cpu-card :deep(.el-tabs__nav-scroll::-webkit-scrollbar) {
-    display: none;
-  }
-  .cpu-card :deep(.el-tabs__nav) {
-    float: none;
-    width: max-content;
-    min-width: 100%;
-    white-space: nowrap;
-  }
-  .cpu-card :deep(.el-tabs__item) {
-    height: 38px;
-    padding: 0 12px;
-    font-size: 13px;
-  }
+  .ov-num { font-size: 19px; }
+  .ov-platforms { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 6px; }
+  .ov-platforms > div { grid-column: span 2; }
+  .ov-platforms > div:nth-child(n+4) { grid-column: span 3; }
+  .ov-platforms dd:first-of-type { font-size: 18px; }
+  .ov-ios { display: flex; flex-direction: column; }
+  .ov-ios > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+  .ov-ios dt { flex: 1; }
+  .ov-ios dd:first-of-type { font-size: 15px; }
+  .ov-card-head { flex-wrap: wrap; gap: 6px; }
+  .ov-chart { height: 160px; }
+  .admin-pane { background: transparent; border: 0; padding: 0; }
+  .admin-pane :deep(.el-dialog:not(.is-fullscreen)) { max-width: calc(100vw - 24px); }
+  .admin-pane :deep(.el-pagination .el-pager) { max-width: 100%; overflow-x: auto; }
+  .admin-links .ws-caption { margin-top: 4px; }
 }
-
-@media (max-width: 420px) {
-  .overview { grid-template-columns: 1fr; }
-  .ov-card-wide { grid-column: span 1; }
+@media (max-width: 600px) {
+  .admin-workspace :deep(.ws-head) { flex-wrap: wrap; }
+  .admin-school-select { order: 1; width: 100%; margin: 0 6px 4px 10px; }
+}
+@media (max-height: 500px) {
+  .admin-links { max-height: 28dvh; overflow-y: auto; padding-top: 0; }
 }
 </style>

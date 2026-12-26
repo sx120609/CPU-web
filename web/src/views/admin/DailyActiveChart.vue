@@ -5,13 +5,13 @@
 <script setup lang="ts">
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { LineChart } from "echarts/charts";
+import { BarChart, LineChart } from "echarts/charts";
 import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
 import type { EChartsOption } from "echarts";
 import VChart from "vue-echarts/csp";
 import "vue-echarts/csp/style.css";
 
-use([CanvasRenderer, LineChart, GridComponent, LegendComponent, TooltipComponent]);
+use([CanvasRenderer, LineChart, BarChart, GridComponent, LegendComponent, TooltipComponent]);
 
 defineProps<{ option: EChartsOption }>();
 </script>

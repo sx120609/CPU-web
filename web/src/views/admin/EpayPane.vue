@@ -56,7 +56,7 @@
         <div class="field field--wide">
           <span class="field-label">启用支付方式</span>
           <el-checkbox-group v-model="form.enabledTypes" class="pay-checks">
-            <el-checkbox-button v-for="item in payTypes" :key="item.value" :label="item.value">
+            <el-checkbox-button v-for="item in payTypes" :key="item.value" :value="item.value">
               {{ item.label }}
             </el-checkbox-button>
           </el-checkbox-group>

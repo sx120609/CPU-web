@@ -9,7 +9,7 @@
       'layout-root--bare-header': bareHeader,
       'layout-root--assistant': assistantPage || chatPage,
       'layout-root--chat-chrome': mobileChatChrome && (!useNativeShell || shellHidesChatBars),
-      'layout-root--sj': assistantPage,
+      'layout-root--sj': assistantPage || workspacePage,
       'layout-root--desktop-app': assistantApp,
       'layout-root--native-shell': useFlutterShell,
       'layout-root--ios-next': useIosNextShell,
@@ -181,7 +181,7 @@
         'main--full-height': fullHeightContent && !hideChrome,
         'main--mobile-topic': mobileTopicChrome,
         'main--mobile-chat': mobileChatChrome,
-        'main--assistant': assistantPage,
+        'main--assistant': assistantPage || workspacePage,
       }"
     >
       <IosAppRecommendation v-if="route.name === 'home' && site.clientAppsAvailable" style="--ios-app-recommendation-max-width: 1120px" />
@@ -425,6 +425,7 @@ import { preloadSiteThemeStyles, siteThemeOptions, useSiteThemeStore } from "@/s
 import { iosRouteTransitionEnabled } from "@/router";
 import { freezeLeavingPage, releaseLeavingPage } from "@/utils/routeTransition";
 import { canOfferDesktopClient, hidesClientDownloads, isAndroidNativeApp, isDesktopAssistantSurface, openInDesktopSite, isCampusAssistantDestination, isFlutterNativeShell, isIosNextNativeShell, isLikelyIosDevice, hidesNativeCommerce, shouldHideHarmonyAssistant } from "@/utils/clientInfo";
+import { useWorkspaceCompact } from "@/utils/workspaceLayout";
 import { keepsSiteHeaderOnBarePages, useFormFactor } from "@/utils/formFactor";
 import {
   assumesKeyboardOnFocus,
@@ -527,10 +528,13 @@ const desktopAssistantSurface = isDesktopAssistantSurface();
 // 拾间AI 整页：/search（对话、任务）和 /xiaojian（拾小间）是同一个页面组件，外壳一样。
 const assistantPage = computed(() => route.name === "search" || route.name === "xiaojian");
 const assistantApp = computed(() => desktopAssistantSurface && assistantPage.value);
+// 通栏工作台复用拾间 AI 的视口与导航。小工具详情路由还服务其他普通内容页。
+const workspacePage = computed(() => Boolean(route.meta?.workspace)
+  || (route.name === "service-tool-detail" && route.params.slug === "pdf_tools"));
 const fullWidthContent = computed(() => Boolean(route.meta?.fullWidthContent));
-const fullHeightContent = computed(() => Boolean(route.meta?.fullHeightContent));
-// 聊天页（meta.chatPage）自带顶栏和输入框：手机上不显示站点顶栏和底部标签栏，悬浮按钮也不显示。
-const chatPage = computed(() => Boolean(route.meta?.chatPage));
+const fullHeightContent = computed(() => workspacePage.value || Boolean(route.meta?.fullHeightContent));
+// 聊天页和工作台自带窄屏顶栏与返回键，隐藏重叠的导航和悬浮按钮。
+const chatPage = computed(() => workspacePage.value || Boolean(route.meta?.chatPage));
 const useFlutterShell = computed(() => isFlutterNativeShell());
 const useIosNextShell = computed(() => isIosNextNativeShell());
 const useNativeShell = computed(() => useFlutterShell.value || useIosNextShell.value);
@@ -556,7 +560,8 @@ const mobileForumRouteNames = new Set(["home", ...desktopForumRouteNames]);
 // Pages, the router and this shell share one classifier, so the phone tree always gets phone chrome.
 const useMobileForumLayout = computed(() => ff.value.compact);
 const mobileTopicChrome = computed(() => useMobileForumLayout.value && route.name === "topic");
-const mobileChatChrome = computed(() => ff.value.compact && chatPage.value);
+const workspaceCompact = useWorkspaceCompact();
+const mobileChatChrome = computed(() => (workspacePage.value ? workspaceCompact.value : ff.value.compact) && chatPage.value);
 // 安卓壳（正式版和 NEXT）按路由 meta.nativeChrome = "page" 收起自己的顶栏和底栏，聊天页这时要自己露出返回键。
 // iOS 壳按路径前缀收，网页这边看 html[data-cpu-page-navigation]（sjTheme.css）；鸿蒙壳不算 useNativeShell。
 const shellHidesChatBars = computed(() => isAndroidNativeApp() && route.meta?.nativeChrome === "page");
@@ -1865,9 +1870,10 @@ html[data-theme="dark"] .assistant-widget {
   min-height: 0;
 }
 
-/* 拾间AI 整页铺满，顶栏、底栏和页面用同一套暖色（与 views/search/sjTheme.css 一致）；
+/* 拾间AI 与工作台整页铺满，顶栏、底栏和页面用同一套暖色（与 views/search/sjTheme.css 一致）；
    底部给标签栏留的位置仍由各端规则决定。 */
 .layout-root--sj {
+  --sj-rail-width: 256px;
   --sj-page: #faf9f5;
   --sj-rail: #f3f1eb;
   --sj-line: rgba(31, 30, 29, 0.1);
@@ -1896,13 +1902,13 @@ html[data-theme="dark"] .layout-root--sj {
 @media (min-width: 1024px) {
   /* 品牌对齐侧栏左缘，顶栏左段和侧栏同色，看起来是一整条 */
   .layout-root--sj > .topbar {
-    background: linear-gradient(to right, var(--sj-rail) 256px, var(--sj-page) 256px);
+    background: linear-gradient(to right, var(--sj-rail) var(--sj-rail-width), var(--sj-page) var(--sj-rail-width));
   }
   .layout-root--sj > .topbar .topbar-inner {
     max-width: none;
   }
   .layout-root--sj > .topbar .brand {
-    width: 236px;
+    width: calc(var(--sj-rail-width) - 20px);
   }
 }
 @include expanded-only {

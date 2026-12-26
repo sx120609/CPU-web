@@ -1,35 +1,11 @@
-.manage-panel {
+.tool-content {
   min-width: 0;
-  max-width: 100%;
   min-height: 240px;
-  padding: 14px 18px 20px;
-  overflow-x: clip;
-  border: 1px solid var(--cpu-border-soft);
-  border-radius: var(--cpu-radius-l);
-  background: var(--cpu-card);
-  box-shadow: var(--cpu-shadow-sm);
+  container-type: inline-size;
 }
-/* 工具切换用分段样式。 */
-.manage-tool-tabs :deep(.el-tabs__header) { margin-bottom: 16px; }
-.manage-tool-tabs :deep(.el-tabs__nav-wrap::after),
-.manage-tool-tabs :deep(.el-tabs__active-bar) { display: none; }
-.manage-tool-tabs :deep(.el-tabs__nav) {
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--cpu-radius-l);
-  background: var(--cpu-surface-subtle);
-}
-.manage-tool-tabs :deep(.el-tabs__item) {
-  height: 36px;
-  padding: 0 16px !important;
-  border-radius: var(--cpu-radius-m);
-  color: var(--cpu-text-secondary);
-  font-weight: 500;
-}
-.manage-tool-tabs :deep(.el-tabs__item.is-active) {
-  background: var(--cpu-card);
-  box-shadow: var(--cpu-shadow-sm);
-  color: var(--cpu-primary);
+.ws .create-questionnaire {
+  width: auto;
+  white-space: nowrap;
 }
 :global(.questionnaire-builder-dialog.el-dialog) {
   --builder-primary: var(--cpu-primary);
@@ -38,9 +14,9 @@
   --builder-border: var(--cpu-border-soft);
   --builder-muted: var(--cpu-text-secondary);
   width: 100dvw !important;
-  height: 100dvh !important;
-  max-height: none !important;
-  min-height: 100dvh;
+  height: var(--cpu-overlay-viewport-height, 100dvh) !important;
+  max-height: 100% !important;
+  min-height: 0;
   max-width: none;
   margin: 0 !important;
   padding: 0 !important;
@@ -59,14 +35,15 @@
   overflow: hidden;
 }
 :global(.questionnaire-builder-dialog .el-dialog__header) {
-  padding: 0;
+  padding: var(--cpu-safe-area-inset-top, 0px) 0 0;
   margin: 0;
   border-bottom: 1px solid var(--builder-border);
   background: var(--cpu-card);
 }
 :global(.questionnaire-builder-dialog .el-dialog__body) {
   padding: 0;
-  height: calc(100dvh - 64px);
+  min-height: 0;
+  flex: 1;
   overflow: hidden;
 }
 .builder-mobile-only {

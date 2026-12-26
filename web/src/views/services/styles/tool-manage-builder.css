@@ -156,8 +156,8 @@
   overflow: auto;
   padding: 26px 24px 44px;
   background:
-    linear-gradient(90deg, rgba(229, 234, 243, 0.55) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(229, 234, 243, 0.55) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sj-hover) 1px, transparent 1px),
+    linear-gradient(180deg, var(--sj-hover) 1px, transparent 1px),
     var(--cpu-bg);
   background-size: 28px 28px;
 }

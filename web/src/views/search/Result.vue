@@ -362,6 +362,8 @@
 </template>
 
 <script setup lang="ts">
+import { useWorkspaceDocked } from "@/utils/workspaceLayout";
+import "./sjTheme.css";
 import AppIcon from "@/components/common/AppIcon.vue";
 import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -616,11 +618,7 @@ const SparkMark = () => h("svg", { class: "sj-spark", viewBox: "0 0 24 24", "ari
 ]);
 
 // 完整页面在宽屏上把历史对话常驻在左侧；悬浮窗和窄屏仍然用抽屉
-const DOCKED_HISTORY_QUERY = "(min-width: 1024px)";
-const dockedHistoryMedia = typeof window !== "undefined" && window.matchMedia
-  ? window.matchMedia(DOCKED_HISTORY_QUERY)
-  : null;
-const wideViewport = ref(Boolean(dockedHistoryMedia?.matches));
+const wideViewport = useWorkspaceDocked();
 const historyDocked = computed(() => !embedded && wideViewport.value);
 
 // 示例问题只举本校开着的功能。个人模式开着时换成问本人数据的例子，最后一条固定讲 AI 额度。
@@ -898,7 +896,6 @@ onMounted(() => {
     void loadToday(true);
   }
   window.visualViewport?.addEventListener("resize", handleComposerViewportChange);
-  dockedHistoryMedia?.addEventListener("change", handleDockedHistoryMediaChange);
   resizeComposer();
   // 悬浮窗打开时恢复的上一段对话要直接落在最新一条消息上
   if (messages.value.length) scrollConversation(true);
@@ -1704,10 +1701,9 @@ async function copyMessage(message: ConversationMessage) {
   }, 1600);
 }
 
-function handleDockedHistoryMediaChange(event: MediaQueryListEvent) {
-  wideViewport.value = event.matches;
-  if (event.matches) historyOpen.value = false;
-}
+watch(wideViewport, (docked) => {
+  if (docked) historyOpen.value = false;
+});
 
 function captureConversationAnchor() {
   if (!isMobileComposerViewport()) return;
@@ -2454,12 +2450,10 @@ onBeforeUnmount(() => {
   if (scrollFrame) cancelAnimationFrame(scrollFrame);
   releaseConversationAnchor();
   window.visualViewport?.removeEventListener("resize", handleComposerViewportChange);
-  dockedHistoryMedia?.removeEventListener("change", handleDockedHistoryMediaChange);
   window.clearTimeout(copiedTimer);
   window.clearTimeout(cloudSyncTimer);
   if (pendingCloudSession) void flushCloudSync();
 });
 </script>
 
-<style src="./sjTheme.css"></style>
 <style scoped src="./assistant.css"></style>

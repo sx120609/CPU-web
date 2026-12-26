@@ -1,30 +1,31 @@
 <template>
-  <div class="pk-page pk-page--wide tool-manage-page">
-    <header class="pk-head">
-      <router-link class="pk-back" to="/services/tools"><el-icon aria-hidden="true"><ArrowLeft /></el-icon>校园小工具</router-link>
-      <div class="pk-title">
-        <span class="pk-tile" aria-hidden="true"><el-icon><Setting /></el-icon></span>
-        <div class="pk-title-copy">
-          <h1>小工具管理</h1>
-          <p>管理器可维护工具设置和人员；开放管理入口后，登录用户可维护自己发起的内容。</p>
-        </div>
+  <WorkspaceShell
+    title="小工具管理"
+    back-to="/services/tools"
+    back-label="返回校园小工具"
+    :items="toolNav"
+    :active="activeTool"
+    @select="loadTool"
+  >
+    <template #footer>
+      <div>
+        <router-link v-if="canCollect" class="ws-item" to="/services/tools/filestore"><AppIcon name="folder" />文件收集</router-link>
+        <router-link class="ws-item" to="/messages/tool-reminders"><AppIcon name="bell" />提醒规则</router-link>
       </div>
-    </header>
+    </template>
+    <template v-if="manageableCodes.includes('questionnaire') && activeTool === 'questionnaire'" #actions>
+      <button type="button" class="ws-new create-questionnaire" :disabled="loading" @click="openCreate">
+        <SjIcon name="plus" />新建问卷
+      </button>
+    </template>
 
-    <section class="manage-panel" v-loading="loading">
-      <el-empty v-if="!loading && !manageableTools.length" description="暂无可管理的小工具" />
-
-      <template v-else>
-        <el-tabs v-model="activeTool" class="manage-tool-tabs" @tab-change="switchActiveTool">
-          <el-tab-pane
-            v-for="tool in manageableTools"
-            :key="tool.code"
-            :name="tool.code"
-            :label="tool.name"
-          />
-        </el-tabs>
-
-        <div v-if="standaloneTool" class="tool-admin-grid permission-only-grid">
+    <section class="tool-content" v-loading="loading">
+      <el-alert v-if="loadError" type="error" :closable="false" :title="loadError" show-icon>
+        <el-button size="small" @click="loadTool()">重试</el-button>
+      </el-alert>
+      <el-empty v-else-if="!loading && !manageableTools.length" description="暂无可管理的小工具" />
+      <template v-else-if="manageableTools.length">
+        <div v-if="standaloneTool" class="tool-admin-grid" :class="{ 'has-settings': canAdminActiveTool }">
           <section class="admin-section questionnaire-section">
             <div class="section-head">
               <div>
@@ -66,17 +67,13 @@
           />
         </div>
 
-        <div v-else class="tool-admin-grid">
+        <div v-else class="tool-admin-grid" :class="{ 'has-settings': canAdminActiveTool }">
           <section v-if="activeTool !== 'grade_check'" class="admin-section questionnaire-section">
             <div class="section-head">
               <div>
                 <h3>问卷</h3>
                 <p>{{ activeTool === "feedback" ? "需求反馈已接入系统问卷，可查看反馈结果。" : canAdminActiveTool ? "创建、编辑、发布并统计在线问卷。" : "创建并管理你自己发起的问卷，发布后复制链接分享给填写人。" }}</p>
               </div>
-              <el-button v-if="activeTool === 'questionnaire'" type="primary" @click="openCreate">
-                <el-icon><Plus /></el-icon>
-                新建问卷
-              </el-button>
             </div>
 
             <div class="questionnaire-summary">
@@ -352,7 +349,7 @@
     <el-dialog
       v-model="editorOpen"
       fullscreen
-      class="questionnaire-builder-dialog"
+      class="questionnaire-builder-dialog sj-theme"
       :show-close="false"
       modal-class="questionnaire-builder-overlay"
       :close-on-click-modal="false"
@@ -633,7 +630,7 @@
       </div>
     </el-drawer>
 
-    <el-dialog v-model="responsesOpen" width="min(920px, 96dvw)" class="responsive-tool-dialog">
+    <el-dialog v-model="responsesOpen" width="min(920px, 96dvw)" class="responsive-tool-dialog sj-theme">
       <template #header>
         <div class="responses-title">
           <div>
@@ -722,7 +719,7 @@
         </el-tab-pane>
       </el-tabs>
     </el-dialog>
-  </div>
+  </WorkspaceShell>
 </template>
 
 <script setup lang="ts">
@@ -745,13 +742,14 @@ import {
   Link,
   Plus,
   Rank,
-  Setting,
   Star,
   Tickets,
   UploadFilled,
   View,
 } from "@element-plus/icons-vue";
-import "@/styles/page-kit.css";
+import WorkspaceShell from "@/components/workspace/WorkspaceShell.vue";
+import AppIcon from "@/components/common/AppIcon.vue";
+import SjIcon from "@/views/search/SjIcon.vue";
 import {
   toolsApi,
   type GradeCheckStatus,
@@ -809,6 +807,8 @@ const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const loading = ref(false);
+const loadError = ref("");
+let loadVersion = 0;
 const allTools = ref<ToolMeta[]>([]);
 const manageableCodes = ref<ServiceToolCode[]>([]);
 const adminCodes = ref<ServiceToolCode[]>([]);
@@ -876,6 +876,14 @@ const responsesTitle = ref("答卷");
 const responses = ref<QuestionnaireResponse[]>([]);
 const activeResponseFields = ref<QuestionnaireField[]>([]);
 
+const canCollect = ref(false);
+const toolIcons: Record<ServiceToolCode, string> = {
+  questionnaire: "edit", grade_check: "check", feedback: "forum", pdf_tools: "document",
+  canteen_picker: "service", file_collect: "folder",
+};
+const toolNav = computed(() => manageableTools.value.map(({ code, name }) => ({
+  key: code, label: name, icon: toolIcons[code],
+})));
 const manageableTools = computed(() => allTools.value.filter((tool) => manageableCodes.value.includes(tool.code)));
 const currentToolMeta = computed(() => allTools.value.find((tool) => tool.code === activeTool.value));
 const standaloneTool = computed(() => {
@@ -914,33 +922,41 @@ function respondentChatRoute(item: QuestionnaireResponse) {
 
 const responseStats = computed<FieldStat[]>(() => activeResponseFields.value.map((field) => buildQuestionnaireFieldStat(field, responses.value)));
 
-onMounted(init);
+onMounted(() => loadTool());
 
-async function init() {
+async function loadTool(code?: ServiceToolCode) {
+  if (code && (!manageableCodes.value.includes(code) || (code === activeTool.value && !loadError.value))) return;
+  const version = ++loadVersion;
+  const isCurrent = () => version === loadVersion;
   loading.value = true;
+  loadError.value = "";
   try {
-    const [tools, perms] = await Promise.all([
-      toolsApi.tools(),
-      toolsApi.myPermissions(),
-    ]);
-    allTools.value = tools;
-    const availableCodes = uniqueToolCodes([
-      ...perms.toolCodes,
-      ...(perms.adminToolCodes ?? []),
-    ]);
-    if (availableCodes.includes("file_collect") && availableCodes.length === 1) {
-      await router.replace({ name: "service-filestore" });
-      return;
+    if (!code) {
+      const [tools, perms] = await Promise.all([toolsApi.tools(), toolsApi.myPermissions()]);
+      if (!isCurrent()) return;
+      allTools.value = tools;
+      const availableCodes = uniqueToolCodes([...perms.toolCodes, ...(perms.adminToolCodes ?? [])]);
+      canCollect.value = availableCodes.includes("file_collect");
+      if (canCollect.value && availableCodes.length === 1) {
+        await router.replace({ name: "service-filestore" });
+        return;
+      }
+      manageableCodes.value = availableCodes.filter((item) => item !== "file_collect");
+      adminCodes.value = (perms.adminToolCodes ?? []).filter((item) => item !== "file_collect");
+      if (!manageableCodes.value.length) return;
+      code = pickInitialTool();
     }
-    manageableCodes.value = availableCodes.filter((code) => code !== "file_collect");
-    adminCodes.value = (perms.adminToolCodes ?? []).filter((code) => code !== "file_collect");
-    activeTool.value = pickInitialTool();
-    if (manageableCodes.value.length) {
-      await syncActiveToolQuery();
-      await reloadActive();
-    }
+    activeTool.value = code;
+    managerUsername.value = "";
+    managers.value = [];
+    questionnaires.value = [];
+    gradeChecks.value = [];
+    await syncActiveToolQuery();
+    if (isCurrent()) await reloadActive(isCurrent);
+  } catch {
+    if (isCurrent()) loadError.value = "小工具加载失败，请稍后重试";
   } finally {
-    loading.value = false;
+    if (isCurrent()) loading.value = false;
   }
 }
 
@@ -967,28 +983,19 @@ async function syncActiveToolQuery() {
   await router.replace({ path: route.path, query: { ...route.query, tool: activeTool.value } });
 }
 
-async function switchActiveTool() {
-  await syncActiveToolQuery();
-  await reloadActive();
-}
-
-async function reloadActive() {
-  if (!activeTool.value) return;
-  const managerList = canAdminActiveTool.value ? await toolsApi.managers(activeTool.value) : [];
+// 侧栏允许直接切换，慢请求不能把上个工具的管理器或问卷写到新工具里。
+async function reloadActive(isCurrent = () => true) {
+  const code = activeTool.value;
+  if (!code) return;
+  const [managerList, grades, forms] = await Promise.all([
+    canAdminActiveTool.value ? toolsApi.managers(code) : [],
+    code === "grade_check" ? toolsApi.gradeChecks({ manage: "1" }) : [],
+    code === "grade_check" || standaloneTool.value ? [] : toolsApi.questionnaires({ toolCode: code, manage: "1" }),
+  ]);
+  if (activeTool.value !== code || !isCurrent()) return;
   managers.value = managerList;
-  if (activeTool.value === "grade_check") {
-    gradeChecks.value = await toolsApi.gradeChecks({ manage: "1" });
-    questionnaires.value = [];
-    return;
-  }
-  if (standaloneTool.value) {
-    questionnaires.value = [];
-    gradeChecks.value = [];
-    return;
-  }
-  const questionnaireList = await toolsApi.questionnaires({ toolCode: activeTool.value, manage: "1" });
-  questionnaires.value = questionnaireList;
-  gradeChecks.value = [];
+  gradeChecks.value = grades;
+  questionnaires.value = forms;
 }
 
 function openStandaloneTool() {
@@ -996,15 +1003,14 @@ function openStandaloneTool() {
 }
 
 async function saveToolSetting(value: string | number | boolean) {
+  const target = currentToolMeta.value;
   settingSaving.value = true;
   const previous = !Boolean(value);
   try {
     const updated = await toolsApi.updateToolSetting(activeTool.value, { requireLogin: Boolean(value) });
-    const target = currentToolMeta.value;
     if (target) target.requireLogin = updated.requireLogin;
     ElMessage.success(updated.requireLogin ? "已设为登录后使用" : "已允许游客使用");
   } catch (e) {
-    const target = currentToolMeta.value;
     if (target) target.requireLogin = previous;
     throw e;
   } finally {
@@ -1013,15 +1019,14 @@ async function saveToolSetting(value: string | number | boolean) {
 }
 
 async function saveToolVisibilitySetting(value: string | number | boolean) {
+  const target = currentToolMeta.value;
   settingSaving.value = true;
   const previous = !Boolean(value);
   try {
     const updated = await toolsApi.updateToolSetting(activeTool.value, { isVisible: Boolean(value) });
-    const target = currentToolMeta.value;
     if (target) target.isVisible = updated.isVisible;
     ElMessage.success(updated.isVisible ? "已显示在工具列表中" : "已从工具列表中隐藏");
   } catch (e) {
-    const target = currentToolMeta.value;
     if (target) target.isVisible = previous;
     throw e;
   } finally {
@@ -1030,15 +1035,14 @@ async function saveToolVisibilitySetting(value: string | number | boolean) {
 }
 
 async function savePublicManageSetting(value: string | number | boolean) {
+  const target = currentToolMeta.value;
   settingSaving.value = true;
   const previous = !Boolean(value);
   try {
     const updated = await toolsApi.updateToolSetting(activeTool.value, { allowPublicManage: Boolean(value) });
-    const target = currentToolMeta.value;
     if (target) target.allowPublicManage = updated.allowPublicManage;
     ElMessage.success(updated.allowPublicManage ? "已允许所有登录用户进入管理" : "已改为仅管理器可管理");
   } catch (e) {
-    const target = currentToolMeta.value;
     if (target) target.allowPublicManage = previous;
     throw e;
   } finally {

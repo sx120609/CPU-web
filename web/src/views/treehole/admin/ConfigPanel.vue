@@ -85,4 +85,6 @@ onMounted(async () => {
 <style scoped>
 .th-config { max-width: 560px; margin-top: 8px; }
 .th-config-title { margin-top: 12px; }
+.th-config :deep(.el-checkbox) { margin: 0; min-height: 32px; height: auto; white-space: normal; }
+.th-config :deep(.el-checkbox__label) { min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
 </style>

@@ -26,7 +26,7 @@
           <div class="target-picker">
             <el-checkbox v-model="targetAll" border>全部</el-checkbox>
             <el-checkbox-group v-model="form.targetClients" class="target-options" :disabled="targetAll">
-              <el-checkbox-button v-for="item in targetOptions" :key="item.value" :label="item.value">
+              <el-checkbox-button v-for="item in targetOptions" :key="item.value" :value="item.value">
                 {{ item.label }}
               </el-checkbox-button>
             </el-checkbox-group>

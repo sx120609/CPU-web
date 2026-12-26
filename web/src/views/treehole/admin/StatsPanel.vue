@@ -118,4 +118,9 @@ onMounted(load);
 }
 .th-bar { display: flex; height: 100%; min-width: 2px; flex: 1; align-items: flex-end; }
 .th-bar span { display: block; width: 100%; border-radius: 2px 2px 0 0; background: var(--cpu-primary); }
+@media (max-width: 440px) {
+  .th-group-head :deep(.el-radio-group) { flex-wrap: wrap; width: 100%; }
+  .th-group-head :deep(.el-radio-button) { flex: 1 0 40%; }
+  .th-group-head :deep(.el-radio-button__inner) { width: 100%; justify-content: center; }
+}
 </style>
