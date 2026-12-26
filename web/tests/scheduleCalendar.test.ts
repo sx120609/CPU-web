@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compactSemesterLabel, extendCalendarWeeks, resolveScheduleCurrentWeek } from "../src/views/schedule/calendar";
+import { extendCalendarWeeks, resolveScheduleCurrentWeek } from "../src/views/schedule/calendar";
+import { compactSemesterLabel } from "../src/views/schedule/semesterDisplay";
 import type { CalendarResult, ScheduleResult } from "../src/views/schedule/types";
 
 test("short semester labels show the correct year on either side of winter break", () => {

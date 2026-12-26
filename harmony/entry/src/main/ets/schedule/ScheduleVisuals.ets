@@ -70,15 +70,19 @@ export function scheduleCourseTone(name: string, key: string, dark: boolean): Sc
   for (let index = 0; index < seed.length; index += 1) hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
   const hue = hash % 360;
   const saturation = 58 + ((hash >>> 8) % 18);
+  // Mirror courseToneLightness so yellow and green stay readable on photo backgrounds.
+  const bright = hue >= 35 && hue <= 195;
+  const fill = bright ? 24 : 31;
+  const ink = bright ? 20 : 26;
   if (dark) return {
-    top: hsla(hue, Math.min(82, saturation + 4), 34, 0.84),
-    bottom: hsla(hue, Math.min(82, saturation + 4), 24, 0.88),
+    top: hsla(hue, Math.min(82, saturation + 4), fill, 0.94),
+    bottom: hsla(hue, Math.min(82, saturation + 4), fill - 6, 0.96),
     border: hsla(hue, Math.min(86, saturation + 8), 72, 0.72), text: '#f8fffd'
   };
   const background = hsla(hue, saturation, 89 + ((hash >>> 16) % 5), 0.86);
   return { top: background, bottom: background,
     border: hsla(hue, Math.min(82, saturation + 8), 48 + ((hash >>> 20) % 10), 0.48),
-    text: hsla(hue, Math.min(76, saturation + 4), 25 + ((hash >>> 24) % 8)) };
+    text: hsla(hue, Math.min(76, saturation + 4), Math.min(ink, 25 + ((hash >>> 24) % 8))) };
 }
 
 export function scheduleCardTone(name: string, key: string, dark: boolean): ScheduleCourseTone {

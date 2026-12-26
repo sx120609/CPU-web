@@ -45,7 +45,12 @@ test("restricted Harmony sessions expose no assistant entry or quota detail", ()
   const searchRoute = read("server/src/routes/search.ts");
 
   assert.match(layout, /assistantEntryVisible[\s\S]*shouldHideHarmonyAssistant/u);
-  assert.match(layout, /v-if="showFloatingActions && assistantEntryVisible"/u);
+  assert.match(layout, /v-if="showFloatingActions && assistantEntryVisible && !siteRail"/u);
+  assert.match(layout, /<SiteRail\b[^>]*:assistant="assistantEntryVisible && showFloatingActions"/u);
+  const rail = read("web/src/layouts/SiteRail.vue");
+  assert.match(rail, /v-if="assistant"[^>]*aria-label="打开拾间AI"/u);
+  assert.match(rail, /assistant: props\.assistant,/u);
+  assert.match(read("web/src/layouts/siteRail.ts"), /\["\/search", "拾间 AI", "ai", options\.assistant\]/u);
   assert.match(mobileHome, /assistantEntryVisible\.value \? \{ icon: MagicStick, label: "拾间AI"/u);
   assert.match(desktopHome, /v-if="assistantEntryVisible"[\s\S]*拾间AI/u);
   assert.match(profile, /v-if="assistantEntryVisible" class="cpu-card assistant-quota-card"/u);

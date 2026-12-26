@@ -6,7 +6,7 @@
 </template>
 
 <script setup lang="ts">
-import { compactSemesterLabel } from "./calendar";
+import { compactSemesterLabel } from "./semesterDisplay";
 
 defineProps<{ label: string }>();
 </script>
