@@ -549,7 +549,7 @@ onBeforeUnmount(() => {
 .cp-tabs em { color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); font-style: normal; font-variant-numeric: tabular-nums; }
 
 .cp-filters { display: grid; gap: 8px; }
-.cp-filter-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--cpu-text); cursor: pointer; font: inherit; font-size: var(--cpu-fs-m); text-align: left; }
+.cp-filter-toggle { display: flex; min-height: 44px; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--cpu-text); cursor: pointer; font: inherit; font-size: var(--cpu-fs-m); text-align: left; }
 .cp-filter-toggle span { font-weight: 600; }
 .cp-filter-toggle small { flex: 1; color: var(--cpu-text-muted); font-size: var(--cpu-fs-s); }
 .cp-filter-toggle i { color: var(--cpu-primary); font-size: var(--cpu-fs-s); font-style: normal; }

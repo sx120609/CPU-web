@@ -5,9 +5,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 防止浏览器自动应用深色主题 */
 :root {
-  color-scheme: light;
   --voicehub-font-sans: 'Inter', 'HarmonyOS Sans SC', -apple-system, BlinkMacSystemFont,
     'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
 }
@@ -130,163 +128,149 @@ body,
 #__nuxt,
 .app,
 .main-content {
-  background: #f6f8f2 !important;
-  color: #1f2a1f;
+  background: var(--sj-bg) !important;
+  color: var(--sj-text);
 }
 
-/* 可选的微妙纹理效果 */
-body::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background:
-    radial-gradient(circle at 14% 18%, rgba(47, 125, 79, 0.12) 0%, transparent 35%),
-    radial-gradient(circle at 84% 14%, rgba(194, 138, 38, 0.1) 0%, transparent 34%),
-    radial-gradient(circle at 50% 85%, rgba(46, 111, 174, 0.08) 0%, transparent 38%);
-  z-index: -1;
-  pointer-events: none;
+/* 主站和控制台的表单色随外观切换。 */
+.app[data-color-scheme='campus'] input[type='checkbox'],
+.app[data-color-scheme='campus'] input[type='radio'],
+.app[data-color-scheme='campus'] input[type='range'] {
+  accent-color: var(--sj-accent);
 }
 
-.app[data-theme='light'] input[type='checkbox'],
-.app[data-theme='light'] input[type='radio'],
-.app[data-theme='light'] input[type='range'] {
-  accent-color: #2f7d4f;
+/* 将现有 Tailwind 工具类映射到当前外观 */
+.app[data-color-scheme='campus'] .bg-zinc-950,
+.app[data-color-scheme='campus'] [class*='bg-zinc-950/'] {
+  background-color: var(--sj-bg) !important;
 }
 
-/* 浅色校园风：覆盖常见深色 Tailwind 工具类 */
-.app[data-theme='light'] .bg-zinc-950,
-.app[data-theme='light'] [class*='bg-zinc-950/'] {
-  background-color: #f4f8ef !important;
+.app[data-color-scheme='campus'] .bg-zinc-900,
+.app[data-color-scheme='campus'] [class*='bg-zinc-900/'] {
+  background-color: var(--sj-card) !important;
 }
 
-.app[data-theme='light'] .bg-zinc-900,
-.app[data-theme='light'] [class*='bg-zinc-900/'] {
-  background-color: #ffffff !important;
+.app[data-color-scheme='campus'] .bg-zinc-800,
+.app[data-color-scheme='campus'] [class*='bg-zinc-800/'] {
+  background-color: var(--sj-inset) !important;
 }
 
-.app[data-theme='light'] .bg-zinc-800,
-.app[data-theme='light'] [class*='bg-zinc-800/'] {
-  background-color: #eaf1e4 !important;
+.app[data-color-scheme='campus'] .text-zinc-100,
+.app[data-color-scheme='campus'] .text-zinc-200 {
+  color: var(--sj-text) !important;
 }
 
-.app[data-theme='light'] .text-zinc-100,
-.app[data-theme='light'] .text-zinc-200 {
-  color: #1f2a1f !important;
+.app[data-color-scheme='campus'] .text-zinc-300 {
+  color: var(--sj-sub) !important;
 }
 
-.app[data-theme='light'] .text-zinc-300 {
-  color: #334233 !important;
+.app[data-color-scheme='campus'] .text-zinc-400 {
+  color: var(--sj-sub) !important;
 }
 
-.app[data-theme='light'] .text-zinc-400 {
-  color: #4c5d4c !important;
+.app[data-color-scheme='campus'] .text-zinc-500 {
+  color: var(--sj-muted) !important;
 }
 
-.app[data-theme='light'] .text-zinc-500 {
-  color: #627262 !important;
+.app[data-color-scheme='campus'] .text-zinc-600 {
+  color: var(--sj-muted) !important;
 }
 
-.app[data-theme='light'] .text-zinc-600 {
-  color: #7a887a !important;
+.app[data-color-scheme='campus'] .border-zinc-900,
+.app[data-color-scheme='campus'] [class*='border-zinc-900/'] {
+  border-color: var(--sj-line) !important;
 }
 
-.app[data-theme='light'] .border-zinc-900,
-.app[data-theme='light'] [class*='border-zinc-900/'] {
-  border-color: #d8e3d1 !important;
+.app[data-color-scheme='campus'] .border-zinc-800,
+.app[data-color-scheme='campus'] [class*='border-zinc-800/'] {
+  border-color: var(--sj-line) !important;
 }
 
-.app[data-theme='light'] .border-zinc-800,
-.app[data-theme='light'] [class*='border-zinc-800/'] {
-  border-color: #cfdbc7 !important;
+.app[data-color-scheme='campus'] .border-zinc-700,
+.app[data-color-scheme='campus'] [class*='border-zinc-700/'] {
+  border-color: var(--sj-border) !important;
 }
 
-.app[data-theme='light'] .border-zinc-700,
-.app[data-theme='light'] [class*='border-zinc-700/'] {
-  border-color: #c1d0b9 !important;
-}
-
-.app[data-theme='light'] .shadow-2xl,
-.app[data-theme='light'] .shadow-xl {
+.app[data-color-scheme='campus'] .shadow-2xl,
+.app[data-color-scheme='campus'] .shadow-xl {
   box-shadow: 0 20px 34px rgba(43, 61, 43, 0.12) !important;
 }
 
 /* 统一主色：将常见蓝色 Tailwind 工具类映射为校园绿色 */
-.app[data-theme='light'] [class~='bg-blue-600'],
-.app[data-theme='light'] [class~='bg-blue-500'],
-.app[data-theme='light'] [class~='bg-blue-700'],
-.app[data-theme='light'] [class~='bg-[#0b5afe]'],
-.app[data-theme='light'] [class~='bg-[#0B5AFE]'] {
-  background-color: #2f7d4f !important;
+.app[data-color-scheme='campus'] [class~='bg-blue-600'],
+.app[data-color-scheme='campus'] [class~='bg-blue-500'],
+.app[data-color-scheme='campus'] [class~='bg-blue-700'],
+.app[data-color-scheme='campus'] [class~='bg-[#0b5afe]'],
+.app[data-color-scheme='campus'] [class~='bg-[#0B5AFE]'] {
+  background-color: var(--sj-accent) !important;
+  color: var(--sj-on-accent) !important;
 }
 
-.app[data-theme='light'] [class~='hover:bg-blue-600']:hover,
-.app[data-theme='light'] [class~='hover:bg-blue-500']:hover,
-.app[data-theme='light'] [class~='hover:bg-blue-700']:hover {
-  background-color: #246a41 !important;
+.app[data-color-scheme='campus'] [class~='hover:bg-blue-600']:hover,
+.app[data-color-scheme='campus'] [class~='hover:bg-blue-500']:hover,
+.app[data-color-scheme='campus'] [class~='hover:bg-blue-700']:hover {
+  background-color: var(--sj-strong) !important;
 }
 
-.app[data-theme='light'] [class~='bg-blue-600/10'],
-.app[data-theme='light'] [class~='bg-blue-500/10'],
-.app[data-theme='light'] [class~='bg-blue-600/5'],
-.app[data-theme='light'] [class~='bg-blue-500/5'] {
-  background-color: rgba(47, 125, 79, 0.12) !important;
+.app[data-color-scheme='campus'] [class~='bg-blue-600/10'],
+.app[data-color-scheme='campus'] [class~='bg-blue-500/10'],
+.app[data-color-scheme='campus'] [class~='bg-blue-600/5'],
+.app[data-color-scheme='campus'] [class~='bg-blue-500/5'] {
+  background-color: var(--primary-light) !important;
 }
 
-.app[data-theme='light'] [class*='text-blue-'] {
-  color: #2f7d4f !important;
+.app[data-color-scheme='campus'] [class*='text-blue-'] {
+  color: var(--sj-accent) !important;
 }
 
-.app[data-theme='light'] [class*='border-blue-'] {
+.app[data-color-scheme='campus'] [class*='border-blue-'] {
   border-color: rgba(47, 125, 79, 0.28) !important;
 }
 
-.app[data-theme='light'] [class*='shadow-blue-'] {
+.app[data-color-scheme='campus'] [class*='shadow-blue-'] {
   box-shadow: 0 12px 24px rgba(47, 125, 79, 0.18) !important;
 }
 
-.app[data-theme='light'] [class*='from-blue-'] {
-  --tw-gradient-from: #2f7d4f var(--tw-gradient-from-position) !important;
+.app[data-color-scheme='campus'] [class*='from-blue-'] {
+  --tw-gradient-from: var(--sj-accent) var(--tw-gradient-from-position) !important;
   --tw-gradient-to: rgba(47, 125, 79, 0) var(--tw-gradient-to-position) !important;
 }
 
-.app[data-theme='light'] [class*='to-blue-'] {
-  --tw-gradient-to: #246a41 var(--tw-gradient-to-position) !important;
+.app[data-color-scheme='campus'] [class*='to-blue-'] {
+  --tw-gradient-to: var(--sj-strong) var(--tw-gradient-to-position) !important;
 }
 
 /* 常见深色背景色值兜底，处理 scoped CSS 中的硬编码 */
-.app[data-theme='light'] [class*='song-list'],
-.app[data-theme='light'] [class*='schedule-list'],
-.app[data-theme='light'] [class*='request-form'] {
-  color: #1f2a1f;
+.app[data-color-scheme='campus'] [class*='song-list'],
+.app[data-color-scheme='campus'] [class*='schedule-list'],
+.app[data-color-scheme='campus'] [class*='request-form'] {
+  color: var(--sj-text);
 }
 
 /* 首页核心业务区统一浅色高对比 */
-.app[data-theme='light'] .song-list,
-.app[data-theme='light'] .schedule-list,
-.app[data-theme='light'] .request-form {
-  background: #ffffff !important;
-  border-color: #d1ddc9 !important;
+.app[data-color-scheme='campus'] .song-list,
+.app[data-color-scheme='campus'] .schedule-list,
+.app[data-color-scheme='campus'] .request-form {
+  background: var(--sj-card) !important;
+  border-color: var(--sj-line) !important;
 }
 
-.app[data-theme='light'] .song-card,
-.app[data-theme='light'] .schedule-item,
-.app[data-theme='light'] .request-item,
-.app[data-theme='light'] .playlist-item {
-  background: #f5faef !important;
-  border: 1px solid #d0dcc8 !important;
-  color: #203020 !important;
+.app[data-color-scheme='campus'] .song-card,
+.app[data-color-scheme='campus'] .schedule-item,
+.app[data-color-scheme='campus'] .request-item,
+.app[data-color-scheme='campus'] .playlist-item {
+  background: var(--sj-card) !important;
+  border: 1px solid var(--sj-line) !important;
+  color: var(--sj-text) !important;
 }
 
-.app[data-theme='light'] .song-title,
-.app[data-theme='light'] .song-artist,
-.app[data-theme='light'] .song-meta,
-.app[data-theme='light'] .current-date,
-.app[data-theme='light'] .date-item,
-.app[data-theme='light'] .section-title {
-  color: #233523 !important;
+.app[data-color-scheme='campus'] .song-title,
+.app[data-color-scheme='campus'] .song-artist,
+.app[data-color-scheme='campus'] .song-meta,
+.app[data-color-scheme='campus'] .current-date,
+.app[data-color-scheme='campus'] .date-item,
+.app[data-color-scheme='campus'] .section-title {
+  color: var(--sj-text) !important;
 }
 
 /* 容器 */
@@ -660,7 +644,7 @@ body::before {
 
   .main-content {
     grid-template-columns: 1fr !important;
-    gap: 2rem !important;
+    gap: 0;
   }
 
   .action-card {

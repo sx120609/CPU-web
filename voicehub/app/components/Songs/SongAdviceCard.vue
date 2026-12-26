@@ -45,28 +45,28 @@ function closeAdvice() { dialog.value?.close() }
 </script>
 
 <style scoped>
-.song-advice-entry { box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; width: 100%; min-width: 0; padding: 12px 16px; border-top: 1px solid #d2deca; background: #f1f6ed; color: #263c2c; }
+.song-advice-entry { box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; width: 100%; min-width: 0; padding: 12px 16px; border-top: 1px solid var(--sj-line); background: var(--sj-inset); color: var(--sj-text); }
 .song-advice-status { flex: 1 1 150px; min-width: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
-.advice-open, .advice-close { min-height: 44px; padding: 8px 12px; border: 1px solid #426a49; border-radius: 8px; background: #fff; color: #284f32; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.song-advice-dialog { position: fixed; inset: 0; box-sizing: border-box; width: min(620px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid #c6d4bf; border-radius: 16px; background: #fffdf8; color: #263c2c; text-align: left; box-shadow: 0 16px 60px rgb(20 40 24 / 25%); overflow: hidden; }
+.advice-open, .advice-close { min-height: 44px; padding: 8px 12px; border: 1px solid var(--sj-sub); border-radius: 8px; background: var(--sj-card); color: var(--sj-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.song-advice-dialog { position: fixed; inset: 0; box-sizing: border-box; width: min(620px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--sj-line); border-radius: 16px; background: var(--sj-card); color: var(--sj-text); text-align: left; box-shadow: 0 16px 60px rgb(20 40 24 / 25%); overflow: hidden; }
 dialog.song-advice-dialog[open] { margin: auto; display: flex; flex-direction: column; }
 .song-advice-dialog::backdrop { background: rgb(15 28 19 / 48%); }
-.advice-dialog-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 24px; border-bottom: 1px solid #dbe5d5; }
+.advice-dialog-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 24px; border-bottom: 1px solid var(--sj-line); }
 .advice-dialog-header h3 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.4; }
 .advice-dialog-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px 24px; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .advice-dialog-content p { margin: 12px 0 0; font-size: 16px; line-height: 1.7; white-space: pre-wrap; }
-.advice-dialog-content .advice-song { margin: 0 0 16px; color: #586c59; font-size: 14px; }
-.advice-heading { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.5; color: #704b12; }
-.advice-deadline { padding: 12px 14px; border: 1px solid #d9dfcb; border-radius: 10px; background: #f1f5e9; }
-.advice-error { color: #a32e2e; }
-.advice-dialog-footer { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 10px; padding: 16px 24px; border-top: 1px solid #dbe5d5; background: #f7faf3; }
-.advice-dialog-footer button { min-height: 48px; padding: 10px 16px; border: 1px solid #426a49; border-radius: 8px; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.5; cursor: pointer; white-space: normal; }
+.advice-dialog-content .advice-song { margin: 0 0 16px; color: var(--sj-sub); font-size: 14px; }
+.advice-heading { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.5; color: var(--sj-text); }
+.advice-deadline { padding: 12px 14px; border: 1px solid var(--sj-line); border-radius: 10px; background: var(--sj-inset); }
+.advice-error { color: var(--sj-danger); }
+.advice-dialog-footer { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--sj-line); background: var(--sj-card); }
+.advice-dialog-footer button { min-height: 48px; padding: 10px 16px; border: 1px solid var(--sj-sub); border-radius: 8px; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.5; cursor: pointer; white-space: normal; }
 .advice-confirm { flex: 1 1 220px; background: #356442; color: #fff; }
-.advice-withdraw { flex: 1 1 120px; background: #fff; color: #354a3b; }
-.advice-confirm:hover:not(:disabled) { background: #284f32; }
-.advice-withdraw:hover:not(:disabled), .advice-open:hover, .advice-close:hover { background: #e7eee3; }
+.advice-withdraw { flex: 1 1 120px; background: var(--sj-card); color: var(--sj-sub); }
+.advice-confirm:hover:not(:disabled) { background: var(--sj-text); }
+.advice-withdraw:hover:not(:disabled), .advice-open:hover, .advice-close:hover { background: var(--sj-inset); }
 .advice-dialog-footer button:disabled { opacity: .5; cursor: not-allowed; }
-button:focus-visible { outline: 3px solid #254e32; outline-offset: 3px; }
+button:focus-visible { outline: 3px solid var(--sj-text); outline-offset: 3px; }
 @media (max-width: 480px) {
   .advice-dialog-header { padding: 14px 16px; }
   .advice-dialog-content { padding: 16px; }

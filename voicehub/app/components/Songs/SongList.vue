@@ -15,45 +15,46 @@
           >
         </div>
 
-        <div class="mobile-tabs">
+        <div class="mobile-tabs" role="group" aria-label="筛选投稿">
           <button
             v-ripple
             :class="{ active: activeTab === 'all' }"
+            :aria-pressed="activeTab === 'all'"
             class="mobile-tab-btn"
             @click="setActiveTab('all')"
           >
             全部投稿
-            <div v-if="activeTab === 'all'" class="active-indicator" />
           </button>
           <button
             v-if="isAuthenticated"
             v-ripple
             :class="{ active: activeTab === 'mine' }"
+            :aria-pressed="activeTab === 'mine'"
             class="mobile-tab-btn"
             @click="setActiveTab('mine')"
           >
             我的投稿
-            <div v-if="activeTab === 'mine'" class="active-indicator" />
           </button>
           <button
             v-if="isAuthenticated"
             v-ripple
             :class="{ active: activeTab === 'replays' }"
+            :aria-pressed="activeTab === 'replays'"
             class="mobile-tab-btn"
             @click="setActiveTab('replays')"
           >
             我的重播
-            <div v-if="activeTab === 'replays'" class="active-indicator" />
           </button>
         </div>
       </div>
 
       <!-- 桌面端操作区域 -->
       <div class="desktop-header-content desktop-only">
-        <div class="tab-controls">
+        <div class="tab-controls" role="group" aria-label="筛选投稿">
           <button
             v-ripple
             :class="{ active: activeTab === 'all' }"
+            :aria-pressed="activeTab === 'all'"
             class="tab-button"
             @click="setActiveTab('all')"
           >
@@ -63,6 +64,7 @@
             v-if="isAuthenticated"
             v-ripple
             :class="{ active: activeTab === 'mine' }"
+            :aria-pressed="activeTab === 'mine'"
             class="tab-button"
             @click="setActiveTab('mine')"
           >
@@ -72,6 +74,7 @@
             v-if="isAuthenticated"
             v-ripple
             :class="{ active: activeTab === 'replays' }"
+            :aria-pressed="activeTab === 'replays'"
             class="tab-button"
             @click="setActiveTab('replays')"
           >
@@ -278,10 +281,7 @@
 
               <div class="song-info">
                 <h3 :title="song.title + ' - ' + song.artist" class="song-title">
-                  <marquee-text
-                    :activated="true"
-                    :text="`${song.title} - ${song.artist}`"
-                  />
+                  <span class="song-title-text">{{ song.title }} - {{ song.artist }}</span>
                   <span
                     v-if="song.played"
                     :title="
@@ -347,22 +347,24 @@
                     }"
                     :disabled="isVoteButtonDisabled(song)"
                     :title="getVoteButtonTitle(song)"
+                    :aria-label="getVoteButtonTitle(song)"
                     class="like-button"
                     @click.stop="handleVote(song)"
                   >
-                    <img alt="点赞" class="like-icon" :src="thumbsUp" >
+                    <Icon name="thumbs-up" :size="18" aria-hidden="true" />
                   </button>
                 </div>
 
                 <!-- 评论按钮 -->
                 <div class="comment-button-wrapper">
                   <button
-                    :title="'查看歌曲评论'"
+                    title="查看歌曲评论"
+                    :aria-label="'查看歌曲评论（' + (song.commentCount || 0) + '）'"
                     class="comment-button"
                     @click.stop="openSongComments(song)"
                   >
                     <Icon name="message-circle" :size="16" />
-                    <span class="comment-badge">{{ song.commentCount || 0 }}</span>
+                    <span v-if="song.commentCount" class="comment-badge">{{ song.commentCount > 99 ? '99+' : song.commentCount }}</span>
                   </button>
                 </div>
               </div>
@@ -472,13 +474,11 @@ import { useSongs } from '~/composables/useSongs'
 import { useSiteConfig } from '~/composables/useSiteConfig'
 import Icon from '~/components/UI/Icon.vue'
 import Pagination from '~/components/UI/Common/Pagination.vue'
-import MarqueeText from '~/components/UI/MarqueeText.vue'
 import ConfirmDialog from '~/components/UI/ConfirmDialog.vue'
 import SongAdviceCard from '~/components/Songs/SongAdviceCard.vue'
 import SongCommentsModal from '~/components/Songs/SongCommentsModal.vue'
 import { convertToHttps } from '~/utils/url'
 import { isBilibiliSong } from '~/utils/bilibiliSource'
-import thumbsUp from '~~/public/images/thumbs-up.svg'
 
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
@@ -2031,20 +2031,7 @@ const vRipple = {
     transition: all 0.2s ease;
   }
 
-  .mobile-tab-btn.active {
-    color: #3b82f6;
-  }
 
-  .active-indicator {
-    position: absolute;
-    bottom: -2px;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: #3b82f6;
-    border-radius: 2px;
-    box-shadow: 0 0 8px rgba(59, 130, 246, 0.5);
-  }
 }
 
 .tab-controls {
@@ -2074,38 +2061,39 @@ const vRipple = {
 .tab-button {
   position: relative;
   overflow: hidden;
-  background: #f5f9f1;
+  background: var(--sj-card);
   border: none;
   padding: 0.75rem 1.5rem;
   font-family: 'MiSans-Demibold', sans-serif;
   font-weight: 600;
   font-size: 16px;
-  color: #4a5d4a;
+  color: var(--sj-sub);
   cursor: pointer;
   transition: all 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
   border-bottom: 3px solid transparent;
   border-radius: 12px;
   margin: 0 0.5rem;
 }
 
 .tab-button:hover {
-  color: #1f2a1f;
-  background: #edf3e7;
+  color: var(--sj-text);
+  background: var(--sj-inset);
   transform: translateY(-1px);
 }
 
 .tab-button.active {
-  color: #1f2a1f;
-  background: #edf3e7;
-  border-bottom-color: #2f7d4f;
+  color: var(--sj-text);
+  background: var(--sj-inset);
+  border-bottom-color: var(--sj-accent);
   transform: none;
   box-shadow: none;
-  background-color: transparent;
 }
 
-.tab-button:focus {
-  outline: none;
+.tab-button:focus-visible,
+.mobile-tab-btn:focus-visible {
+  outline: 2px solid var(--sj-accent);
+  outline-offset: -2px;
 }
 
 /* 波纹效果 */
@@ -2180,13 +2168,12 @@ const vRipple = {
 .status-chip.active {
   border-color: var(--primary);
   background: var(--primary);
-  color: #fff;
+  color: var(--sj-on-accent);
 }
 
 .status-chip-count {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
 }
 
 .filter-tools {
@@ -2315,28 +2302,28 @@ const vRipple = {
   justify-content: center;
   width: 36px;
   height: 36px;
-  background: #edf3e7;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-inset);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s ease;
-  color: #476047;
+  color: var(--sj-sub);
   font-size: 14px;
   padding: 0;
 }
 
 .semester-toggle-btn:hover {
-  background: #e3ecda;
+  background: var(--sj-inset);
   transform: translateY(-2px);
   box-shadow: 0 2px 8px rgba(47, 125, 79, 0.16);
-  color: #2f7d4f;
+  color: var(--sj-accent);
 }
 
 .semester-dropdown {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: #f5f9f1;
+  background: var(--sj-card);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
@@ -2347,11 +2334,11 @@ const vRipple = {
 
 .semester-option {
   padding: 0.75rem 1rem;
-  color: #4a5d4a;
+  color: var(--sj-sub);
   cursor: pointer;
   transition: all 0.2s ease;
   font-size: 14px;
-  border-bottom: 1px solid #e1ecd9;
+  border-bottom: 1px solid var(--sj-inset);
 }
 
 .semester-option:last-child {
@@ -2360,12 +2347,12 @@ const vRipple = {
 
 .semester-option:hover {
   background: rgba(11, 90, 254, 0.1);
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .semester-option.active {
   background: rgba(11, 90, 254, 0.2);
-  color: #2f7d4f;
+  color: var(--sj-accent);
   font-weight: 600;
 }
 
@@ -2375,21 +2362,21 @@ const vRipple = {
 }
 
 .search-input {
-  background: #f7fbf4;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   padding: 0.5rem 1rem;
   padding-right: 2.5rem;
   font-family: 'MiSans-Demibold', sans-serif;
   font-size: 14px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   width: 100%;
   transition: all 0.2s ease;
 }
 
 .search-input:focus {
   outline: none;
-  border-color: #2f7d4f;
+  border-color: var(--sj-accent);
 }
 
 .search-icon {
@@ -2397,7 +2384,7 @@ const vRipple = {
   right: 0.75rem;
   top: 50%;
   transform: translateY(-50%);
-  color: #6f816f;
+  color: var(--sj-muted);
 }
 
 .refresh-button {
@@ -2406,17 +2393,17 @@ const vRipple = {
   justify-content: center;
   width: 36px;
   height: 36px;
-  background: #edf3e7;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-inset);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s ease;
-  color: #2f7d4f;
-  box-shadow: 0 2px 8px rgba(47, 125, 79, 0.12);
+  color: var(--sj-accent);
+  box-shadow: 0 2px 8px var(--primary-light);
 }
 
 .refresh-button:hover {
-  background: #e3ecda;
+  background: var(--sj-inset);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(47, 125, 79, 0.2);
 }
@@ -2470,7 +2457,7 @@ const vRipple = {
   margin-bottom: 1rem;
   border-radius: 50%;
   border: 3px solid rgba(11, 90, 254, 0.2);
-  border-top-color: #2f7d4f;
+  border-top-color: var(--sj-accent);
   animation: spin 1s linear infinite;
 }
 
@@ -2490,13 +2477,13 @@ const vRipple = {
 }
 
 .song-cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 410px), 1fr));
+  gap: 16px;
 }
 
 .song-card {
-  width: calc(33.333% - 0.75rem);
+  min-width: 0;
   background: transparent;
   border-radius: 10px;
   overflow: visible;
@@ -2510,11 +2497,11 @@ const vRipple = {
 
 .song-card-main {
   padding: 1rem 0 1rem 1rem; /* 移除右侧内边距，保留左侧、上下内边距 */
-  background: #edf3e7;
-  border: 1px solid #cfdcc7;
-  box-shadow: 0px 4px 10px rgba(47, 125, 79, 0.12);
+  background: var(--sj-inset);
+  border: 1px solid var(--sj-line);
+  box-shadow: 0px 4px 10px var(--primary-light);
   position: relative;
-  height: 100px; /* 减小卡片高度 */
+  min-height: 100px;
   border-radius: 10px;
   width: 100%;
   z-index: 2;
@@ -2559,8 +2546,8 @@ const vRipple = {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #2f7d4f 0%, #3f9a65 100%);
-  color: #ffffff;
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
   font-size: 28px;
   font-weight: bold;
   font-family: 'MiSans-Demibold', sans-serif;
@@ -2631,11 +2618,15 @@ const vRipple = {
 
 /* 添加一个包装器来处理歌曲标题和歌手的文本溢出 */
 .song-title-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
   flex: 1;
-  min-width: 0; /* 允许文本收缩 */
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.4;
 }
 
 .song-meta {
@@ -2668,7 +2659,7 @@ const vRipple = {
   margin-right: 10px;
   flex-shrink: 0;
   width: auto;
-  min-width: 164px;
+  min-width: 0;
   padding-right: 0;
 }
 
@@ -2684,7 +2675,7 @@ const vRipple = {
   font-family: 'MiSans-Demibold', sans-serif;
   font-weight: 600;
   font-size: 20px;
-  color: #2f7d4f;
+  color: var(--sj-accent);
   text-shadow:
     0px 20px 30px rgba(0, 114, 248, 0.5),
     0px 8px 15px rgba(0, 114, 248, 0.5),
@@ -2698,8 +2689,7 @@ const vRipple = {
   font-family: 'MiSans-Demibold', sans-serif;
   font-weight: 600;
   font-size: 12px;
-  color: #ffffff;
-  opacity: 0.4;
+  color: var(--sj-muted);
 }
 
 /* 点赞按钮样式 */
@@ -2719,7 +2709,8 @@ const vRipple = {
   justify-content: center;
   width: 48px;
   height: 45px;
-  background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   cursor: pointer;
@@ -2727,7 +2718,7 @@ const vRipple = {
 }
 
 .like-button.liked {
-  background: #f5f9f1;
+  background: var(--sj-card);
   border-color: #242f38;
   background-image: none;
 }
@@ -2739,20 +2730,6 @@ const vRipple = {
   opacity: 0.5;
 }
 
-.like-button.disabled .like-icon {
-  opacity: 0.5;
-}
-
-.like-icon {
-  width: 20px;
-  height: 20px;
-  transition: transform 0.2s ease;
-}
-
-.like-button:hover .like-icon {
-  transform: scale(1.2);
-}
-
 .comment-button {
   position: relative;
   display: inline-flex;
@@ -2761,16 +2738,16 @@ const vRipple = {
   width: 46px;
   height: 45px;
   border-radius: 8px;
-  background: #edf6ed;
-  border: 1px solid #b9d1b9;
-  color: #2f7d4f;
+  background: var(--primary-light);
+  border: 1px solid var(--sj-border);
+  color: var(--sj-accent);
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .comment-button:hover {
-  background: #e4f1e4;
-  border-color: #95b595;
+  background: var(--primary-light);
+  border-color: var(--sj-border);
 }
 
 .comment-badge {
@@ -2784,9 +2761,9 @@ const vRipple = {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #2f7d4f;
-  color: #ffffff;
-  border: 2px solid #f7fbf4;
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
+  border: 2px solid var(--sj-card);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
@@ -2836,7 +2813,7 @@ const vRipple = {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #edf3e7;
+  background: var(--sj-inset);
   border-radius: 0 0 10px 10px;
   padding: 0.5rem 1rem;
   width: 95%;
@@ -2849,7 +2826,7 @@ const vRipple = {
   font-family: 'MiSans-Demibold', sans-serif;
   font-weight: 600;
   font-size: 12px;
-  color: #6f816f;
+  color: var(--sj-muted);
   text-align: left;
   max-width: 70%;
 }
@@ -2887,12 +2864,14 @@ const vRipple = {
 }
 
 .replay-cancel-btn {
-  background: linear-gradient(180deg, #2f7d4f 0%, #4ca874 100%);
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
   min-width: 75px;
 }
 
 .replay-request-btn {
-  background: linear-gradient(180deg, #2f7d4f 0%, #4ca874 100%);
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
   min-width: 75px;
 }
 
@@ -2933,8 +2912,8 @@ button:disabled {
 }
 
 .page-number.active {
-  background: #2f7d4f;
-  border-color: #2f7d4f;
+  background: var(--sj-accent);
+  border-color: var(--sj-accent);
 }
 
 .page-info {
@@ -2971,7 +2950,7 @@ button:disabled {
 
 .jump-input:focus {
   outline: none;
-  border-color: #2f7d4f;
+  border-color: var(--sj-accent);
   background: rgba(255, 255, 255, 0.15);
 }
 
@@ -3002,11 +2981,6 @@ button:disabled {
   cursor: not-allowed;
 }
 
-@media (max-width: 1200px) {
-  .song-card {
-    width: calc(50% - 0.5rem);
-  }
-}
 
 @media (max-width: 768px) {
   .song-list {
@@ -3056,7 +3030,7 @@ button:disabled {
 
   .tab-button.active {
     background: rgba(11, 90, 254, 0.15);
-    color: #2f7d4f;
+    color: var(--sj-accent);
     border-bottom: none;
     box-shadow: none;
   }
@@ -3112,7 +3086,7 @@ button:disabled {
   }
 
   .semester-dropdown {
-    background: #f3f8ef;
+    background: var(--sj-card);
     border: none;
     border-radius: 12px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
@@ -3167,7 +3141,7 @@ button:disabled {
   }
 
   .song-card.playing .song-title {
-    color: #2f7d4f;
+    color: var(--sj-accent);
     text-shadow: 0 0 10px rgba(11, 90, 254, 0.3);
   }
 
@@ -3283,11 +3257,6 @@ button:disabled {
     border-radius: 14px;
   }
 
-  .like-icon {
-    width: 22px;
-    height: 22px;
-  }
-
   /* 投稿时间和操作 */
   .submission-footer {
     background: rgba(255, 255, 255, 0.02);
@@ -3360,7 +3329,7 @@ button:disabled {
 
   .page-number.active {
     background: rgba(11, 90, 254, 0.15);
-    color: #2f7d4f;
+    color: var(--sj-accent);
   }
 
   .page-info {
@@ -3433,11 +3402,6 @@ button:disabled {
     width: 32px;
     height: 32px;
     border-radius: 10px;
-  }
-
-  .like-icon {
-    width: 16px;
-    height: 16px;
   }
 
   .comment-badge {
@@ -3518,7 +3482,7 @@ button:disabled {
 
   .mobile-page-input:focus {
     outline: none;
-    color: #2f7d4f;
+    color: var(--sj-accent);
   }
 
   .page-selector .divider {
@@ -3572,102 +3536,97 @@ button:disabled {
   }
 }
 
-/* Final light-theme contrast overrides (keep at end to win over legacy dark rules) */
+/* 投稿筛选与列表使用同一套浅色和深色变量。 */
 .song-list .tab-button.active {
-  background: #edf3e7 !important;
-  border-color: #cfdcc7 !important;
-  border-bottom-color: #2f7d4f !important;
+  color: var(--sj-accent);
+  background: var(--sj-inset) !important;
+  border-color: var(--sj-line) !important;
+  border-bottom-color: var(--sj-accent) !important;
 }
 
 .song-list .search-input {
-  background: #f8fbf6 !important;
-  border: 1px solid #cfdcc7 !important;
-  color: #1f2a1f !important;
+  background: var(--sj-card) !important;
+  border: 1px solid var(--sj-line) !important;
+  color: var(--sj-text) !important;
 }
 
 .song-list .search-icon {
-  color: #5f715f !important;
+  color: var(--sj-muted) !important;
 }
 
 .song-list .mobile-search-input {
-  background: #f8fbf6 !important;
-  border: 1px solid #cfdcc7 !important;
-  color: #1f2a1f !important;
+  background: var(--sj-card) !important;
+  border: 1px solid var(--sj-line) !important;
+  color: var(--sj-text) !important;
   font-family: 'MiSans-Demibold', sans-serif !important;
   font-size: 14px !important;
 }
 
+.song-list .search-input::placeholder,
 .song-list .mobile-search-input::placeholder {
-  color: #7a8b7a !important;
+  color: var(--sj-muted) !important;
 }
 
 .song-list .mobile-search-input:focus {
-  background: #ffffff !important;
-  border-color: #2f7d4f !important;
-  box-shadow: 0 0 0 2px rgba(47, 125, 79, 0.12) !important;
+  background: var(--sj-card) !important;
+  border-color: var(--sj-accent) !important;
+  box-shadow: 0 0 0 2px var(--primary-light) !important;
 }
 
 .song-list .search-icon-box {
-  color: #6f816f !important;
+  color: var(--sj-muted) !important;
 }
 
 .song-list .refresh-button {
-  background: #2f7d4f !important;
-  border: 1px solid #2f7d4f !important;
-  color: #ffffff !important;
+  background: var(--sj-accent) !important;
+  border: 1px solid var(--sj-accent) !important;
+  color: var(--sj-on-accent) !important;
   box-shadow: 0 6px 14px rgba(47, 125, 79, 0.25) !important;
 }
 
 .song-list .refresh-button:hover {
-  background: #266942 !important;
-  border-color: #266942 !important;
+  background: var(--sj-strong) !important;
+  border-color: var(--sj-strong) !important;
   transform: translateY(-1px);
 }
 
 .song-list .like-button {
   position: relative !important;
-  background: #edf6ed !important;
-  border: 1px solid #b9d1b9 !important;
-  color: #2f7d4f !important;
+  background: var(--primary-light) !important;
+  border: 1px solid var(--sj-border) !important;
+  color: var(--sj-accent) !important;
   box-shadow: 0 4px 10px rgba(47, 125, 79, 0.08) !important;
 }
 
-.song-list .like-button .like-icon {
-  filter: brightness(0) saturate(100%) invert(36%) sepia(26%) saturate(808%) hue-rotate(94deg)
-    brightness(94%) contrast(86%) !important;
-  opacity: 1 !important;
-}
-
 .song-list .like-button:hover {
-  background: #e4f1e4 !important;
-  border-color: #95b595 !important;
+  background: var(--primary-light) !important;
+  border-color: var(--sj-border) !important;
 }
 
 .song-list .comment-button {
   position: relative !important;
-  background: #edf6ed !important;
-  border: 1px solid #b9d1b9 !important;
-  color: #2f7d4f !important;
+  background: var(--primary-light) !important;
+  border: 1px solid var(--sj-border) !important;
+  color: var(--sj-accent) !important;
   box-shadow: 0 4px 10px rgba(47, 125, 79, 0.08) !important;
 }
 
 .song-list .comment-button:hover {
-  background: #e4f1e4 !important;
-  border-color: #95b595 !important;
+  background: var(--primary-light) !important;
+  border-color: var(--sj-border) !important;
 }
 
 .song-list .comment-badge {
-  border: 2px solid #f7fbf4 !important;
+  top: -4px;
+  right: -3px;
+  border: 2px solid var(--sj-card) !important;
 }
 
 .song-list .like-button.liked {
-  background: #215f3c !important;
-  border-color: #215f3c !important;
+  color: var(--sj-on-accent) !important;
+  background: var(--sj-strong) !important;
+  border-color: var(--sj-strong) !important;
   box-shadow: 0 7px 16px rgba(33, 95, 60, 0.24) !important;
-}
-
-.song-list .like-button.liked .like-icon {
-  filter: brightness(0) invert(1) !important;
 }
 
 .song-list .like-button.liked::after {
@@ -3681,9 +3640,9 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #2f7d4f;
-  border: 2px solid #f7fbf4;
-  color: #ffffff;
+  background: var(--sj-accent);
+  border: 2px solid var(--sj-card);
+  color: var(--sj-on-accent);
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
@@ -3693,23 +3652,20 @@ button:disabled {
   opacity: 1 !important;
 }
 
-.song-list .like-button.liked.disabled .like-icon {
-  opacity: 1 !important;
-}
-
 .song-list .like-button.disabled:not(.liked) {
   opacity: 0.62 !important;
 }
 
 .song-list .song-card {
-  background: #f7fbf4 !important;
-  border: 1px solid #d2deca !important;
+  background: var(--sj-card) !important;
+  border: 1px solid var(--sj-line) !important;
   border-radius: 12px !important;
   overflow: hidden !important;
-  box-shadow: 0 4px 12px rgba(47, 125, 79, 0.08) !important;
+  box-shadow: none !important;
 }
 
 .song-list .song-card-main {
+  height: auto;
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
@@ -3718,29 +3674,29 @@ button:disabled {
 }
 
 .song-list .song-title {
-  color: #1f2a1f !important;
+  color: var(--sj-text) !important;
   text-shadow: none !important;
 }
 
 .song-list .requester {
-  color: #5f715f !important;
+  color: var(--sj-muted) !important;
 }
 
 .song-list .vote-count .label {
-  color: #6f816f !important;
+  color: var(--sj-muted) !important;
 }
 
 .song-list .submission-footer {
   background: transparent !important;
   border: none !important;
-  border-top: 1px solid #dbe7d3 !important;
+  border-top: 1px solid var(--sj-line) !important;
   width: 100% !important;
   border-radius: 0 !important;
   padding: 0.5rem 1rem !important;
 }
 
 .song-list .submission-time {
-  color: #607260 !important;
+  color: var(--sj-muted) !important;
 }
 
 .song-list .submission-actions {
@@ -3749,47 +3705,47 @@ button:disabled {
 
 .song-list .withdraw-button {
   background: #d54949 !important;
-  border: 1px solid #b43a3a !important;
+  border: 1px solid var(--sj-danger) !important;
   color: #ffffff !important;
   font-weight: 700 !important;
   box-shadow: 0 4px 10px rgba(182, 58, 58, 0.2) !important;
 }
 
 .song-list .withdraw-button:hover:not(:disabled) {
-  background: #bf3434 !important;
-  border-color: #9f2929 !important;
+  background: var(--sj-danger) !important;
+  border-color: var(--sj-danger) !important;
 }
 
 .song-list .withdraw-button.replay-cancel-btn,
 .song-list .withdraw-button.replay-request-btn {
-  background: #2f7d4f !important;
-  border: 1px solid #266942 !important;
-  color: #ffffff !important;
+  background: var(--sj-accent) !important;
+  border: 1px solid var(--sj-strong) !important;
+  color: var(--sj-on-accent) !important;
   box-shadow: 0 4px 10px rgba(47, 125, 79, 0.22) !important;
 }
 
 .song-list .loading,
 .song-list .empty {
-  color: #5f715f !important;
+  color: var(--sj-muted) !important;
 }
 
 @media (max-width: 768px) {
   .song-list .tab-button {
-    background: #f5f9f1 !important;
-    color: #4a5d4a !important;
-    border: 1px solid #d2deca !important;
+    background: var(--sj-card) !important;
+    color: var(--sj-sub) !important;
+    border: 1px solid var(--sj-line) !important;
   }
 
   .song-list .tab-button.active {
-    color: #1f2a1f !important;
-    background: #edf3e7 !important;
-    border-color: #cfdcc7 !important;
+    color: var(--sj-text) !important;
+    background: var(--sj-inset) !important;
+    border-color: var(--sj-line) !important;
   }
 
   .song-list .refresh-button {
-    background: #2f7d4f !important;
-    border: 1px solid #2f7d4f !important;
-    color: #ffffff !important;
+    background: var(--sj-accent) !important;
+    border: 1px solid var(--sj-accent) !important;
+    color: var(--sj-on-accent) !important;
   }
 
   .song-list .mobile-search-container {
@@ -3797,6 +3753,7 @@ button:disabled {
   }
 
   .song-list .mobile-search-input {
+    font-size: 16px !important;
     padding: 11px 14px 11px 42px !important;
     border-radius: 12px !important;
     line-height: 1.3;
@@ -3807,40 +3764,30 @@ button:disabled {
   }
 
   .song-list .like-button {
-    background: #edf6ed !important;
-    border: 1px solid #b9d1b9 !important;
-    color: #2f7d4f !important;
+    background: var(--primary-light) !important;
+    border: 1px solid var(--sj-border) !important;
+    color: var(--sj-accent) !important;
   }
 
   .song-list .comment-button {
-    background: #edf6ed !important;
-    border: 1px solid #b9d1b9 !important;
-    color: #2f7d4f !important;
+    background: var(--primary-light) !important;
+    border: 1px solid var(--sj-border) !important;
+    color: var(--sj-accent) !important;
   }
 
   .song-list .like-button.liked {
-    background: #215f3c !important;
-    border-color: #215f3c !important;
+    background: var(--sj-strong) !important;
+    border-color: var(--sj-strong) !important;
   }
 
-  .song-list .like-button .like-icon {
-    filter: brightness(0) saturate(100%) invert(36%) sepia(26%) saturate(808%) hue-rotate(94deg)
-      brightness(94%) contrast(86%) !important;
-  }
-
-  .song-list .like-button.liked .like-icon {
-    filter: brightness(0) invert(1) !important;
-  }
-
-  .song-list .like-button.liked.disabled,
-  .song-list .like-button.liked.disabled .like-icon {
+  .song-list .like-button.liked.disabled {
     opacity: 1 !important;
   }
 
   .song-list .song-card {
-    background: #f7fbf4 !important;
-    border: 1px solid #d2deca !important;
-    box-shadow: 0 4px 12px rgba(47, 125, 79, 0.08) !important;
+    background: var(--sj-card) !important;
+    border: 1px solid var(--sj-line) !important;
+    box-shadow: none !important;
   }
 
   .song-list .song-card-main {
@@ -3850,7 +3797,7 @@ button:disabled {
   .song-list .submission-footer {
     background: transparent !important;
     border: none !important;
-    border-top: 1px solid #dbe7d3 !important;
+    border-top: 1px solid var(--sj-line) !important;
     width: 100% !important;
     border-radius: 0 !important;
     display: flex !important;
@@ -3859,13 +3806,13 @@ button:disabled {
   }
 
   .song-list .song-title {
-    color: #1f2a1f !important;
+    color: var(--sj-text) !important;
   }
 
   .song-list .requester,
   .song-list .submission-time,
   .song-list .vote-count .label {
-    color: #5f715f !important;
+    color: var(--sj-muted) !important;
   }
 
   .song-list .submission-time {
@@ -3928,28 +3875,27 @@ button:disabled {
     grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
     padding: 4px;
-    border: 1px solid #d2deca;
+    border: 1px solid var(--sj-line);
     border-radius: 13px;
-    background: #eef4e8;
+    background: var(--sj-inset);
   }
 
   .song-list .mobile-tab-btn {
-    min-height: 40px;
-    padding: 0 8px;
+    min-height: 44px;
+    padding: 0 6px;
     border-radius: 9px;
-    color: #5f715f !important;
+    background: transparent;
+    color: var(--sj-sub);
+    font-weight: 500;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 
   .song-list .mobile-tab-btn.active {
-    color: #1f2a1f !important;
-    background: #ffffff;
-    box-shadow: 0 2px 8px rgba(47, 125, 79, 0.1);
-  }
-
-  .song-list .active-indicator {
-    display: none;
+    color: var(--sj-accent);
+    font-weight: 700;
+    background: var(--sj-card);
+    box-shadow: 0 1px 4px var(--sj-line);
   }
 
   .song-list .song-list-filters {
@@ -3975,7 +3921,7 @@ button:disabled {
   .song-list .status-chip {
     flex: 1 0 auto;
     justify-content: center;
-    height: 34px;
+    min-height: 44px;
     padding: 0 10px;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -3993,7 +3939,7 @@ button:disabled {
   .song-list .more-filter-button,
   .song-list .sort-select,
   .song-list .filter-control select {
-    height: 34px;
+    height: 44px;
   }
 
   .song-list .filter-more-row {
@@ -4033,6 +3979,7 @@ button:disabled {
   }
 
   .song-list .action-area {
+    margin-right: 0;
     gap: 6px;
     padding-right: 0;
   }
@@ -4045,11 +3992,6 @@ button:disabled {
     min-height: 44px;
     border-radius: 13px;
     touch-action: manipulation;
-  }
-
-  .song-list .like-icon {
-    width: 20px;
-    height: 20px;
   }
 
   .song-list .withdraw-button {
@@ -4066,5 +4008,22 @@ button:disabled {
     width: 48px;
     height: 48px;
   }
+}
+@media (max-width: 480px) {
+  .song-list .song-card-main {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .song-list .song-info { padding-right: 0; }
+  .song-list .action-area { grid-column: 1 / -1; justify-content: end; }
+  .song-list .action-area .vote-count {
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+    margin-right: auto;
+  }
+  .song-list .vote-count .label { font-size: 12px; opacity: 1; }
+  .song-list .song-cover { width: 48px; height: 48px; }
 }
 </style>

@@ -25,7 +25,7 @@
           <div
             v-if="stat.trend"
             :class="[
-              'flex items-center gap-1 text-[11px] font-bold',
+              'flex items-center gap-1 text-xs font-bold',
               stat.trendDown ? 'text-red-400' : 'text-emerald-400'
             ]"
           >
@@ -98,7 +98,7 @@
                 <p class="text-xs text-zinc-500 truncate mt-1">{{ activity.description }}</p>
                 <div class="flex items-center gap-1.5 mt-2">
                   <Clock :size="10" class="text-zinc-600" />
-                  <span class="text-[10px] text-zinc-600 font-medium uppercase tracking-wider">{{
+                  <span class="text-xs text-zinc-600 font-medium uppercase tracking-wider">{{
                     formatTime(activity.createdAt)
                   }}</span>
                 </div>
@@ -118,7 +118,7 @@
           </h3>
           <span
             :class="[
-              'px-3 py-1 text-[10px] font-black uppercase rounded-full border',
+              'px-3 py-1 text-xs font-black uppercase rounded-full border',
               systemStatus.online
                 ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
                 : 'bg-red-500/10 text-red-500 border-red-500/20'

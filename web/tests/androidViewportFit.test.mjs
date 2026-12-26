@@ -6,7 +6,10 @@ import { runInNewContext } from "node:vm";
 // appearance-bootstrap.js lays a narrow phone in the Android app out as a 393-wide one and shrinks the
 // page to the window, so it shows what an iPhone shows. These run the real script against a fake window.
 const bootstrap = readFileSync(new URL("../public/appearance-bootstrap.js", import.meta.url), "utf8");
-const DEVICE = "width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no";
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const DEVICE = html.match(/<meta name="viewport" content="([^"]+)"/u)?.[1];
+assert.ok(DEVICE);
+assert.doesNotMatch(DEVICE, /maximum-scale|user-scalable=no/u);
 const APP = "Mozilla/5.0 (Linux; Android 15; Pixel) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36 CPUWebScheduleApp/66 CPUWebScheduleAppVersion/4.2.0 CPUTimeNative/1";
 
 function run({ userAgent = APP, screen, outerWidth }) {

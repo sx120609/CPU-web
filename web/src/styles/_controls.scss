@@ -1,0 +1,107 @@
+// 弹窗和浮层经常挂到 body，在根节点和使用独立中性色的工作台上解析同一套控件颜色。
+html:root,
+.sj-theme {
+  --el-bg-color: var(--cpu-card);
+  --el-bg-color-page: var(--cpu-bg);
+  --el-bg-color-overlay: var(--cpu-card);
+  --el-dialog-bg-color: var(--cpu-card);
+  --el-border-radius-base: 8px;
+  --el-form-label-font-size: 13px;
+  --el-disabled-text-color: var(--cpu-text-muted);
+  --el-border-color: var(--cpu-border);
+  --el-border-color-light: var(--cpu-border-soft);
+  --el-border-color-lighter: var(--cpu-border-soft);
+  --el-fill-color: var(--sj-fill);
+  --el-fill-color-light: var(--cpu-surface-soft);
+  --el-fill-color-lighter: var(--cpu-surface-subtle);
+  --el-fill-color-extra-light: var(--sj-hover);
+  --el-fill-color-blank: var(--cpu-card);
+  --el-text-color-primary: var(--cpu-text);
+  --el-text-color-regular: var(--cpu-text-secondary);
+  --el-text-color-secondary: var(--cpu-text-muted);
+  --el-text-color-placeholder: var(--cpu-text-muted);
+  --el-color-danger: var(--cpu-danger);
+  --el-color-error: var(--cpu-danger);
+  --el-color-success: var(--cpu-hue-green-ink);
+  --el-color-warning: var(--cpu-hue-amber-ink);
+  --el-color-info: var(--cpu-text-muted);
+}
+
+// 配合选中色使用亮字或深字，不能假设主色永远是深色。
+.el-radio-button { --el-radio-button-checked-text-color: var(--cpu-on-primary); }
+.el-checkbox-button { --el-checkbox-button-checked-text-color: var(--cpu-on-primary); }
+.el-segmented { --el-segmented-item-selected-color: var(--cpu-on-primary); }
+.el-switch { --el-switch-off-color: var(--sj-fill-2); }
+.el-switch__core .el-switch__inner-wrapper { color: var(--cpu-text); }
+.el-switch.is-checked .el-switch__inner-wrapper { color: var(--cpu-on-primary); }
+.el-switch.is-checked .el-switch__action { background-color: var(--cpu-on-primary); }
+.el-checkbox__input.is-checked .el-checkbox__inner::after { border-color: var(--cpu-on-primary); }
+.el-radio__input.is-checked .el-radio__inner::after,
+.el-checkbox__input.is-indeterminate .el-checkbox__inner::before { background-color: var(--cpu-on-primary); }
+.el-pagination.is-background .el-pager li:not(.is-disabled).is-active,
+.el-date-table td.current:not(.disabled) .el-date-table-cell__text { color: var(--cpu-on-primary); }
+.el-badge__content.el-badge__content--danger { background-color: var(--cpu-badge-danger); color: #fff; }
+.el-badge__content.el-badge__content--primary { color: var(--cpu-on-primary); }
+
+:is(.el-input, .el-textarea) .el-input__count { color: var(--cpu-text-muted); }
+:is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner) {
+  --el-input-text-color: var(--cpu-text);
+  --el-input-placeholder-color: var(--cpu-text-muted);
+}
+:is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner):focus-within {
+  box-shadow: 0 0 0 1px var(--cpu-primary) inset;
+}
+:where(input, textarea)::placeholder { color: var(--cpu-text-muted); opacity: 1; }
+:where(a, button, summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--cpu-primary);
+  outline-offset: 2px;
+}
+
+.el-tag.el-tag--primary.el-tag--dark { --el-tag-text-color: var(--cpu-on-primary); }
+.el-tag.el-tag--primary:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-hue-brand-ink); }
+@each $kind, $alert, $ink, $bg in (
+  (info, info, text-secondary, surface-subtle),
+  (success, success, hue-green-ink, hue-green-bg),
+  (warning, warning, hue-amber-ink, hue-amber-bg),
+  (danger, error, danger, danger-soft)
+) {
+  .el-tag.el-tag--#{$kind}:not(.el-tag--dark) {
+    --el-tag-text-color: var(--cpu-#{$ink});
+    --el-tag-border-color: var(--cpu-border-soft);
+    --el-tag-bg-color: var(--cpu-#{$bg});
+  }
+  .el-alert--#{$alert}.is-light,
+  .el-alert--#{$alert}.is-light .el-alert__description {
+    color: var(--cpu-#{$ink});
+  }
+}
+
+// 页面缩窄时保留可见操作，原有宽表只在自身内部滚动。
+.el-table { max-width: 100%; min-width: 0; }
+.el-pagination { max-width: 100%; flex-wrap: wrap; row-gap: 6px; }
+.el-drawer:is(.rtl, .ltr) { max-width: 100%; }
+.el-dialog__body, .el-message-box__message { min-width: 0; overflow-wrap: anywhere; }
+
+@media (pointer: coarse), (max-width: 768px) {
+  // 表单可能直接位于页面、抽屉或浮层中。字号仅用于可编辑文字，保留下拉框和只读标签的密度。
+  html :is(.el-input__wrapper, .el-textarea, .el-select__wrapper, .el-date-editor)
+    :is(.el-input__inner, .el-textarea__inner, .el-select__input, .el-range-input):not([readonly]) {
+    font-size: 16px;
+  }
+  .el-drawer__header .el-drawer__close-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-height: 44px;
+    margin-block: -6px;
+    flex: none;
+  }
+  .el-dialog__footer, .el-message-box__btns { flex-wrap: wrap; }
+  .el-dialog__footer .el-button, .el-message-box__btns .el-button { min-height: 44px; }
+  .el-pagination {
+    --el-pagination-button-width: 40px;
+    --el-pagination-button-height: 40px;
+  }
+  .el-pagination .el-pager { flex-wrap: wrap; justify-content: center; min-width: 0; }
+  .el-select-dropdown__item, .el-dropdown-menu__item { min-height: 40px; line-height: 40px; }
+}

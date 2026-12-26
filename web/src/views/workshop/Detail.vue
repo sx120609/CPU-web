@@ -427,4 +427,8 @@ watch(() => route.params.id, load, { immediate: true });
   .wk-detail-open { flex: 1 1 100%; }
   .wk-detail-actions .el-button:not(.wk-detail-open) { flex: 1; }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .wk-detail-report { min-height: 40px; }
+}
 </style>

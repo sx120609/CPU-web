@@ -108,14 +108,21 @@ test("every non-classic site theme palette meets WCAG AA contrast in light and d
   }
 
   for (const [, name, primary, onPrimary, bg] of darkMatches) {
-    assert.ok(contrast(primary, "#1a1d21") >= 4.5, `${name} dark primary on card < 4.5`);
+    const card = "#30302e";
+    assert.ok(contrast(primary, card) >= 4.5, name + " dark primary on card < 4.5");
+    // Segmented controls and notices use a translucent tint over the card.
+    const selected = "#" + [1, 3, 5].map(offset =>
+      Math.round(Number.parseInt(primary.slice(offset, offset + 2), 16) * 0.18
+        + Number.parseInt(card.slice(offset, offset + 2), 16) * 0.82).toString(16).padStart(2, "0")
+    ).join("");
+    assert.ok(contrast(primary, selected) >= 4.5, name + " dark primary on selected surface < 4.5");
     assert.ok(contrast(primary, bg) >= 4.5, `${name} dark primary on page bg < 4.5`);
     assert.ok(contrast(primary, onPrimary) >= 4.5, `${name} dark primary on button ink < 4.5`);
   }
 });
 
-test("workspace surfaces retain readable labels and supporting text in both appearances", () => {
-  const css = readFileSync(path.join(webRoot, "src/views/search/sjTheme.css"), "utf8");
+test("site and workspace surfaces retain readable labels and supporting text in both appearances", () => {
+  const css = readFileSync(path.join(webRoot, "src/styles/surfaces.css"), "utf8");
   const themes = [...css.matchAll(/^(?:html\[data-theme="dark"\] )?\.sj-theme\s*\{([^}]+)\}/gmu)];
   assert.equal(themes.length, 2);
   for (const [rule, body] of themes) {

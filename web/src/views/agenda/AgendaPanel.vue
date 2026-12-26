@@ -235,6 +235,7 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .ap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding-bottom: 12px;
 }
@@ -465,5 +466,9 @@ onBeforeUnmount(() => {
 }
 .ap-foot .warn {
   color: var(--cpu-danger);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .ap-quick input { font-size: 16px; }
 }
 </style>

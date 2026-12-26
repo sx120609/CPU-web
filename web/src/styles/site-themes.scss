@@ -3,7 +3,7 @@
 // 全站非默认主题色表（stores/siteTheme.ts 在 <html> 上写 data-cpu-theme="<key>"）。
 // 默认「经典青绿」（classic）已在 styles/index.scss 与 styles/buttons.scss 中定义；
 // 这份样式表不进首屏包，选中非默认主题或展开主题面板时按需加载。
-// 每套配色的浅色主色在白底/页面底上、深色主色在深色卡片底与反色文字上均满足 WCAG AA (>= 4.5:1)。
+// 浅色主色覆盖白底与页面底；深色主色还要覆盖暖灰卡片上的浅着色选中态。
 
 @mixin site-theme-light(
   $primary,
@@ -90,7 +90,7 @@ html[data-cpu-theme="crimson"] {
 
 html[data-cpu-theme="crimson"][data-theme="dark"] {
   @include site-theme-dark(
-    #f0727a, #f7979d, #b8232b, #3a070b,
+    #ff9ca1, #ffb5b9, #b8232b, #3a070b,
     #100e0e, #25211f, #2d2826, #423a37, #302a28,
     #3d181b, #ff9ca1
   );
@@ -107,7 +107,7 @@ html[data-cpu-theme="ocean"] {
 
 html[data-cpu-theme="ocean"][data-theme="dark"] {
   @include site-theme-dark(
-    #6ea8fe, #93bfff, #1a56c4, #061c3d,
+    #91bbff, #b1d0ff, #1a56c4, #061c3d,
     #0d1015, #20252e, #272e39, #394250, #29303b,
     #16294a, #9bc2ff
   );
@@ -141,7 +141,7 @@ html[data-cpu-theme="violet"] {
 
 html[data-cpu-theme="violet"][data-theme="dark"] {
   @include site-theme-dark(
-    #b092ff, #c7b2ff, #6538c9, #1d0b4a,
+    #c4aaff, #d6c4ff, #6538c9, #1d0b4a,
     #0f0e14, #23202c, #2b2736, #3e394d, #2d2938,
     #281d4a, #cbb8ff
   );
@@ -158,7 +158,7 @@ html[data-cpu-theme="amber"] {
 
 html[data-cpu-theme="amber"][data-theme="dark"] {
   @include site-theme-dark(
-    #f59b4c, #f9b578, #a84708, #331500,
+    #ffa961, #ffc18a, #a84708, #331500,
     #110f0d, #26221e, #2f2924, #443b34, #322b26,
     #3d2410, #ffc085
   );

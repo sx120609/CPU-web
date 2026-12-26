@@ -12,21 +12,21 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-v3.png?v=20260830" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192-v3.png?v=20260830" />
     <link rel="apple-touch-icon" sizes="512x512" href="/icon-512-v3.png?v=20260830" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#f8fafc" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#faf9f5" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <!-- Keep standalone iOS status chrome outside the page instead of tinting content beneath it. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="药大拾间" />
     <meta name="application-name" content="药大拾间" />
-    <script src="/appearance-bootstrap.js?v=20261125"></script>
+    <script src="/appearance-bootstrap.js?v=20261226"></script>
     <style>
       :root {
-        --cpu-boot-bg: #f2f3f5;
+        --cpu-boot-bg: #faf9f5;
       }
       html[data-theme="dark"] {
-        --cpu-boot-bg: #0e1012;
+        --cpu-boot-bg: #262624;
       }
       html, body {
         margin: 0;
@@ -55,11 +55,8 @@
         justify-content: center;
         flex-direction: column;
         gap: 18px;
-        background:
-          radial-gradient(circle at 18% 0%, rgba(174, 211, 255, 0.56), transparent 30%),
-          radial-gradient(circle at 88% 14%, rgba(183, 232, 219, 0.42), transparent 28%),
-          linear-gradient(180deg, #edf4ff 0%, #f7fbff 42%, #f8fafc 100%);
-        color: #172033;
+        background: var(--cpu-boot-bg);
+        color: #1f1e1d;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
         pointer-events: none;
         z-index: 0;
@@ -88,14 +85,13 @@
         margin: 0;
         font-size: 15px;
         line-height: 1.45;
-        color: #667085;
+        color: #65615a;
       }
       html[data-theme="dark"] .app-launch-screen {
-        background: linear-gradient(180deg, #07110f 0%, #0b1715 48%, #101816 100%);
-        color: #e5f4f1;
+        color: #faf9f5;
       }
       html[data-theme="dark"] .app-launch-subtitle {
-        color: #8ea6a0;
+        color: #b4b1a8;
       }
       html[data-theme="dark"] .app-launch-logo {
         filter: drop-shadow(0 14px 28px rgba(16, 185, 129, 0.18));

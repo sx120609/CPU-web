@@ -27,9 +27,13 @@
         v-model="semester"
         size="small"
         class="sem-select"
+        aria-label="学期"
         :disabled="loading"
         @change="onScheduleSemesterChange"
       >
+        <template #label="{ label }">
+          <SemesterLabel :label="String(label)" />
+        </template>
         <el-option v-for="s in semesters" :key="s.value" :value="s.value" :label="s.label" />
       </el-select>
       <div class="top-actions">
@@ -44,10 +48,10 @@
           <el-icon><ArrowLeft /></el-icon>
           <span>退出</span>
         </button>
-        <div v-if="parsed" class="view-switch" aria-label="切换课表视图">
-          <button type="button" :class="{ active: viewMode === 'day' }" :disabled="loading" @click="setViewMode('day')">日</button>
-          <button type="button" :class="{ active: viewMode === 'week' }" :disabled="loading" @click="setViewMode('week')">周</button>
-          <button type="button" :class="{ active: viewMode === 'month' }" :disabled="loading" @click="setViewMode('month')">月</button>
+        <div v-if="parsed" class="view-switch" role="group" aria-label="切换课表视图">
+          <button type="button" :class="{ active: viewMode === 'day' }" :aria-pressed="viewMode === 'day'" :disabled="loading" @click="setViewMode('day')">日</button>
+          <button type="button" :class="{ active: viewMode === 'week' }" :aria-pressed="viewMode === 'week'" :disabled="loading" @click="setViewMode('week')">周</button>
+          <button type="button" :class="{ active: viewMode === 'month' }" :aria-pressed="viewMode === 'month'" :disabled="loading" @click="setViewMode('month')">月</button>
         </div>
         <button
           v-if="parsed && display.showBackToWeek"
@@ -1424,6 +1428,7 @@ import {
   MAX_SMALL_SLOT,
   smallSlots,
 } from "@/views/schedule/slots";
+import SemesterLabel from "@/views/schedule/SemesterLabel.vue";
 import { createSemesterScheduleLoader, type ScheduleResponse } from "@/views/schedule/semesterLoader";
 import { SCHEDULE_REFRESH_SIGNED_OUT_MESSAGE, scheduleRefreshFailureMessage } from "@/views/schedule/refreshFailure";
 import { useScheduleBackground } from "@/views/schedule/useScheduleBackground";

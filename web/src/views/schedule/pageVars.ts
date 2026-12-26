@@ -10,36 +10,22 @@ export function scheduleSurfaceCssVars(input: {
 }): Record<string, string> {
   const hasBackground = Boolean(input.hasBackground);
   const overlayOpacity = input.overlayOpacity ?? 0.84;
-  if (input.dark) {
-    // 深色用站点深色主题的中性灰（--cpu-bg、--cpu-card、--cpu-text），和 iOS 一致。
-    return {
-      "--schedule-page-bg": "linear-gradient(180deg, #15181c 0%, #0e1012 100%)",
-      "--schedule-bg-overlay": hasBackground
-        ? `rgba(14, 16, 18, ${Math.max(0.22, overlayOpacity * 0.58)})`
-        : "rgba(14, 16, 18, 0.78)",
-      "--schedule-surface-bg": hasBackground ? "rgba(26, 29, 33, 0.62)" : "rgba(26, 29, 33, 0.94)",
-      "--schedule-surface-bg-soft": hasBackground ? "rgba(35, 39, 44, 0.68)" : "rgba(35, 39, 44, 0.88)",
-      "--schedule-text": "#eceef1",
-      "--schedule-text-secondary": "#b0b7c1",
-      "--schedule-text-muted": "#8e96a2",
-      "--schedule-border": "rgba(176, 183, 193, 0.28)",
-      "--schedule-cell-bg": "rgba(30, 34, 38, 0.52)",
-      "--schedule-cell-bg-strong": "rgba(42, 47, 53, 0.68)",
-      "--schedule-cell-border": "rgba(176, 183, 193, 0.20)",
-      "--schedule-panel-shadow": "0 14px 34px rgba(0, 0, 0, 0.22)",
-    };
-  }
+  // 页面未设置照片时直接使用站点表面色，课表配色只决定课程块和选中态。
+  const overlay = input.dark
+    ? `rgba(38, 38, 36, ${Math.max(0.22, overlayOpacity * 0.58)})`
+    : `rgba(250, 249, 245, ${overlayOpacity})`;
   return {
-    "--schedule-bg-overlay": `rgba(248, 251, 255, ${hasBackground ? overlayOpacity : 0.84})`,
-    "--schedule-surface-bg": hasBackground ? "rgba(255, 255, 255, 0.60)" : "#ffffff",
-    "--schedule-surface-bg-soft": hasBackground ? "rgba(255, 255, 255, 0.72)" : "#f9fafb",
-    "--schedule-text": "#172033",
-    "--schedule-text-secondary": "#667085",
-    "--schedule-text-muted": "#8a94a6",
-    "--schedule-border": "#dde4ee",
-    "--schedule-cell-bg": "rgba(255, 255, 255, 0.36)",
-    "--schedule-cell-bg-strong": "rgba(255, 255, 255, 0.56)",
-    "--schedule-cell-border": "rgba(218, 227, 239, 0.82)",
-    "--schedule-panel-shadow": "0 10px 24px rgba(24, 34, 51, 0.08)",
+    "--schedule-page-bg": "var(--cpu-bg)",
+    "--schedule-bg-overlay": hasBackground ? overlay : "transparent",
+    "--schedule-surface-bg": hasBackground ? "color-mix(in srgb, var(--cpu-card) 86%, transparent)" : "var(--cpu-card)",
+    "--schedule-surface-bg-soft": hasBackground ? "color-mix(in srgb, var(--cpu-surface-soft) 86%, transparent)" : "var(--cpu-surface-soft)",
+    "--schedule-text": "var(--cpu-text)",
+    "--schedule-text-secondary": "var(--cpu-text-secondary)",
+    "--schedule-text-muted": "var(--cpu-text-muted)",
+    "--schedule-border": "var(--cpu-border-soft)",
+    "--schedule-cell-bg": "color-mix(in srgb, var(--cpu-card) 50%, transparent)",
+    "--schedule-cell-bg-strong": "color-mix(in srgb, var(--cpu-card) 84%, transparent)",
+    "--schedule-cell-border": "var(--cpu-border-soft)",
+    "--schedule-panel-shadow": "var(--cpu-shadow-sm)",
   };
 }

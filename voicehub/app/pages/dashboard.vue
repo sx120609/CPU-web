@@ -1,5 +1,5 @@
 <template>
-  <div class="admin-page" :class="{ 'is-dark': dark }">
+  <div class="admin-page">
     <ClientOnly>
       <div class="admin-layout" @touchend="handleTouchEnd" @touchstart="handleTouchStart">
         <component
@@ -128,16 +128,7 @@ const currentUser = ref(null)
 const panel = ref(null)
 const docked = ref(false)
 const sidebarOpen = ref(false)
-const dark = ref(false)
 let wideScreen
-let darkScheme
-
-// 控制台和主站在同一个域名下，沿用用户选择的外观，公开点歌页保持原样。
-function syncAppearance() {
-  let mode
-  try { mode = localStorage.getItem('cpu-appearance-mode-v1') } catch {}
-  dark.value = mode === 'dark' || (mode !== 'light' && darkScheme.matches)
-}
 const showBackToTop = ref(false)
 const contentScroller = ref(null)
 const beforeNavigateHooks = ref([])
@@ -294,12 +285,8 @@ const handleSwipe = () => {
 
 onMounted(async () => {
   wideScreen = window.matchMedia('(min-width: 1024px)')
-  darkScheme = window.matchMedia('(prefers-color-scheme: dark)')
   syncLayout()
-  syncAppearance()
   wideScreen.addEventListener('change', syncLayout)
-  darkScheme.addEventListener('change', syncAppearance)
-  window.addEventListener('storage', syncAppearance)
   // 初始化站点配置
   await initSiteConfig()
 
@@ -335,44 +322,16 @@ onMounted(async () => {
 
 onUnmounted(() => {
   wideScreen?.removeEventListener('change', syncLayout)
-  darkScheme?.removeEventListener('change', syncAppearance)
-  window.removeEventListener('storage', syncAppearance)
 })
 </script>
 
 <style scoped>
-/* VoiceHub 独立打包。与主站拾间 AI 的中性色、断点和导航尺寸一致。 */
 .admin-page {
-  --sj-bg: #faf9f5;
-  --sj-card: #fff;
-  --sj-inset: #f3f1eb;
-  --sj-text: #1f1e1d;
-  --sj-sub: #4a4844;
-  --sj-muted: #73716a;
-  --sj-line: rgb(31 30 29 / 10%);
-  --sj-fill: rgb(61 57 41 / 7%);
-  --sj-hover: rgb(61 57 41 / 5%);
-  --sj-accent: #08776b;
-  --sj-scrim: rgb(31 30 29 / 30%);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
   background: var(--sj-bg);
   color: var(--sj-text);
-}
-.admin-page.is-dark {
-  --sj-bg: #262624;
-  --sj-card: #30302e;
-  --sj-inset: #1f1e1d;
-  --sj-text: #faf9f5;
-  --sj-sub: #d1cfc5;
-  --sj-muted: #a6a39a;
-  --sj-line: rgb(250 249 245 / 10%);
-  --sj-fill: rgb(250 249 245 / 8%);
-  --sj-hover: rgb(250 249 245 / 5%);
-  --sj-accent: #38d3be;
-  --sj-scrim: rgb(0 0 0 / 50%);
-  color-scheme: dark;
 }
 .admin-layout {
   display: flex;
@@ -471,7 +430,7 @@ dialog.admin-panel::backdrop { background: var(--sj-scrim); }
 }
 @keyframes enter-panel { from { opacity: 0; transform: translateX(-16px); } }
 
-/* 管理面板沿用 Tailwind 的中性色工具类，覆盖公开页的固定浅色主题。 */
+/* 把管理面板的 Tailwind 中性色映射到与公开页共用的外观。 */
 .admin-page .admin-body :deep(:is(.bg-zinc-950, [class*='bg-zinc-950/'], [class~='bg-[#f8fbf5]'])) { background-color: var(--sj-inset) !important; }
 .admin-page .admin-body :deep(:is(.bg-zinc-900, [class*='bg-zinc-900/'], .bg-white)) { background-color: var(--sj-card) !important; }
 .admin-page .admin-body :deep(:is(.bg-zinc-800, [class*='bg-zinc-800/'])) { background-color: var(--sj-fill) !important; }
@@ -480,7 +439,11 @@ dialog.admin-panel::backdrop { background: var(--sj-scrim); }
 .admin-page .admin-body :deep(:is(.text-zinc-300, .text-zinc-400, .text-zinc-700, [class~='text-[#526452]'])) { color: var(--sj-sub) !important; }
 .admin-page .admin-body :deep(:is(.text-zinc-500, .text-zinc-600, [class~='text-[#6c7c6c]'])) { color: var(--sj-muted) !important; }
 .admin-page .admin-body :deep(:is([class~='text-[#2f7d4f]'], [class*='text-blue-'])) { color: var(--sj-accent) !important; }
-.admin-page .admin-body :deep(:is(.bg-blue-600, .bg-blue-700, [class~='bg-[#2f7d4f]'])) { background-color: #08776b !important; color: #fff !important; }
-.admin-page .admin-body :deep(:is(.bg-blue-600, .bg-blue-700):hover) { background-color: #086259 !important; }
+.admin-page .admin-body :deep(:is(.bg-blue-600, .bg-blue-700, [class~='bg-[#2f7d4f]'])) { background-color: var(--sj-accent) !important; color: var(--sj-on-accent) !important; }
+.admin-page .admin-body :deep(:is(.bg-blue-600, .bg-blue-700):hover) { background-color: var(--sj-strong) !important; }
+.admin-page .admin-body :deep(:is(.text-emerald-400, .text-emerald-500, .text-green-400)) { color: var(--sj-accent); }
+.admin-page .admin-body :deep(:is(.text-rose-400, .text-rose-500, .text-red-400, .text-red-500, .text-pink-500)) { color: var(--sj-danger); }
+.admin-page .admin-body :deep(:is(.text-amber-500, .text-orange-400)) { color: var(--sj-warning); }
+.admin-page .admin-body :deep(:is(.text-purple-400, .text-purple-500)) { color: var(--sj-purple); }
 .admin-page .admin-body :deep(:is(.shadow-lg, .shadow-xl, .shadow-2xl)) { box-shadow: none !important; }
 </style>

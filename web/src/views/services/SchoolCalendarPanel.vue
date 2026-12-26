@@ -352,7 +352,7 @@ function shortRange(start: string, end: string) {
   overflow: auto;
   border: 1px solid var(--cpu-border-soft);
   border-radius: var(--cpu-radius-l);
-  background: #eef7f0;
+  background: var(--cpu-surface-soft);
   cursor: zoom-in;
 }
 .cal-frame:focus-visible { outline: 2px solid var(--cpu-primary); outline-offset: 2px; }

@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extendCalendarWeeks, resolveScheduleCurrentWeek } from "../src/views/schedule/calendar";
+import { compactSemesterLabel, extendCalendarWeeks, resolveScheduleCurrentWeek } from "../src/views/schedule/calendar";
 import type { CalendarResult, ScheduleResult } from "../src/views/schedule/types";
+
+test("short semester labels show the correct year on either side of winter break", () => {
+  assert.equal(compactSemesterLabel("2026-2027-1"), "2026秋");
+  assert.equal(compactSemesterLabel("2026-2027 第二学期"), "2027春");
+  assert.equal(compactSemesterLabel("2026-2027学年一学期"), "2026秋");
+  assert.equal(compactSemesterLabel("2026-2027学年暑期"), "2026-2027学年暑期");
+  assert.equal(compactSemesterLabel("实践学期"), "实践学期");
+});
 
 function schedule(selectedWeek = "2"): ScheduleResult {
   return {

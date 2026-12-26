@@ -23,7 +23,7 @@
     }
   } catch {}
   const themeColor = document.querySelector("meta[name='theme-color']");
-  if (themeColor) themeColor.setAttribute("content", resolved === "dark" ? "#0e1012" : "#f8fafc");
+  if (themeColor) themeColor.setAttribute("content", resolved === "dark" ? "#262624" : "#faf9f5");
 
   // 安卓 App 里的窄屏手机（360dp，或系统“显示大小”调大后的 320dp）：同样的字号和间距比 iPhone 上显得大一圈，
   // 一屏放的内容也少。这里把页面按 393 宽的手机来排，再整体缩到窗口宽。比例只看设备的短边，横屏、分屏时

@@ -2137,8 +2137,8 @@ function notifyVideoReviewState(summary?: {
   line-height: normal;
 }
 
-.anonymous-box.disabled {
-  opacity: 0.78;
+.anonymous-box.disabled .anonymous-copy b {
+  color: var(--cpu-text-muted);
 }
 
 .anonymous-copy {

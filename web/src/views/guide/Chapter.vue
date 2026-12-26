@@ -267,4 +267,8 @@ watch(() => chapter.value?.title, (title) => {
 @media (prefers-reduced-motion: reduce) {
   .gd-topic-arrow { transition: none; }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .gd-chapter-bar button { min-height: 40px; }
+}
 </style>

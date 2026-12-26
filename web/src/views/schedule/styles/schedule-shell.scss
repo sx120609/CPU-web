@@ -29,18 +29,8 @@
 
 .schedule-page {
   --schedule-bg-image: none;
-  --schedule-bg-overlay: rgba(248, 251, 255, 0.84);
+  --schedule-bg-overlay: transparent;
   --schedule-bg-blur: 0px;
-  --schedule-surface-bg: #ffffff;
-  --schedule-surface-bg-soft: #f9fafb;
-  --schedule-text: #172033;
-  --schedule-text-secondary: #667085;
-  --schedule-text-muted: #8a94a6;
-  --schedule-border: #dde4ee;
-  --schedule-cell-bg: rgba(255, 255, 255, 0.36);
-  --schedule-cell-bg-strong: rgba(255, 255, 255, 0.56);
-  --schedule-cell-border: rgba(218, 227, 239, 0.82);
-  --schedule-panel-shadow: 0 10px 24px rgba(24, 34, 51, 0.08);
   --schedule-bottom-obscured-space: 0px;
   --schedule-scroll-bottom-gap: 14px;
   position: relative;
@@ -52,10 +42,7 @@
   box-sizing: border-box;
   overflow: hidden;
   padding: calc(var(--cpu-safe-area-inset-top, 0px) + 14px) 14px calc(env(safe-area-inset-bottom) + 18px + var(--schedule-bottom-obscured-space));
-  background:
-    radial-gradient(circle at 18% 0%, rgba(174, 211, 255, 0.36), transparent 32%),
-    radial-gradient(circle at 88% 14%, rgba(183, 232, 219, 0.32), transparent 30%),
-    var(--schedule-page-bg);
+  background: var(--schedule-page-bg, var(--cpu-bg));
   color: var(--schedule-text);
 }
 .schedule-page.has-site-header {
@@ -86,14 +73,7 @@
 .schedule-page::after {
   /* Keep the tint below all content, including WebKit composited controls. */
   z-index: 0;
-  background:
-    linear-gradient(180deg, var(--schedule-bg-overlay) 0%, var(--schedule-bg-overlay) 100%),
-    radial-gradient(circle at 18% 0%, rgba(174, 211, 255, 0.36), transparent 32%),
-    radial-gradient(circle at 88% 14%, rgba(183, 232, 219, 0.32), transparent 30%),
-    var(--schedule-page-bg);
-}
-.schedule-page.has-custom-background::after {
-  background: linear-gradient(180deg, var(--schedule-bg-overlay) 0%, var(--schedule-bg-overlay) 100%);
+  background: var(--schedule-bg-overlay);
 }
 .top {
   /* The scrolling grid and its backdrop filters must stay below the toolbar. */

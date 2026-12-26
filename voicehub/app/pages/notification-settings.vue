@@ -29,21 +29,21 @@ onMounted(() => {
   display: grid;
   place-items: center;
   padding: 1.5rem;
-  background: #f6f8f2;
-  color: #1f2a1f;
+  background: var(--sj-bg);
+  color: var(--sj-text);
 }
 
 section {
   width: min(100%, 560px);
   padding: 2rem;
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
   border-radius: 22px;
-  background: #f8fbf6;
+  background: var(--sj-card);
   box-shadow: 0 18px 45px rgba(31, 42, 31, 0.08);
 }
 
 span {
-  color: #2f7d4f;
+  color: var(--sj-accent);
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -55,7 +55,7 @@ h1 {
 }
 
 p {
-  color: #5f715f;
+  color: var(--sj-muted);
   line-height: 1.75;
 }
 
@@ -67,10 +67,10 @@ section div {
 
 a {
   padding: 0.65rem 0.9rem;
-  border: 1px solid #c9d8c0;
+  border: 1px solid var(--sj-border);
   border-radius: 10px;
-  color: #2f7d4f;
-  background: #fff;
+  color: var(--sj-accent);
+  background: var(--sj-card);
   font-size: 0.85rem;
   font-weight: 700;
   text-decoration: none;

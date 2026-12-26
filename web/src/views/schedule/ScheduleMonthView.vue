@@ -256,7 +256,7 @@ function dayLabel(item: MonthDay) {
   color: var(--sm-ink);
   font-family: var(--ss-font);
   font-variant-numeric: tabular-nums;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .sm-calendar {
   padding: 14px 10px 10px;

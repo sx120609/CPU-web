@@ -33,9 +33,13 @@
     max-width: none;
   }
 
+  .sem-select :deep(.el-select__wrapper) { min-height: 44px; }
   .view-switch {
-    grid-template-columns: repeat(3, 29px);
+    grid-template-columns: repeat(3, 40px);
+    height: 44px;
+    padding: 2px;
   }
+  .icon-btn { width: 44px; height: 44px; }
 
   .grad-debug-actions,
   .grad-debug-foot-actions {
@@ -374,16 +378,12 @@
     font-size: var(--cpu-fs-xs);
   }
   .view-switch {
-    grid-template-columns: repeat(3, 27px);
-    height: 36px;
+    grid-template-columns: repeat(3, clamp(34px, 10vw, 39px));
   }
   .view-switch button {
     font-size: var(--cpu-fs-xs);
   }
-  .icon-btn {
-    width: 36px;
-    height: 36px;
-  }
+  .icon-btn { width: 40px; }
   .week-grid-head,
   .week-allday-row,
   .week-grid-body {

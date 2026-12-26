@@ -231,7 +231,7 @@ function formatDate(value: string) {
 </script>
 
 <style scoped>
-.vip-page { color: var(--cpu-text); }
+.vip-page { container: vip / inline-size; color: var(--cpu-text); }
 .vip-desktop { display: flex; flex-direction: column; gap: 18px; }
 .vip-mobile { display: none; }
 .desktop-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; padding: 4px 2px 2px; }
@@ -284,7 +284,8 @@ function formatDate(value: string) {
 .history-row time { text-align: right; }
 .history-empty { display: grid; min-height: 94px; place-items: center; align-content: center; gap: 8px; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }
 .history-empty .cpu-app-icon { font-size: var(--cpu-fs-xl); }
-@media (max-width: 760px) {
+/* 双栏最少需要 340 + 420 像素，另留列间距和按钮换行空间。 */
+@container vip (max-width: 810px) {
   .vip-desktop { display: none; }
   .vip-mobile { display: flex; flex-direction: column; gap: 14px; }
   .mobile-page-head { padding: 2px 2px 5px; }
@@ -293,12 +294,14 @@ function formatDate(value: string) {
   .mobile-membership-pass::before { width: 170px; height: 170px; top: -96px; right: -48px; }
   .mobile-membership-pass .pass-main h2 { font-size: 26px; }
   .mobile-membership-pass .pass-main p { display: none; }
-  .mobile-membership-pass .pass-footer button { width: 28px; height: 28px; justify-content: center; border-radius: 50%; background: rgba(255,255,255,.08); }
+  .mobile-membership-pass .pass-footer button { width: 44px; height: 44px; justify-content: center; border-radius: 50%; background: rgba(255,255,255,.08); }
   .mobile-card, .mobile-section { padding: 17px; border-radius: var(--cpu-radius-l); }
   .mobile-card-head h2 { margin: 0; color: var(--cpu-text); font-size: var(--cpu-fs-l); }
   .mobile-card-head p { margin: 4px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }
   .mobile-redeem-card :deep(.el-input) { margin-top: 16px; }
-  .mobile-redeem-button { width: 100%; margin-top: 10px; }
+  .mobile-redeem-button { width: 100%; min-height: 44px; margin-top: 10px; }
+  .mobile-redeem-card :deep(.el-input__inner) { min-height: 44px; font-size: 16px; }
+  .mobile-back-link { min-height: 44px; }
   .mobile-section > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   .mobile-section > header h2 { margin: 0; color: var(--cpu-text); font-size: var(--cpu-fs-l); }
   .mobile-section > header p, .mobile-section > header span { margin: 4px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }

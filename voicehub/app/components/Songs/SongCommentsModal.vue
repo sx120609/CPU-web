@@ -13,13 +13,13 @@
         class="comments-overlay"
         @click="handleOverlayClose"
       >
-        <div class="comments-modal" @click.stop>
+        <div class="comments-modal" role="dialog" aria-modal="true" aria-label="歌曲评论" @click.stop>
           <div class="comments-header">
             <div class="comments-title-wrap">
               <h3 class="comments-title">歌曲评论</h3>
               <p v-if="song" class="comments-subtitle">《{{ song.title }} - {{ song.artist }}》</p>
             </div>
-            <button class="comments-close" @click="$emit('close')">
+            <button type="button" class="comments-close" aria-label="关闭评论" @click="$emit('close')">
               <Icon name="close" :size="18" />
             </button>
           </div>
@@ -339,17 +339,18 @@ const formatTime = (time) => {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(31, 42, 31, 0.25);
+  background: var(--sj-scrim);
   backdrop-filter: blur(4px);
 }
 
 .comments-modal {
   width: min(720px, 100%);
   max-height: min(82vh, 760px);
+  max-height: min(82dvh, 760px);
   display: flex;
   flex-direction: column;
-  background: #f8fbf6;
-  border: 1px solid #d2deca;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-line);
   border-radius: 16px;
   box-shadow: 0 18px 48px rgba(31, 42, 31, 0.18);
   overflow: hidden;
@@ -361,21 +362,21 @@ const formatTime = (time) => {
   justify-content: space-between;
   gap: 12px;
   padding: 16px 18px;
-  background: #f2f7ee;
-  border-bottom: 1px solid #d2deca;
+  background: var(--sj-inset);
+  border-bottom: 1px solid var(--sj-line);
 }
 
 .comments-title {
   margin: 0;
   font-size: 20px;
   font-weight: 800;
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .comments-subtitle {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #5f715f;
+  color: var(--sj-muted);
 }
 
 .comments-close {
@@ -385,9 +386,9 @@ const formatTime = (time) => {
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  border: 1px solid #d2deca;
-  color: #4c5f4c;
-  background: #f8fbf6;
+  border: 1px solid var(--sj-line);
+  color: var(--sj-sub);
+  background: var(--sj-card);
   cursor: pointer;
 }
 
@@ -405,24 +406,24 @@ const formatTime = (time) => {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: #5f715f;
+  color: var(--sj-muted);
 }
 
 .comments-error {
-  color: #a04040;
+  color: var(--sj-danger);
 }
 
 .retry-btn {
-  border: 1px solid #2f7d4f;
-  background: #2f7d4f;
-  color: #ffffff;
+  border: 1px solid var(--sj-accent);
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
   border-radius: 8px;
   padding: 6px 12px;
   cursor: pointer;
 }
 
 .comments-empty {
-  color: #6f816f;
+  color: var(--sj-muted);
 }
 
 .comments-list {
@@ -435,8 +436,8 @@ const formatTime = (time) => {
 }
 
 .comment-item {
-  border: 1px solid #d7e4cf;
-  background: #f5faf1;
+  border: 1px solid var(--sj-line);
+  background: var(--sj-card);
   border-radius: 12px;
   padding: 10px 12px;
 }
@@ -450,19 +451,19 @@ const formatTime = (time) => {
 }
 
 .comment-user {
-  color: #1f2a1f;
+  color: var(--sj-text);
   font-size: 13px;
   font-weight: 700;
 }
 
 .comment-time {
-  color: #6f816f;
+  color: var(--sj-muted);
   font-size: 12px;
 }
 
 .comment-content {
   margin: 0;
-  color: #2e3d2e;
+  color: var(--sj-text);
   font-size: 14px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -479,9 +480,9 @@ const formatTime = (time) => {
 
 .reply-btn {
   height: 28px;
-  border: 1px solid #b5ccb5;
-  background: #f8fbf6;
-  color: #2f7d4f;
+  border: 1px solid var(--sj-border);
+  background: var(--sj-card);
+  color: var(--sj-accent);
   border-radius: 8px;
   padding: 0 10px;
   font-size: 12px;
@@ -491,9 +492,9 @@ const formatTime = (time) => {
 
 .delete-btn {
   height: 28px;
-  border: 1px solid #e0b7b7;
-  background: #fff4f4;
-  color: #b23f3f;
+  border: 1px solid color-mix(in srgb, var(--sj-danger) 25%, var(--sj-card));
+  background: color-mix(in srgb, var(--sj-danger) 10%, var(--sj-card));
+  color: var(--sj-danger);
   border-radius: 8px;
   padding: 0 10px;
   font-size: 12px;
@@ -509,7 +510,7 @@ const formatTime = (time) => {
 .delete-confirm-btn {
   height: 28px;
   border: 1px solid #d14f4f;
-  background: #d14f4f;
+  background: #b02b3c;
   color: #ffffff;
   border-radius: 8px;
   padding: 0 10px;
@@ -520,9 +521,9 @@ const formatTime = (time) => {
 
 .delete-cancel-btn {
   height: 28px;
-  border: 1px solid #cedbce;
-  background: #f8fbf6;
-  color: #617861;
+  border: 1px solid var(--sj-border);
+  background: var(--sj-card);
+  color: var(--sj-sub);
   border-radius: 8px;
   padding: 0 10px;
   font-size: 12px;
@@ -540,7 +541,7 @@ const formatTime = (time) => {
   list-style: none;
   margin: 10px 0 0;
   padding: 0 0 0 12px;
-  border-left: 2px solid #d7e4cf;
+  border-left: 2px solid var(--sj-line);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -548,29 +549,29 @@ const formatTime = (time) => {
 
 .reply-item {
   border: 1px solid #dce8d4;
-  background: #ffffff;
+  background: var(--sj-card);
   border-radius: 10px;
   padding: 8px 10px;
 }
 
 .reply-target-user {
-  color: #2f7d4f;
+  color: var(--sj-accent);
   font-weight: 600;
 }
 
 .comments-footer {
   padding: 12px 16px 16px;
-  border-top: 1px solid #d2deca;
-  background: #f8fbf6;
+  border-top: 1px solid var(--sj-line);
+  background: var(--sj-card);
 }
 
 .reply-target-banner {
   margin-bottom: 10px;
   padding: 8px 10px;
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
   border-radius: 10px;
-  background: #f2f7ee;
-  color: #355835;
+  background: var(--sj-inset);
+  color: var(--sj-text);
   font-size: 12px;
   display: flex;
   align-items: center;
@@ -580,10 +581,10 @@ const formatTime = (time) => {
 
 .reply-cancel-btn {
   height: 24px;
-  border: 1px solid #bdd4bd;
+  border: 1px solid var(--sj-border);
   border-radius: 8px;
-  background: #f8fbf6;
-  color: #527052;
+  background: var(--sj-card);
+  color: var(--sj-sub);
   font-size: 12px;
   padding: 0 10px;
   cursor: pointer;
@@ -594,18 +595,19 @@ const formatTime = (time) => {
   min-height: 96px;
   resize: vertical;
   border-radius: 10px;
-  border: 1px solid #cfdcc7;
-  background: #ffffff;
+  border: 1px solid var(--sj-line);
+  background: var(--sj-card);
   padding: 10px 12px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   font-size: 14px;
   line-height: 1.5;
   outline: none;
 }
 
+.comment-input::placeholder { color: var(--sj-muted); opacity: 1; }
 .comment-input:focus {
-  border-color: #2f7d4f;
-  box-shadow: 0 0 0 2px rgba(47, 125, 79, 0.12);
+  border-color: var(--sj-accent);
+  box-shadow: 0 0 0 2px var(--primary-light);
 }
 
 .comment-actions {
@@ -618,13 +620,13 @@ const formatTime = (time) => {
 
 .comment-tip {
   font-size: 12px;
-  color: #6f816f;
+  color: var(--sj-muted);
 }
 
 .submit-btn {
-  border: 1px solid #2f7d4f;
-  background: #2f7d4f;
-  color: #ffffff;
+  border: 1px solid var(--sj-accent);
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
   border-radius: 10px;
   height: 36px;
   padding: 0 14px;
@@ -642,8 +644,14 @@ const formatTime = (time) => {
   .comments-modal {
     width: 100%;
     max-height: 86vh;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 
+  .comments-close, .submit-btn, .reply-btn, .delete-btn, .reply-cancel-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .comment-input { font-size: 16px; min-height: 70px; }
   .comments-title {
     font-size: 18px;
   }
@@ -659,6 +667,8 @@ const formatTime = (time) => {
 
   .comments-footer {
     padding: 10px 12px 12px;
+    max-height: 50dvh;
+    overflow: auto;
   }
 
   .comment-actions {

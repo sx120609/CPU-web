@@ -99,7 +99,7 @@ onMounted(() => {
   text-align: center;
   padding: 20px 0;
   margin-top: 30px;
-  border-top: 1px solid #d2deca;
+  border-top: 1px solid var(--sj-line);
   width: 100%;
 }
 
@@ -112,7 +112,7 @@ onMounted(() => {
 }
 
 .footer-item {
-  color: #5f715f;
+  color: var(--sj-muted);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -120,7 +120,7 @@ onMounted(() => {
 .footer-item:not(:last-child)::after {
   content: ' | ';
   margin: 0 10px;
-  color: #8a9b8a;
+  color: var(--sj-muted);
 }
 
 .footer-item a {
@@ -130,7 +130,7 @@ onMounted(() => {
 }
 
 .footer-item a:hover {
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .footer-app-filing a {
@@ -148,7 +148,7 @@ onMounted(() => {
 
 .icp-link:hover,
 .voicehub-link:hover {
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .netlify-badge {

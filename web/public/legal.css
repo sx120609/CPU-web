@@ -3,14 +3,14 @@
    登录页的条款弹窗（PolicyDocumentDialog.vue）只取 <article> 里的内容，目录和导航要放在 <article> 外面。 */
 :root {
   color-scheme: light;
-  --bg: #f2f3f5;
+  --bg: #faf9f5;
   --surface: #ffffff;
-  --surface-soft: #f5f6f8;
-  --line: #e4e6ea;
-  --line-strong: #d5d9df;
-  --text: #16191d;
-  --text-2: #4e5661;
-  --text-3: #666e7a;
+  --surface-soft: #f3f1eb;
+  --line: #e5e3de;
+  --line-strong: #d5d3d0;
+  --text: #1f1e1d;
+  --text-2: #4a4844;
+  --text-3: #65615a;
   --brand: #086f63;
   --brand-soft: #e2f3f0;
   --fs-xs: 12px;
@@ -28,14 +28,14 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1012;
-  --surface: #1a1d21;
-  --surface-soft: #23272c;
-  --line: #2b3036;
-  --line-strong: #3a4048;
-  --text: #eceef1;
-  --text-2: #b0b7c1;
-  --text-3: #8e96a2;
+  --bg: #262624;
+  --surface: #30302e;
+  --surface-soft: #1f1e1d;
+  --line: #43433f;
+  --line-strong: #56554f;
+  --text: #faf9f5;
+  --text-2: #d1cfc5;
+  --text-3: #b4b1a8;
   --brand: #36d0b7;
   --brand-soft: rgba(54, 208, 183, 0.12);
 }
@@ -44,14 +44,14 @@ html[data-theme="dark"] {
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) {
     color-scheme: dark;
-    --bg: #0e1012;
-    --surface: #1a1d21;
-    --surface-soft: #23272c;
-    --line: #2b3036;
-    --line-strong: #3a4048;
-    --text: #eceef1;
-    --text-2: #b0b7c1;
-    --text-3: #8e96a2;
+    --bg: #262624;
+    --surface: #30302e;
+    --surface-soft: #1f1e1d;
+    --line: #43433f;
+    --line-strong: #56554f;
+    --text: #faf9f5;
+    --text-2: #d1cfc5;
+    --text-3: #b4b1a8;
     --brand: #36d0b7;
     --brand-soft: rgba(54, 208, 183, 0.12);
   }
@@ -422,22 +422,17 @@ p.legal-note { margin-bottom: 16px; }
     overflow: visible;
   }
 
-  /* 手机上文档列表是一行可横滑的胶囊 */
+  /* 手机上保留全部四个文档入口。 */
   .legal-docs {
-    margin: 0 -12px;
-    padding: 0 12px;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(98px, 1.2fr);
     gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
-  .legal-docs::-webkit-scrollbar { display: none; }
-
   .legal-docs a {
-    min-height: 34px;
-    padding: 0 13px;
-    flex: 0 0 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 4px;
     border-radius: var(--r-pill);
     background: var(--surface);
     font-size: var(--fs-s);
@@ -493,9 +488,8 @@ p.legal-note { margin-bottom: 16px; }
   .legal-rows dl > div { gap: 16px; }
 }
 
-/* 窄屏上四个胶囊要排进一行 */
-@media (max-width: 379px) {
-  .legal-docs a { padding: 0 10px; }
+@media (max-width: 365px) {
+  .legal-docs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media print {

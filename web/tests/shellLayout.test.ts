@@ -108,7 +108,12 @@ test("chrome state is published on <html> for teleported elements and removed on
   }
   assert.match(script, /watchEffect\(/u);
   assert.match(script, /removeAttribute\("data-cpu-web-tabbar"\)[\s\S]*onBeforeUnmount|onBeforeUnmount[\s\S]*removeAttribute\("data-cpu-web-tabbar"\)/u);
-  assert.match(layout, /:fab-gutter="showToolsFab \|\| showForumPostFab \|\| \(showFloatingActions && assistantEntryVisible\)"/u);
+  // The expanded and mini desktop rails both host the actions. Only floating actions need footer space.
+  assert.match(layout, /:fab-gutter="!siteRail && \(showToolsFab \|\| showForumPostFab \|\| \(showFloatingActions && assistantEntryVisible\)\)"/u);
+  assert.match(layout, /'layout-root--rail-mini': siteRail && railMini/u);
+  for (const button of ["showForumPostFab", "showToolsFab", "showFloatingActions && assistantEntryVisible"]) {
+    assert.ok(layout.includes('v-if="' + button + ' && !siteRail"'), button);
+  }
 });
 
 test("the phone shell follows the compact layout and the tablet portrait tab-bar block is gone", () => {

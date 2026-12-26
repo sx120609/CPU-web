@@ -281,7 +281,7 @@ watch(
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(23, 31, 31, 0.38);
+  background: var(--sj-scrim);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -291,9 +291,9 @@ watch(
 }
 
 .modal-content {
-  background: #f5f8f4;
+  background: var(--sj-card);
   border-radius: 16px;
-  border: 1px solid #d7e2d3;
+  border: 1px solid var(--sj-line);
   width: 100%;
   max-width: 560px;
   max-height: 84vh;
@@ -313,14 +313,14 @@ watch(
 .modal-title {
   font-size: 20px;
   font-weight: 700;
-  color: #1f2a22;
+  color: var(--sj-text);
   margin: 0;
 }
 
 .close-btn {
   background: transparent;
   border: none;
-  color: #5e6d61;
+  color: var(--sj-muted);
   cursor: pointer;
   padding: 8px;
   border-radius: 8px;
@@ -328,8 +328,8 @@ watch(
 }
 
 .close-btn:hover {
-  background: #e4ece2;
-  color: #2a3a30;
+  background: var(--sj-inset);
+  color: var(--sj-text);
 }
 
 .close-btn svg {
@@ -344,11 +344,11 @@ watch(
 }
 
 .song-info {
-  background: #ebf2e9;
+  background: var(--sj-inset);
   border-radius: 12px;
   padding: 18px;
   margin-bottom: 20px;
-  border: 1px solid #d4dfd0;
+  border: 1px solid var(--sj-line);
 }
 
 .song-main {
@@ -360,12 +360,12 @@ watch(
 .song-title {
   font-size: 18px;
   font-weight: 700;
-  color: #26352b;
+  color: var(--sj-text);
   margin: 0;
 }
 
 .song-artist {
-  color: #617268;
+  color: var(--sj-muted);
   margin: 0;
   font-size: 14px;
 }
@@ -384,7 +384,7 @@ watch(
 }
 
 .vote-count {
-  color: #bf3244;
+  color: var(--sj-danger);
   font-weight: 700;
   font-size: 15px;
 }
@@ -392,14 +392,14 @@ watch(
 .vote-editor {
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid #cdd8ca;
+  border-top: 1px solid var(--sj-border);
 }
 
 .vote-editor-label {
   display: block;
   font-size: 12px;
   font-weight: 700;
-  color: #4b5e53;
+  color: var(--sj-sub);
   margin-bottom: 8px;
 }
 
@@ -411,17 +411,17 @@ watch(
 
 .vote-editor-input {
   width: 120px;
-  border: 1px solid #bdccba;
+  border: 1px solid var(--sj-border);
   border-radius: 8px;
   padding: 8px 10px;
-  background: #ffffff;
-  color: #1f2a22;
+  background: var(--sj-card);
+  color: var(--sj-text);
   font-size: 14px;
 }
 
 .vote-editor-input:focus {
   outline: none;
-  border-color: #4f8b61;
+  border-color: var(--sj-accent);
   box-shadow: 0 0 0 2px rgba(79, 139, 97, 0.16);
 }
 
@@ -429,7 +429,7 @@ watch(
   border: none;
   border-radius: 8px;
   padding: 8px 14px;
-  background: #3e8a57;
+  background: var(--sj-accent);
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
@@ -438,7 +438,7 @@ watch(
 }
 
 .vote-editor-button:hover:not(:disabled) {
-  background: #35764a;
+  background: var(--sj-strong);
 }
 
 .vote-editor-button:disabled {
@@ -449,7 +449,7 @@ watch(
 .vote-editor-error {
   margin-top: 8px;
   margin-bottom: 0;
-  color: #ba2f3f;
+  color: var(--sj-danger);
   font-size: 12px;
 }
 
@@ -462,14 +462,14 @@ watch(
   justify-content: center;
   padding: 40px 20px;
   gap: 12px;
-  color: #5d6f63;
+  color: var(--sj-muted);
 }
 
 .spinner {
   width: 30px;
   height: 30px;
-  border: 3px solid #d4e0d1;
-  border-top: 3px solid #4f8b61;
+  border: 3px solid var(--sj-line);
+  border-top: 3px solid var(--sj-accent);
   border-radius: 50%;
   animation: spin 1s linear infinite;
 }
@@ -497,7 +497,7 @@ watch(
 }
 
 .retry-btn {
-  background: #3e8a57;
+  background: var(--sj-accent);
   color: #ffffff;
   border: none;
   padding: 8px 14px;
@@ -508,7 +508,7 @@ watch(
 }
 
 .retry-btn:hover {
-  background: #35764a;
+  background: var(--sj-strong);
 }
 
 .voters-list {
@@ -522,12 +522,12 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding-bottom: 10px;
-  border-bottom: 1px solid #d4dfd0;
+  border-bottom: 1px solid var(--sj-line);
 }
 
 .voters-title {
   font-weight: 700;
-  color: #2a3a30;
+  color: var(--sj-text);
   font-size: 15px;
 }
 
@@ -544,9 +544,9 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding: 11px 14px;
-  background: #eef4ec;
+  background: var(--sj-inset);
   border-radius: 10px;
-  border: 1px solid #d5e0d2;
+  border: 1px solid var(--sj-line);
   transition: all 0.2s ease;
 }
 
@@ -566,7 +566,7 @@ watch(
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7cae89, #4f8b61);
+  background: linear-gradient(135deg, #7cae89, var(--sj-accent));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -627,7 +627,7 @@ watch(
 }
 
 .voters-container::-webkit-scrollbar-track {
-  background: #e4ece2;
+  background: var(--sj-inset);
   border-radius: 3px;
 }
 

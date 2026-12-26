@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getColorGlassCourseTone, scheduleThemeOptions } from "../src/components/jwxt/scheduleTheme";
+import { courseToneLightness, getColorGlassCourseTone, scheduleThemeOptions } from "../src/components/jwxt/scheduleTheme";
 import {
   DEFAULT_SCHEDULE_STYLE,
   contrastRatio,
@@ -87,8 +87,8 @@ test("the theme text clears 4.5:1 on the page, the week panel and today's column
     for (const dark of [false, true]) {
       const tier = scheduleThemeTier(brand, dark);
       const canvases = dark
-        ? [rgbFromHex(0x15181c), rgbFromHex(0x0e1012)]
-        : [rgbFromHex(0xedf4ff), rgbFromHex(0xf8fafc), WHITE];
+        ? [rgbFromHex(0x15181c), rgbFromHex(0x0e1012), rgbFromHex(0x262624), rgbFromHex(0x30302e)]
+        : [rgbFromHex(0xedf4ff), rgbFromHex(0xf8fafc), rgbFromHex(0xfaf9f5), rgbFromHex(0xf3f1eb), WHITE];
       for (const canvas of canvases) {
         const panel = over(canvas, WHITE, scheduleSurface.panelWhiteOpacity(dark));
         const today = over(panel, brand, scheduleSurface.todayStrength(dark));
@@ -110,4 +110,26 @@ test("paper and board bring their own page colour unless a photo is set", () => 
   assert.equal(minimal["--ss-column-gap"], "4px");
   assert.equal(minimal["--ss-theme-rgb"], "37, 99, 235");
   assert.equal(scheduleStyleCssVars({ style: "table", palette: "blue", dark: false })["--ss-column-gap"], "0px");
+});
+
+// HSL 转换到浏览器使用的 sRGB，通道范围为 0…1。
+function hsl(hue: number, saturation: number, lightness: number): RGB {
+  const l = lightness / 100;
+  const a = (saturation / 100) * Math.min(l, 1 - l);
+  function channel(n: number) {
+    const k = (n + hue / 30) % 12;
+    return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  }
+  return { red: channel(0), green: channel(8), blue: channel(4) };
+}
+
+test("classic course colors remain readable over both bright and dark photos at every hue", () => {
+  for (let hue = 0; hue < 360; hue++) {
+    const { ink, fill } = courseToneLightness(hue);
+    // The brightest gradient stop with the lightest possible photo behind it.
+    const dark = over(WHITE, hsl(hue, 79, fill), 0.94);
+    assert.ok(contrastRatio(dark, rgbFromHex(0xf8fffd)) >= 4.5, 'dark hue ' + hue);
+    const light = over(rgbFromHex(0), hsl(hue, 75, 89), 0.86);
+    assert.ok(contrastRatio(light, hsl(hue, 76, ink)) >= 4.5, 'light hue ' + hue);
+  }
 });

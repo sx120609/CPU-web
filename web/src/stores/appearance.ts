@@ -6,8 +6,8 @@ export type ResolvedAppearance = "light" | "dark";
 const STORAGE_KEY = "cpu-appearance-mode-v1";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const THEME_COLORS: Record<ResolvedAppearance, string> = {
-  light: "#f8fafc",
-  dark: "#0e1012",
+  light: "#faf9f5",
+  dark: "#262624",
 };
 
 let mediaQuery: MediaQueryList | null = null;

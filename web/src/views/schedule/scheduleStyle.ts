@@ -2,6 +2,7 @@
 // 六种样式与 iOS 一致（ios_next/CpuTime/CpuTime/ScheduleStyle.swift、ScheduleStyleTheme.swift）：
 // 「经典」是一直以来的样子，仍是默认值；其余五种来自 NapTable。
 import {
+  courseToneLightness,
   getColorGlassCourseTone,
   getScheduleThemePalette,
   normalizeScheduleTheme,
@@ -205,11 +206,11 @@ function adjusted(base: RGB, lighten: boolean, passes: (color: RGB) => boolean):
   return oklchToRgb(color, good);
 }
 
-/** 课表底色渐变的端点，和 Schedule.vue 的页面背景一致。 */
+/** 主站及课程预览用到的底色，取所有底色里对比最弱的一组。 */
 function canvases(dark: boolean): RGB[] {
   return dark
-    ? [rgbFromHex(0x15181c), rgbFromHex(0x0e1012)]
-    : [rgbFromHex(0xedf4ff), rgbFromHex(0xf8fafc), WHITE];
+    ? [rgbFromHex(0x15181c), rgbFromHex(0x0e1012), rgbFromHex(0x262624), rgbFromHex(0x30302e)]
+    : [rgbFromHex(0xedf4ff), rgbFromHex(0xf8fafc), rgbFromHex(0xfaf9f5), rgbFromHex(0xf3f1eb), WHITE];
 }
 
 export const scheduleSurface = {
@@ -450,9 +451,10 @@ export function classicCourseTone(name: string, palette: string, dark: boolean):
 /** 换过颜色的课在经典样式里的配色：和彩色配色同一套明暗，只是色相由用户选。 */
 export function hueCourseTone(hue: number, dark: boolean): CourseTone {
   const saturation = COURSE_COLOR_SATURATION;
+  const tone = courseToneLightness(hue);
   if (dark) {
     return {
-      bg: `linear-gradient(180deg, hsla(${hue}, ${saturation + 4}%, 34%, 0.84), hsla(${hue}, ${saturation + 4}%, 24%, 0.88))`,
+      bg: `linear-gradient(180deg, hsla(${hue}, ${saturation + 4}%, ${tone.fill}%, 0.94), hsla(${hue}, ${saturation + 4}%, ${tone.fill - 6}%, 0.96))`,
       border: `hsla(${hue}, ${saturation + 8}%, 72%, 0.72)`,
       text: "#f8fffd",
     };
@@ -460,6 +462,6 @@ export function hueCourseTone(hue: number, dark: boolean): CourseTone {
   return {
     bg: `hsla(${hue}, ${saturation}%, 91%, 0.86)`,
     border: `hsla(${hue}, ${saturation + 8}%, 52%, 0.48)`,
-    text: `hsl(${hue}, ${saturation + 4}%, 28%)`,
+    text: `hsl(${hue}, ${saturation + 4}%, ${tone.ink}%)`,
   };
 }

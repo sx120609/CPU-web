@@ -530,7 +530,7 @@ const nowPlacement = computed(() => {
   color: var(--ss-ink);
   font-family: var(--ss-font);
   font-variant-numeric: tabular-nums;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .ss-week.ss-framed {
   border: 1px solid var(--ss-cell-border);
@@ -820,7 +820,7 @@ const nowPlacement = computed(() => {
   min-width: 0;
   min-height: 0;
   cursor: pointer;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .ss-grid-cells .ss-cell {
   border: 1px solid var(--ss-cell-border);
@@ -921,7 +921,7 @@ const nowPlacement = computed(() => {
   gap: 2px;
   line-height: 1.2;
   cursor: pointer;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   container-type: size;
 }
 .ss-tile strong,

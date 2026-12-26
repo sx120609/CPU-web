@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
 .cl-state { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-m); }
 .cl-state p { margin: 0; }
 .cl-state.is-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--cpu-danger); }
-.cl-link { border: 0; background: none; color: var(--cpu-primary-dark); font-size: var(--cpu-fs-m); cursor: pointer; }
+.cl-link { border: 0; background: none; color: var(--cpu-hue-brand-ink); font-size: var(--cpu-fs-m); cursor: pointer; }
 
 .cl-hero { display: flex; align-items: center; gap: 16px; }
 .cl-hero-main { flex: 1; min-width: 0; }
@@ -455,7 +455,7 @@ onBeforeUnmount(() => {
 .cl-cell dd, .cl-smiles dd { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--cpu-text); font-size: var(--cpu-fs-m); min-width: 0; }
 .cl-value { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .cl-smiles code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono", "Courier New", monospace; }
-.cl-copy { flex: none; margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--cpu-primary-dark); font-size: var(--cpu-fs-xs); cursor: pointer; }
+.cl-copy { flex: none; margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--cpu-hue-brand-ink); font-size: var(--cpu-fs-xs); cursor: pointer; }
 .cl-smiles { margin-top: 8px; padding: 8px 10px; border-radius: var(--cpu-radius-m); background: var(--cpu-surface-soft); }
 .cl-smiles code { font-size: var(--cpu-fs-s); overflow-wrap: anywhere; word-break: break-all; }
 
@@ -482,7 +482,7 @@ html[data-theme="dark"] .cl-signal { background: rgb(217 119 6 / 18%); color: #f
 html[data-theme="dark"] .cl-signal.is-danger { background: var(--cpu-danger-soft); color: var(--cpu-danger); }
 .cl-foot { order: 2; padding: 4px 4px 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.7; }
 .cl-foot p { margin: 0; }
-.cl-foot a { color: var(--cpu-primary-dark); }
+.cl-foot a { color: var(--cpu-hue-brand-ink); }
 
 @media (max-width: 640px) {
   .cl-card { padding: 12px; }
@@ -490,5 +490,10 @@ html[data-theme="dark"] .cl-signal.is-danger { background: var(--cpu-danger-soft
   .cl-structure { align-self: center; width: 150px; height: 150px; }
   .cl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cl-exp-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .cl-input { font-size: 16px; }
+  .cl-examples button, .cl-chip { min-height: 38px; }
 }
 </style>

@@ -2,24 +2,24 @@
   <div class="home">
     <section class="intro" aria-label="首页功能入口">
       <div class="intro-copy">
-        <h1>{{ site.brandName }}</h1>
-        <p>{{ heroIntro }}</p>
+        <h1>{{ auth.isLoggedIn ? (showForumContent ? "校园动态" : "校园服务") : site.brandName }}</h1>
+        <p v-if="!auth.isLoggedIn">{{ heroIntro }}</p>
       </div>
       <div class="intro-actions cpu-button-row">
         <el-button v-if="showForumContent" type="primary" @click="$router.push('/forum')">
           <el-icon><ChatLineRound /></el-icon>{{ forumActionLabel }}
         </el-button>
-        <el-button v-if="site.features.market && showForumContent" @click="$router.push('/market')">
+        <el-button v-if="site.features.market && showForumContent" class="intro-shortcut" @click="$router.push('/market')">
           <AppIcon name="market" />二手交流
         </el-button>
         <el-button v-else-if="!auth.forumHidden && site.pathEnabled('/announcements')" type="primary" @click="$router.push('/announcements')">
           <el-icon><Bell /></el-icon>看校园公告
         </el-button>
         <el-button v-if="!auth.isLoggedIn" @click="$router.push('/login')">{{ loginActionText }}</el-button>
-        <el-button v-else-if="showForumContent" @click="$router.push('/post')">
+        <el-button v-else-if="showForumContent" class="intro-shortcut" @click="$router.push('/post')">
           <el-icon><Edit /></el-icon>发布内容
         </el-button>
-        <el-button v-if="assistantEntryVisible" text type="primary" @click="$router.push('/search')">
+        <el-button v-if="assistantEntryVisible" text type="primary" class="intro-shortcut" @click="$router.push('/search')">
           <el-icon><ChatDotRound /></el-icon>拾间AI
         </el-button>
       </div>
@@ -27,8 +27,11 @@
 
     <p class="independent-service-note"><el-icon aria-hidden="true"><InfoFilled /></el-icon>独立校园工具，非{{ site.schoolName }}官方应用；学校名称仅用于说明适用用户和数据来源。</p>
 
-    <section v-if="showForumContent" class="home-search-top" aria-label="站内搜索">
-      <SiteSearchBar placeholder="搜索帖子或校园服务" />
+    <section class="home-search-top" aria-label="站内搜索">
+      <SiteSearchBar
+        :placeholder="showForumContent ? '搜索帖子或校园服务' : '搜索校园服务'"
+        :scope="showForumContent ? 'all' : 'services'"
+      />
     </section>
 
     <section v-if="homeError && !loading" class="group home-error">
@@ -392,27 +395,29 @@ function normalizeHomeError(error: unknown) {
 <style scoped lang="scss">
 @use "../styles/compact" as *;
 
-/* 桌面首页：简短的站点介绍，下面两栏白色分组。分组标题在分组外，像设置页的小标题。 */
+/* 标题和快捷操作在同一行，窄屏让操作换行。 */
 .home { display: flex; max-width: 1120px; margin: 0 auto; flex-direction: column; color: var(--cpu-text); font-size: var(--cpu-fs-m); line-height: 1.6; }
 
-.intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.intro { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.intro-copy { min-width: 0; overflow-wrap: anywhere; }
+:global(.layout-root--rail:not(.layout-root--rail-mini) .home .intro-shortcut) { display: none; }
 .intro h1 { margin: 0; font-size: var(--cpu-fs-xxl); font-weight: 700; line-height: 1.3; }
 .intro p { margin: 2px 0 0; color: var(--cpu-text-secondary); }
-.intro-actions { display: flex; flex: none; flex-wrap: wrap; gap: 8px; }
+.intro-actions { display: flex; flex: 0 1 auto; min-width: 0; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .intro-actions .el-button { height: 40px; margin: 0; padding: 0 14px; font-size: var(--cpu-fs-m); }
 .intro-actions .el-button :deep(> span) { display: inline-flex; align-items: center; gap: 6px; }
-.independent-service-note { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-s); }
+.independent-service-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-s); }
 .independent-service-note .el-icon { flex: none; font-size: 15px; }
-.home-search-top { margin-top: 20px; }
+.home-search-top { margin-top: 16px; }
 
-.grid { display: grid; grid-template-columns: minmax(0, 1fr) 368px; align-items: start; gap: 0 32px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 32%); align-items: start; gap: 0 24px; }
 .grid.single-col { grid-template-columns: minmax(0, 1fr); }
 .col-left, .col-right { display: flex; min-width: 0; flex-direction: column; }
 
-.group { overflow: hidden; border-radius: var(--cpu-radius-l); background: var(--cpu-card); }
+.group { overflow: hidden; border: 1px solid var(--cpu-border-soft); border-radius: var(--cpu-radius-l); background: var(--cpu-card); }
 .home-error { margin-top: 24px; padding: 28px 16px; }
-.block-head { display: flex; min-height: 32px; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 4px 6px; }
-.block-head h3 { margin: 0; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-s); font-weight: 500; }
+.block-head { display: flex; min-height: 32px; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 2px 6px; }
+.block-head h3 { margin: 0; color: var(--cpu-text); font-size: var(--cpu-fs-l); font-weight: 600; }
 .block-note { color: var(--cpu-text-muted); font-size: var(--cpu-fs-s); }
 .more { display: inline-flex; flex: none; min-height: 32px; align-items: center; gap: 1px; color: var(--cpu-primary); font-size: var(--cpu-fs-s); text-decoration: none; white-space: nowrap; }
 .block-ad { padding: 12px 12px 0; }
@@ -449,7 +454,8 @@ function normalizeHomeError(error: unknown) {
 
 @media (max-width: 1023px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
-  .intro { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .intro { flex-wrap: wrap; }
+  .intro-actions { justify-content: flex-start; }
   .service-list { display: grid; grid-template-columns: 1fr 1fr; }
   .service-list .svc:nth-child(2) { box-shadow: none; }
 }

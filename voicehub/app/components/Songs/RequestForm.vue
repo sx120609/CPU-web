@@ -507,9 +507,7 @@
 
               <!-- 初始状态 -->
               <div v-else-if="!searching" key="initial" class="initial-state">
-                <div class="search-illustration">
-                  <img alt="搜索歌曲" class="search-svg" :src="searchIcon" >
-                </div>
+                <Icon class="initial-icon" name="search" :size="36" aria-hidden="true" />
                 <p class="initial-hint">输入歌曲名称以开启搜索</p>
               </div>
             </Transition>
@@ -924,7 +922,6 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import searchIcon from '~~/public/images/search.svg'
 import { X, Lock, Loader2, Check } from 'lucide-vue-next'
 import { useSongs } from '~/composables/useSongs'
 import { useAudioPlayer } from '~/composables/useAudioPlayer'
@@ -2780,8 +2777,8 @@ defineExpose({
 }
 
 .rules-section {
-  background: #f8fbf6;
-  border: 1px solid #d2deca;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-line);
   box-shadow: 0 6px 18px rgba(47, 125, 79, 0.08);
   border-radius: 13px;
   padding: 1.25rem;
@@ -2796,7 +2793,7 @@ defineExpose({
   font-weight: 400;
   font-size: 15px;
   letter-spacing: 0.04em;
-  color: #2a3f2a;
+  color: var(--sj-text);
   margin-bottom: 0.75rem;
 }
 
@@ -2806,7 +2803,7 @@ defineExpose({
   font-size: 15px;
   line-height: 1.7;
   letter-spacing: 0.04em;
-  color: #2f452f;
+  color: var(--sj-text);
 }
 
 .rules-content-desktop p {
@@ -2886,7 +2883,7 @@ defineExpose({
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 15px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   white-space: nowrap;
   flex-shrink: 0; /* 防止标签被压缩 */
 }
@@ -2899,29 +2896,29 @@ defineExpose({
 }
 
 .search-input {
-  background: #f7fbf4;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   padding: 0.6rem 0.85rem;
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 15px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   flex: 1;
   min-width: 100px; /* 确保输入框不会缩到太小 */
 }
 
 .search-input:focus {
   outline: none;
-  border-color: #2f7d4f;
+  border-color: var(--sj-accent);
 }
 
 .search-button {
-  background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 0.75rem 1.5rem;
-  color: #ffffff;
+  color: var(--sj-on-accent);
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 14px;
@@ -2944,11 +2941,11 @@ defineExpose({
 
 /* 横向投稿状态样式 */
 .submission-status-horizontal {
-  background: #f5f9f1;
+  background: var(--sj-card);
   border-radius: 8px;
   padding: 0.5rem 0.75rem;
   margin-bottom: 0.75rem;
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
 }
 
 .admin-notice-horizontal {
@@ -3005,21 +3002,21 @@ defineExpose({
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 13px;
-  color: #2a3f2a;
+  color: var(--sj-text);
 }
 
 .status-item-horizontal .status-value {
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 13px;
-  color: #2f7d4f;
+  color: var(--sj-accent);
 }
 
 .status-item-horizontal .status-remaining {
   font-family: 'MiSans', sans-serif;
   font-weight: 500;
   font-size: 12px;
-  color: #5f715f;
+  color: var(--sj-muted);
   background: rgba(11, 90, 254, 0.1);
   border: 1px solid rgba(11, 90, 254, 0.3);
   border-radius: 4px;
@@ -3051,7 +3048,7 @@ defineExpose({
   font-weight: 600;
   font-size: 15px;
   letter-spacing: 0.02em;
-  color: #2a3f2a;
+  color: var(--sj-text);
   margin-bottom: 0.25rem;
 }
 
@@ -3061,21 +3058,21 @@ defineExpose({
 
 .form-input,
 .form-select {
-  background: #f7fbf4;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   padding: 0.75rem 1rem;
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 16px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   width: 100%;
 }
 
 .form-input:focus,
 .form-select:focus {
   outline: none;
-  border-color: #2f7d4f;
+  border-color: var(--sj-accent);
 }
 
 /* 平台选择按钮样式 */
@@ -3092,18 +3089,18 @@ defineExpose({
   gap: 1rem;
   align-items: flex-start;
   padding: 0.35rem;
-  background: #f3f8ef;
-  border: 1px solid #d2deca;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-line);
   border-radius: 10px;
 }
 
 /* 网易云音乐登录选项 */
 .netease-options {
   position: relative;
-  background: #f8fbf6;
+  background: var(--sj-card);
   border-radius: 12px;
   padding: 0.4rem 0.75rem; /* 稍微缩小内边距 */
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
   display: flex;
   flex-direction: column;
   gap: 0.4rem; /* 缩小间距 */
@@ -3112,8 +3109,8 @@ defineExpose({
 }
 
 .netease-options:hover {
-  background: #f2f8ee;
-  border-color: #c8d6bf;
+  background: var(--sj-card);
+  border-color: var(--sj-border);
 }
 
 .netease-options::before {
@@ -3152,7 +3149,7 @@ defineExpose({
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 13px;
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .login-entry {
@@ -3160,16 +3157,16 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  background: #f5f9f1;
+  background: var(--sj-card);
   padding: 0.6rem 0.85rem;
   border-radius: 10px;
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
   transition: all 0.3s ease;
 }
 
 .login-entry:hover {
-  background: #eef4e8;
-  border-color: #c8d6bf;
+  background: var(--sj-inset);
+  border-color: var(--sj-border);
 }
 
 .login-desc {
@@ -3180,14 +3177,14 @@ defineExpose({
 .login-title {
   font-size: 13px;
   font-weight: 600;
-  color: #1f2a1f;
+  color: var(--sj-text);
   margin: 0;
   letter-spacing: 0.02em;
 }
 
 .login-hint {
   font-size: 11px;
-  color: #5f715f;
+  color: var(--sj-muted);
   margin: 2px 0 0 0;
   line-height: 1.3;
 }
@@ -3225,7 +3222,7 @@ defineExpose({
   gap: 0.25rem;
   background: transparent;
   border: none;
-  color: #5f715f;
+  color: var(--sj-muted);
   padding: 0.2rem 0.4rem;
   border-radius: 4px;
   font-size: 11px;
@@ -3234,8 +3231,8 @@ defineExpose({
 }
 
 .header-btn:hover {
-  color: #2f7d4f;
-  background: #e8f0e2;
+  color: var(--sj-accent);
+  background: var(--sj-inset);
 }
 
 .login-actions {
@@ -3245,9 +3242,9 @@ defineExpose({
 }
 
 .import-btn {
-  background: #eef4e8;
-  color: #3f583f;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-inset);
+  color: var(--sj-sub);
+  border: 1px solid var(--sj-line);
   padding: 0.45rem 0.75rem;
   border-radius: 7px;
   font-size: 12px;
@@ -3262,9 +3259,9 @@ defineExpose({
 }
 
 .import-btn:hover {
-  background: #e3ecda;
-  border-color: #c8d6bf;
-  color: #2f7d4f;
+  background: var(--sj-inset);
+  border-color: var(--sj-border);
+  color: var(--sj-accent);
 }
 
 .user-status {
@@ -3295,7 +3292,7 @@ defineExpose({
 
 .user-name {
   font-size: 12px;
-  color: #2a3f2a;
+  color: var(--sj-text);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -3311,9 +3308,9 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  background: #eef4e8;
-  border: 1px solid #d2deca;
-  color: #4f654f;
+  background: var(--sj-inset);
+  border: 1px solid var(--sj-line);
+  color: var(--sj-sub);
   padding: 0.35rem 0.6rem;
   border-radius: 6px;
   font-size: 11px;
@@ -3324,17 +3321,17 @@ defineExpose({
 }
 
 .action-btn-compact:hover {
-  background: #e3ecda;
-  color: #2f7d4f;
-  border-color: #c8d6bf;
+  background: var(--sj-inset);
+  color: var(--sj-accent);
+  border-color: var(--sj-border);
 }
 
 .search-type-switch {
   display: flex;
-  background: #eef4e8;
+  background: var(--sj-inset);
   border-radius: 6px;
   padding: 2px;
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
 }
 
 .radio-label {
@@ -3342,7 +3339,7 @@ defineExpose({
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  color: #6a7a6a;
+  color: var(--sj-muted);
   cursor: pointer;
   padding: 0.15rem 0.5rem;
   border-radius: 4px;
@@ -3350,9 +3347,9 @@ defineExpose({
 }
 
 .radio-label.active {
-  color: #1f2a1f;
+  color: var(--sj-text);
   font-weight: 600;
-  background: #f8fbf6;
+  background: var(--sj-card);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
@@ -3366,7 +3363,7 @@ defineExpose({
   gap: 0.2rem;
   background: transparent;
   border: none;
-  color: #6a7a6a;
+  color: var(--sj-muted);
   padding: 0.2rem 0.4rem;
   border-radius: 4px;
   font-size: 11px;
@@ -3375,33 +3372,33 @@ defineExpose({
 }
 
 .logout-btn:hover {
-  color: #2f7d4f;
-  background: #e8f0e2;
+  color: var(--sj-accent);
+  background: var(--sj-inset);
 }
 
 .platform-btn {
-  background: #eef4e8;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-inset);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   padding: 0.45rem 0.85rem;
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 13px;
-  color: #476047;
+  color: var(--sj-sub);
   cursor: pointer;
   transition: all 0.3s ease;
   white-space: nowrap;
 }
 
 .platform-btn.active {
-  background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
   border-color: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  color: var(--sj-on-accent);
 }
 
 .platform-btn:hover:not(.active) {
-  background: #e3ecda;
-  color: #2f7d4f;
+  background: var(--sj-inset);
+  color: var(--sj-accent);
 }
 
 /* 音源状态显示 */
@@ -3424,7 +3421,7 @@ defineExpose({
 .status-title {
   font-size: 14px;
   font-weight: 600;
-  color: #2a3f2a;
+  color: var(--sj-text);
   font-family: 'MiSans', sans-serif;
 }
 
@@ -3535,8 +3532,8 @@ defineExpose({
 /* 搜索结果容器样式 */
 .search-results-container {
   flex: 1;
-  background: #f8fbf6;
-  border: 1px solid #d2deca;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-line);
   border-radius: 13px;
   display: flex;
   flex-direction: column;
@@ -3568,13 +3565,13 @@ defineExpose({
   width: 40px;
   height: 40px;
   border: 3px solid rgba(11, 90, 254, 0.2);
-  border-top-color: #2f7d4f;
+  border-top-color: var(--sj-accent);
   border-radius: 50%;
   animation: spin 1s linear infinite;
 }
 
 .loading-text {
-  color: #5f715f;
+  color: var(--sj-muted);
   font-family: 'MiSans', sans-serif;
   font-weight: 500;
   margin: 0;
@@ -3613,17 +3610,17 @@ defineExpose({
 }
 
 .results-grid::-webkit-scrollbar-track {
-  background: #e8efe2;
+  background: var(--sj-inset);
   border-radius: 3px;
 }
 
 .results-grid::-webkit-scrollbar-thumb {
-  background: #c7d8bf;
+  background: var(--sj-border);
   border-radius: 3px;
 }
 
 .results-grid::-webkit-scrollbar-thumb:hover {
-  background: #adc59f;
+  background: var(--sj-border);
 }
 
 /* 空状态和初始状态 */
@@ -3651,61 +3648,42 @@ defineExpose({
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 15px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   margin: 0;
 }
 
 .empty-hint,
 .initial-hint {
-  color: #5f715f;
+  color: var(--sj-muted);
   font-size: 13px;
   margin: 0;
 }
 
-/* 搜索插图样式 */
-.search-illustration {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  min-height: 120px;
-}
-
-.search-svg {
-  width: 25%;
-  max-width: 300px;
-  min-width: 150px;
-  height: auto;
-  object-fit: contain;
-  opacity: 0.9;
-  /* 原图内含浅色文字，浅色主题下通过滤镜提升可读性 */
-  filter: brightness(0.45) contrast(1.08);
-}
+.initial-state .initial-icon { color: var(--sj-muted); }
 
 /* 手动输入触发按钮 */
 .manual-input-trigger {
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid #d2deca;
+  border-top: 1px solid var(--sj-line);
   text-align: center;
 }
 
 .manual-submit-btn {
-  background: #eef4e8;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-inset);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   padding: 0.5rem 1.5rem;
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 14px;
-  color: #2f4d2f;
+  color: var(--sj-text);
   cursor: pointer;
   transition: all 0.3s ease;
 }
 
 .manual-submit-btn:hover {
-  background: #e3ecda;
+  background: var(--sj-inset);
   transform: translateY(-2px);
 }
 
@@ -3714,7 +3692,7 @@ defineExpose({
   font-weight: 600;
   font-size: 14px;
   letter-spacing: 0.04em;
-  color: #5f715f;
+  color: var(--sj-muted);
   margin-top: 0.5rem;
 }
 
@@ -3725,14 +3703,14 @@ defineExpose({
 }
 
 .submit-button {
-  background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 0.5rem 1.5rem;
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 14px;
-  color: #ffffff;
+  color: var(--sj-on-accent);
   cursor: pointer;
   transition: all 0.3s ease;
 }
@@ -3747,7 +3725,7 @@ defineExpose({
   transform: none;
 }
 .similar-song-alert {
-  background: #edf3e7;
+  background: var(--sj-inset);
   border-radius: 10px;
   padding: 0.75rem 1rem;
   box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.3);
@@ -3779,7 +3757,7 @@ defineExpose({
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 16px;
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .alert-content {
@@ -3797,7 +3775,7 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   padding: 0.4rem 0;
-  border-bottom: 1px solid #dbe6d4;
+  border-bottom: 1px solid var(--sj-line);
 }
 
 .similar-song-item:last-child {
@@ -3812,7 +3790,7 @@ defineExpose({
 .song-title {
   margin: 0 0 0.25rem 0;
   font-size: 14px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   font-weight: 500;
 }
 
@@ -3844,7 +3822,7 @@ defineExpose({
 }
 
 .alert-hint {
-  color: #5f715f;
+  color: var(--sj-muted);
   font-size: 14px;
   margin-top: 0.5rem;
 }
@@ -3866,11 +3844,11 @@ defineExpose({
 }
 
 .vote-btn {
-  background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 0.5rem 1rem;
-  color: #ffffff;
+  color: var(--sj-on-accent);
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 14px;
@@ -3890,11 +3868,11 @@ defineExpose({
 }
 
 .ignore-btn {
-  background: #eef4e8;
-  border: 1px solid #cfdcc7;
+  background: var(--sj-inset);
+  border: 1px solid var(--sj-line);
   border-radius: 8px;
   padding: 0.5rem 1rem;
-  color: #2f4d2f;
+  color: var(--sj-text);
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 14px;
@@ -4083,9 +4061,9 @@ defineExpose({
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
   border-color: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  color: var(--sj-on-accent);
   box-shadow: 0 4px 12px rgba(0, 67, 248, 0.3);
 }
 
@@ -4101,10 +4079,10 @@ defineExpose({
 }
 
 .readonly {
-  background: #eef4e8 !important;
-  color: #7a8a7a !important;
+  background: var(--sj-inset) !important;
+  color: var(--sj-muted) !important;
   cursor: not-allowed;
-  border-color: #d2deca !important;
+  border-color: var(--sj-line) !important;
 }
 
 /* 弹窗动画 */
@@ -4130,7 +4108,7 @@ defineExpose({
   gap: 1rem;
   transition: all 0.2s ease;
   cursor: pointer;
-  border-bottom: 1px solid #dbe6d4;
+  border-bottom: 1px solid var(--sj-line);
 }
 
 .result-item:last-child {
@@ -4138,7 +4116,7 @@ defineExpose({
 }
 
 .result-item:hover {
-  background: #f1f7ec;
+  background: var(--sj-card);
 }
 
 .result-cover {
@@ -4149,7 +4127,7 @@ defineExpose({
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-  background: #dfead7;
+  background: var(--sj-inset);
 }
 
 .cover-img {
@@ -4211,7 +4189,7 @@ defineExpose({
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 15px;
-  color: #1f2a1f;
+  color: var(--sj-text);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -4222,7 +4200,7 @@ defineExpose({
 }
 
 .result-artist {
-  color: #5f715f;
+  color: var(--sj-muted);
   font-size: 13px;
   margin: 0.25rem 0;
   white-space: nowrap;
@@ -4233,7 +4211,7 @@ defineExpose({
 .result-album,
 .result-quality,
 .result-pay {
-  color: #7a8a7a;
+  color: var(--sj-muted);
   font-size: 11px;
   margin: 0.15rem 0;
 }
@@ -4249,7 +4227,7 @@ defineExpose({
 }
 
 .cloud-disk-btn {
-  background: linear-gradient(180deg, #ec4141 0%, #d83030 100%);
+  background: linear-gradient(180deg, #ec4141 0%, var(--sj-danger) 100%);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 50%;
   width: 32px;
@@ -4271,7 +4249,7 @@ defineExpose({
 .cloud-disk-btn:hover {
   transform: translateY(-2px) scale(1.05);
   box-shadow: 0 4px 12px rgba(236, 65, 65, 0.5);
-  background: linear-gradient(180deg, #d83030 0%, #c52020 100%);
+  background: linear-gradient(180deg, var(--sj-danger) 0%, #c52020 100%);
   border-color: rgba(255, 255, 255, 0.4);
 }
 
@@ -4290,7 +4268,7 @@ defineExpose({
 
 .similar-text {
   font-size: 12px;
-  color: #5f715f;
+  color: var(--sj-muted);
   font-family: 'MiSans', sans-serif;
   font-weight: 500;
 }
@@ -4347,11 +4325,11 @@ defineExpose({
 }
 
 .select-btn {
-  background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 0.5rem 1rem;
-  color: #ffffff;
+  color: var(--sj-on-accent);
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 14px;
@@ -4465,11 +4443,11 @@ defineExpose({
 }
 
 .manual-confirm-btn {
-  background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
+  background: var(--sj-accent);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 0.5rem 1rem;
-  color: #ffffff;
+  color: var(--sj-on-accent);
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 14px;
@@ -4611,7 +4589,7 @@ defineExpose({
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 20px;
     /* 允许容器内容触发页面滚动 */
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
   .results-content {
@@ -4686,14 +4664,14 @@ defineExpose({
   }
 
   .search-input {
-    background: #fff;
-    border: 1px solid #cfdcc7;
+    background: var(--sj-card);
+    border: 1px solid var(--sj-line);
     border-radius: 12px;
     padding: 0.75rem 1rem;
     font-size: 15px;
     font-family: 'MiSans-Demibold', sans-serif;
     font-weight: 600;
-    color: #1f2a1f;
+    color: var(--sj-text);
     line-height: 1.35;
     flex: 1;
     min-width: 0; /* 允许输入框在必要时缩小 */
@@ -4701,7 +4679,7 @@ defineExpose({
   }
 
   .search-input::placeholder {
-    color: #809180;
+    color: var(--sj-muted);
     font-family: 'MiSans', sans-serif;
     font-weight: 500;
   }
@@ -4716,8 +4694,8 @@ defineExpose({
 
   /* 移动端平台选择按钮 */
   .platform-selection {
-    background: #eef4e8;
-    border: 1px solid #d2deca;
+    background: var(--sj-inset);
+    border: 1px solid var(--sj-line);
     padding: 4px;
     border-radius: 12px;
     margin-bottom: 1rem;
@@ -4732,13 +4710,13 @@ defineExpose({
     border-radius: 10px;
     background: transparent;
     border: none;
-    color: #476047;
+    color: var(--sj-sub);
     min-width: auto;
   }
 
   .platform-btn.active {
-    background: linear-gradient(180deg, #2f7d4f 0%, #3f9a65 100%);
-    color: #ffffff;
+    background: var(--sj-accent);
+    color: var(--sj-on-accent);
     box-shadow: 0 2px 8px rgba(11, 90, 254, 0.3);
   }
 
@@ -4840,9 +4818,9 @@ defineExpose({
 
   /* 移动端搜索结果优化 */
   .result-item {
-    background: #f5f9f1;
+    background: var(--sj-card);
     border-radius: 16px;
-    border: 1px solid #d2deca;
+    border: 1px solid var(--sj-line);
     margin-bottom: 0.5rem;
     padding: 10px;
     flex-direction: row;
@@ -4898,18 +4876,6 @@ defineExpose({
   .btn {
     width: 100%;
     padding: 0.75rem;
-  }
-
-  /* 移动端搜索插图 */
-  .search-svg {
-    width: 50%;
-    max-width: 250px;
-    min-width: 120px;
-  }
-
-  .search-illustration {
-    padding: 0.5rem;
-    min-height: 120px;
   }
 
   /* 移动端搜索结果列表 */
@@ -5135,37 +5101,37 @@ defineExpose({
   color: rgba(255, 255, 255, 0.5);
 }
 
-/* Final light-theme readability overrides (keep at end) */
+/* Theme colors for request controls */
 .results-content,
 .results-list,
 .results-grid,
 .result-item,
 .result-info {
-  color: #1f2a1f !important;
+  color: var(--sj-text) !important;
 }
 
 .result-title {
-  color: #1f2a1f !important;
+  color: var(--sj-text) !important;
 }
 
 .result-artist {
-  color: #5f715f !important;
+  color: var(--sj-muted) !important;
 }
 
 .result-album,
 .result-quality,
 .result-pay {
-  color: #6f816f !important;
+  color: var(--sj-muted) !important;
 }
 
 .similar-text {
-  color: #5f715f !important;
+  color: var(--sj-muted) !important;
 }
 
 .loading-text,
 .initial-hint,
 .empty-hint {
-  color: #5f715f !important;
+  color: var(--sj-muted) !important;
 }
 
 /* Mobile interaction pass: keep the primary search flow above the fold. */
@@ -5189,7 +5155,7 @@ defineExpose({
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    color: #1f2a1f;
+    color: var(--sj-text);
     cursor: pointer;
     list-style: none;
     touch-action: manipulation;
@@ -5208,7 +5174,7 @@ defineExpose({
 
   .rules-toggle-hint::before {
     content: '查看';
-    color: #2f7d4f;
+    color: var(--sj-accent);
     font-size: 12px;
     font-weight: 700;
   }
@@ -5220,7 +5186,7 @@ defineExpose({
   .mobile-only-rules[open] .rules-content {
     margin-top: 0.25rem;
     padding: 0.5rem 0 0.25rem;
-    border-top: 1px solid #dbe7d3;
+    border-top: 1px solid var(--sj-line);
   }
 
   .rule-item {

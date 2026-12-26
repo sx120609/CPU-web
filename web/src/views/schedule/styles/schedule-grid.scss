@@ -4,7 +4,7 @@
   width: 100%;
   max-width: var(--schedule-content-width, 720px);
   margin: 0 auto;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .schedule-body-scroll {
   flex: 1 1 auto;
@@ -15,7 +15,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   padding-bottom: 0;
   scroll-padding-bottom: var(--schedule-scroll-bottom-gap);
 }
@@ -37,7 +37,7 @@
   border: 1px solid var(--schedule-cell-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   cursor: pointer;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .day-course-block {
   z-index: 2;
@@ -60,7 +60,7 @@
     0 10px 24px rgba(24, 34, 51, 0.08);
   backdrop-filter: blur(14px) saturate(145%);
   -webkit-backdrop-filter: blur(14px) saturate(145%);
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .day-course-name {
   font-size: 18px;
@@ -94,7 +94,7 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .week-grid-head,
 .week-allday-row,
@@ -199,7 +199,7 @@ body[data-cpu-native-app="1"] .schedule-page .week-grid-head {
   border: 1px solid var(--schedule-cell-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   cursor: pointer;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .week-slot-cell.today {
   background: rgba(232, 246, 243, 0.48);
@@ -229,7 +229,7 @@ body[data-cpu-native-app="1"] .schedule-page .week-grid-head {
   backdrop-filter: blur(12px) saturate(145%);
   -webkit-backdrop-filter: blur(12px) saturate(145%);
   cursor: pointer;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 
 .theme-color-glass .day-course-block,

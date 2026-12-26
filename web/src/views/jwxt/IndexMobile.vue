@@ -380,7 +380,7 @@ async function recover() {
 .edu-m-status {
   --status: var(--cpu-success);
   display: inline-flex;
-  min-height: 32px;
+  min-height: 40px;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
@@ -440,7 +440,7 @@ async function recover() {
   --cpu-button-radius: 10px;
   display: inline-flex;
   min-width: 0;
-  min-height: 38px;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 5px;
@@ -453,6 +453,11 @@ async function recover() {
 .edu-m-tabs button .el-icon { font-size: var(--cpu-fs-m); }
 .edu-m-tabs button.active { font-weight: 500; }
 .edu-m-panel { min-width: 0; min-height: 160px; }
+.edu-m .edu-m-panel :deep(.el-select .el-select__wrapper),
+.edu-m .edu-m-panel :deep(.el-input .el-input__wrapper) {
+  min-height: 42px;
+  font-size: var(--cpu-fs-m);
+}
 
 .edu-m-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 16px 16px; text-align: center; }
 .edu-m-empty .edu-m-tile { margin-bottom: 6px; }

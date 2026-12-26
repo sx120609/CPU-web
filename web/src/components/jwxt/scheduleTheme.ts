@@ -229,6 +229,12 @@ export const scheduleThemeOptions: ScheduleThemeOption[] = [
   scheduleThemePalettes["color-glass"],
 ].map(({ key, label, preview }) => ({ key, label, preview }));
 
+// 黄绿和青色同一明度下更亮。保留课程的色相，在浅色下压深文字，深色下压深底色。
+export function courseToneLightness(hue: number) {
+  const bright = hue >= 35 && hue <= 195;
+  return { ink: bright ? 20 : 26, fill: bright ? 24 : 31 };
+}
+
 export function getColorGlassCourseTone(name: string, dark = false): CourseTone {
   let hash = 0;
   const seed = name.trim().replace(/\s+/g, " ");
@@ -237,17 +243,18 @@ export function getColorGlassCourseTone(name: string, dark = false): CourseTone 
   }
   const hue = hash % 360;
   const saturation = 58 + ((hash >>> 8) % 18);
+  const tone = courseToneLightness(hue);
   if (dark) {
     const darkSaturation = Math.min(82, saturation + 4);
     return {
-      bg: `linear-gradient(180deg, hsla(${hue}, ${darkSaturation}%, 34%, 0.84), hsla(${hue}, ${darkSaturation}%, 24%, 0.88))`,
+      bg: `linear-gradient(180deg, hsla(${hue}, ${darkSaturation}%, ${tone.fill}%, 0.94), hsla(${hue}, ${darkSaturation}%, ${tone.fill - 6}%, 0.96))`,
       border: `hsla(${hue}, ${Math.min(86, saturation + 8)}%, 72%, 0.72)`,
       text: "#f8fffd",
     };
   }
   const bgLightness = 89 + ((hash >>> 16) % 5);
   const borderLightness = 48 + ((hash >>> 20) % 10);
-  const textLightness = 25 + ((hash >>> 24) % 8);
+  const textLightness = Math.min(tone.ink, 25 + ((hash >>> 24) % 8));
   return {
     bg: `hsla(${hue}, ${saturation}%, ${bgLightness}%, 0.86)`,
     border: `hsla(${hue}, ${Math.min(82, saturation + 8)}%, ${borderLightness}%, 0.48)`,

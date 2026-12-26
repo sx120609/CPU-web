@@ -5,7 +5,7 @@
         :placeholder="showForumContent ? '搜索帖子或校园服务' : '搜索校园服务'"
         :scope="showForumContent ? 'all' : 'services'"
       />
-      <nav class="quick-grid" :class="{ 'quick-grid--services': !showForumContent }">
+      <nav v-if="quickEntries.length" class="quick-grid" aria-label="常用服务">
         <button data-cpu-button="surface" v-for="entry in quickEntries" :key="entry.label" type="button" :data-hue="entry.hue" @click="openQuickEntry(entry.to)">
           <span class="quick-icon" aria-hidden="true"><el-icon><component :is="entry.icon" /></el-icon></span>
           <span>{{ entry.label }}</span>
@@ -558,27 +558,63 @@ function requestMessage(requestError: unknown) {
 </script>
 
 <style scoped>
-/* 冷灰页面上的白色分组：入口色块、热榜、信息流共用一套分组、细线和字号。 */
+/* 入口按学校开放的功能均分可用宽度。 */
 .home-stream { display: flex; max-width: 860px; margin: 0 auto; flex-direction: column; gap: 12px; color: var(--cpu-text); font-size: var(--cpu-fs-m); line-height: 1.6; }
 .home-entry { display: flex; flex-direction: column; gap: 12px; }
 
-.quick-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.quick-grid--services { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.quick-grid button { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 5px; padding: 12px 0 9px; border: 0; border-radius: var(--cpu-radius-l); background: var(--cpu-hue-bg); color: var(--cpu-hue-ink); font: inherit; font-size: var(--cpu-fs-s); font-weight: 500; line-height: 1.4; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.quick-grid, .hot-strip, .home-feed-list, .service-list { border: 1px solid var(--cpu-border-soft); }
+.quick-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  background: var(--cpu-card);
+  border-radius: var(--cpu-radius-l);
+  padding: 4px;
+}
+.quick-grid button {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0 4px;
+  border: 0;
+  border-radius: var(--cpu-radius-m);
+  background: transparent;
+  color: var(--cpu-text);
+  font: inherit;
+  font-size: var(--cpu-fs-s);
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.quick-grid button:active, .hot-strip button:active { background: var(--sj-fill); }
 .quick-grid button:focus-visible, .hot-strip button:focus-visible, .service-row:focus-visible, .feed-tabs button:focus-visible { outline: 2px solid var(--cpu-primary); outline-offset: 2px; }
-.quick-icon { display: inline-flex; font-size: 24px; line-height: 1; }
+.quick-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--cpu-hue-ink);
+  background: color-mix(in srgb, var(--cpu-hue-bg) 72%, var(--cpu-card));
+  font-size: 20px;
+  line-height: 1;
+}
 .forum-access-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: var(--cpu-radius-m); background: var(--cpu-accent-soft); color: var(--cpu-accent); font-size: var(--cpu-fs-s); line-height: 1.5; }
 .forum-access-note .el-icon { flex: none; font-size: 16px; }
 
-/* 热榜：白色分组里的三行，每行一句标题 */
-.hot-strip { padding: 8px 12px 4px 14px; border-radius: var(--cpu-radius-l); background: var(--cpu-card); }
+/* 热榜保留三行，长标题和板块名都不挤出屏幕。 */
+.hot-strip { padding: 0 12px 4px 14px; border-radius: var(--cpu-radius-l); background: var(--cpu-card); }
 .hot-strip header { display: flex; min-height: 28px; align-items: center; justify-content: space-between; gap: 12px; }
 .hot-strip header b { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
 .hot-strip header b :deep(.cpu-app-icon) { color: var(--cpu-rank-top); font-size: 15px; }
-.hot-strip a, .section-caption a { display: inline-flex; flex: none; min-height: 28px; align-items: center; gap: 1px; color: var(--cpu-primary); font-size: var(--cpu-fs-s); text-decoration: none; white-space: nowrap; }
-.hot-strip button { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hot-strip a, .section-caption a { display: inline-flex; flex: none; min-height: 44px; align-items: center; gap: 1px; color: var(--cpu-primary); font-size: var(--cpu-fs-s); text-decoration: none; white-space: nowrap; }
+.hot-strip button { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .hot-strip button b { min-width: 0; flex: 1; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.hot-strip button small { flex: none; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }
+.hot-strip button small { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); }
 .hot-rank { flex: none; width: 14px; color: var(--cpu-text-muted); font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .hot-rank.top { color: var(--cpu-rank-top); }
 .service-arrow { flex: none; color: var(--cpu-border); font-size: 16px; }
@@ -587,7 +623,7 @@ function requestMessage(requestError: unknown) {
 .section-caption { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 12px 4px 0; }
 .section-caption h1 { margin: 0; font-size: var(--cpu-fs-xl); font-weight: 700; line-height: 1.3; }
 .section-caption p { margin: 2px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-s); }
-.section-caption a { min-height: 32px; font-size: var(--cpu-fs-m); }
+.section-caption a { min-height: 44px; font-size: var(--cpu-fs-m); }
 
 .campus-services, .home-feed { display: flex; flex-direction: column; gap: 12px; }
 .service-list { overflow: hidden; border-radius: var(--cpu-radius-l); background: var(--cpu-card); }
@@ -602,8 +638,8 @@ function requestMessage(requestError: unknown) {
 
 /* 分段控件 */
 .feed-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: var(--cpu-radius-m); background: var(--cpu-track); }
-.feed-tabs button { height: 40px; border: 0; border-radius: 8px; background: none; color: var(--cpu-text-secondary); font: inherit; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.feed-tabs button.active { background: var(--cpu-card); color: var(--cpu-text); }
+.feed-tabs button { min-height: 44px; border: 0; border-radius: 8px; background: none; color: var(--cpu-text-secondary); font: inherit; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.feed-tabs button.active { background: var(--cpu-card); color: var(--cpu-hue-brand-ink); font-weight: 600; }
 
 /* 信息流是一整块分组，帖子之间用细线分隔 */
 .home-feed-list { display: flex; min-height: 140px; flex-direction: column; overflow: hidden; border-radius: var(--cpu-radius-l); background: var(--cpu-card); }

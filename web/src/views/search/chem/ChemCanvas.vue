@@ -100,7 +100,7 @@ const partial = (c: Curve, t: number) => { if (t >= 1) return curvePath(c); let 
 </template>
 
 <style scoped>
-.chem-canvas { width: 100%; display: block; aspect-ratio: clamp(1.18, var(--ratio, 1.6), 2.3); max-height: 54vh; touch-action: pan-y; }
+.chem-canvas { width: 100%; display: block; aspect-ratio: clamp(1.18, var(--ratio, 1.6), 2.3); max-height: 54vh; touch-action: pan-y pinch-zoom; }
 .bond { stroke: var(--cpu-text); stroke-width: .05; stroke-linecap: round; }
 .wedge, .rdot { fill: var(--cpu-text); }
 text { font-family: Arial, Helvetica, sans-serif; fill: var(--cpu-text); letter-spacing: 0; }

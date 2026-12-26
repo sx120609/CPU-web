@@ -17,17 +17,21 @@
         v-model="semester"
         size="small"
         class="sem-select"
+        aria-label="学期"
         :disabled="loading"
         @change="onSemesterChange"
       >
+        <template #label="{ label }">
+          <SemesterLabel :label="String(label)" />
+        </template>
         <el-option v-for="s in semesters" :key="s.value" :value="s.value" :label="s.label" />
       </el-select>
       <div v-else class="top-placeholder">课表</div>
 
       <div class="top-actions">
-        <div v-if="parsed" class="view-switch" aria-label="切换课表视图">
-          <button type="button" :class="{ active: viewMode === 'day' }" :disabled="loading" @click="setViewMode('day')">日</button>
-          <button type="button" :class="{ active: viewMode === 'week' }" :disabled="loading" @click="setViewMode('week')">周</button>
+        <div v-if="parsed" class="view-switch" role="group" aria-label="切换课表视图">
+          <button type="button" :class="{ active: viewMode === 'day' }" :aria-pressed="viewMode === 'day'" :disabled="loading" @click="setViewMode('day')">日</button>
+          <button type="button" :class="{ active: viewMode === 'week' }" :aria-pressed="viewMode === 'week'" :disabled="loading" @click="setViewMode('week')">周</button>
         </div>
         <button
           v-if="parsed"
@@ -350,6 +354,7 @@ import ScheduleCourseStatus from "@/components/jwxt/ScheduleCourseStatus.vue";
 import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Aim, ArrowLeft, ArrowRight, Moon, Refresh } from "@element-plus/icons-vue";
+import SemesterLabel from "@/views/schedule/SemesterLabel.vue";
 import { createSemesterScheduleLoader, type ScheduleResponse } from "@/views/schedule/semesterLoader";
 import { scheduleRefreshFailureMessage } from "@/views/schedule/refreshFailure";
 import { jwxtApi } from "@/api/jwxt";

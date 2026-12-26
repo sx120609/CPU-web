@@ -146,7 +146,7 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   -webkit-overflow-scrolling: touch;
   min-height: 0;
   overflow: hidden;
@@ -185,14 +185,14 @@
 }
 .state-card .scope-note {
   font-size: var(--cpu-fs-xs);
-  color: #b45309;
-  background: rgba(251, 191, 36, 0.18);
+  color: var(--cpu-hue-amber-ink);
+  background: var(--cpu-hue-amber-bg);
   padding: 8px 12px;
   border-radius: var(--cpu-radius-m);
   line-height: 1.6;
   max-width: 320px;
 }
-.state-card .scope-note b { color: #92400e; }
+.state-card .scope-note b { color: inherit; }
 /* 静默恢复失败、还显示着缓存课表时的提示条。 */
 .jwxt-reauth-bar {
   display: flex;
@@ -267,7 +267,7 @@
   height: 100%;
   width: 100%;
   overflow: hidden;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   -webkit-overflow-scrolling: touch;
   contain: layout paint;
 }

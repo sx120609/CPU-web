@@ -452,7 +452,7 @@
           @keydown.enter.prevent="openMyTopic(t.id)"
           @keydown.space.prevent="openMyTopic(t.id)"
         >
-          <span class="tag" :style="{ background: t.board?.color || '#168776' }">{{ t.board?.name }}</span>
+          <span class="tag" :style="{ '--board': t.board?.color || 'var(--cpu-primary)' }">{{ t.board?.name }}</span>
           <span v-if="t.isAnonymous" class="anon-tag">匿名</span>
           <span v-if="topicReviewLabel(t)" class="review-tag">{{ topicReviewLabel(t) }}</span>
           <span class="title">{{ t.title }}</span>
@@ -678,7 +678,7 @@ const inWechat = isWechatBrowser();
 .nickname-review-note { max-width: 560px; margin: -2px auto 8px; color: var(--cpu-primary); font-size: var(--cpu-fs-xs); line-height: 1.55; }
 .nickname-review-note.is-rejected, .nickname-review-note.is-review_failed { color: var(--el-color-danger); }
 .field-help { width: 100%; margin: 6px 0 0; color: var(--cpu-text-muted); font-size: var(--cpu-fs-xs); line-height: 1.5; }
-.verification-copy { margin: -2px 0 8px; color: #0969da; font-size: var(--cpu-fs-xs); font-weight: 500; }
+.verification-copy { margin: -2px 0 8px; color: var(--cpu-hue-blue-ink); font-size: var(--cpu-fs-xs); font-weight: 500; }
 .bio { font-size: var(--cpu-fs-s); color: var(--cpu-text-secondary); margin: 0 0 16px; }
 
 .kv {
@@ -875,13 +875,15 @@ const inWechat = isWechatBrowser();
 }
 .sponsor-main {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
 }
 .sponsor-copy {
-  flex: 1;
+  flex: 1 1 204px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .sponsor-copy p {
   margin: 4px 0 8px;
@@ -905,8 +907,9 @@ const inWechat = isWechatBrowser();
   margin-left: 0 !important;
 }
 .sponsor-panel {
-  width: min(560px, 100%);
-  flex-shrink: 0;
+  flex: 2 1 460px;
+  min-width: 0;
+  container: sponsor-form / inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -922,6 +925,7 @@ const inWechat = isWechatBrowser();
   gap: 10px;
 }
 .sponsor-category {
+  overflow-wrap: anywhere;
   appearance: none;
   min-width: 0;
   padding: 13px;
@@ -965,10 +969,11 @@ const inWechat = isWechatBrowser();
 }
 .sponsor-category-head em {
   flex-shrink: 0;
+  max-width: 45%;
   padding: 2px 6px;
   border-radius: var(--cpu-radius-pill);
-  background: var(--cpu-primary-soft);
-  color: var(--cpu-primary);
+  background: var(--cpu-hue-brand-bg);
+  color: var(--cpu-hue-brand-ink);
   font-size: var(--cpu-fs-xs);
   font-style: normal;
   font-weight: 700;
@@ -1040,6 +1045,11 @@ const inWechat = isWechatBrowser();
   grid-template-columns: minmax(0, 1fr) 136px 108px;
   gap: 8px;
   align-items: center;
+}
+@container sponsor-form (max-width: 435px) {
+  .sponsor-pay-row { grid-template-columns: 1fr; }
+  .sponsor-category-grid { grid-template-columns: 1fr; }
+  .amount-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .sponsor-submit-btn {
   width: 100%;
@@ -1365,7 +1375,7 @@ const inWechat = isWechatBrowser();
   outline-offset: 2px;
   background: var(--cpu-surface-soft);
 }
-.tag { color: #fff; font-size: var(--cpu-fs-xs); padding: 2px 6px; border-radius: var(--cpu-radius-s); flex-shrink: 0; }
+.tag { background: color-mix(in srgb, var(--board) 12%, var(--cpu-card)); color: color-mix(in srgb, var(--board) 28%, var(--cpu-text)); font-size: var(--cpu-fs-xs); padding: 2px 6px; border-radius: var(--cpu-radius-s); flex-shrink: 0; }
 .anon-tag { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-xs); font-weight: 500; }
 .review-tag { color: var(--cpu-accent); background: var(--cpu-accent-soft); border: 1px solid var(--cpu-accent-soft); border-radius: var(--cpu-radius-pill); padding: 2px 7px; font-size: var(--cpu-fs-xs); font-weight: 500; flex-shrink: 0; }
 .title { font-size: var(--cpu-fs-m); flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -248,9 +248,9 @@ const manifestExample = JSON.stringify(
   background: var(--cpu-hue-bg);
   color: var(--cpu-hue-ink);
 }
-.wk-develop-steps span { font-size: var(--cpu-fs-xxl); font-weight: 700; line-height: 1.2; opacity: 0.55; }
+.wk-develop-steps span { font-size: var(--cpu-fs-xxl); font-weight: 700; line-height: 1.2; }
 .wk-develop-steps b { font-size: var(--cpu-fs-m); font-weight: 600; }
-.wk-develop-steps small { font-size: var(--cpu-fs-xs); opacity: 0.85; }
+.wk-develop-steps small { font-size: var(--cpu-fs-xs); }
 .wk-develop-input { margin: 12px 0; }
 .wk-develop-details { margin-top: 12px; }
 .wk-develop-details summary {

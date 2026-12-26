@@ -90,9 +90,9 @@
       <section class="crd-card crd-reviews">
         <div class="crd-section-head">
           <h3>点评 <span class="crd-muted">{{ reviewTotal }}</span></h3>
-          <div class="crd-sort">
-            <button type="button" :class="{ active: reviewSort === 'new' }" @click="setReviewSort('new')">最新</button>
-            <button type="button" :class="{ active: reviewSort === 'hot' }" @click="setReviewSort('hot')">最有用</button>
+          <div class="crd-sort" role="group" aria-label="点评排序">
+            <button type="button" :class="{ active: reviewSort === 'new' }" :aria-pressed="reviewSort === 'new'" @click="setReviewSort('new')">最新</button>
+            <button type="button" :class="{ active: reviewSort === 'hot' }" :aria-pressed="reviewSort === 'hot'" @click="setReviewSort('hot')">最有用</button>
           </div>
         </div>
         <div v-if="reviewsLoading && !reviews.length" class="crd-muted crd-pad">正在加载点评…</div>
@@ -391,5 +391,9 @@ function detailError(e: unknown) {
   .crd-metrics { grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--cpu-border-soft); }
   .crd-metric { grid-template-columns: auto; }
   .crd-metric-label { grid-column: 1; }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .crd-sort button { min-height: 38px; }
 }
 </style>

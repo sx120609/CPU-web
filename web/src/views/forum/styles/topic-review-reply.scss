@@ -220,8 +220,8 @@
   margin-bottom: 14px;
 }
 
-.reply-anonymous-box.disabled {
-  opacity: 0.78;
+.reply-anonymous-box.disabled .reply-anonymous-copy b {
+  color: var(--cpu-text-muted);
 }
 
 .reply-anonymous-copy {

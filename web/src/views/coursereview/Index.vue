@@ -482,4 +482,8 @@ function listError(e: unknown) {
   .cr-row { padding: 12px; align-items: flex-start; }
   .cr-score-sub { white-space: normal; }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .cr-chips button { min-height: 38px; }
+}
 </style>

@@ -85,7 +85,7 @@ withDefaults(defineProps<{
   flex: 0 0 auto;
   padding: 0 5px;
   border-radius: var(--cpu-radius-pill);
-  background: var(--cpu-danger);
+  background: var(--cpu-badge-danger);
   color: #fff;
   font-size: var(--cpu-fs-xs);
   font-weight: 500;

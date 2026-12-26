@@ -1,6 +1,8 @@
 @use "sass:color";
 @use "./variables.scss" as *;
 @use "./compact" as *;
+@use "./surfaces.css";
+@use "./controls";
 
 :root {
   --cpu-font-sans: "Inter Variable", "HarmonyOS Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
@@ -10,25 +12,15 @@
   --cpu-primary-dark: #{$cpu-primary-dark};
   --cpu-primary-soft: #e2f3f0;
   --cpu-gold: #{$cpu-gold};
-  --cpu-warn: #{$cpu-warn};
-  --cpu-danger: #{$cpu-danger};
-  --cpu-success: #{$cpu-success};
-  --cpu-bg: #{$cpu-bg};
-  --cpu-card: #{$cpu-card};
-  --cpu-glass-bg: #{$cpu-glass-bg};
+  --cpu-warn: var(--cpu-hue-orange-ink);
+  --cpu-danger: #b02b3c;
+  --cpu-badge-danger: #bc3042;
+  --cpu-success: var(--cpu-hue-green-ink);
   --cpu-glass-blur: #{$cpu-glass-blur};
-  --cpu-shadow-sm: #{$cpu-shadow-sm};
+  --cpu-shadow-sm: none;
   --cpu-shadow-md: #{$cpu-shadow-md};
   --cpu-shadow-lg: #{$cpu-shadow-lg};
   --cpu-shadow-hover: #{$cpu-shadow-hover};
-  --cpu-surface: #ffffff;
-  --cpu-surface-soft: #f5f6f8;
-  --cpu-surface-subtle: #eceef1;
-  --cpu-border: #d5d9df;
-  --cpu-border-soft: #e4e6ea;
-  --cpu-text: #16191d;
-  --cpu-text-secondary: #4e5661;
-  --cpu-text-muted: #666e7a;
   // 设计规范：6 个字号、4 个圆角，新页面只用这些
   --cpu-fs-xs: 12px;
   --cpu-fs-s: 13px;
@@ -40,11 +32,10 @@
   --cpu-radius-m: 10px;
   --cpu-radius-l: 14px;
   --cpu-radius-pill: 999px;
-  --cpu-track: #e4e6ea;
   --cpu-on-primary: #ffffff;
   --cpu-accent: #9a4b00;
   --cpu-accent-soft: #fdf0d8;
-  --cpu-rank-top: #b87400;
+  --cpu-rank-top: #895600;
   --cpu-scrim: rgba(0, 0, 0, 0.5);
   --cpu-danger-soft: #fdecea;
   // 只给悬浮在内容上方的元素（底部输入条、弹出面板）用
@@ -154,47 +145,16 @@ body[data-cpu-top-safe-area="1"] {
 }
 
 // Element Plus 默认的浅灰、浅绿、浅橙文字在白底上看不清，浅色主题换成站点自己的深色。
-html:not([data-theme="dark"]) {
-  --el-text-color-secondary: var(--cpu-text-muted);
-
-  .el-tag--success:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-hue-green-ink); }
-  .el-tag--warning:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-hue-amber-ink); }
-  .el-alert--success.is-light,
-  .el-alert--success.is-light .el-alert__description { color: var(--cpu-hue-green-ink); }
-  .el-alert--warning.is-light,
-  .el-alert--warning.is-light .el-alert__description { color: var(--cpu-hue-amber-ink); }
-  .el-alert--info.is-light,
-  .el-alert--info.is-light .el-alert__description { color: var(--cpu-text-secondary); }
-  .el-alert--error.is-light,
-  .el-alert--error.is-light .el-alert__description { color: color-mix(in srgb, var(--cpu-danger) 70%, var(--cpu-text)); }
-}
-
 html[data-theme="dark"] {
   --cpu-primary: #36d0b7;
   --cpu-primary-light: #5ee4cc;
   --cpu-primary-dark: #0f766e;
   --cpu-primary-soft: color-mix(in srgb, var(--cpu-primary) 12%, transparent);
   --cpu-gold: #fbbf24;
-  --cpu-warn: #fb923c;
-  --cpu-danger: #f87171;
-  --cpu-success: #34d399;
-  // 深色主题是中性的深灰，和三端原生外壳的深色一致；品牌青绿只出现在可点元素上
-  --cpu-bg: #0e1012;
-  --cpu-card: #1a1d21;
-  --cpu-surface: #1e2226;
-  --cpu-surface-soft: #23272c;
-  --cpu-surface-subtle: #2a2f35;
-  --cpu-glass-bg: rgba(26, 29, 33, 0.84);
-  --cpu-border: #3a4048;
-  --cpu-border-soft: #2b3036;
-  --cpu-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --cpu-danger: #ff979d;
   --cpu-shadow-md: 0 14px 34px rgba(0, 0, 0, 0.28);
   --cpu-shadow-lg: 0 24px 68px rgba(0, 0, 0, 0.34);
   --cpu-shadow-hover: 0 28px 76px rgba(0, 0, 0, 0.40);
-  --cpu-text: #eceef1;
-  --cpu-text-secondary: #b0b7c1;
-  --cpu-text-muted: #8e96a2;
-  --cpu-track: #23272c;
   --cpu-on-primary: #04302a;
   --cpu-accent: #f3b45a;
   --cpu-accent-soft: #3a2a10;
@@ -214,21 +174,6 @@ html[data-theme="dark"] {
   --cpu-hue-violet-ink: #c2adff;
   --cpu-hue-orange-bg: #40200f;
   --cpu-hue-orange-ink: #ffab7a;
-  --el-bg-color: var(--cpu-surface);
-  --el-bg-color-page: var(--cpu-bg);
-  --el-bg-color-overlay: #23272c;
-  --el-border-color: var(--cpu-border);
-  --el-border-color-light: var(--cpu-border-soft);
-  --el-border-color-lighter: #24282d;
-  --el-fill-color: #23272c;
-  --el-fill-color-light: #2a2f35;
-  --el-fill-color-lighter: #31373e;
-  --el-fill-color-extra-light: #1e2226;
-  --el-fill-color-blank: var(--cpu-surface);
-  --el-text-color-primary: var(--cpu-text);
-  --el-text-color-regular: #d3d8de;
-  --el-text-color-secondary: var(--cpu-text-secondary);
-  --el-text-color-placeholder: #7d8590;
   --el-mask-color: rgba(0, 0, 0, 0.55);
   --el-box-shadow-light: var(--cpu-shadow-md);
   --el-color-primary: var(--cpu-primary);
@@ -250,7 +195,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
-  touch-action: pan-x pan-y;
+  touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 0.18s ease, color 0.18s ease;
@@ -275,7 +220,7 @@ html {
   // transitions. Painting only body leaves the startup light canvas exposed.
   background: var(--cpu-bg);
   overscroll-behavior: none;
-  touch-action: pan-x pan-y;
+  touch-action: manipulation;
 }
 
 * {
@@ -306,8 +251,10 @@ canvas {
   margin: 0 auto;
 }
 
-// 全站的卡片都是同一种白色分组：无描边、无阴影、悬停不上浮。
+// 内描边不占额外宽度，避免改变课表和列表的原有尺寸。
 .cpu-card {
+  min-width: 0;
+  box-shadow: inset 0 0 0 1px var(--cpu-border-soft);
   background: var(--cpu-card);
   border-radius: var(--cpu-radius-l);
   padding: 24px;
@@ -633,18 +580,6 @@ html[data-theme="dark"] {
     background-color: color-mix(in srgb, var(--cpu-primary) 12%, transparent);
   }
 
-  .el-input__wrapper,
-  .el-select__wrapper,
-  .el-textarea__inner {
-    background-color: var(--cpu-surface);
-    box-shadow: 0 0 0 1px var(--cpu-border-soft) inset;
-  }
-
-  .el-input__inner,
-  .el-textarea__inner {
-    color: var(--cpu-text);
-  }
-
   .el-popper,
   .el-dropdown__popper,
   .el-select__popper {
@@ -838,13 +773,6 @@ html[data-theme="dark"] {
   .el-descriptions__label,
   .el-descriptions__content {
     color: var(--cpu-text-secondary);
-  }
-
-  .el-tag--info,
-  .el-tag.el-tag--info {
-    --el-tag-bg-color: var(--cpu-surface-subtle);
-    --el-tag-border-color: var(--cpu-border-soft);
-    --el-tag-text-color: var(--cpu-text-secondary);
   }
 
   // Touch browsers keep :hover on the last tapped row; the !important fill would stick after a tap.

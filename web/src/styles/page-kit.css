@@ -33,7 +33,7 @@ html[data-theme="dark"] .pk-page {
 
 .pk-back {
   display: inline-flex;
-  min-height: 30px;
+  min-height: 36px;
   align-items: center;
   align-self: flex-start;
   gap: 3px;
@@ -68,6 +68,7 @@ html[data-theme="dark"] .pk-page {
   font-size: 24px;
   font-weight: 700;
   line-height: 1.3;
+  overflow-wrap: anywhere;
   letter-spacing: -0.01em;
 }
 
@@ -80,7 +81,8 @@ html[data-theme="dark"] .pk-page {
 
 .pk-title-actions {
   display: flex;
-  flex: 0 0 auto;
+  min-width: 0;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
@@ -109,7 +111,7 @@ html[data-theme="dark"] .pk-page {
   min-width: 0;
   padding: 18px;
   border: 1px solid var(--cpu-border-soft);
-  border-radius: 16px;
+  border-radius: var(--cpu-radius-l);
   background: var(--cpu-card);
   box-shadow: var(--cpu-shadow-sm);
 }
@@ -158,7 +160,7 @@ html[data-theme="dark"] .pk-page {
   border-radius: 999px;
   background: color-mix(in srgb, var(--badge) 12%, var(--cpu-card));
   color: color-mix(in srgb, var(--badge) 78%, var(--cpu-text));
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 550;
   line-height: 1.7;
@@ -168,7 +170,7 @@ html[data-theme="dark"] .pk-page {
 
 .pk-badge.is-open { --badge: var(--cpu-success); }
 .pk-badge.is-login { --badge: var(--cpu-hue-amber-ink); }
-.pk-badge.is-info { --badge: #0284c7; }
+.pk-badge.is-info { --badge: var(--cpu-hue-blue-ink); }
 .pk-badge.is-primary { --badge: var(--cpu-primary); }
 .pk-badge.is-danger { --badge: var(--cpu-danger); }
 
@@ -310,3 +312,15 @@ a.pk-row:active { background: var(--cpu-surface-soft); }
 :where(html[data-cpu-layout="compact"]) .pk-card { padding: 14px; }
 :where(html[data-cpu-layout="compact"]) .pk-card--flush { padding: 0; }
 :where(html[data-cpu-layout="compact"]) .pk-row { padding: 10px 12px; }
+
+@media (max-width: 540px) {
+  .pk-title { gap: 10px; flex-wrap: wrap; }
+  .pk-title-copy { flex-basis: min(172px, 60%); }
+  .pk-title-actions { flex: 1 0 100%; justify-content: flex-start; }
+  .pk-title-actions .el-button + .el-button { margin-left: 0; }
+  .pk-title-actions .el-button, .pk-pill, .pk-back { min-height: 42px; }
+  .pk-title h1 { font-size: 20px; }
+  .pk-title .pk-tile { width: 40px; height: 40px; }
+  .pk-notice { overflow-wrap: anywhere; }
+  .pk-row-copy { overflow-wrap: anywhere; }
+}

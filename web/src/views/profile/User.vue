@@ -73,7 +73,7 @@
         @keydown.enter.prevent="openTopic(t.id)"
         @keydown.space.prevent="openTopic(t.id)"
       >
-        <span class="tag" :style="{ background: t.board?.color || '#168776' }">{{ t.board?.name }}</span>
+        <span class="tag" :style="{ '--board': t.board?.color || 'var(--cpu-primary)' }">{{ t.board?.name }}</span>
         <span v-if="t.isAnonymous" class="anon-tag">匿名</span>
         <span class="title">{{ t.title }}</span>
         <span class="meta">{{ fmtRelative(t.createdAt) }}</span>
@@ -247,7 +247,7 @@ function normalizeUserLoadError(loadError: unknown) {
 .name { min-width: 0; margin: 0; font-size: var(--cpu-fs-xl); display: flex; align-items: center; gap: 8px; }
 .name :deep(.display-nickname) { min-width: 0; overflow-wrap: anywhere; }
 .vip-tag { letter-spacing: .08em; font-weight: 700; }
-.verification-copy { display: flex; align-items: center; gap: 7px; margin: 5px 0 8px; color: #0969da; font-size: var(--cpu-fs-xs); }
+.verification-copy { display: flex; align-items: center; gap: 7px; margin: 5px 0 8px; color: var(--cpu-hue-blue-ink); font-size: var(--cpu-fs-xs); }
 .verification-copy b { padding: 2px 6px; border-radius: var(--cpu-radius-pill); background: color-mix(in srgb, #1d9bf0 10%, var(--cpu-card)); font-size: var(--cpu-fs-xs); }
 .user-remark { display: flex; align-items: center; gap: 7px; margin: 6px 0; color: var(--cpu-text-secondary); font-size: var(--cpu-fs-xs); }
 .user-remark span { padding: 2px 6px; border-radius: var(--cpu-radius-pill); background: var(--cpu-primary-soft); color: var(--cpu-primary); font-size: var(--cpu-fs-xs); }
@@ -277,7 +277,7 @@ function normalizeUserLoadError(loadError: unknown) {
   outline: 2px solid var(--cpu-primary);
   outline-offset: 2px;
 }
-.tag { color: #fff; font-size: var(--cpu-fs-xs); padding: 2px 6px; border-radius: var(--cpu-radius-s); flex-shrink: 0; }
+.tag { background: color-mix(in srgb, var(--board) 12%, var(--cpu-card)); color: color-mix(in srgb, var(--board) 28%, var(--cpu-text)); font-size: var(--cpu-fs-xs); padding: 2px 6px; border-radius: var(--cpu-radius-s); flex-shrink: 0; }
 .anon-tag { color: var(--cpu-text-secondary); font-size: var(--cpu-fs-xs); font-weight: 500; }
 .title { font-size: var(--cpu-fs-m); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .topic-line .meta { font-size: var(--cpu-fs-xs); color: var(--cpu-text-muted); flex-shrink: 0; }

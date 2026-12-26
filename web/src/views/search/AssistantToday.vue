@@ -153,4 +153,8 @@ function choose(row: Row) {
   .td-rows button:hover { background: var(--sj-hover); }
   .td-offer button:not(:disabled):hover { background: var(--sj-fill-2); }
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .td-offer button { min-height: 40px; }
+}
 </style>

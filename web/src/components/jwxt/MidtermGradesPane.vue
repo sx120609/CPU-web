@@ -191,9 +191,9 @@ const emptyText = computed(() => (
 function scoreColor(value: unknown) {
   const n = scoreNum(value);
   if (n === null) return "var(--cpu-text)";
-  if (n >= 85) return "#16a34a";
+  if (n >= 85) return "var(--cpu-success)";
   if (n >= 60) return "var(--cpu-text)";
-  return "#dc2626";
+  return "var(--cpu-danger)";
 }
 
 function attrTagType(attr?: string): "success" | "warning" | "info" | "primary" | "danger" {

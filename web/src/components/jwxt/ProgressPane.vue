@@ -339,9 +339,9 @@ function progressStatus(earned: number, required: number): "success" | "warning"
 function scoreColor(s: string) {
   const n = parseFloat(s);
   if (!Number.isFinite(n)) return "var(--cpu-text-muted)";
-  if (n >= 85) return "#16a34a";
+  if (n >= 85) return "var(--cpu-success)";
   if (n >= 60) return "var(--cpu-text)";
-  return "#dc2626";
+  return "var(--cpu-danger)";
 }
 </script>
 

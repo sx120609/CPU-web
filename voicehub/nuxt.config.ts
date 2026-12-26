@@ -82,7 +82,7 @@ export default defineNuxtConfig({
         {
           name: 'viewport',
           content:
-            'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
+            'width=device-width, initial-scale=1, viewport-fit=cover'
         },
         {
           name: 'description',
@@ -90,7 +90,7 @@ export default defineNuxtConfig({
             process.env.NUXT_PUBLIC_SITE_DESCRIPTION || '中国药科大学广播站点歌与播出平台'
         },
         // 移动端优化
-        { name: 'theme-color', content: '#f6f8f2' },
+        { name: 'theme-color', content: '#faf9f5' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
         { name: 'apple-mobile-web-app-title', content: '药苑之声' },
@@ -102,7 +102,10 @@ export default defineNuxtConfig({
       ],
       // Served by the main site: lets the app's native timetable recover when
       // its shared web view was left on this page (no-op in browsers).
-      script: [{ src: '/native-shell-return.js', async: true }]
+      script: [
+        { src: `${appBaseURL}appearance.js?v=20261226`, tagPosition: 'head' },
+        { src: '/native-shell-return.js', async: true }
+      ]
     }
   },
 

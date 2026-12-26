@@ -1,31 +1,9 @@
-/* 与拾间 AI 共用 sj-theme、侧栏宽度、顶栏和安全区。只在工作台内部替换组件库的中性色。 */
+/* 拾间 AI 和工作台共用全站控件、侧栏宽度和安全区。 */
 .ws {
   --ws-pad: 24px;
   --ws-left: var(--cpu-safe-area-inset-left, env(safe-area-inset-left, 0px));
   --ws-right: var(--cpu-safe-area-inset-right, env(safe-area-inset-right, 0px));
   --ws-bottom: var(--sj-chrome-bottom, 0px);
-  --cpu-shadow-sm: none;
-  --cpu-warn: var(--cpu-hue-orange-ink);
-  --cpu-success: var(--cpu-hue-green-ink);
-  --cpu-danger: color-mix(in srgb, var(--cpu-button-danger) 85%, var(--cpu-text));
-  --el-bg-color: var(--cpu-card);
-  --el-border-radius-base: var(--cpu-radius-s);
-  --el-form-label-font-size: 13px;
-  --el-disabled-text-color: var(--cpu-text-muted);
-  --el-fill-color-extra-light: var(--sj-hover);
-  --el-bg-color-page: var(--cpu-bg);
-  --el-bg-color-overlay: var(--cpu-card);
-  --el-border-color: var(--cpu-border);
-  --el-border-color-light: var(--cpu-border-soft);
-  --el-border-color-lighter: var(--cpu-border-soft);
-  --el-fill-color: var(--sj-fill);
-  --el-fill-color-light: var(--cpu-surface-soft);
-  --el-fill-color-lighter: var(--cpu-surface-subtle);
-  --el-fill-color-blank: var(--cpu-card);
-  --el-text-color-primary: var(--cpu-text);
-  --el-text-color-regular: var(--cpu-text-secondary);
-  --el-text-color-secondary: var(--cpu-text-muted);
-  --el-text-color-placeholder: var(--cpu-text-muted);
   display: flex;
   box-sizing: border-box;
   padding-inline: var(--ws-left) var(--ws-right);
@@ -40,33 +18,6 @@
   line-height: 1.6;
 }
 .keyboard-open .ws { --ws-bottom: 0px; }
-
-/* 组件库默认在选中色上用白字，深色外观的亮主色需要配套的反色文字。 */
-.ws .el-button.is-plain:where(:not(.el-button--warning, .el-button--danger, .el-button--info, .el-button--success)) {
-  --cpu-button-tone: var(--cpu-hue-brand-ink);
-}
-.ws .el-button--danger { --cpu-button-tone: var(--cpu-danger); }
-.ws .el-radio-button { --el-radio-button-checked-text-color: var(--cpu-on-primary); }
-.ws .el-checkbox-button { --el-checkbox-button-checked-text-color: var(--cpu-on-primary); }
-.ws .el-segmented { --el-segmented-item-selected-color: var(--cpu-on-primary); }
-.ws .el-switch { --el-switch-off-color: var(--sj-fill-2); }
-.ws .el-switch__core .el-switch__inner-wrapper { color: var(--cpu-text); }
-.ws .el-switch.is-checked .el-switch__inner-wrapper { color: var(--cpu-on-primary); }
-.ws .el-switch.is-checked .el-switch__action { background-color: var(--cpu-on-primary); }
-.ws :is(.el-input, .el-textarea) .el-input__count { color: var(--cpu-text-muted); }
-.ws .el-tag.el-tag--primary.el-tag--dark { --el-tag-text-color: var(--cpu-on-primary); }
-.ws .el-tag.el-tag--info:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-text-secondary); }
-.ws .el-tag.el-tag--danger:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-danger); }
-.ws .el-tag.el-tag--success:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-hue-green-ink); }
-.ws .el-tag.el-tag--warning:not(.el-tag--dark) { --el-tag-text-color: var(--cpu-hue-amber-ink); }
-.ws .el-alert--info.is-light, .ws .el-alert--info.is-light .el-alert__description { color: var(--cpu-text-secondary); }
-.ws :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner) {
-  --el-input-text-color: var(--cpu-text);
-  --el-input-placeholder-color: var(--cpu-text-muted);
-}
-.ws :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner):focus-within {
-  box-shadow: 0 0 0 1px var(--cpu-primary) inset;
-}
 
 .ws :where(.ws-icon, .ws-item, .ws-new, .ws-switch button) {
   margin: 0;

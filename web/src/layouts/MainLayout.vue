@@ -10,6 +10,8 @@
       'layout-root--assistant': assistantPage || chatPage,
       'layout-root--chat-chrome': mobileChatChrome && (!useNativeShell || shellHidesChatBars),
       'layout-root--sj': assistantPage || workspacePage,
+      'layout-root--rail': siteRail,
+      'layout-root--rail-mini': siteRail && railMini,
       'layout-root--desktop-app': assistantApp,
       'layout-root--native-shell': useFlutterShell,
       'layout-root--ios-next': useIosNextShell,
@@ -23,7 +25,7 @@
     <!-- Native shells supply their own navigation; detail pages own theirs. -->
     <header v-if="(!hideChrome || bareHeader) && !useNativeShell && !mobileTopicChrome && !mobileChatChrome && !immersivePage && !assistantApp" class="topbar">
       <div class="topbar-inner">
-        <router-link to="/home" class="brand">
+        <router-link to="/home" class="brand" :aria-label="site.brandName">
           <img
             class="brand-logo"
             :src="'/favicon.svg?v=20260830'"
@@ -172,6 +174,19 @@
       </div>
     </header>
 
+    <SiteRail
+      v-if="siteRail"
+      :mini="railMini"
+      :assistant="assistantEntryVisible && showFloatingActions"
+      :assistant-open="assistantWidgetOpen"
+      :tools="showToolsFab"
+      :tools-open="toolsWidgetOpen"
+      @toggle-assistant="toggleAssistantWidget"
+      @toggle-tools="toggleToolsWidget"
+      :shortcuts="drawerItems.map(item => item.id)"
+      @toggle="railMini = !railMini"
+    />
+
     <!-- 主内容 -->
     <main
       class="main"
@@ -226,7 +241,7 @@
     />
 
     <button data-cpu-button="surface"
-      v-if="showForumPostFab"
+      v-if="showForumPostFab && !siteRail"
       type="button"
       class="forum-post-fab"
       aria-label="投稿"
@@ -237,7 +252,7 @@
     </button>
 
     <button data-cpu-button="surface"
-      v-if="showToolsFab"
+      v-if="showToolsFab && !siteRail"
       type="button"
       class="tools-fab"
       aria-label="打开 PC 小工具"
@@ -252,7 +267,7 @@
     </button>
 
     <button data-cpu-button="surface"
-      v-if="showFloatingActions && assistantEntryVisible"
+      v-if="showFloatingActions && assistantEntryVisible && !siteRail"
       type="button"
       class="assistant-fab"
       aria-label="打开拾间AI"
@@ -270,7 +285,7 @@
       v-if="!hideChrome && !fullHeightContent && !mobileTopicChrome && (!useFlutterShell || showAppFiling)"
       :app-filing="showAppFiling"
       :compact="useFlutterShell"
-      :fab-gutter="showToolsFab || showForumPostFab || (showFloatingActions && assistantEntryVisible)"
+      :fab-gutter="!siteRail && (showToolsFab || showForumPostFab || (showFloatingActions && assistantEntryVisible))"
     />
 
     <MobileTabbar
@@ -385,6 +400,7 @@ import IosAppRecommendation from "@/components/install/IosAppRecommendation.vue"
 import { ref, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import MobileTabbar from "../components/common/MobileTabbar.vue";
+import SiteRail from "./SiteRail.vue";
 import SiteFooter from "../components/common/SiteFooter.vue";
 import { ElMessage } from "element-plus";
 import {
@@ -538,6 +554,11 @@ const chatPage = computed(() => workspacePage.value || Boolean(route.meta?.chatP
 const useFlutterShell = computed(() => isFlutterNativeShell());
 const useIosNextShell = computed(() => isIosNextNativeShell());
 const useNativeShell = computed(() => useFlutterShell.value || useIosNextShell.value);
+// 通栏工作台已有自己的侧栏，原生壳、课表和沉浸页保留独立导航。
+const railMini = ref(false);
+const wideRailViewport = ref(false);
+const siteRail = computed(() => wideRailViewport.value && !ff.value.compact && !useNativeShell.value && !hideChrome.value
+  && !immersivePage.value && !fullHeightContent.value && !fullWidthContent.value && !chatPage.value);
 const showAppFiling = isRegisteredMobileApp(navigator.userAgent);
 const useIosRouteTransition = isLikelyIosDevice();
 // 两个悬浮球共用同一套显示条件
@@ -1102,6 +1123,7 @@ function syncViewportMetrics() {
   mobileViewportOffsetTop.value = shellResizesForKeyboard() ? 0 : Math.max(0, Math.round(window.visualViewport?.offsetTop ?? 0));
   mobileViewportHeight.value = Math.round(sample.visualHeight);
   virtualKeyboardInset.value = sample.keyboardInset ?? 0;
+  wideRailViewport.value = window.matchMedia?.("(min-width: 1240px)").matches ?? window.innerWidth >= 1240;
   headerCollapsedViewport.value = window.matchMedia?.(HEADER_COLLAPSED_QUERY).matches ?? window.innerWidth <= 960;
   applyKeyboardViewport(reduceKeyboardBaseline(keyboardViewport, sample, {
     editableFocused: editableFocused.value,
@@ -1276,6 +1298,27 @@ function releaseRoutePage(element: Element) {
   overscroll-behavior-y: none;
 }
 
+// 页头仍横跨视口，侧栏只为内容和页脚留出空间。
+.layout-root--rail {
+  --site-rail-width: clamp(216px, 18vw, 256px);
+  padding-inline-start: var(--site-rail-width);
+}
+.layout-root--rail-mini { --site-rail-width: 68px; }
+.layout-root--rail > .topbar {
+  margin-inline-start: calc(-1 * var(--site-rail-width));
+  background: linear-gradient(to right, var(--sj-inset) var(--site-rail-width), var(--cpu-bg) var(--site-rail-width));
+}
+.layout-root--rail .topbar-inner { max-width: none; }
+.layout-root--rail .brand { width: calc(var(--site-rail-width) - 20px); }
+.layout-root--rail-mini .brand-text { display: none; }
+.layout-root--rail > :is(.tools-widget, .assistant-widget) {
+  left: calc(var(--site-rail-width) + 12px);
+  right: auto;
+  bottom: 12px;
+  max-height: calc(100dvh - 88px);
+  transform-origin: bottom left;
+}
+
 .layout-root--full-height {
   position: fixed;
   top: var(--layout-viewport-offset-top, 0);
@@ -1288,7 +1331,7 @@ function releaseRoutePage(element: Element) {
 }
 
 .topbar {
-  background: var(--cpu-card);
+  background: var(--cpu-bg);
   box-shadow: inset 0 -1px 0 var(--cpu-border-soft);
   position: sticky;
   top: 0;
@@ -1374,10 +1417,10 @@ function releaseRoutePage(element: Element) {
 }
 
 @media (hover: hover) {
-  .top-nav a:hover { color: var(--cpu-text); }
+  .top-nav a:hover { background: var(--sj-hover); color: var(--cpu-text); }
 }
 .top-nav a:active { color: var(--cpu-text); }
-.top-nav a.router-link-active { color: var(--cpu-text); background: var(--cpu-bg); }
+.top-nav a.router-link-active { color: var(--cpu-hue-brand-ink); background: var(--cpu-primary-soft); font-weight: 600; }
 .top-nav a:focus-visible { outline: 2px solid var(--cpu-primary); outline-offset: 1px; }
 .top-nav:not(:has(*)) { display: none; }
 
@@ -1523,6 +1566,12 @@ function releaseRoutePage(element: Element) {
   line-height: 1;
 }
 
+.mobile-actions .touch-icon-btn :deep(.el-badge__content.is-fixed) {
+  top: 1px;
+  right: 3px;
+  max-width: 34px;
+  transform: translate(55%, -42%);
+}
 .touch-icon-btn :deep(.el-badge) {
   width: 22px;
   height: 22px;
@@ -1833,6 +1882,7 @@ html[data-theme="dark"] .assistant-widget {
 
 .main {
   flex: 1;
+  min-width: 0;
   padding: 24px 20px 40px;
   width: 100%;
   max-width: 1280px;
@@ -1870,25 +1920,19 @@ html[data-theme="dark"] .assistant-widget {
   min-height: 0;
 }
 
-/* 拾间AI 与工作台整页铺满，顶栏、底栏和页面用同一套暖色（与 views/search/sjTheme.css 一致）；
+/* 拾间 AI 与工作台整页铺满，顶栏、底栏和页面用同一套暖色；
    底部给标签栏留的位置仍由各端规则决定。 */
 .layout-root--sj {
   --sj-rail-width: 256px;
-  --sj-page: #faf9f5;
-  --sj-rail: #f3f1eb;
-  --sj-line: rgba(31, 30, 29, 0.1);
-  --sj-hover-fill: rgba(61, 57, 41, 0.07);
-}
-html[data-theme="dark"] .layout-root--sj {
-  --sj-page: #262624;
-  --sj-rail: #1f1e1d;
-  --sj-line: rgba(250, 249, 245, 0.1);
-  --sj-hover-fill: rgba(250, 249, 245, 0.08);
+  --sj-page: var(--cpu-bg);
+  --sj-rail: var(--sj-inset);
+  --sj-line: var(--cpu-border-soft);
+  --sj-hover-fill: var(--sj-fill);
 }
 .layout-root--sj > .topbar,
 .layout-root--sj :deep(.mobile-tabbar) {
   --cpu-card: var(--sj-page);
-  --cpu-bg: var(--sj-hover-fill);
+  --cpu-bg: var(--sj-page);
   --cpu-surface-subtle: var(--sj-hover-fill);
   --cpu-border-soft: var(--sj-line);
 }
@@ -2086,7 +2130,7 @@ html[data-theme="dark"] .layout-root--sj {
 :deep(.mobile-drawer) {
   border-radius: 18px 18px 0 0;
   height: auto !important;
-  max-height: min(92dvh, 640px);
+  max-height: min(92dvh, 760px);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -2103,6 +2147,7 @@ html[data-theme="dark"] .layout-root--sj {
 
 /* 快捷入口用和服务页一致的图标宫格。 */
 .drawer-grid {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
@@ -2165,6 +2210,7 @@ html[data-theme="dark"] .layout-root--sj {
 }
 
 .drawer-account {
+  flex-shrink: 0;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--cpu-border-soft);
@@ -2196,6 +2242,7 @@ html[data-theme="dark"] .layout-root--sj {
 }
 
 .drawer-appearance {
+  flex-shrink: 0;
   display: grid;
   gap: 6px;
   margin-top: 10px;
@@ -2228,7 +2275,8 @@ html[data-theme="dark"] .layout-root--sj {
 .appearance-segmented button {
   display: inline-flex;
   min-width: 0;
-  min-height: 36px;
+  min-height: 44px;
+  padding-inline: 2px;
   align-items: center;
   justify-content: center;
   gap: 5px;
@@ -2264,7 +2312,7 @@ html[data-theme="dark"] .layout-root--sj {
 .dlg-tip { font-size: 15px; color: var(--cpu-text); margin: 0 0 6px; }
 .dlg-tip b { color: var(--cpu-primary); }
 .dlg-hint { font-size: 13px; color: var(--cpu-text-secondary); margin: 0 0 14px; }
-.dlg-hint b { color: #b45309; }
+.dlg-hint b { color: var(--cpu-hue-amber-ink); }
 .dlg-review-problem { margin: 0 0 12px; color: var(--el-color-danger); font-size: 13px; line-height: 1.55; }
 
 @media (max-width: 1120px) {
@@ -2442,10 +2490,6 @@ html[data-theme="dark"] .layout-root--sj {
 @media (max-width: 360px) {
   .topbar-inner {
     padding-inline: 10px;
-  }
-
-  .mobile-actions {
-    --mobile-header-control-size: 40px;
   }
 
   .drawer-link .el-icon {

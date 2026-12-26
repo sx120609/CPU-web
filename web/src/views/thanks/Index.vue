@@ -457,14 +457,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* 这一页按 Apple 产品页的路子排：黑、浅灰、白三种底色分段交替，不跟随站点深浅色。
-   类名一律带 thx- 前缀，避开 index.scss 深色主题里对 .block / .panel / .title 等通用类名的强制样式。 */
+/* 沿用致谢页的全宽章节，用主题表面色区分相邻章节。 */
 .thx-page {
   position: relative;
   min-height: 100dvh;
   overflow-x: clip;
-  color: #f5f5f7;
-  background: #000;
+  color: var(--cpu-text);
+  background: var(--cpu-bg);
   font-family: var(--cpu-font-sans);
   font-size: var(--cpu-fs-l);
   line-height: 1.5;
@@ -481,34 +480,21 @@ html[data-cpu-harmony-native] .thx-page {
   --thx-bottom-clearance: var(--cpu-harmony-bottom-clearance, 0px);
 }
 
-.thx-tone-dark {
-  --thx-bg: #000;
-  --thx-ink: #f5f5f7;
-  --thx-dim: #86868b;
-  --thx-card: #161617;
-  --thx-card-hover: #1d1d1f;
-  --thx-line: #2c2c2e;
-  --thx-link: #2997ff;
+.thx-page {
+  --thx-bg: var(--cpu-bg);
+  --thx-ink: var(--cpu-text);
+  --thx-dim: var(--cpu-text-muted);
+  --thx-card: var(--cpu-card);
+  --thx-card-hover: var(--cpu-surface-soft);
+  --thx-line: var(--cpu-border-soft);
+  --thx-link: var(--cpu-primary);
 }
 
-.thx-tone-light {
-  --thx-bg: #f5f5f7;
-  --thx-ink: #1d1d1f;
-  --thx-dim: #6e6e73;
-  --thx-card: #fff;
-  --thx-card-hover: #fff;
-  --thx-line: #d2d2d7;
-  --thx-link: #0066cc;
-}
-
+.thx-tone-light { --thx-bg: var(--sj-inset); }
 .thx-tone-white {
-  --thx-bg: #fff;
-  --thx-ink: #1d1d1f;
-  --thx-dim: #6e6e73;
-  --thx-card: #f5f5f7;
-  --thx-card-hover: #ececf0;
-  --thx-line: #d2d2d7;
-  --thx-link: #0066cc;
+  --thx-bg: var(--cpu-card);
+  --thx-card: var(--cpu-bg);
+  --thx-card-hover: var(--cpu-surface-subtle);
 }
 
 .thx-tone-dark,
@@ -549,9 +535,9 @@ html[data-cpu-harmony-native] .thx-page {
   top: 0;
   z-index: 6;
   padding-top: env(safe-area-inset-top, 0px);
-  color: #f5f5f7;
-  background: rgba(22, 22, 23, 0.8);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--cpu-text);
+  background: var(--cpu-glass-bg);
+  border-bottom: 1px solid var(--cpu-border-soft);
   backdrop-filter: saturate(180%) blur(20px);
 }
 
@@ -580,7 +566,7 @@ html[data-cpu-harmony-native] .thx-page {
 }
 
 .thx-nav-back:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--sj-fill);
 }
 
 .thx-nav-title {
@@ -597,14 +583,14 @@ html[data-cpu-harmony-native] .thx-page {
 }
 
 .thx-nav-links a {
-  color: rgba(245, 245, 247, 0.72);
+  color: var(--cpu-text-secondary);
   text-decoration: none;
   transition: color 0.2s;
 }
 
 .thx-nav-links a:hover,
 .thx-nav-links a.is-on {
-  color: #fff;
+  color: var(--cpu-text);
 }
 
 /* ---- 按钮和链接 ---- */
@@ -614,10 +600,10 @@ html[data-cpu-harmony-native] .thx-page {
   justify-content: center;
   height: 44px;
   padding: 0 22px;
-  border: 1px solid #0071e3;
+  border: 1px solid var(--cpu-primary);
   border-radius: 980px;
-  color: #fff;
-  background: #0071e3;
+  color: var(--cpu-on-primary);
+  background: var(--cpu-primary);
   font: inherit;
   font-size: var(--cpu-fs-l);
   text-decoration: none;
@@ -628,8 +614,8 @@ html[data-cpu-harmony-native] .thx-page {
 
 @media (hover: hover) {
   .thx-pill:hover {
-    border-color: #0077ed;
-    background: #0077ed;
+    border-color: var(--cpu-primary);
+    background: var(--cpu-primary);
   }
 }
 
@@ -653,7 +639,7 @@ html[data-cpu-harmony-native] .thx-page {
 @media (hover: hover) {
   .thx-pill--ghost:hover {
     border-color: var(--thx-link);
-    color: #fff;
+    color: var(--cpu-on-primary);
     background: var(--thx-link);
   }
 }
@@ -813,7 +799,7 @@ html[data-cpu-harmony-native] .thx-page {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #30d158;
+  background: var(--cpu-success);
   animation: thx-pulse 2s ease-in-out infinite;
 }
 
@@ -898,13 +884,14 @@ html[data-cpu-harmony-native] .thx-page {
 }
 
 .thx-tile {
-  --thx-tint: #0071e3;
+  --thx-tint: var(--cpu-hue-blue-ink);
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 280px;
   padding: 32px;
-  border-radius: 28px;
+  border: 1px solid var(--thx-line);
+  border-radius: var(--cpu-radius-l);
   background: var(--thx-card);
   transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -915,11 +902,11 @@ html[data-cpu-harmony-native] .thx-page {
   }
 }
 
-.thx-tile[data-tint="orange"] { --thx-tint: #f56300; }
-.thx-tile[data-tint="green"] { --thx-tint: #1aa33c; }
-.thx-tile[data-tint="purple"] { --thx-tint: #8944ab; }
-.thx-tile[data-tint="pink"] { --thx-tint: #e30b5d; }
-.thx-tile[data-tint="teal"] { --thx-tint: #0a84a8; }
+.thx-tile[data-tint="orange"] { --thx-tint: var(--cpu-hue-orange-ink); }
+.thx-tile[data-tint="green"] { --thx-tint: var(--cpu-hue-green-ink); }
+.thx-tile[data-tint="purple"] { --thx-tint: var(--cpu-hue-violet-ink); }
+.thx-tile[data-tint="pink"] { --thx-tint: var(--cpu-danger); }
+.thx-tile[data-tint="teal"] { --thx-tint: var(--cpu-hue-brand-ink); }
 
 .thx-tile-icon {
   margin-bottom: auto;
@@ -975,7 +962,8 @@ html[data-cpu-harmony-native] .thx-page {
   max-width: 720px;
   margin-top: 40px;
   padding: 8px 28px;
-  border-radius: 28px;
+  border: 1px solid var(--thx-line);
+  border-radius: var(--cpu-radius-l);
   background: var(--thx-card);
 }
 
@@ -1038,7 +1026,7 @@ html[data-cpu-harmony-native] .thx-page {
 }
 
 .thx-board-amount.is-flash {
-  color: #30d158;
+  color: var(--cpu-hue-green-ink);
   transition-duration: 0.2s;
 }
 
@@ -1086,7 +1074,8 @@ html[data-cpu-harmony-native] .thx-page {
   justify-content: flex-end;
   min-height: 200px;
   padding: 32px;
-  border-radius: 28px;
+  border: 1px solid var(--thx-line);
+  border-radius: var(--cpu-radius-l);
   background: var(--thx-card);
 }
 
@@ -1189,14 +1178,7 @@ a.thx-chip:hover {
   overflow-wrap: anywhere;
 }
 
-/* 用 text-fill-color 而不是 color: transparent：标题颜色被上面的规则强制了 */
-.thx-you em {
-  background: linear-gradient(90deg, #2997ff, #bf5af2 55%, #ff375f);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  font-style: normal;
-}
+.thx-you em { color: var(--cpu-hue-brand-ink); font-style: normal; }
 
 .thx-finale-body {
   max-width: 560px;

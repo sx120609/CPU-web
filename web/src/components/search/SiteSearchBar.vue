@@ -40,11 +40,15 @@ function submitSearch() {
 </script>
 
 <style scoped>
-.site-search-bar { display: flex; width: 100%; height: 44px; align-items: center; gap: 8px; padding: 0 6px 0 12px; border-radius: var(--cpu-radius-m); background: var(--cpu-card); }
-.site-search-bar:focus-within { box-shadow: inset 0 0 0 2px var(--cpu-primary); }
+.site-search-bar { display: flex; width: 100%; min-height: 48px; align-items: center; gap: 10px; padding: 3px 5px 3px 14px; border: 1px solid var(--cpu-border); border-radius: var(--cpu-radius-l); background: var(--cpu-card); }
+.site-search-bar:focus-within { border-color: var(--cpu-primary); box-shadow: 0 0 0 3px var(--cpu-primary-soft); }
 .site-search-icon { flex: none; color: var(--cpu-text-muted); font-size: 17px; }
-.site-search-bar input { min-width: 0; height: 100%; flex: 1; padding: 0; border: 0; outline: 0; background: none; color: var(--cpu-text); font: inherit; font-size: var(--cpu-fs-m); -webkit-appearance: none; appearance: none; }
+.site-search-bar input { min-width: 0; min-height: 40px; flex: 1; padding: 0; border: 0; outline: 0; background: none; color: var(--cpu-text); font: inherit; font-size: var(--cpu-fs-m); -webkit-appearance: none; appearance: none; }
 .site-search-bar input::placeholder { color: var(--cpu-text-muted); opacity: 1; }
 .site-search-bar input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
-.site-search-bar button { height: 32px; flex: none; padding: 0 12px; border: 0; border-radius: 8px; background: var(--cpu-primary); color: var(--cpu-on-primary); font: inherit; font-size: var(--cpu-fs-s); font-weight: 500; cursor: pointer; }
+.site-search-bar button { min-height: 38px; flex: none; padding: 0 14px; border: 0; border-radius: 8px; background: var(--cpu-primary); color: var(--cpu-on-primary); font: inherit; font-size: var(--cpu-fs-s); font-weight: 500; cursor: pointer; }
+@media (pointer: coarse), (max-width: 768px) {
+  .site-search-bar input { font-size: 16px; }
+  .site-search-bar input, .site-search-bar button { min-height: 44px; }
+}
 </style>

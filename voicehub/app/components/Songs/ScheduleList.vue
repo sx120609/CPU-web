@@ -7,16 +7,16 @@
         <!-- 移动端日期导航按钮 -->
         <div class="mobile-date-nav">
           <div class="nav-capsule">
-            <button :disabled="currentDateIndex === 0" class="nav-btn prev" @click="previousDate">
+            <button :disabled="currentDateIndex === 0" class="nav-btn prev" aria-label="上一个排期日" @click="previousDate">
               <Icon :size="18" name="chevron-left" />
             </button>
-            <div class="current-date-display" @click="toggleDatePicker">
+            <button type="button" class="current-date-display" aria-haspopup="dialog" :aria-expanded="showDatePicker" @click="openDatePicker">
               <span class="date-text" v-html="currentDateFormatted" />
               <Icon :size="12" class="dropdown-icon" name="chevron-down" />
-            </div>
+            </button>
             <button
               :disabled="currentDateIndex >= availableDates.length - 1"
-              class="nav-btn next"
+              class="nav-btn next" aria-label="下一个排期日"
               @click="nextDate"
             >
               <Icon :size="18" name="chevron-right" />
@@ -35,15 +35,21 @@
 
         <!-- 移动端日期选择弹窗 -->
         <Transition name="date-picker-fade">
-          <div v-if="showDatePicker" class="date-picker-modal">
-            <div class="date-picker-overlay" @click="showDatePicker = false" />
+          <dialog
+            v-if="showDatePicker"
+            ref="dateDialog"
+            aria-labelledby="station-date-heading"
+            class="date-picker-modal"
+            @cancel.prevent="closeDatePicker"
+          >
+            <div class="date-picker-overlay" @click="closeDatePicker" />
             <div class="date-picker-content">
               <div class="date-picker-header">
-                <h3>选择日期</h3>
-                <button class="close-btn" @click="showDatePicker = false">×</button>
+                <h3 id="station-date-heading">选择日期</h3>
+                <button type="button" class="close-btn" aria-label="关闭日期选择" @click="closeDatePicker">×</button>
               </div>
               <div class="date-picker-list">
-                <div
+                <button type="button" :aria-pressed="currentDateIndex === index"
                   v-for="(date, index) in availableDates"
                   :key="date"
                   v-ripple
@@ -55,12 +61,12 @@
                 <div v-if="availableDates.length === 0" class="empty-dates">暂无排期日期</div>
               </div>
             </div>
-          </div>
+          </dialog>
         </Transition>
 
         <!-- 桌面端日期列表 -->
         <div class="date-list">
-          <div
+          <button type="button" :aria-pressed="currentDateIndex === index"
             v-for="(date, index) in availableDates"
             :key="date"
             v-ripple
@@ -902,57 +908,36 @@ const nextDate = async () => {
 const selectDate = async (index) => {
   currentDateIndex.value = index
   lastSelectedDate.value = availableDates.value[index]
-  showDatePicker.value = false
+  closeDatePicker()
 
   // 自动滚动到选中的日期项
   await scrollToDateItem(index)
 }
 
-// 切换日期选择器显示状态
-const toggleDatePicker = async () => {
-  showDatePicker.value = !showDatePicker.value
-
-  // 如果弹窗打开，自动滚动到当前选中的日期
-  if (showDatePicker.value) {
-    await nextTick() // 等待DOM渲染完成
-    scrollToSelectedDateInModal()
-  }
+// 原生弹窗进入顶层，遮住底部导航并在关闭时恢复焦点。
+const dateDialog = ref(null)
+const openDatePicker = async () => {
+  showDatePicker.value = true
+  await nextTick()
+  const dialog = dateDialog.value
+  if (!dialog || dialog.open) return
+  if (dialog.showModal) dialog.showModal()
+  else dialog.setAttribute('open', '')
+  const selected = dialog.querySelector('[aria-pressed="true"]')
+  selected?.focus({ preventScroll: true })
+  selected?.scrollIntoView({ block: 'center' })
 }
 
-// 在移动端弹窗中滚动到选中的日期项
-const scrollToSelectedDateInModal = () => {
-  const modalList = document.querySelector('.date-picker-list')
-  const modalItems = document.querySelectorAll('.date-picker-item')
-
-  if (!modalList || !modalItems || currentDateIndex.value >= modalItems.length) return
-
-  const targetItem = modalItems[currentDateIndex.value]
-  const listRect = modalList.getBoundingClientRect()
-  const itemRect = targetItem.getBoundingClientRect()
-
-  // 计算目标位置，使选中项在可视区域内，并增加向下偏移
-  const listCenter = listRect.height / 2
-  const itemCenter = itemRect.height / 2
-  const downwardOffset = 280
-  const scrollTop =
-    modalList.scrollTop + (itemRect.top - listRect.top) - listCenter + itemCenter + downwardOffset
-
-  // 确保滚动位置不会超出边界
-  const maxScrollTop = modalList.scrollHeight - modalList.clientHeight
-  const finalScrollTop = Math.max(0, Math.min(scrollTop, maxScrollTop))
-
-  // 平滑滚动到目标位置
-  modalList.scrollTo({
-    top: finalScrollTop,
-    behavior: 'smooth'
-  })
+const closeDatePicker = () => {
+  dateDialog.value?.close?.()
+  showDatePicker.value = false
 }
 
 // 选择日期并关闭弹窗
 const selectDateAndClose = (index) => {
   currentDateIndex.value = index
   lastSelectedDate.value = availableDates.value[index]
-  showDatePicker.value = false
+  closeDatePicker()
 }
 
 // 重置日期到第一天
@@ -1684,7 +1669,7 @@ const vRipple = {
 
 .semester-select:focus {
   outline: none;
-  border-color: #2f7d4f;
+  border-color: var(--sj-accent);
   box-shadow:
     0 0 0 3px rgba(11, 90, 254, 0.3),
     0 4px 12px rgba(11, 90, 254, 0.2);
@@ -1692,7 +1677,7 @@ const vRipple = {
 }
 
 .semester-select option {
-  background: #f5f9f1;
+  background: var(--sj-card);
   color: #ffffff;
   padding: 0.5rem;
 }
@@ -1730,6 +1715,7 @@ const vRipple = {
 
 /* 增强日期项目样式 */
 .date-item {
+  width: 100%;
   padding: 0.8rem 1rem;
   font-family: 'MiSans', sans-serif;
   font-weight: 400;
@@ -1747,18 +1733,18 @@ const vRipple = {
 }
 
 .date-item:hover {
-  background: #edf3e7;
+  background: var(--sj-inset);
   transform: translateY(-2px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .date-item.active {
-  background: #edf3e7;
+  background: var(--sj-inset);
   color: #ffffff;
   font-weight: 600;
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(11, 90, 254, 0.2);
-  border-left: 3px solid #2f7d4f;
+  border-left: 3px solid var(--sj-accent);
 }
 
 .empty-dates {
@@ -1828,7 +1814,7 @@ const vRipple = {
   padding: 3rem;
   text-align: center;
   border-radius: 10px;
-  background: #edf3e7;
+  background: var(--sj-inset);
   margin: 1rem 0;
   color: rgba(255, 255, 255, 0.6);
   display: flex;
@@ -1845,7 +1831,7 @@ const vRipple = {
   margin-bottom: 1rem;
   border-radius: 50%;
   border: 3px solid rgba(11, 90, 254, 0.2);
-  border-top-color: #2f7d4f;
+  border-top-color: var(--sj-accent);
   animation: spin 1s linear infinite;
 }
 
@@ -1863,7 +1849,7 @@ const vRipple = {
   padding: 2rem;
   text-align: center;
   border-radius: 10px;
-  background: #edf3e7;
+  background: var(--sj-inset);
   margin: 1rem 0;
   color: rgba(255, 255, 255, 0.6);
 }
@@ -1913,7 +1899,7 @@ const vRipple = {
 .song-card {
   width: 320px;
   flex-shrink: 0;
-  background: #edf3e7;
+  background: var(--sj-inset);
   border-radius: 10px;
   overflow: hidden;
   position: relative;
@@ -1974,7 +1960,7 @@ const vRipple = {
   width: 100%;
   max-width: 580px;
   max-height: 85vh;
-  background: #f3f8ef;
+  background: var(--sj-card);
   border-radius: 20px;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -2037,7 +2023,7 @@ const vRipple = {
   flex: 1;
   overflow-y: auto;
   padding: 1.5rem;
-  background: #f3f8ef;
+  background: var(--sj-card);
 }
 
 /* 滚动条美化 */
@@ -2205,7 +2191,7 @@ const vRipple = {
 .custom-select,
 .custom-input {
   width: 100%;
-  background: #eef4e8;
+  background: var(--sj-inset);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: #ffffff;
   padding: 0.75rem 1rem;
@@ -2705,8 +2691,8 @@ const vRipple = {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #2f7d4f 0%, #3f9a65 100%);
-  color: #ffffff;
+  background: var(--sj-accent);
+  color: var(--sj-on-accent);
   font-size: 28px;
   font-weight: bold;
   font-family: 'MiSans', sans-serif;
@@ -2801,7 +2787,7 @@ const vRipple = {
   background: rgba(11, 90, 254, 0.15);
   border: 1px solid rgba(11, 90, 254, 0.3);
   border-radius: 4px;
-  color: #2f7d4f;
+  color: var(--sj-accent);
   font-size: 12px;
   font-weight: 500;
   flex-shrink: 0;
@@ -2860,7 +2846,7 @@ const vRipple = {
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 20px;
-  color: #2f7d4f;
+  color: var(--sj-accent);
   text-shadow:
     0px 20px 30px rgba(0, 114, 248, 0.5),
     0px 8px 15px rgba(0, 114, 248, 0.5),
@@ -2874,8 +2860,7 @@ const vRipple = {
   font-family: 'MiSans', sans-serif;
   font-weight: 600;
   font-size: 12px;
-  color: #ffffff;
-  opacity: 0.4;
+  color: var(--sj-muted);
 }
 
 /* ==================== 移动端设计 ==================== */
@@ -2922,15 +2907,15 @@ const vRipple = {
   .nav-capsule {
     display: flex;
     align-items: center;
-    background: #f5f9f1;
+    background: var(--sj-card);
     backdrop-filter: blur(15px);
     -webkit-backdrop-filter: blur(15px);
     border-radius: 20px;
-    border: 1px solid #d2deca;
+    border: 1px solid var(--sj-line);
     padding: 4px;
     flex: 1;
     max-width: 400px;
-    box-shadow: 0 4px 16px rgba(47, 125, 79, 0.12);
+    box-shadow: 0 4px 16px var(--primary-light);
   }
 
   .nav-btn {
@@ -2941,14 +2926,14 @@ const vRipple = {
     justify-content: center;
     background: transparent;
     border: none;
-    color: #5f715f;
+    color: var(--sj-muted);
     border-radius: 16px;
     transition: all 0.2s ease;
   }
 
   .nav-btn:active:not(:disabled) {
-    background: #e7f0e0;
-    color: #2f7d4f;
+    background: var(--sj-inset);
+    color: var(--sj-accent);
   }
 
   .nav-btn:disabled {
@@ -2969,14 +2954,14 @@ const vRipple = {
   .date-text {
     font-size: 15px;
     font-weight: 600;
-    color: #1f2a1f;
+    color: var(--sj-text);
     white-space: nowrap;
     text-shadow: none;
   }
 
   .dropdown-icon {
     opacity: 0.5;
-    color: #5f715f;
+    color: var(--sj-muted);
   }
 
   .mobile-action-btn {
@@ -2985,7 +2970,8 @@ const vRipple = {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #2f7d4f 0%, #2f7d4f 100%);
+    background: var(--sj-accent);
+  color: var(--sj-on-accent);
     border: none;
     border-radius: 16px;
     box-shadow: 0 4px 15px rgba(11, 90, 254, 0.4);
@@ -3053,14 +3039,14 @@ const vRipple = {
   .playtime-header h4 {
     font-size: 13px;
     font-weight: 500;
-    color: #5f715f;
+    color: var(--sj-muted);
     text-transform: uppercase;
     letter-spacing: 0.5px;
   }
 
   .playtime-time {
     font-size: 12px;
-    color: #7a8a7a;
+    color: var(--sj-muted);
   }
 
   /* 歌曲卡片 - 无边框卡片设计 */
@@ -3089,7 +3075,7 @@ const vRipple = {
   }
 
   .song-card.playing .song-title {
-    color: #2f7d4f;
+    color: var(--sj-accent);
     text-shadow: 0 0 10px rgba(11, 90, 254, 0.4);
   }
 
@@ -3180,7 +3166,7 @@ const vRipple = {
   .vote-count .count {
     font-size: 22px;
     font-weight: 800;
-    color: #2f7d4f;
+    color: var(--sj-accent);
     font-family: 'MiSans-Bold', sans-serif;
     line-height: 1;
   }
@@ -3216,7 +3202,7 @@ const vRipple = {
 
   /* 日期选择弹窗 */
   .date-picker-content {
-    background: #f3f8ef;
+    background: var(--sj-card);
     border-radius: 20px 20px 0 0;
     width: 100%;
     max-width: 100%;
@@ -3227,7 +3213,7 @@ const vRipple = {
 
   .date-picker-header {
     padding: 20px;
-    border-bottom: 1px solid #d2deca;
+    border-bottom: 1px solid var(--sj-line);
   }
 
   .date-picker-header h3 {
@@ -3239,7 +3225,7 @@ const vRipple = {
     width: 32px;
     height: 32px;
     border-radius: 10px;
-    background: #eef4e8;
+    background: var(--sj-inset);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3253,21 +3239,15 @@ const vRipple = {
     padding: 14px 16px;
     border-radius: 12px;
     margin-bottom: 6px;
-    background: #f8fbf6;
+    background: var(--sj-card);
     border: none;
     font-size: 14px;
-    color: #1f2a1f;
+    color: var(--sj-text);
   }
 
   .date-picker-item:hover {
-    background: #edf3e7;
+    background: var(--sj-inset);
     transform: none;
-  }
-
-  .date-picker-item.active {
-    background: rgba(11, 90, 254, 0.15);
-    border-left: none;
-    color: #2f7d4f;
   }
 }
 
@@ -3415,7 +3395,7 @@ const vRipple = {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 1rem;
-  background: #edf3e7;
+  background: var(--sj-inset);
   border-radius: 10px;
   padding: 0.75rem 1rem;
   box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.1);
@@ -3471,21 +3451,31 @@ const vRipple = {
 }
 
 .current-date-mobile:hover {
-  color: #2f7d4f;
+  color: var(--sj-accent);
 }
 
 /* 日期选择器弹窗样式 */
 .date-picker-modal {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 100;
+  inset: 0;
+  z-index: 1100;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: none;
+  background: transparent;
+  color: var(--sj-text);
+  overscroll-behavior: contain;
+}
+.date-picker-modal[open] {
   display: flex;
   justify-content: center;
   align-items: center;
 }
+.date-picker-modal::backdrop { background: transparent; }
 
 .date-picker-overlay {
   position: absolute;
@@ -3502,10 +3492,11 @@ const vRipple = {
   width: 85%;
   max-width: 350px;
   max-height: 70vh;
-  background: #f5f9f1;
+  max-height: min(80dvh, 640px);
+  background: var(--sj-card);
   border-radius: 12px;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
-  border: 1px solid #d2deca;
+  border: 1px solid var(--sj-line);
   overflow: hidden;
   animation: scale-in 0.2s ease;
   display: flex;
@@ -3517,19 +3508,19 @@ const vRipple = {
   justify-content: space-between;
   align-items: center;
   padding: 1rem;
-  border-bottom: 1px solid #d2deca;
+  border-bottom: 1px solid var(--sj-line);
 }
 
 .date-picker-header h3 {
   margin: 0;
   font-size: 16px;
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .close-btn {
   background: none;
   border: none;
-  color: #5f715f;
+  color: var(--sj-muted);
   font-size: 22px;
   cursor: pointer;
   padding: 0 5px;
@@ -3543,33 +3534,40 @@ const vRipple = {
 }
 
 .date-picker-item {
+  display: block;
+  width: 100%;
+  border: none;
+  text-align: left;
+  font: inherit;
   padding: 0.75rem 1rem;
   border-radius: 8px;
   margin-bottom: 0.5rem;
   cursor: pointer;
   transition: all 0.2s ease;
-  background: #f8fbf6;
+  background: var(--sj-card);
   position: relative;
   overflow: hidden;
   white-space: pre-line;
-  color: #1f2a1f;
+  color: var(--sj-text);
 }
 
 .date-picker-item:hover {
-  background: rgba(11, 90, 254, 0.1);
+  background: var(--sj-hover);
   transform: translateY(-2px);
 }
 
 .date-picker-item.active {
-  background: rgba(11, 90, 254, 0.2);
-  border-left: 3px solid #2f7d4f;
+  color: var(--sj-accent);
+  font-weight: 600;
+  background: var(--sj-fill);
+  border-left: 3px solid var(--sj-accent);
 }
 
-/* Final light-theme contrast overrides (keep at end to win over legacy dark rules) */
+/* 日程与排期卡片跟随站点外观。 */
 .schedule-list .current-date,
 .schedule-list .playtime-header h4,
 .schedule-list .song-title {
-  color: #1f2a1f !important;
+  color: var(--sj-text) !important;
   text-shadow: none !important;
 }
 
@@ -3579,51 +3577,51 @@ const vRipple = {
 .schedule-list .loading,
 .schedule-list .empty,
 .schedule-list .empty-dates {
-  color: #5f715f !important;
+  color: var(--sj-muted) !important;
 }
 
 .schedule-list .date-item {
-  background: #f8fbf6 !important;
-  border: 1px solid #d2deca !important;
-  color: #1f2a1f !important;
+  background: var(--sj-card) !important;
+  border: 1px solid var(--sj-line) !important;
+  color: var(--sj-text) !important;
 }
 
 .schedule-list .date-item:hover {
-  background: #eef4e8 !important;
+  background: var(--sj-inset) !important;
   box-shadow: 0 3px 10px rgba(47, 125, 79, 0.14) !important;
 }
 
 .schedule-list .date-item.active {
-  background: #edf3e7 !important;
-  border-color: #cfdcc7 !important;
-  border-left-color: #2f7d4f !important;
-  color: #1f2a1f !important;
+  background: var(--sj-inset) !important;
+  border-color: var(--sj-line) !important;
+  border-left: 3px solid var(--sj-accent) !important;
+  color: var(--sj-accent) !important;
 }
 
 .schedule-list .song-card {
-  background: #f7fbf4 !important;
-  border: 1px solid #d2deca !important;
+  background: var(--sj-card) !important;
+  border: 1px solid var(--sj-line) !important;
   box-shadow: 0 4px 12px rgba(47, 125, 79, 0.1) !important;
 }
 
 .schedule-list .song-card-main {
-  background: #f3f8ef !important;
+  background: var(--sj-card) !important;
   box-shadow: none !important;
 }
 
 .schedule-list .vote-count .label {
-  color: #6f816f !important;
+  color: var(--sj-muted) !important;
 }
 
 .schedule-list .add-playlist-btn {
-  background: #2f7d4f !important;
-  border: 1px solid #2f7d4f !important;
-  color: #ffffff !important;
+  background: var(--sj-accent) !important;
+  border: 1px solid var(--sj-accent) !important;
+  color: var(--sj-on-accent) !important;
 }
 
 .schedule-list .add-playlist-btn:hover {
-  background: #266942 !important;
-  border-color: #266942 !important;
+  background: var(--sj-strong) !important;
+  border-color: var(--sj-strong) !important;
 }
 
 /* Desktop schedule cards: make songs easier to read */
@@ -3674,27 +3672,27 @@ const vRipple = {
 
 @media (max-width: 768px) {
   .schedule-list .mobile-action-btn {
-    background: #2f7d4f !important;
+    background: var(--sj-accent) !important;
     box-shadow: 0 4px 14px rgba(47, 125, 79, 0.24) !important;
   }
 
   .schedule-list .current-date-display .date-text {
-    color: #1f2a1f !important;
+    color: var(--sj-text) !important;
   }
 
   .schedule-list .song-card {
-    background: #f7fbf4 !important;
-    border: 1px solid #d2deca !important;
+    background: var(--sj-card) !important;
+    border: 1px solid var(--sj-line) !important;
     box-shadow: 0 4px 12px rgba(47, 125, 79, 0.08) !important;
   }
 
   .schedule-list .song-title {
-    color: #1f2a1f !important;
+    color: var(--sj-text) !important;
   }
 
   .schedule-list .requester,
   .schedule-list .vote-count .label {
-    color: #5f715f !important;
+    color: var(--sj-muted) !important;
   }
 }
 
@@ -3774,6 +3772,8 @@ const vRipple = {
   .schedule-list .date-picker-item,
   .schedule-list .close-btn {
     min-height: 44px;
+    min-width: 44px;
   }
+  .date-picker-header { padding: 8px 12px; }
 }
 </style>

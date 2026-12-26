@@ -1,10 +1,50 @@
-/* 全局CSS变量 - 统一配色方案 */
+/* 与主站拾间 AI、VoiceHub 控制台共用一套中性色。在 html 上设置，弹层也能继承。 */
 :root {
-  /* 主色调 */
-  --primary: #2f7d4f;
-  --primary-hover: #246a41;
-  --primary-light: rgba(47, 125, 79, 0.12);
-  --primary-border: rgba(47, 125, 79, 0.26);
+  color-scheme: light;
+  --sj-bg: #faf9f5;
+  --sj-card: #fff;
+  --sj-inset: #f3f1eb;
+  --sj-text: #1f1e1d;
+  --sj-sub: #4a4844;
+  --sj-muted: #65615a;
+  --sj-line: rgb(31 30 29 / 10%);
+  --sj-border: rgb(31 30 29 / 17%);
+  --sj-fill: rgb(61 57 41 / 7%);
+  --sj-hover: rgb(61 57 41 / 5%);
+  --sj-accent: #086f63;
+  --sj-strong: #065d54;
+  --sj-on-accent: #fff;
+  --sj-danger: #b02b3c;
+  --sj-warning: #7d5200;
+  --sj-purple: #5b35c4;
+  --sj-scrim: rgb(31 30 29 / 30%);
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --sj-bg: #262624;
+  --sj-card: #30302e;
+  --sj-inset: #1f1e1d;
+  --sj-text: #faf9f5;
+  --sj-sub: #d1cfc5;
+  --sj-muted: #b4b1a8;
+  --sj-line: rgb(250 249 245 / 10%);
+  --sj-border: rgb(250 249 245 / 17%);
+  --sj-fill: rgb(250 249 245 / 8%);
+  --sj-hover: rgb(250 249 245 / 5%);
+  --sj-accent: #36d0b7;
+  --sj-strong: #5ad6c3;
+  --sj-on-accent: #04302a;
+  --sj-danger: #ff979d;
+  --sj-warning: #ffd466;
+  --sj-purple: #cbb8ff;
+  --sj-scrim: rgb(0 0 0 / 50%);
+}
+
+:root {
+  --primary: var(--sj-accent);
+  --primary-hover: var(--sj-strong);
+  --primary-light: color-mix(in srgb, var(--sj-accent) 12%, transparent);
+  --primary-border: color-mix(in srgb, var(--sj-accent) 26%, transparent);
 
   /* 成功色 */
   --success: #2e8b57;
@@ -30,25 +70,22 @@
   --info-light: rgba(46, 111, 174, 0.12);
   --info-border: rgba(46, 111, 174, 0.22);
 
-  /* 背景色 */
-  --bg-primary: #f6f8f2;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #eef3e9;
-  --bg-quaternary: #e3eadb;
-  --bg-hover: #f2f6ee;
+  --bg-primary: var(--sj-bg);
+  --bg-secondary: var(--sj-card);
+  --bg-tertiary: var(--sj-inset);
+  --bg-quaternary: var(--sj-fill);
+  --bg-hover: var(--sj-hover);
 
-  /* 文字颜色 */
-  --text-primary: #1f2a1f;
-  --text-secondary: #334233;
-  --text-tertiary: #5f6d5f;
-  --text-quaternary: #7a887a;
-  --text-disabled: #98a698;
+  --text-primary: var(--sj-text);
+  --text-secondary: var(--sj-sub);
+  --text-tertiary: var(--sj-muted);
+  --text-quaternary: var(--sj-muted);
+  --text-disabled: var(--sj-muted);
 
-  /* 边框颜色 */
-  --border-primary: #d8e2d1;
-  --border-secondary: #cfdac8;
-  --border-tertiary: #c4d1bc;
-  --border-quaternary: #b7c7b0;
+  --border-primary: var(--sj-line);
+  --border-secondary: var(--sj-border);
+  --border-tertiary: var(--sj-border);
+  --border-quaternary: var(--sj-border);
 
   /* 阴影 */
   --shadow-sm: 0 1px 2px rgba(43, 61, 43, 0.08);
@@ -135,13 +172,13 @@
   /* 按钮颜色 */
   --btn-primary-bg: var(--primary);
   --btn-primary-hover: var(--primary-hover);
-  --btn-primary-text: var(--text-primary);
+  --btn-primary-text: var(--sj-on-accent);
   --btn-primary-border: var(--primary-border);
 
-  --btn-secondary-bg: #e6eee0;
-  --btn-secondary-hover: #dbe6d3;
-  --btn-secondary-text: #243424;
-  --btn-secondary-border: #c8d6bf;
+  --btn-secondary-bg: var(--sj-fill);
+  --btn-secondary-hover: var(--sj-hover);
+  --btn-secondary-text: var(--sj-text);
+  --btn-secondary-border: var(--sj-border);
 
   --btn-success-bg: var(--success);
   --btn-success-hover: var(--success-hover);
@@ -158,19 +195,19 @@
   --btn-error-text: var(--text-primary);
   --btn-error-border: var(--error-border);
 
-  --btn-disabled-bg: #e5ebdf;
+  --btn-disabled-bg: var(--sj-inset);
   --btn-disabled-text: var(--text-disabled);
 
   /* 输入框颜色 */
-  --input-bg: #f8fbf5;
-  --input-border: #c8d5c0;
+  --input-bg: var(--sj-card);
+  --input-border: var(--sj-border);
   --input-border-focus: var(--primary);
-  --input-text: #1f2a1f;
-  --input-placeholder: #829082;
+  --input-text: var(--sj-text);
+  --input-placeholder: var(--sj-muted);
   --input-shadow-focus: 0 0 0 3px var(--primary-light);
 
   /* 模态框颜色 */
-  --modal-backdrop: rgba(31, 42, 31, 0.34);
+  --modal-backdrop: var(--sj-scrim);
   --modal-bg: var(--bg-secondary);
   --modal-border: var(--border-secondary);
   --modal-header-border: var(--border-secondary);
@@ -198,26 +235,17 @@
   --spinner-secondary: var(--bg-tertiary);
 
   /* 滚动条颜色 */
-  --scrollbar-track: #edf2e7;
-  --scrollbar-thumb: #c6d4be;
-  --scrollbar-thumb-hover: #b5c6ad;
+  --scrollbar-track: var(--sj-inset);
+  --scrollbar-thumb: var(--sj-border);
+  --scrollbar-thumb-hover: var(--sj-muted);
 }
 
-/* 深色主题特定调整 */
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* 在深色模式下可以进行微调 */
-  }
-}
-
-/* 高对比度模式支持 */
-@media (prefers-contrast: high) {
-  :root {
-    --border-primary: #7a8d7a;
-    --border-secondary: #6c826c;
-    --border-tertiary: #5d735d;
-    --text-tertiary: #3a4a3a;
-    --text-quaternary: #2e3e2e;
+@media (prefers-contrast: more) {
+  html:root {
+    --sj-border: var(--sj-muted);
+    --sj-line: var(--sj-muted);
+    --text-tertiary: var(--sj-sub);
+    --text-quaternary: var(--sj-sub);
   }
 }
 

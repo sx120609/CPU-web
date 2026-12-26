@@ -260,3 +260,8 @@
   background: transparent;
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+  .top .sem-select :deep(.el-select__wrapper) { min-height: 44px; }
+  .view-switch { grid-template-columns: repeat(2, 38px); padding: 2px; height: 44px; }
+  .icon-btn { width: 40px; height: 44px; }
+}

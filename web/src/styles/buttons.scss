@@ -4,23 +4,17 @@
   --cpu-button-height: 38px;
   --cpu-button-primary: #086f63;
   --cpu-button-on-primary: #fff;
-  --cpu-button-danger: #c63c4b;
-  --cpu-button-warning: #a85b12;
-  --cpu-button-success: #167b60;
 }
 
 html[data-theme="dark"] {
   --cpu-button-primary: #36d0b7;
   --cpu-button-on-primary: #08271f;
-  --cpu-button-danger: #f28a94;
-  --cpu-button-warning: #efbd7d;
-  --cpu-button-success: #65d5af;
 }
 
 // 异步页面仍有旧的局部按钮样式；统一外观的优先级只作用于按钮本身。
 .el-button:where(:not([data-cpu-button-theme="schedule"])),
 [data-cpu-button]:where(:not([data-cpu-button="surface"]):not([data-cpu-button="media"])) {
-  --cpu-button-tone: var(--cpu-button-primary);
+  --cpu-button-tone: var(--cpu-hue-brand-ink);
   --cpu-button-fill: var(--cpu-surface-subtle);
   --cpu-button-ink: var(--cpu-text-secondary);
   --cpu-button-hover-fill: color-mix(in srgb, var(--cpu-button-tone) 10%, var(--cpu-card));
@@ -59,9 +53,9 @@ html[data-theme="dark"] {
 
 .el-button--danger:where(:not([data-cpu-button-theme="schedule"])),
 [data-cpu-button="danger"],
-[data-cpu-button].danger { --cpu-button-tone: var(--cpu-button-danger); }
-.el-button--warning:where(:not([data-cpu-button-theme="schedule"])) { --cpu-button-tone: var(--cpu-button-warning); }
-.el-button--success:where(:not([data-cpu-button-theme="schedule"])) { --cpu-button-tone: var(--cpu-button-success); }
+[data-cpu-button].danger { --cpu-button-tone: var(--cpu-danger); }
+.el-button--warning:where(:not([data-cpu-button-theme="schedule"])) { --cpu-button-tone: var(--cpu-hue-amber-ink); }
+.el-button--success:where(:not([data-cpu-button-theme="schedule"])) { --cpu-button-tone: var(--cpu-hue-green-ink); }
 .el-button--info:where(:not([data-cpu-button-theme="schedule"])) { --cpu-button-tone: var(--cpu-text-secondary); }
 
 .el-button:where(:not([data-cpu-button-theme="schedule"])):is(.el-button--danger:where(:not([data-cpu-button-theme="schedule"])), .el-button--warning:where(:not([data-cpu-button-theme="schedule"])), .el-button--success:where(:not([data-cpu-button-theme="schedule"])), .el-button--info:where(:not([data-cpu-button-theme="schedule"]))),
@@ -189,6 +183,7 @@ html[data-theme="dark"] {
 @media (max-width: 768px), (pointer: coarse) {
   :root { --cpu-button-height: 44px; }
   .el-button--small:where(:not([data-cpu-button-theme="schedule"])):not(.is-link) { min-height: 36px; padding: 7px 10px; }
+  button[data-cpu-button="text"]:where(:not(.inline-link)) { min-height: 40px; }
   [data-cpu-button="icon"] { min-width: 40px; min-height: 40px; }
   .cpu-button-row { gap: 8px; }
   .cpu-button-row > :is(.el-button:where(:not([data-cpu-button-theme="schedule"])), [data-cpu-button]) { max-width: 100%; }

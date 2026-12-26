@@ -310,7 +310,7 @@
 @media screen and (max-width: 768px) {
   /* 滑动手势支持 */
   .sidebar {
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
   .table-container {
@@ -360,7 +360,7 @@
   .user-card,
   .data-card,
   .role-card {
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
 
   /* 输入框优化 */

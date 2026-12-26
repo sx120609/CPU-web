@@ -655,15 +655,15 @@ function scoreColor(row: GradeRow) {
   if (row.pendingFinal) return "var(--cpu-text-muted)";
   const n = row.scoreNum;
   if (n === null) return "var(--cpu-text)";
-  if (n >= 85) return "#16a34a";
+  if (n >= 85) return "var(--cpu-success)";
   if (n >= 60) return "var(--cpu-text)";
-  return "#dc2626";
+  return "var(--cpu-danger)";
 }
 function gpaColor(g?: number) {
   if (g === undefined) return "var(--cpu-text-muted)";
-  if (g >= 4.0) return "#16a34a";  // ≥ 90 分
+  if (g >= 4.0) return "var(--cpu-success)";  // ≥ 90 分
   if (g >= 1.0) return "var(--cpu-text)";  // ≥ 60 分
-  return "#dc2626";                 // 不及格
+  return "var(--cpu-danger)";                 // 不及格
 }
 
 function attrTagType(attr?: string): "success" | "warning" | "info" | "primary" | "danger" {
@@ -1049,7 +1049,7 @@ code { background: rgba(255,255,255,0.12); padding: 1px 4px; border-radius: var(
 }
 
 .grades-pane.is-cards .calc-mode-btn {
-  height: 34px;
+  height: 40px;
   padding-inline: 4px;
   font-size: var(--cpu-fs-s);
 }

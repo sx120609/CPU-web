@@ -449,7 +449,7 @@ const boardRemaining = computed(() => boardCurrent.value.length + boardUpcoming.
   color: var(--ss-ink);
   font-family: var(--ss-font);
   font-variant-numeric: tabular-nums;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 [role="button"] {
   cursor: pointer;

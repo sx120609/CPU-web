@@ -147,14 +147,14 @@
 }
 
 .game-button:active { transform: translateY(4px); box-shadow: 0 2px 0 #403c39; }
-.game-button--start { grid-column: 1 / -1; background: #ef0a17; }
-.game-button--achievement { background: #ffb914; }
+.game-button--start { grid-column: 1 / -1; background: #d80b1b; }
+.game-button--achievement { color: #423000; background: #ffb914; }
 .game-button--ranking { background: #276fca; }
-.game-button--secondary { background: var(--blue); font-size: 14px; }
+.game-button--secondary { background: var(--blue-dark); font-size: 14px; }
 
 .menu-footnote {
   margin: 7px 0 0;
-  color: rgba(48, 66, 72, 0.68);
+  color: #304248;
   font-size: 10px;
   font-weight: 700;
 }
