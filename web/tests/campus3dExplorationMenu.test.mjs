@@ -24,6 +24,7 @@ function harness(touch=false){
     WALK:{menu:false,noLock:true,locked:false,inspect:false,sound:!touch,keys:new Set(['KeyW']),pad:{x:.7,y:-1},jumpBuf:.15,zoomOn:true,x:1,y:0,z:2,yaw:0,vx:3,vz:4,trans:null},
     DRIVE:{on:false,gas:true,brake:true,x:5,y:0,z:6,vx:9,vz:1,v:9,a:0,bodyMat:{color:{}}},RIDE:{on:false,x:7,y:0,z:8,hop:0,v:4,a:0,frameMat:{color:{}}},
     NET:{on:true,count:2,hidden:false,shirt:1},PRESENCE_API:{},AUD:null,
+    sharedMotion:{person:0,lights:null,waveUntil:0,details:true},ROAM_NAMES:['周屿','林夏','许言'],
     WALK_PTR:new Map([[3,{}],[8,{}]]),
     LOCK_EL:{focus(){state.focus++;focusRoot.activeElement=this;},releasePointerCapture:id=>state.released.push(id)},
     $:get,walkUnlock:()=>state.unlocks++,walkLock:()=>state.locks++,
@@ -37,9 +38,22 @@ function harness(touch=false){
   });
   const handlers=source.slice(source.indexOf("$('#walkSettings').addEventListener"),source.indexOf('let TOUR ='));
   const keyboard=source.slice(source.indexOf('const keyTarget ='),source.indexOf("on(window, 'keyup'"));
-  vm.runInContext(['netHud','netState','vehicleThreat','walkMotionPaused','walkHud','syncWalkAudio','resetWalkInput','openWalkSettings','closeWalkSettings','keepWalkSettingsFocus','updateWalk'].map(fn).join('\n')+'\n'+handlers+'\n'+keyboard,ctx);
+  vm.runInContext(['changePerson','sendGesture','carLights','netHud','netState','vehicleThreat','walkMotionPaused','walkHud','syncWalkAudio','resetWalkInput','openWalkSettings','closeWalkSettings','keepWalkSettingsFocus','updateWalk'].map(fn).join('\n')+'\n'+handlers+'\n'+keyboard,ctx);
   return {ctx,state,get,events,run:code=>vm.runInContext(code,ctx)};
 }
+
+test('character selection, waving and headlights work with touch controls on the public campus',()=>{
+  const h=harness(true);
+  h.run('openWalkSettings()');h.get('#roamCharacter').click();
+  assert.equal(h.ctx.sharedMotion.person,1);assert.equal(h.ctx.NET.shirt,5);
+  assert.equal(h.get('#roamGesture').disabled,false);
+  h.get('#roamGesture').click();assert.ok(h.ctx.sharedMotion.waveUntil>2000);
+  h.ctx.sharedMotion.details=false;h.run('openWalkSettings()');
+  assert.equal(h.get('#roamGesture').disabled,true);
+  h.ctx.DRIVE.on=true;h.run('netHud()');
+  assert.equal(h.get('#roamGesture').disabled,false);
+  h.get('#roamGesture').click();assert.equal(h.ctx.sharedMotion.lights,true);
+});
 
 test('drag and touch settings clear held movement, pedals and captured gestures',()=>{
   for(const touch of [false,true]){

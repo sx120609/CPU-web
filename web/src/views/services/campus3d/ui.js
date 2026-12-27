@@ -742,7 +742,21 @@ export function buildCampusUI(root, opts) {
   settingsDone.autofocus = true;
   settingsDone.textContent = "继续探索";
   settingsActions.append(settingsExit, settingsDone);
-  settingsPanel.append(settingsTitle, settingsHint, settingsToggles, settingsActions);
+  const sharedControls = document.createElement("div");
+  sharedControls.className = "settings-toggles roaming-controls";
+  for (const [key, text] of [["roamCharacter", "人物 · 周屿"], ["roamGesture", "挥手打招呼"], ["roamWipe", "雨刷"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pill";
+    button.id = key;
+    button.hidden = key === "roamWipe";
+    button.textContent = text;
+    sharedControls.appendChild(button);
+  }
+  const roamingHint = document.createElement("p");
+  roamingHint.id = "roamingHint";
+  roamingHint.textContent = "网页与 PC 同服";
+  settingsPanel.append(settingsTitle, settingsHint, settingsToggles, sharedControls, roamingHint, settingsActions);
   e1.appendChild(settingsPanel);
   // ---- on the roller coaster: a clear screen with its own instruments ----
   const node = (tag, cls, id, text, parent) => { const n = document.createElement(tag); if (cls) n.className = cls; if (id) n.id = id; if (text) n.textContent = text; parent.appendChild(n); return n; };

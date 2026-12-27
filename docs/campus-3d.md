@@ -46,6 +46,10 @@
 
 自由探索时能看到同时在逛的其他人（走路、游泳、开车、骑车、坐过山车都会同步），头顶显示名字，画面上显示在线人数。登录用户显示站内昵称，游客显示「游客123」这类随机名，被封禁的账号不能联机。暂停面板里可以开「隐身」：自己照样看得到别人，别人看不到你。
 
+PC 版与网页共用一个公共校园，PC 游客无需登录。网页端在自由探索的设置里可以换人物、挥手和开关车灯，键盘快捷键分别是 Z、G 和 L。隐身时不广播动作。时间、天气、路人、交通和停放的车各自在本地模拟。
+
+驾驶时按 V 或点视角按钮切换到驾驶舱。方向盘、仪表和中控地图跟随本车，K 或设置里的「雨刷」可以刮一次。高画质且帧率稳定时启用限频后视镜。驾驶舱模型首次切换才下载，加载期间和下载失败时均可继续驾驶。
+
 接口在 `server/src/routes/campus3dPresence.ts`：
 
 | 接口 | 说明 |
@@ -57,7 +61,9 @@
 - 只存在内存里，不写数据库，不留轨迹；12 秒没有上报就算离开，同时最多 400 人。
 - 别人只拿得到随机 `pid` 和名字，拿不到账号 id、`sid` 或 `key`；`key` 用定长比较校验。
 - 用短轮询而不是 WebSocket / SSE：nginx 只对 `/agent` 做协议升级，前面还有 CDN，而且准入控制会把长连接算作挂起请求。前端走站点自己的 `request` 封装，带 `suppressErrorMessage` 和 `preserveResponseCache`，高频同步既不弹错，也不会把别的接口缓存标成过期。
-- 测试：`server/tests/campus3dPresence.test.ts`。
+- 旧客户端继续传七项 `s`，响应 `p` 仍为九项一行。新的 `join` 响应可选 `capabilities.details = 1`，双方支持时 `sync` 才附带 `e`。其中 `p` 取 0–2 表示人物，`a` 取 0–4 表示常态、挥手、坐下、跳跃、蹲下，`r` 是前轮转角（弧度，左正），`l` 和 `b` 分别表示车灯和制动。只有发送 `e` 的客户端会收到以可见玩家 `pid` 为键的 `extras`。切回旧客户端、隐身或超出可见范围时不保留动作。
+- 近处人物和车辆按需载入。模型未就绪、超出距离或达到设备上限时，继续使用原有的轻量模型。乘坐过山车时不加载路人近景模型。人物基于 [MakeHuman 系统资源](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) 的 CC0 人体网格制作，衣物、动作、载具和近景装饰为校园项目制作。
+- 测试见 `server/tests/campus3dPresence.test.ts` 和 `web/tests/campus3d{PresenceLifecycle,ExplorationMenu,RoamingModels}.test.mjs`。
 
 ## 代码组织
 

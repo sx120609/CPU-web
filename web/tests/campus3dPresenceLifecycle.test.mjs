@@ -38,6 +38,39 @@ function harness(overrides = {}) {
   return { ctx, state, api, scene };
 }
 
+test('capabilities opt in to gestures without changing the legacy position array', async () => {
+  for (const capabilities of [undefined, { details: 1 }]) {
+    let sent;
+    const h=harness({join:async()=>({...session('a'),capabilities}),sync:async body=>{sent=body;return {n:1,p:[]};}});
+    await h.api.netStart();
+    vm.runInContext('sharedMotion.person=2; sharedMotion.waveUntil=1400;',h.ctx);
+    h.api.updateNet(.3);await tick();
+    assert.equal(sent.s.length,7);
+    if (!capabilities) assert.equal('e' in sent,false);
+    else assert.deepEqual({...sent.e},{p:2,a:1,r:0,b:false,l:false});
+    h.api.netStop();
+  }
+});
+
+test('avatars disappear on hidden snapshots and on stalled connections, including their name tag and detail model',async()=>{
+  const pending=deferred(),h=harness({sync:()=>pending.promise});
+  await h.api.netStart();
+  const dropped=[],drawn=[];
+  h.api.NET.models={drop:o=>dropped.push(o),update:(_o,_root,x)=>{drawn.push(x);return true;}};
+  const avatar=peer('a');avatar[2]=94;
+  h.api.netReceive({n:2,p:[avatar],extras:{a:{p:1,a:4,r:0,b:false,l:false}}});
+  h.api.updateNet(.3);
+  const a=h.api.NET.others.get('a');
+  assert.equal(a.tag.visible,false);assert.equal(a.body.visible,false);
+  assert.equal(drawn.at(-1).person,1);assert.equal(drawn.at(-1).action,'crouch');
+  h.api.netReceive({n:2,p:[]});
+  assert.equal(h.api.NET.others.size,0);assert.equal(dropped[0],a);
+  h.api.netReceive({n:2,p:[peer('b')]});
+  h.state.now+=3200;h.api.updateNet(.2);
+  assert.equal(h.api.NET.others.size,0);assert.equal(dropped.length,2);
+  pending.resolve({n:1,p:[]});await tick();h.api.netStop();
+});
+
 test('joining then leaving before the response releases the orphan session', async () => {
   const join = deferred(), h = harness({ join: () => join.promise });
   h.api.netStart(); h.ctx.mode = 'orbit'; h.api.netStop();

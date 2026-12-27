@@ -9,6 +9,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import styleText from "./campus3d/style.css?inline";
+import type { CampusDetails } from "./campus3d/app.js";
 import { request } from "@/api/request";
 
 const router = useRouter();
@@ -23,9 +24,9 @@ let unmounted = false;
 type PresenceState = { sid: string; key: string };
 const quiet = { suppressErrorMessage: true, preserveResponseCache: true };
 const presence = {
-  join: () => request.post<{ sid: string; key: string; pid: string; name: string }>("/tools/campus-3d/presence/join", {}, quiet),
-  sync: (body: PresenceState & { s: number[]; h?: boolean }) =>
-    request.post<{ t: number; n: number; p: Array<[string, string, number, number, number, number, number, number, number]> }>("/tools/campus-3d/presence/sync", body, quiet),
+  join: () => request.post<{ sid: string; key: string; pid: string; name: string; capabilities?: { details?: number } }>("/tools/campus-3d/presence/join", {}, quiet),
+  sync: (body: PresenceState & { s: number[]; h?: boolean; e?: CampusDetails }) =>
+    request.post<{ t: number; n: number; p: Array<[string, string, number, number, number, number, number, number, number]>; extras?: Record<string, CampusDetails> }>("/tools/campus-3d/presence/sync", body, quiet),
   leave: (body: PresenceState) => request.post("/tools/campus-3d/presence/leave", body, quiet).catch(() => undefined),
 };
 

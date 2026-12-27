@@ -22,6 +22,40 @@ async function withServer(run: (base: string) => Promise<void>) {
 const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   .then(async (r) => ({ status: r.status, body: await r.json() as any }));
 
+test("同一公共校园兼容旧位置包并仅向可见范围同步动作和车况", async () => {
+  await withServer(async (base) => {
+    const enter = async () => (await post(`${base}/join`, {})).body.data;
+    const a = await enter(), b = await enter(), c = await enter();
+    const details = { p: 1, a: 1, r: -0.42, b: true, l: true };
+    const sync = (user: { sid: string; key: string }, x: number, e?: unknown, h = false) =>
+      post(`${base}/sync`, { sid: user.sid, key: user.key, s: [x, 0, 0, 0.26, 2, 4, 2], h, e });
+    try {
+      assert.equal(a.capabilities.details, 1);
+      await sync(b, 2, { ...details, arbitrary: "not forwarded" });
+      await sync(c, 601, details);
+      const legacy = (await sync(a, 0)).body.data;
+      assert.deepEqual(legacy.p, [[b.pid, b.name, 2, 0, 0, 0.26, 2, 4, 2]]);
+      assert.equal("extras" in legacy, false);
+      const modern = (await sync(a, 0, details)).body.data;
+      assert.deepEqual(modern.p, legacy.p);
+      assert.deepEqual(modern.extras, { [b.pid]: details });
+      await sync(b, 2, details, true);
+      const hidden = (await sync(a, 0, details)).body.data;
+      assert.deepEqual(hidden.p, []);
+      assert.deepEqual(hidden.extras, {});
+      await sync(b, 2);
+      const mixed = (await sync(a, 0, details)).body.data;
+      assert.deepEqual(mixed.p, legacy.p);
+      assert.deepEqual(mixed.extras, {});
+      for (const bad of [{ p: 3 }, { a: -1 }, { r: 0.7 }, { l: "yes" }, { b: 1 }]) {
+        assert.notEqual((await sync(a, 0, { ...details, ...bad })).status, 200);
+      }
+    } finally {
+      for (const { sid, key } of [a, b, c]) await post(`${base}/leave`, { sid, key });
+    }
+  });
+});
+
 test("三维校园联机：游客加入、互相看见、隐身与离开", async () => {
   await withServer(async (base) => {
     const a = (await post(`${base}/join`, {})).body.data, b = (await post(`${base}/join`, {})).body.data;

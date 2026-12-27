@@ -251,10 +251,14 @@ button:active { filter: brightness(.94); }
 .walksettings h2 { margin: 0 0 10px; font-size: 20px; }
 .walksettings p { margin: 0 0 20px; color: var(--label); font-size: 16px; line-height: 1.5; }
 .walksettings .settings-toggles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
-.walksettings .settings-toggles:has([hidden]) { grid-template-columns: 1fr; }
+.walksettings .settings-toggles:not(.roaming-controls):has([hidden]) { grid-template-columns: 1fr; }
 .walksettings [hidden] { display: none; }
 .walksettings .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .walksettings .pill { min-height: 44px; }
+.walksettings .roaming-controls { grid-template-columns: repeat(auto-fit,minmax(80px,1fr)); margin-top: -10px; margin-bottom: 12px; }
+.walksettings .roaming-controls button { white-space: normal; padding-inline: 8px; }
+.walksettings .roaming-controls button:disabled { opacity: .55; cursor: default; }
+.walksettings #roamingHint { color: var(--label-2); font-size: 14px; line-height: 1.55; margin-bottom: 18px; }
 .walksettings .pill.primary { background: color-mix(in srgb, var(--accent) 80%, black); }
 .netchip { position: absolute; z-index: 6; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(18px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
   display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font: 600 13px/1 var(--font); color: var(--label); pointer-events: none; }
@@ -282,6 +286,15 @@ button:active { filter: brightness(.94); }
 .walking .mapctl .stack { display: none; }
 .walking.locked .sidebar, .walking.locked .dock, .walking.locked .mapctl, .walking.locked .card, .walking.locked .scale { opacity: 0; pointer-events: none; }
 .walking.locked #stage canvas { cursor: none; }
+.walking.in-seat.locked .mini:not(.walkpause) { display: none; }
+@media (min-width: 761px) and (min-height: 501px) {
+  .walking.in-seat.locked .speedo {
+    left: auto; right: max(18px,env(safe-area-inset-right,0px)); transform: none;
+    bottom: calc(40px + var(--safe-b, env(safe-area-inset-bottom,0px)));
+    padding: 8px 16px; border-radius: 18px;
+  }
+  .walking.in-seat.locked .speedo b { font-size: 22px; }
+}
 @media (pointer: coarse) {
   .walking .dock, .walking .mini, .walking .scale { display: none; }
   .xhint kbd { display: none; }

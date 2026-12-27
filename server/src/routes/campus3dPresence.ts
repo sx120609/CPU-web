@@ -12,12 +12,24 @@ import { Errors, ok } from "../utils/response";
 
 export const campus3dPresenceRouter = Router();
 
+// The seven original state fields never change. Detail-aware clients send a small
+// sidecar and receive extras only for the same visible, range-limited peers.
+const detailsSchema = z.object({
+  p: z.number().int().min(0).max(2), // character
+  a: z.number().int().min(0).max(4), // neutral, wave, sitting, jumping, crouching
+  r: z.number().finite().min(-0.65).max(0.65), // front wheel angle in radians
+  l: z.boolean(),
+  b: z.boolean(),
+}).strip();
+type Details = z.infer<typeof detailsSchema>;
+
 type Player = {
   sid: string;
   key: Buffer;
   pid: string;
   name: string;
   state: number[] | null;
+  details?: Details;
   hidden: boolean;
   lastSync: number;
 };
@@ -62,6 +74,7 @@ const syncSchema = credsSchema.extend({
     z.number().finite().min(-60).max(60),
   ]),
   h: z.boolean().optional(),
+  e: detailsSchema.optional(),
 });
 
 campus3dPresenceRouter.post("/join", authOptional, async (req, res, next) => {
@@ -77,7 +90,7 @@ campus3dPresenceRouter.post("/join", authOptional, async (req, res, next) => {
     const sid = randomBytes(12).toString("hex"), key = randomBytes(16);
     const player: Player = { sid, key, pid: randomBytes(4).toString("hex"), name, state: null, hidden: false, lastSync: Date.now() };
     players.set(sid, player);
-    ok(res, { sid, key: key.toString("hex"), pid: player.pid, name });
+    ok(res, { sid, key: key.toString("hex"), pid: player.pid, name, capabilities: { details: 1 } });
   } catch (error) {
     next(error);
   }
@@ -94,6 +107,7 @@ campus3dPresenceRouter.post("/sync", validate(syncSchema), (req, res, next) => {
     if (!me) throw Errors.notFound("联机已断开，请重新进入");
     me.state = body.s.map((v, i) => (i === 4 || i === 5 ? v : Math.round(v * 100) / 100));
     me.hidden = Boolean(body.h);
+    me.details = me.hidden ? undefined : body.e;
     me.lastSync = now;
     const [x, , z] = me.state;
     const near: Array<[number, Player]> = [];
@@ -103,10 +117,13 @@ campus3dPresenceRouter.post("/sync", validate(syncSchema), (req, res, next) => {
       if (d < NEAR_M) near.push([d, p]);
     }
     near.sort((a, b) => a[0] - b[0]);
+    const visible = near.slice(0, MAX_RETURNED);
+    const extras = body.e && Object.fromEntries(visible.flatMap(([, p]) => p.details ? [[p.pid, p.details]] : []));
     ok(res, {
       t: now,
       n: players.size,
-      p: near.slice(0, MAX_RETURNED).map(([, p]) => [p.pid, p.name, ...(p.state as number[])]),
+      p: visible.map(([, p]) => [p.pid, p.name, ...(p.state as number[])]),
+      ...(extras ? { extras } : {}),
     });
   } catch (error) {
     next(error);

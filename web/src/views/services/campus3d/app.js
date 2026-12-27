@@ -1,5 +1,7 @@
 // The three-dimensional campus. This file is the source; how it is laid out: docs/campus-3d.md.
 import * as THREE from 'three';
+import { createRoamingModels } from './roamingModels.js';
+import { createDriverCabin } from './cockpit.js';
 import { viewfinder } from './viewfinder.js';
 import { canopyMap, litterTile, turfColour, groundLitter } from './groundCover.js';
 import { finishGlazing } from './glazing.js';
@@ -3913,6 +3915,36 @@ function updateChunks() {
   }
 }
 let PEOPLE = null;
+// Only nearby, visible people leave the batch. During a coaster ride all local extras
+// stay instanced; loading or losing a model must never leave an invisible pedestrian.
+const ROAM = createRoamingModels({ quality: QUALITY });
+const detailedWalkers = new Map();
+let walkerFrame = 0;
+function closerPedestrian(p, i, x, y, z, a, stride, dt) {
+  if (mode !== 'walk' || COAST.on || camera.position.y > 21) return false;
+  const dx = x-camera.position.x, dz = z-camera.position.z, d2 = dx*dx + dz*dz;
+  if (d2 > 22*22) return false;
+  let root = detailedWalkers.get(p);
+  if (!root) {
+    root = new THREE.Group(); root.name = 'Campus pedestrian';
+    detailedWalkers.set(p, root); scene.add(root);
+  }
+  root.userData.frame = walkerFrame;
+  root.position.set(x, y, z);
+  root.rotation.y = a - Math.PI*.5;
+  root.scale.setScalar(p.sc);
+  return ROAM.update(p, root, {
+    npc: true, mode: 0, person: i%3, paint: p.c[0].getHex(), pack: i%4 !== 0,
+    distance: Math.sqrt(d2), speed: stride, dt,
+  });
+}
+function retireWalkers(all = false) {
+  for (const [key, root] of detailedWalkers) {
+    if (all || root.userData.frame !== walkerFrame) {
+      ROAM.drop(key); root.removeFromParent(); detailedWalkers.delete(key);
+    }
+  }
+}
 function pedestrianCandidates() {
   const routes = [];
   D.pa.forEach((r,i)=>{if(r.p.length>1&&inCampus(...r.p[0]))routes.push({p:r.p,id:`footpath-${i}`,name:r.n});});
@@ -4177,13 +4209,13 @@ function updatePeople(frameDt, t) {
         p.tx=p.tz=0;
       }
     }
-    y=groundAt(x,z);
+    const floorY = y = groundAt(x,z);
     stepping=stepping&&Math.hypot(x-from[0],z-from[1])>1e-5;
     const walking = !p.stand && p.wait <= 0, stride = walking ? p.v : stepping ? 1.3 : 0;
     if (stride) y += Math.abs(Math.sin(t * 7 * stride + p.ph)) * 0.035;
     p.cx = x; p.cz = z; p.cy = y; p.ca = a; p.cst = stride; if (G) G.add(i, [x - 1.3, z - 1.3, x + 1.3, z + 1.3]);
     if (!lifeSeen(x, y, z, 1.6, 1.8)) return;
-    put(p, x, y, z, a, stride);
+    if (!PEOPLE.drawDetail?.(p, i, x, floorY, z, a, stride, frameDt)) put(p, x, y, z, a, stride);
   });
   PED_GRID = G;
   bm.count = pants.count = hm.count = j;
@@ -5715,6 +5747,7 @@ function enterCar(k) {
   const m = CARS.parkedM[k], e = m.elements, root = driveMesh();
   Object.assign(DRIVE, { on: true, k, x: e[12], z: e[14], a: Math.atan2(e[2], e[0]), v: 0, vx: 0, vz: 0, r: 0, steer: 0, pitch: 0, roll: 0, vlPrev: 0, shake: 0, camYaw: 0, camPitch: 0.2, lookT: 0, gas: false, brake: false });
   DRIVE.camA = DRIVE.a; DRIVE.camW = DRIVE.a + Math.PI; DRIVE.cam = 'chase';
+  DRIVE.cockpit = DRIVE.braking = false;
   DRIVE.y = groundAt(DRIVE.x, DRIVE.z);
   DRIVE.bodyMat.color.copy(CARS.carCols[CARS.movers.length + k]);
   CARS.taken = k; root.visible = true;
@@ -5813,6 +5846,7 @@ function advanceDrive(h) {
   const hb = live && k.has('Space'), boost = live && (k.has('ShiftLeft') || k.has('ShiftRight')), max = boost ? 26 : 17;
   const c = Math.cos(D.a), sn = Math.sin(D.a), rx = -sn, rz = c;
   let vl = D.vx * c + D.vz * sn, vt = D.vx * rx + D.vz * rz;
+  D.braking = hb || thr * vl < -.1;
   if (thr > 0) vl += (vl < -0.3 ? 12 : 8.6 * (1 - Math.max(0, vl) / max) + 0.5) * h;
   else if (thr < 0) { vl += (vl > 0.3 ? -13 : -4) * h; vl = Math.max(vl, -6); }
   else vl -= Math.sign(vl) * Math.min(Math.abs(vl), (0.5 + Math.abs(vl) * 0.1) * h);
@@ -5864,6 +5898,7 @@ function updateDrive(dt) {
   const n=Math.max(1,Math.ceil((Math.hypot(D.vx,D.vz)+Math.abs(D.r)*1.3)*h/.2));
   let frame;for(let i=0;i<n;i++)frame=advanceDrive(h/n);
   const {vl,vt,ca,sa,thr,sp}=frame;
+  D.power = thr;
   const r = D.root; r.position.set(D.x, D.y, D.z);
   r.rotation.set(D.roll, -D.a, D.pitch, 'YXZ');
   D.wheels.forEach((w, i) => w.rotation.set(0, i < 2 ? D.steer : 0, D.spin, 'YXZ'));
@@ -5877,8 +5912,14 @@ function updateDrive(dt) {
     chaseCam(D, dt, { x: D.x, y: D.y, z: D.z, vx: D.vx, vz: D.vz, heading: D.a, speed: sp, fwd: vl > 0, dist: 5.6 + Math.min(2.4, sp * 0.1), height: 1.35, pitch0: 0.2, lookAhead: 2.2 + Math.min(4, Math.max(0, vl) * 0.16), shake: shk });
   } else {
     seatLook(D, dt, sp > 2, 0);
-    camera.position.set(D.x - ca * 0.32 + sa * 0.36 - clamp(D.r * vl * 0.004, -0.05, 0.05) * sa, D.y + 1.24 + (Math.random() - 0.5) * shk * 0.5, D.z - sa * 0.32 - ca * 0.36);
-    camera.quaternion.setFromEuler(new THREE.Euler(D.camPitch - 0.05 + D.pitch * 0.5, -D.a - Math.PI / 2 + D.camYaw, -D.roll * 0.6, 'YXZ'));
+    if (D.cockpit) {
+      camera.position.set(-.097, 1.165 + (Math.random() - .5)*shk*.39, -.38 + clamp(D.r*vl*.004,-.043,.043));
+      camera.position.applyQuaternion(D.root.quaternion).add(D.root.position);
+      camera.quaternion.setFromEuler(new THREE.Euler(D.camPitch-.09, -Math.PI/2+D.camYaw, D.roll*.26, 'YXZ')).premultiply(D.root.quaternion);
+    } else {
+      camera.position.set(D.x-ca*.32+sa*.36, D.y+1.24+(Math.random()-.5)*shk*.5, D.z-sa*.32-ca*.36);
+      camera.quaternion.setFromEuler(new THREE.Euler(D.camPitch-.05+D.pitch*.5,-D.a-Math.PI/2+D.camYaw,-D.roll*.6,'YXZ'));
+    }
   }
   const fov = (D.cam === 'chase' ? 66 : 74) + Math.min(12, sp * 0.45);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
@@ -6333,6 +6374,19 @@ function updateCoaster(dt) {
 // others but stops showing you to them. Modes on the wire: 0 walk, 1 swim, 2 car, 3 bike, 4 on the coaster; a page that
 // does not know a mode draws a standing person.
 const PRESENCE_API = opts.presence || null;
+const ROAM_NAMES = ['周屿','林夏','许言'];
+const sharedMotion = { person: 0, lights: null, waveUntil: 0, details: false };
+function carLights() {
+  return sharedMotion.lights ?? (typeof NIGHT !== 'undefined' && NIGHT > .18);
+}
+function motionDetails() {
+  const car = DRIVE.on, bike = RIDE.on;
+  const steer = (car ? DRIVE.steer : bike ? RIDE.steer : 0) || 0;
+  const action = car || bike || COAST.on || WALK.swim ? 0
+    : WALK.ground === false ? 3 : WALK.crouch > .5 ? 4 : performance.now() < sharedMotion.waveUntil ? 1 : 0;
+  const brake = car && !walkMotionPaused() && DRIVE.braking;
+  return { p: sharedMotion.person, a: action, r: Math.round(clamp(steer,-.64,.64)*1000)/1000, b: !!brake, l: !!((car || bike) && carLights()) };
+}
 const NET_PAL = ['#f1f1ef', '#1c1d20', '#9aa0a6', '#c9ccd0', '#2c4a7a', '#8c2a2a', '#4a4f55', '#e8e2d2', '#2f6d4f', '#c48f2a', '#7b8ea3', '#d7b46a'];
 const NET = { generation: 0, on: false, busy: false, inflight: false, sid: null, key: null, name: '', t: 0, fail: 0, retry: 0, hidden: false, count: 0, shirt: 0, others: new Map(), greeted: false };
 let NET_GEO = null;
@@ -6377,6 +6431,7 @@ function makeAvatar(name) {
 }
 function netDrop(pid) {
   const o = NET.others.get(pid); if (!o) return;
+  NET.models?.drop(o);
   NET.others.delete(pid); o.tag.removeFromParent(); o.el.remove(); scene.remove(o.root); if (o.coast) scene.remove(o.coast);
   // The geometry, skin and trim are shared; only these three materials belong to this avatar.
   o.shirt.dispose(); o.carMat.dispose(); o.frameMat.dispose();
@@ -6402,7 +6457,8 @@ async function netStart() {
     if (!netCurrent(generation)) { netLeave(r); return; }
     NET.busy = false;
     if (!r?.sid || !r?.key) { NET.retry = performance.now() + 20000; return; }
-    Object.assign(NET, { on: true, sid: r.sid, key: r.key, name: r.name, fail: 0, retry: 0, t: 1, shirt: Math.floor(Math.random() * NET_PAL.length), greeted: false });
+    sharedMotion.details = r.capabilities?.details === 1;
+    Object.assign(NET, { on: true, sid: r.sid, key: r.key, name: r.name, fail: 0, retry: 0, t: 1, shirt: [8,5,4][sharedMotion.person], greeted: false });
     netHud();
   } catch (_) {
     if (netCurrent(generation)) { NET.busy = false; NET.retry = performance.now() + 20000; }
@@ -6410,6 +6466,8 @@ async function netStart() {
 }
 function netStop() {
   netLeave(NET);
+  sharedMotion.details = false;
+  sharedMotion.waveUntil = 0;
   NET.generation++;
   Object.assign(NET, { on: false, busy: false, inflight: false, sid: null, key: null, count: 0, fail: 0, retry: 0, t: 0 });
   netClear(); netHud();
@@ -6418,7 +6476,9 @@ async function netSync() {
   const generation = NET.generation, sid = NET.sid, key = NET.key;
   NET.inflight = true;
   try {
-    const r = await PRESENCE_API.sync({ sid, key, s: netState().map((v, i) => (i === 4 || i === 5 ? v : Math.round(v * 100) / 100)), h: NET.hidden });
+    const body = { sid, key, s: netState().map((v, i) => (i === 4 || i === 5 ? v : Math.round(v * 100) / 100)), h: NET.hidden };
+    if (sharedMotion.details) body.e = motionDetails();
+    const r = await PRESENCE_API.sync(body);
     if (!netCurrent(generation) || !NET.on || NET.sid !== sid) return;
     NET.inflight = false; NET.fail = 0;
     if (r) netReceive(r);
@@ -6461,10 +6521,15 @@ function netReceive(r) {
     const [pid, name, x, y, z, a, m, c, v] = e;
     let o = NET.others.get(pid);
     if (!o) { o = makeAvatar(name); Object.assign(o, { x, y, z, a }); NET.others.set(pid, o); }
-    o.samples.push({ t: now, x, y, z, a, m, c, v, s: m === 4 && COASTER ? trackS(x, y, z) : 0 }); if (o.samples.length > 10) o.samples.shift();
+    const prior = o.samples[o.samples.length-1];
+    if (prior && (prior.m !== m || Math.hypot(x-prior.x, y-prior.y, z-prior.z)>42 || now-prior.t>1200)) o.samples.length = 0;
+    o.samples.push({ t: now, x, y, z, a, m, c, v, detail: r.extras?.[pid], s: m === 4 && COASTER ? trackS(x, y, z) : 0 }); if (o.samples.length > 10) o.samples.shift();
     o.last = now;
   }
-  for (const [pid, o] of NET.others) if (now - o.last > 2500) netDrop(pid);
+  // A successful sync is a complete snapshot. In particular an invisible player
+  // must disappear as soon as they are omitted, including their cached skeleton.
+  const present = new Set((r.p || []).map(row => row[0]));
+  for (const pid of NET.others.keys()) if (!present.has(pid)) netDrop(pid);
   if (!NET.greeted && NET.count > 1) { NET.greeted = true; toast(`已联机 · ${NET.count} 人在线`, 2600); }
   netHud();
 }
@@ -6474,6 +6539,17 @@ function netHud() {
   $('#netChip').hidden = !show; $('#netCount').textContent = String(Math.max(1, NET.count));
   $('#walkNet').hidden = !PRESENCE_API; $('#walkNet').textContent = NET.hidden ? '已隐身' : '联机可见';
   $('#walkNet').setAttribute('aria-pressed', String(!NET.hidden));
+  if (WALK.menu) {
+    const riding = RIDE.on || DRIVE.on, gesture = $('#roamGesture');
+    gesture.hidden = !!COAST.on || !!WALK.swim;
+    gesture.disabled = !riding && (!NET.on || !sharedMotion.details || NET.hidden);
+    gesture.textContent = riding ? (carLights() ? '关闭车灯' : '开启车灯') : '挥手打招呼';
+    $('#roamWipe').hidden = !DRIVE.on || DRIVE.cam !== 'seat' || !DRIVE.cockpit;
+    $('#roamingHint').textContent = NET.hidden ? '已隐身，别人看不到你的位置和动作。'
+      : (NET.on ? '网页与 PC 同服' + (TOUCH ? '' : '   ·   Z 切换人物' + (riding ? '   L 车灯' : !gesture.hidden && !gesture.disabled ? '   G 挥手' : ''))
+                : PRESENCE_API ? '离线时可继续探索，恢复连接后自动同步。' : '离线漫游');
+    if (!TOUCH && !$('#roamWipe').hidden) $('#roamingHint').textContent += '   K 雨刷';
+  }
 }
 function updateNet(dt) {
   if (DISPOSED || !PRESENCE_API) return;
@@ -6484,8 +6560,9 @@ function updateNet(dt) {
     NET.t = 0; void netSync();
   }
   // draw everyone 300 ms in the past, interpolated between the two updates around that moment
-  const tr = performance.now() - 300, cp = camera.position;
-  for (const o of NET.others.values()) {
+  const now = performance.now(), tr = now - 300, cp = camera.position;
+  for (const [pid, o] of NET.others) {
+    if (now - o.last > 3100) { netDrop(pid); continue; }
     const S = o.samples; if (!S.length) continue;
     let A = S[S.length - 1], B = A, k = 1;
     if (tr <= S[0].t) { A = B = S[0]; }
@@ -6494,24 +6571,89 @@ function updateNet(dt) {
     o.root.position.set(o.x, o.y, o.z); o.root.rotation.y = -o.a;
     const mm = o.m, spd = Math.abs(o.v), up = mm === 4 && COASTER;
     if (up) drawRemoteRider(o, A, B, k); else if (o.coast) o.coast.visible = false;
-    o.car.visible = mm === 2; o.bike.visible = mm === 3; o.body.visible = mm !== 2 && !up;
+    const detail = B.detail, d = Math.hypot(o.x-cp.x, o.y-cp.y, o.z-cp.z);
+    const from = A.detail?.r ?? detail?.r ?? 0;
+    const detailed = NET.models?.update(o, o.root, {
+      mode: mm, person: detail?.p ?? ({8:0,5:1,4:2}[B.c] ?? B.c%3), speed: o.v,
+      action: ['','wave','sit','jump','crouch'][detail?.a] || '',
+      paint: NET_PAL[B.c % NET_PAL.length], distance: d, dt,
+      steerRadians: from + ((detail?.r ?? from)-from)*k, lights: detail?.l ?? carLights(), brake: detail?.b,
+    });
+    o.detailed = !!detailed;
+    o.car.visible = mm === 2 && !detailed; o.bike.visible = mm === 3 && !detailed; o.body.visible = mm !== 2 && !up && !detailed;
     if (mm === 2) o.carMat.color.set(NET_PAL[B.c % NET_PAL.length]);
     else o.shirt.color.set(NET_PAL[(mm === 3 ? B.c + 3 : B.c) % NET_PAL.length]);
     if (mm === 3) o.frameMat.color.set(NET_PAL[B.c % NET_PAL.length]);
     o.ph += dt * (mm === 3 ? spd / 0.8 : 2 + spd * 3.2);
     const sw = mm === 0 ? Math.sin(o.ph) * 0.5 * Math.min(1, spd / 1.6) : 0;
+    const low = mm === 0 && (detail?.a === 4 || detail?.a === 2);
     o.body.position.set(mm === 3 ? -0.22 : 0, mm === 3 ? 0.12 : 0, 0); o.body.rotation.x = mm === 3 ? 0.35 : 0;
+    o.body.scale.y = low ? .8 : 1;
     o.limbs.forEach((l, i) => {
       const leg = i % 2 === 0, sd = i < 2 ? 1 : -1;
       if (mm === 3) l.rotation.x = leg ? -1.25 + Math.sin(o.ph + (sd > 0 ? 0 : Math.PI)) * 0.35 : -0.9;
       else if (mm === 1) l.rotation.x = leg ? Math.sin(o.ph * 2 + sd) * 0.3 : Math.sin(o.ph + (sd > 0 ? 0 : Math.PI)) * 1.6;
-      else l.rotation.x = (leg ? 1 : -0.8) * sw * sd;
+      else l.rotation.x = mm === 0 && detail?.a === 1 && i === 1 ? -2.6 + .23*Math.sin(5*o.ph) : (leg ? 1 : -0.8) * sw * sd;
     });
-    const d = Math.hypot(o.x - cp.x, o.z - cp.z);
-    o.el.style.display = d < 80 && (!up || coasterOpen()) ? '' : 'none'; o.el.style.opacity = String(clamp(1.4 - d / 60, 0.25, 1));
+    o.tag.position.y = mm === 2 ? 1.86 : low ? 1.61 : 2.05;
+    o.tag.visible = d < 80 && (!up || coasterOpen());
+    o.el.style.opacity = String(clamp(1.4 - d / 60, 0.25, 1));
   }
 }
 // ---- aiming and inspecting buildings ----
+NET.models = ROAM;
+let localExterior = null;
+let cabin = null;
+function localVehicle(dt) {
+  const moving = mode === 'walk' && (DRIVE.on || RIDE.on) && !COAST.on;
+  const subject = DRIVE.on ? DRIVE : RIDE;
+  const inSeat = moving && DRIVE.on && DRIVE.cam === 'seat';
+  if (inSeat !== !!DRIVE.showSeat) {
+    DRIVE.showSeat=inSeat;
+    $('#app').classList.toggle('in-seat',inSeat);
+  }
+  if (!inSeat && cabin) cabin.hide();
+  DRIVE.cockpit = false;
+  if (!moving || subject.cam !== 'chase') {
+    if (localExterior) {
+      ROAM.drop(localExterior); localExterior.removeFromParent(); localExterior = null;
+    }
+    if (inSeat) {
+      cabin ??= createDriverCabin({scene,renderer,quality:QUALITY,mapData:{water:WATERS,roads:D.r,buildings:BLD}});
+      DRIVE.root.visible = false;
+      DRIVE.cockpit = cabin.update(DRIVE,NIGHT,carLights(),PERF.lvl===0 && !walkMotionPaused());
+    }
+    if (moving) subject.root.visible = !DRIVE.cockpit;
+    return;
+  }
+  if (!localExterior) { localExterior = new THREE.Group(); scene.add(localExterior); }
+  const root = subject.root, car = subject === DRIVE, details = motionDetails();
+  localExterior.position.copy(root.position); localExterior.quaternion.copy(root.quaternion);
+  root.visible = !ROAM.update(localExterior, localExterior, {
+    local: true, mode: car ? 2 : 3, person: details.p, speed: walkMotionPaused() ? 0 : subject.v,
+    steerRadians: subject.steer, crank: car ? 0 : RIDE.crank,
+    paint: (car ? DRIVE.bodyMat : RIDE.frameMat).color.getHex(), lights: details.l, brake: details.b, dt, distance: 0,
+  });
+}
+function changePerson() {
+  sharedMotion.person = (sharedMotion.person+1)%ROAM_NAMES.length;
+  NET.shirt = [8,5,4][sharedMotion.person];
+  $('#roamCharacter').textContent = '人物 · '+ROAM_NAMES[sharedMotion.person];
+  if (!WALK.menu) toast('人物 · '+ROAM_NAMES[sharedMotion.person], 1500);
+}
+function sendGesture() {
+  if (DRIVE.on || RIDE.on) {
+    sharedMotion.lights = !carLights();
+    toast(sharedMotion.lights ? '车灯已开启' : '车灯已关闭', 1600);
+  } else if (!COAST.on && !WALK.swim) {
+    if (!NET.on || !sharedMotion.details || NET.hidden) {
+      toast(NET.hidden ? '隐身时其他人看不到你' : '连接公服后可向附近的人挥手', 1950);
+      return;
+    }
+    sharedMotion.waveUntil = performance.now()+1520;
+    toast('向附近的同学挥手', 1500);
+  }
+}
 function placeOf(own) {
   const pl = PLACES.find((q) => q.bld && q.bld.includes(own)); if (pl) return pl;
   const b = BLD[own]; if (!b || !b.name) return null;
@@ -6633,7 +6775,7 @@ function walkHud() {
 }
 function resetWalkInput() {
   WALK.keys.clear(); WALK.jumpBuf=0; WALK.zoomOn=false;
-  DRIVE.gas=DRIVE.brake=false;
+  DRIVE.gas=DRIVE.brake=DRIVE.braking=false;
   for(const id of WALK_PTR.keys()){try{LOCK_EL.releasePointerCapture(id);}catch(_){}}
   WALK_PTR.clear(); stickEnd();
 }
@@ -6822,6 +6964,9 @@ on(window, 'keydown', (e) => {
     return;
   }
   if (e.code === 'KeyE' || e.code === 'KeyF') { if (live && !e.repeat) walkInspect(); return; }
+  if (live && !e.repeat && e.code === 'KeyZ') { changePerson(); return; }
+  if (live && !e.repeat && e.code === 'KeyK' && DRIVE.cockpit) { cabin?.wipe(); return; }
+  if (live && !e.repeat && ((e.code === 'KeyG' && !DRIVE.on && !RIDE.on) || (e.code === 'KeyL' && (DRIVE.on || RIDE.on)))) { sendGesture(); return; }
   if (RIDE.on && e.code === 'KeyV' && !e.repeat) { RIDE.cam = RIDE.cam === 'fp' ? 'chase' : 'fp'; RIDE.camYaw = 0; RIDE.camW = RIDE.a + Math.PI; RIDE.camPitch = RIDE.cam === 'fp' ? -0.14 : 0.24; RIDE.lookT = 9; return; }
   if (RIDE.on && e.code === 'KeyB' && !e.repeat) { walkSound('bell'); return; }
   if (DRIVE.on && e.code === 'KeyV' && !e.repeat) { DRIVE.cam = DRIVE.cam === 'chase' ? 'seat' : 'chase'; DRIVE.camYaw = 0; DRIVE.camW = DRIVE.a + Math.PI; DRIVE.camPitch = DRIVE.cam === 'chase' ? 0.2 : 0; DRIVE.lookT = 9; return; }
@@ -6856,6 +7001,9 @@ $('#walkExit').addEventListener('click', () => setMode('orbit'));
 $('#walkSettings').addEventListener('click', openWalkSettings);
 $('#walkSettingsPause').addEventListener('click', openWalkSettings);
 $('#walkSettingsDone').addEventListener('click', () => closeWalkSettings(true));
+$('#roamCharacter').addEventListener('click', changePerson);
+$('#roamGesture').addEventListener('click', () => { closeWalkSettings(true); sendGesture(); });
+$('#roamWipe').addEventListener('click', () => { closeWalkSettings(true); cabin?.wipe(); });
 $('#walkSettingsExit').addEventListener('click', () => {
   setMode('orbit');
   LOCK_EL.focus({preventScroll:true});
@@ -7227,11 +7375,12 @@ function updateLabels() {
     for (const q of LABEL_UI) for (const e of root.querySelectorAll(q)) { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) labelRects.ui.push([r.left - sr.left - 6, r.right - sr.left + 6, r.top - sr.top - 6, r.bottom - sr.top + 6]); }
   }
   const { W, H } = labelRects, cp = camera.position, items = [], placed = labelRects.ui.slice();
+  if (DRIVE.cockpit) placed.push([0,W,H*.56,H],[W*.655,W,H*.17,H*.465]);
   const scale = W < 760 ? 0.6 : 1;
   for (const L of LABELS) {
     const sel = L.el.classList.contains('sel'), d = cp.distanceTo(L.obj.position);
     if (L.place?.coaster && !coasterOpen()) { L.vis = false; continue; }
-    L.vis = sel || d <= (mode === 'walk' ? Math.min(L.max, 420) : L.max) * scale;
+    L.vis = sel || d <= (mode === 'walk' ? Math.min(L.max, DRIVE.cockpit ? 85 : 420) : L.max) * scale;
     if (!L.vis) continue;
     _lp.copy(L.obj.position).project(camera);
     if (_lp.z > 1 || Math.abs(_lp.x) > 1.1 || Math.abs(_lp.y) > 1.1) { L.vis = false; continue; }
@@ -7315,7 +7464,10 @@ function loop(now) {
   }
   if (waterObj) waterObj.material.uniforms.time.value += dt;
   if (poolSimple && poolSimple.visible) poolSimple.material.uniforms.uTime.value += dt * 0.5;
-  updatePeople(dt, now / 1000); updateCars(dt); updateTrains(dt); updateChunks(); updateGrass(); updateNet(dt);
+  walkerFrame++;
+  if (PEOPLE) PEOPLE.drawDetail = closerPedestrian;
+  localVehicle(dt);
+  updatePeople(dt, now / 1000); retireWalkers(); updateCars(dt); updateTrains(dt); updateChunks(); updateGrass(); updateNet(dt);
   TRAINS.forEach((T) => T.cars.forEach((c) => { if (c.userData.hide) c.visible = false; }));
   updateParticles(dt); updateTreeLOD(); updateTreeFade(dt);
   if (HL && !HL.userData.reference) HL.material.opacity = 0.16 + 0.08 * Math.sin((now - HL.userData.t0) * 0.004);
@@ -7402,7 +7554,7 @@ return function dispose() {
   cancelAnimationFrame(RAF);
   for (const fn of CLEANUP.splice(0)) { try { fn(); } catch (_) { } }
   try { walkUnlock(); walkAudioClose(); } catch (_) { }
-  try { netStop(); netDisposeAssets(); } catch (_) { }
+  try { netStop(); netDisposeAssets(); retireWalkers(true); ROAM.dispose(); localExterior?.removeFromParent(); cabin?.dispose(); } catch (_) { }
   try { controls.enabled = false; } catch (_) { }
   try {
     scene.traverse((o) => {
