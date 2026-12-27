@@ -5,6 +5,7 @@ import { canopyMap, litterTile, turfColour, groundLitter } from './groundCover.j
 import { finishGlazing } from './glazing.js';
 import { leafColours, crownImage } from './treeField.js';
 import { treeGeometry, crownGeometry } from './trees.js';
+import { rideTreeLimits, reuseRideMirror } from './rideDetail.js';
 import { rippleMap, skyWater } from './lakeLight.js';
 import { createCampusSky, lightCampus, aerialPerspective } from './skyLight.js';
 import { Water } from 'three/addons/objects/Water.js';
@@ -845,19 +846,23 @@ function renderFrame() {
   const now = performance.now();
   // The map is redrawn on a timer for whatever moves (faster on foot and on the coaster), and at once when the sun or
   // its frame changes. The frame itself trails the view by one refresh at most, which only shifts its far edge.
-  const shadowInterval = COAST.on ? 32 : mode === 'walk' ? 64 : vista.active && QUALITY === 'low' ? 350 : 120;
+  const shadowInterval = COAST.on ? 50 : mode === 'walk' ? 64 : vista.active && QUALITY === 'low' ? 350 : 120;
   renderer.shadowMap.needsUpdate = shadowsOn && (FILMING || shadowDirty || now - shadowStamp > shadowInterval);
   if (renderer.shadowMap.needsUpdate) { shadowStamp = now; shadowDirty = false; SHADOW_AT.x = sunLight.target.position.x; SHADOW_AT.z = sunLight.target.position.z; }
   // one matrix pass per frame; the lake, normal and label renders used to repeat it
   scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
   if (waterObj && waterObj.visible) {
     const due = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false; // the lake's camera does not see every caster
-    camera.updateMatrixWorld(); waterObj.userData.reflect(camera); renderer.shadowMap.needsUpdate = due;
+    camera.updateMatrixWorld();
+    try { waterObj.userData.reflect(camera, due); }
+    finally { renderer.shadowMap.needsUpdate = due; }
   }
   if (composer) {
     gradePass.uniforms.uT.value = (gradePass.uniforms.uT.value + 0.37) % 10;
     bloomPass.enabled = NIGHT > 0.15;
-    if (gtaoPass) gtaoPass.enabled = FILMING || PERF.lvl < 1;
+    // On board the moving train, use the baked contact shade and real sun
+    // shadows instead of a second geometry pass for screen-space occlusion.
+    if (gtaoPass) gtaoPass.enabled = FILMING || (PERF.lvl < 1 && (!COAST.on || COAST.cam === 'side'));
     composer.render();
   } else renderer.render(scene, camera);
 }
@@ -3312,6 +3317,7 @@ function buildTrees() {
     const mkI = (geo, mat, shadow, n = items.length) => { if (!geo) return null; if (geo.getAttribute('aHide')) geo = geo.clone(); geo.setAttribute('aHide', new THREE.InstancedBufferAttribute(new Float32Array(n), 1)); const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.setColorAt(0, _c.set('#fff')); im.instanceColor.array.fill(1); scene.add(im); TREE_MESHES.push(im); return im; };
     // the far crowns of a species' three variants are the same two planes: one mesh, one draw call
     const g = { sp, items, lm, nearLeaf: mkI(near.leaf, lm, true), farLeaf: crowns[sp] ||= mkI(crownGeometry(sp), coverage, false, total[sp]), nearWood: mkI(near.wood, WOOD_MAT, true), farWood: mkI(near.bare, WOOD_MAT, false), mats: new Float32Array(items.length * 16), cols: new Float32Array(items.length * 3), fade: new Float32Array(items.length), xz: new Float32Array(items.length * 2), slot: new Int32Array(items.length) };
+    g.rideLimits = rideTreeLimits(items, TREES, S, QUALITY);
     items.forEach((ti, j) => { const t = TREES[ti]; _e.set(0, t.rot, 0); _q.setFromEuler(_e); _m4.compose(_v.set(t.x, 0, t.z), _q, _s.set(t.s, t.s * (stretch.get(t) ?? 0.92 + 0.16 * t.r), t.s)); _m4.toArray(g.mats, j * 16); g.xz[j * 2] = t.x; g.xz[j * 2 + 1] = t.z; });
     for (const m of [g.nearLeaf, g.farLeaf]) if (m && !NO_AO.includes(m)) NO_AO.push(m);
     if (g.nearWood) AO_NEAR.push(g.nearWood);
@@ -3339,28 +3345,51 @@ function updateTreeLOD(force) {
   const cx = camera.position.x, cz = camera.position.z, cy = camera.position.y;
   // Aerial views already resolve the crowns at a few pixels per tree.
   const R = (QUALITY === 'low' ? 104 : 164) * (1 - .8 * smooth(110, 320, cy));
-  const key = `${Math.round(cx / 10)},${Math.round(cz / 10)},${Math.round(R / 25)},${camera.quaternion.toArray().map(v=>Math.round(v*30)).join(',')},${camera.aspect.toFixed(2)}`;
-  if (!force) { if (key === lodKey) return; const now = performance.now(); if (now - lodAt < 110) return; lodAt = now; }
+  const ride = COAST.on && !FILMING;
+  const key = `${ride},${Math.round(cx / 10)},${Math.round(cz / 10)},${Math.round(R / 25)},${camera.quaternion.toArray().map(v=>Math.round(v*30)).join(',')},${camera.aspect.toFixed(2)}`;
+  if (!force) {
+    if (key === lodKey) return;
+    const now = performance.now();
+    // A change from the front seat to a trackside camera may cross the
+    // entire stand between two updates. Do not reuse the old frustum.
+    if (now - lodAt < (ride ? 80 : 110) &&
+        (!ride || (camera.position.distanceToSquared(cullCam.position) < 64 &&
+         Math.abs(camera.quaternion.dot(cullCam.quaternion)) > .994))) return;
+    lodAt = now;
+  }
   lodKey = key;
-  const R2 = R * R;
-  camera.updateMatrixWorld(); cullCam.copy(camera); cullCam.fov = Math.min(150, camera.fov + 40); cullCam.updateProjectionMatrix(); cullCam.updateMatrixWorld();
+  const R2 = R * R, height2 = Math.max(0, cy-10) ** 2;
+  camera.updateMatrixWorld(); cullCam.copy(camera); cullCam.fov = Math.min(150, camera.fov + (ride ? 26 : 40)); cullCam.updateProjectionMatrix(); cullCam.updateMatrixWorld();
   treeProjection.multiplyMatrices(cullCam.projectionMatrix, cullCam.matrixWorldInverse); treeFrustum.setFromProjectionMatrix(treeProjection);
   treeFrustum.planes.forEach((p, k) => { treePlanes[k * 4] = p.normal.x; treePlanes[k * 4 + 1] = p.normal.y; treePlanes[k * 4 + 2] = p.normal.z; treePlanes[k * 4 + 3] = p.constant; });
   const farLimit = Math.pow(QUALITY === 'low' ? 3400 : 5600, 2), clear2 = Math.max(camera.userData.reviewClearRadius || 0, vista.clearRadius) ** 2;
   for (const g of TREE_GROUPS) g.farLeaf.count = 0;
   for (const g of TREE_GROUPS) {
     const NL = g.nearLeaf, FL = g.farLeaf, NW = g.nearWood, FW = g.farWood, xz = g.xz, hide = NL.geometry.attributes.aHide, hideW = NW && NW.geometry.attributes.aHide;
+    const limits = ride ? g.rideLimits : null;
+    // Draw opaque surfaces before cut-out foliage. Front trees and buildings
+    // can then reject hidden fragments of the far canopy in the depth test.
+    NL.renderOrder = ride ? 2 : 0;
+    FL.renderOrder = ride ? 3 : 0;
     let nn = 0, nf = 0, fl = FL.count;
     for (let j = 0, N = g.items.length; j < N; j++) {
       const x = xz[j * 2], z = xz[j * 2 + 1], dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
-      if (d2 > farLimit || d2 < clear2 || !treeInView(x, 9, z, 26)) continue;
-      if (d2 < R2) {
+      if (d2 > (limits ? limits[2*j+1] : farLimit) || d2 < clear2 || !treeInView(x, 9, z, 26)) continue;
+      if (limits ? d2 + height2 < limits[2*j] : d2 < R2) {
         if (!g.bare) putInstance(NL, nn, g.mats, g.cols, j);
         if (NW) putInstance(NW, nn, g.mats, null, j);
         g.slot[nn] = j; hide.array[nn] = g.fade[j]; if (NW) hideW.array[nn] = g.fade[j];
         nn++;
-      } else if (!g.bare) putInstance(FL, fl++, g.mats, g.cols, j);
-      else if (FW) putInstance(FW, nf++, g.mats, null, j);
+      } else if (!g.bare) {
+        putInstance(FL, fl, g.mats, g.cols, j);
+        if (limits && d2 < 164 * 164) {
+          // Match the self-shade of a 3D crown at the nearer crossover.
+          const k = .67 + .33 * smooth(1700, 164 * 164, d2);
+          const c = FL.instanceColor.array, i = fl * 3;
+          c[i] *= k; c[i+1] *= k; c[i+2] *= k;
+        }
+        fl++;
+      } else if (FW) putInstance(FW, nf++, g.mats, null, j);
     }
     sendInstances(NL, nn); if (g.bare) NL.visible = false; FL.count = fl;
     if (NW) sendInstances(NW, nn); if (FW) sendInstances(FW, nf);
@@ -4720,13 +4749,15 @@ function buildWater() {
   // Drawn before the frame, not from inside it: a nested render has its own light state in three.js, so every material
   // was re-derived twice a frame, about half of all rendering time on the CPU.
   waterObj.onBeforeRender = () => { };
-  waterObj.userData.reflect = (cam) => {
+  waterObj.userData.reflect = (cam, shadowDue) => {
     const now = performance.now(), key = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.aspect, cam.fov, cam.zoom, cam.projectionMatrix.elements[8], cam.projectionMatrix.elements[9], hour].map(v => Math.round(v * 1000)).join(',') + season;
     // A stationary phone in the viewfinder only needs a fresh shoreline when
     // the camera moves or the weather changes. Ripples continue every frame.
     const interval = QUALITY === 'low' && vista.active ? 1250 : 180;
     if (FILMING || key !== reflectionKey || now - reflectionStamp > interval) {
-      const a = FILMING ? 1 : share(cam); if (!a || (a < 0.01 && key === reflectionKey && now - reflectionStamp < 50)) return;
+      const a = FILMING ? 1 : share(cam);
+      if (!a || (COAST.on && !FILMING && reflectionKey && reuseRideMirror(a, now - reflectionStamp,
+          shadowDue, cam.matrixWorld.elements, reflectionView.matrixWorld.elements))) return;
       // Three's reflected view flips its right vector and copies the
       // projection. Reverse the horizontal lens shift as well or an offset
       // composition stretches the last column of the mirror across the pool.
@@ -7225,9 +7256,10 @@ function updateShadowCam() {
   }
   const close = mode === 'walk' || (vista.active && camera.position.y < 6);
   const c = close ? camera.position : controls.target;
-  const r = close ? (vista.active && QUALITY === 'low' ? 82 : 120) : Math.min(700, 90 * Math.pow(1.2, Math.round(Math.log(clamp(camera.position.distanceTo(controls.target) * 0.8, 90, 700) / 90) / Math.log(1.2))));
+  const riding = COAST.on && !FILMING;
+  const r = close ? (riding ? 68 : vista.active && QUALITY === 'low' ? 82 : 120) : Math.min(700, 90 * Math.pow(1.2, Math.round(Math.log(clamp(camera.position.distanceTo(controls.target) * 0.8, 90, 700) / 90) / Math.log(1.2))));
   const cam = sunLight.shadow.camera;
-  const desired=FILMING?QP.shadow:QUALITY==='high'?(PERF.lvl>=2?2048:4096):QP.shadow;
+  const desired = !FILMING && (riding || PERF.lvl >= 2) ? Math.min(2048, QP.shadow) : QP.shadow;
   if(desired!==sunLight.shadow.mapSize.x){sunLight.shadow.map?.dispose();sunLight.shadow.map=null;sunLight.shadow.mapSize.set(desired,desired);shadowDirty=true;}
   if (cam.right !== r) { cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r; cam.near = 1; cam.far = 4000; cam.updateProjectionMatrix(); shadowDirty = true; }
   const texel = (2 * r) / sunLight.shadow.mapSize.x, sx = Math.round(c.x / texel) * texel, sz = Math.round(c.z / texel) * texel;

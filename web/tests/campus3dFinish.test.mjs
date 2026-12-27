@@ -10,6 +10,7 @@ import { treeGeometry, crownGeometry } from '../src/views/services/campus3d/tree
 import { crownViews, leafColours, treeRigs } from '../src/views/services/campus3d/treeField.js';
 import { canopyMap } from '../src/views/services/campus3d/groundCover.js';
 import { composeView, views } from '../src/views/services/campus3d/viewfinder.js';
+import { rideTreeLimits, reuseRideMirror } from '../src/views/services/campus3d/rideDetail.js';
 
 function rng(seed) {
   return () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
@@ -115,4 +116,39 @@ test('live film cameras frame their targets on tall phones and landscape desktop
     assert.ok(q.angleTo(c.quaternion)>.1);
     assert.equal(c.zoom,2);
   }
+});
+
+test('the train keeps nearby crowns, staggers detail changes and culls tiny distant plants first', () => {
+  const trees = Array.from({length: 128}, (_, i) => Object.freeze({s: .8 + .4 * (i%3) / 2, r:i/128}));
+  const order = trees.map((_, i) => trees.length-1-i);
+  const treesAt = quality => rideTreeLimits(order, trees, { rx:4.6, ry:3.4 }, quality);
+  const high = treesAt('high'), med = treesAt('med'), low = treesAt('low');
+  const shrubs = rideTreeLimits(order, trees, { rx:1.7, ry:.95, shrub:true }, 'high');
+  assert.deepEqual(high, treesAt('high'));
+  assert.deepEqual(high.slice(0,2), rideTreeLimits([127],trees,{rx:4.6,ry:3.4},'high'));
+  assert.ok(new Set(high.filter((_,i) => i%2===0)).size > 100);
+  for (let i=0; i<high.length; i+=2) {
+    assert.ok(shrubs[i] < high[i] && shrubs[i+1] < high[i+1]);
+    assert.ok(shrubs[i] > 14**2 && shrubs[i] < 32**2);
+    assert.ok(low[i] > 24**2 && low[i] < med[i] && med[i] < high[i]);
+    assert.ok(high[i] < 90**2);
+    assert.ok(low[i+1] > 480**2 && low[i+1] < med[i+1] && med[i+1] < high[i+1]);
+  }
+});
+
+test('the mirror yields a shadow frame but always refreshes after a cut, bank or timeout', () => {
+  const last = new T.Matrix4().elements;
+  const same = new T.Matrix4().makeTranslation(.5,0,0).elements;
+  assert.equal(reuseRideMirror(2, 15, false, same, last), false);
+  assert.equal(reuseRideMirror(2, 15, true, same, last), true);
+  assert.equal(reuseRideMirror(2, 36, true, same, last), false);
+  assert.equal(reuseRideMirror(.22, 38, false, same, last), true);
+  assert.equal(reuseRideMirror(.22, 55, false, same, last), false);
+  assert.equal(reuseRideMirror(.22, 55, true, same, last), true);
+  assert.equal(reuseRideMirror(.01, 205, true, same, last), false);
+  const cut = new T.Matrix4().makeTranslation(10,0,0);
+  const bank = new T.Matrix4().makeRotationZ(.35);
+  const turn = new T.Matrix4().makeRotationY(.3);
+  const dive = new T.Matrix4().makeRotationX(-.3);
+  for (const m of [cut, bank, turn, dive]) assert.equal(reuseRideMirror(.01, 5, true, m.elements, last),false);
 });
