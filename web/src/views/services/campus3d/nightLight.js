@@ -15,7 +15,11 @@ export const NIGHT_GLSL = `
         vec3 ln = normalize(vSnN); float ly = max(vSnP.y, 0.0), lh = lm.b * ${TOP.toFixed(1)} + 0.01;
         float la = (0.62 + 0.38 * ln.y) * (1.0 - smoothstep(0.45 * lh, lh, ly));
         vec3 lc = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.55); // little colour is left at such brightness
-        totalEmissiveRadiance += lc * uLamps * (la * (vec3(1.0, 0.70, 0.38) * lm.r + vec3(0.72, 0.84, 1.0) * lm.g) + vec3(1.0, 0.80, 0.52) * lm.a * (1.0 - abs(ln.y)) * exp(-0.8 * ly) * 2.6);
+        // Street lighting pools on the rough, darker asphalt and fades
+        // towards the kerb. Keep roofs and the adjacent pale paths separate.
+        float street = smoothstep(.62,.96,ln.y) * (1.-smoothstep(.8,3.2,ly))
+                     * (1.-smoothstep(.04,.19,dot(lc,vec3(.3,.6,.1))));
+        totalEmissiveRadiance += lc * uLamps * (la * (1.+2.15*street) * (vec3(1.0, 0.78, 0.51) * lm.r + vec3(0.72, 0.84, 1.0) * lm.g) + vec3(1.0, 0.80, 0.52) * lm.a * (1.0 - abs(ln.y)) * exp(-0.8 * ly) * 2.6);
       }`;
 
 // box: [x0, z0, x1, z1] in metres; px: pixels per metre

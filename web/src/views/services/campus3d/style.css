@@ -490,3 +490,45 @@ button:active { filter: brightness(.94); }
   .segmented button, .iconbtn, .dots i, #loading, #loading .bar i, .toast, .compass svg { transition: none; }
   .card:not([hidden]), .tour:not([hidden]), .toast:not([hidden]) { animation: none; }
 }
+
+/* Live film cameras. Leave the map attribution visible in full-frame views. */
+#app:has(#m-orbit[aria-pressed="false"]) #viewsOpen,
+#app:has(#measure[aria-pressed="true"]) #viewsOpen,
+.views[hidden] { display: none; }
+#app.framing > :not(#stage, .legal, .views), .framing .labels { visibility: hidden; }
+.framing > .legal { z-index: 12; inset: auto max(16px, env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) auto; }
+.views {
+  --edge: clamp(18px, 3.5vw, 56px);
+  --floor: calc(env(safe-area-inset-bottom) + clamp(36px, 6vh, 76px));
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  position: absolute; inset: 0; z-index: 10; color: #fff;
+  background: linear-gradient(0deg, rgba(8,19,24,.61), transparent 27%);
+}
+.views-pan { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.views-pan:active { cursor: grabbing; }
+.views button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; color: white; cursor: pointer; border-radius: 24px; font-size: 14px; }
+.views svg, #viewsOpen svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
+#viewsBack, #viewsReset, .views-nav {
+  position: absolute; top: calc(env(safe-area-inset-top) + clamp(12px, 3vh, 32px));
+  background: rgba(17,29,32,.54); border-radius: 28px;
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.24);
+}
+#viewsBack { left: var(--left); padding: 0 17px 0 10px; }
+#viewsReset { right: var(--right); }
+.views:focus { outline: none; }
+.views button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+.views button:hover { color: #d5ebff; }
+.views-caption { position: absolute; pointer-events: none; bottom: var(--floor); left: var(--left); text-shadow: 0 1px 8px rgba(0,0,0,.36); }
+.views-caption div { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .12em; margin-bottom: 7px; }
+.views-caption strong { display: block; font-size: clamp(25px,3.4vw,48px); font-weight: 600; line-height: 1.2; letter-spacing: .06em; }
+.views-nav { right: var(--right); top: auto; bottom: var(--floor); display: flex; align-items: center; padding: 2px; }
+.views-nav span { font-size: 13px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+@media (max-width: 350px) { .views-nav span { display: none; } }
+@media (max-height: 440px) {
+  .views { --floor: calc(26px + env(safe-area-inset-bottom)); }
+  .views-caption strong { font-size: 25px; }
+  .views-caption div { margin-bottom: 3px; }
+  #app:not(.walking) .mapctl { gap: 5px; }
+}

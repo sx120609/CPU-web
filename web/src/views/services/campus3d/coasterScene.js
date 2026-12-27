@@ -100,13 +100,19 @@ export class Builder {
 // `rider` adds what the seated figures need: shirt colour and arms.
 function solidMaterial(U, rider = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
+  m.userData.lacquer = !rider;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       #define ARM vec2(${SHOULDER[0].toFixed(3)}, ${SHOULDER[1].toFixed(3)})
-      attribute vec4 aGlow; attribute float aMark; uniform float uTrain, uLoop; varying vec4 vGlow; varying float vDay;
+      attribute vec4 aGlow; attribute float aMark; uniform float uTrain, uLoop; varying vec4 vGlow; varying float vDay, vContact;
       ${rider ? 'attribute vec4 iRider; attribute float aShirt;' : 'attribute vec2 iLamp;'}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
+      vContact = 0.;
+      #ifdef USE_COLOR_ALPHA
+        vContact = 1.-color.a;
+        vColor.a = 1.;
+      #endif
       vGlow = aGlow; vDay = aMark < -3.5 && aMark > -5.0 ? 0.0 : 1.1;
       ${rider ? 'if (aShirt > 0.5) vColor.rgb = iRider.rgb;' : `if (aMark < -2.5) vGlow.rgb *= iLamp.y; else if (aMark < -1.5) vGlow.rgb *= iLamp.x;
       else if (aMark >= 0.0) { float d = abs(mod(aMark - uTrain + 0.5 * uLoop, uLoop) - 0.5 * uLoop); vGlow.rgb *= 0.55 + 0.45 * exp(-d * d / 3200.0); }`}`)
@@ -115,8 +121,16 @@ function solidMaterial(U, rider = false) {
       if (arm != 0.0) objectNormal.xy = vec2(objectNormal.x * ac - objectNormal.y * as, objectNormal.x * as + objectNormal.y * ac);` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       ${rider ? 'if (arm != 0.0) { vec2 q = transformed.xy - ARM; transformed.xy = ARM + vec2(q.x * ac - q.y * as, q.x * as + q.y * ac); }' : ''}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGlow; varying float vDay;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGlow.a;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGlow; varying float vDay, vContact;')
+      .replace('#include <roughnessmap_fragment>', `
+        // The tread and guide wheels leave satin steel visible through the
+        // enamel. Their contact bands follow the banked frame of the track.
+        float aa = min(.18,fwidth(vContact)*.65);
+        float wear = smoothstep(.79-aa,.94+aa,vContact)
+                   * (1.-smoothstep(18.,74.,length(vViewPosition)));
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.50,.49,.47),wear);
+        float roughnessFactor = mix(vGlow.a,.238,wear);`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(metalness,.91,wear);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = max(totalEmissiveRadiance, vec3(vDay)) * vGlow.rgb;');
   };
   m.customProgramCacheKey = () => 'coaster' + (rider ? 'R' : 'S');
@@ -226,7 +240,17 @@ export function createCoaster(ctx) {
   // the coarse copy, every other row and side of it, goes to `far`
   const tube = (rows, side, down, r, seg, far) => {
     const first = B.nv;
-    for (const i of rows) { const k = wrap(i) * 3, c = at(i, side, -down); for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), nx = R[k] * x + V[k] * y, ny = R[k + 1] * x + V[k + 1] * y, nz = R[k + 2] * x + V[k + 2] * y; B.v(c[0] + nx * r, c[1] + ny * r, c[2] + nz * r, nx, ny, nz); } }
+    for (const i of rows) {
+      const k = wrap(i) * 3, c = at(i, side, -down);
+      for (let j = 0; j <= seg; j++) {
+        const a = j / seg * Math.PI * 2, x = Math.cos(a), y = Math.sin(a);
+        const nx = R[k] * x + V[k] * y, ny = R[k + 1] * x + V[k + 1] * y, nz = R[k + 2] * x + V[k + 2] * y;
+        const index = B.v(c[0] + nx * r, c[1] + ny * r, c[2] + nz * r, nx, ny, nz);
+        // This vertex format is opaque. Store the contact profile in the
+        // spare alpha byte so the train-distance attribute stays untouched.
+        if (side !== 0) B.col[4*index + 3] = Math.round(255 * (1-Math.max(y, .91*Math.abs(x))));
+      }
+    }
     for (let q = 0; q < rows.length - 1; q++) for (let j = 0; j < seg; j++) { const a = first + q * (seg + 1) + j, b = a + seg + 1; B.tri(a, b, a + 1); B.tri(b, b + 1, a + 1); }
     const last = rows.length - 1; for (let q = 0; q < last; q += 2) { const e = Math.min(last, q + 2); for (let j = 0; j < seg; j += 2) { const a = first + q * (seg + 1) + j, b = first + e * (seg + 1) + j; far.push(a, b, a + 2, b, b + 2, a + 2); } }
   };
@@ -381,7 +405,7 @@ export function createCoaster(ctx) {
   for (let c = 0; c < chunks; c++) {
     const i0 = c * CHUNK, i1 = Math.min(n, i0 + CHUNK), rows = rowsOf(i0, i1), far = [], later = [];
     B.paint(COL.rail, 0.02, 0.3); tube(rows, RAIL_GAUGE, 0, RAIL_R, railSeg, far); tube(rows, -RAIL_GAUGE, 0, RAIL_R, railSeg, far);
-    B.paint(COL.red, 0.07, 0.36, '#ff5a3c'); tube(rows, 0, SPINE_DROP, SPINE_R, low ? 6 : 10, far);
+    B.paint(COL.red, 0.04, 0.275, '#ff5a3c'); tube(rows, 0, SPINE_DROP, SPINE_R, low ? 6 : 10, far);
     const fine = B.cut();
     // light strips on both shoulders of the spine
     B.paint('#fff3dc', 0.62, 0.4, '#ffdca6'); const sx = SPINE_R * 0.93, sy = -SPINE_DROP + SPINE_R * 0.52;

@@ -197,7 +197,7 @@ export const teachingGround = [
 export const teachingClear = [court(17, KERB + 1, -15, 15), BED_GARDEN, [[-92, 60], [-104, 72], [-124, 104], [-108, 112]]];
 export function buildPlanters(K) {
   const ang = Math.atan2(20, -12.5), red = K.mat('planterRed', '#c4461f', { roughness: 0.75 }), green = hedge(K, 'green'), lime = hedge(K, 'lime'), dark = hedge(K, 'red'), leafy = (key, col) => { K.MAT[key] ||= Object.assign(K.MAT[dark].clone(), { color: new K.THREE.Color(col) }); return key; };
-  const photinia = leafy('hedge:photinia', '#d8384a'), bloom = leafy('hedge:bloom', '#ecd23c'), stem = leafy('hedge:stem', '#6f8050'), stalk = leafy('hedge:stalk', '#9c7a8c'), rn = K.mulberry(2104), up = [Math.cos(ang), Math.sin(ang)];
+  const photinia = leafy('hedge:photinia', '#742632'), bloom = leafy('hedge:bloom', '#ecd23c'), stem = leafy('hedge:stem', '#6f8050'), stalk = leafy('hedge:stalk', '#9c7a8c'), rn = K.mulberry(2104), up = [Math.cos(ang), Math.sin(ang)];
   // Red wooden boxes, 1.1 m wide, with loose tall flowers: grey-green stems and yellow tips (r21).
   for (const [x, z] of PLANTERS) {
     const at = (a, b, y) => [x + up[0] * a - up[1] * b, y, z + up[1] * a + up[0] * b], part = (key, a, b, y, l, w, h) => { const q = at(a, b, y); K.addBox(key, q[0], y, q[2], l, w, h, ang, key); };

@@ -20,7 +20,7 @@ function tintMaterial(THREE, like, footShade) {
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( vTint, opacity );')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vGloss.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vGloss.y;')
       .replace('#include <lights_fragment_end>', `#if NUM_HEMI_LIGHTS > 0
-      irradiance += vGloss.z * (1.0 - 0.6 * max(0.0, inverseTransformDirection(normal, viewMatrix).y)) * dot(hemisphereLights[0].skyColor, vec3(0.3, 0.4, 0.3)) * vec3(2.2, 2.15, 2.0);
+      irradiance += vGloss.z * (1.0 - 0.6 * max(0.0, inverseTransformDirection(normal, viewMatrix).y)) * dot(hemisphereLights[0].skyColor, vec3(0.3, 0.4, 0.3)) * vec3(.73, .69, .61);
       #endif
       #include <lights_fragment_end>`);
   };

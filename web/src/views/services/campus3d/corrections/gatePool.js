@@ -1,6 +1,7 @@
 // The still water of the gate pool. With reflections on it is part of the lake's mirror (one picture for all water, see
 // buildWater in app.js). Phones do not draw that picture: there the surface works out what it mirrors by itself, from the
 // three ring walls, the two rows of ginkgos and the sky. Both are one draw call or none.
+import { lakeFragment } from '../lakeLight.js';
 import { GATE_AT, POOL, POOL_Y, RINGS, RING_A, RING, GINKGO, ROW, gateAt } from './southGate.js';
 
 const corners = () => [[POOL.a0, POOL.b0], [POOL.a1, POOL.b0], [POOL.a1, POOL.b1], [POOL.a0, POOL.b1]].map(([a, b]) => gateAt(a, b));
@@ -21,9 +22,7 @@ export function withPool(THREE, lake, level) {
 export function calmPool(material) {
   const swap = (s, a, b) => { if (!s.includes(a)) throw new Error('gate pool: the water shader has changed: ' + a); return s.replace(a, b); };
   material.vertexShader = swap(material.vertexShader, 'mirrorCoord = textureMatrix * mirrorCoord;', 'mirrorCoord.y += max( 0.0, 0.3 - mirrorCoord.y );\nmirrorCoord = textureMatrix * mirrorCoord;');
-  let f = swap(material.fragmentShader, 'vec3 surfaceNormal = normalize( noise.xzy * vec3( 1.5, 1.0, 1.5 ) );', 'float still = step( worldPosition.y, 0.22 );\nfloat rough = mix( 1.5, 0.22, still );\nvec3 surfaceNormal = normalize( noise.xzy * vec3( rough, 1.0, rough ) );');
-  f = swap(f, 'float rf0 = 0.05;', 'float rf0 = mix( 0.05, 0.42, still );'); f = swap(f, 'vec3( 0.025 ) + reflectionSample', 'vec3( mix( 0.025, 0.0, still ) ) + reflectionSample');
-  material.fragmentShader = f;
+  material.fragmentShader = lakeFragment;
 }
 
 const LEAF = { spring: '#a9cf62', summer: '#5f9a3c', autumn: '#eec024', winter: '#6d6458' };
