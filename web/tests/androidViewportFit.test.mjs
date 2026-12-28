@@ -10,15 +10,16 @@ const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const DEVICE = html.match(/<meta name="viewport" content="([^"]+)"/u)?.[1];
 assert.ok(DEVICE);
 assert.doesNotMatch(DEVICE, /maximum-scale|user-scalable=no/u);
+const LOCKED = DEVICE + ", maximum-scale=1, user-scalable=no";
 const APP = "Mozilla/5.0 (Linux; Android 15; Pixel) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36 CPUWebScheduleApp/66 CPUWebScheduleAppVersion/4.2.0 CPUTimeNative/1";
 
-function run({ userAgent = APP, screen, outerWidth }) {
+function run({ userAgent = APP, screen, outerWidth, standalone = false }) {
   const meta = { content: DEVICE, getAttribute() { return this.content; }, setAttribute(_name, value) { this.content = value; } };
   const root = { dataset: {}, classList: { toggle() {} }, style: {} };
   const listeners = {};
   const window = {
     outerWidth,
-    matchMedia: () => ({ matches: false }),
+    matchMedia: query => ({ matches: standalone && query === "(display-mode: standalone)" }),
     addEventListener: (type, listener) => { listeners[type] = listener; },
   };
   runInNewContext(bootstrap, {
@@ -70,26 +71,38 @@ test("before the window has a size, or with an implausible one, the screen width
   assert.equal(run({ screen: { width: 360, height: 800 }, outerWidth: 1080 }).meta.content, "width=393, viewport-fit=cover, user-scalable=no");
 });
 
-test("phones about as wide as the design, tablets, browsers and iOS keep the device viewport", () => {
-  for (const options of [
-    { screen: { width: 393, height: 852 }, outerWidth: 393 },
-    { screen: { width: 384, height: 832 }, outerWidth: 384 },
-    { screen: { width: 412, height: 915 }, outerWidth: 412 },
-    { screen: { width: 800, height: 1280 }, outerWidth: 800 },
-    { screen: { width: 360, height: 800 }, outerWidth: 360, userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36" },
-    { screen: { width: 375, height: 667 }, outerWidth: 375, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CPUTimeNative/1" },
-  ]) {
-    const page = run(options);
-    assert.equal(page.meta.content, DEVICE);
+test("wide Android app windows stay at device width with page zoom locked", () => {
+  for (const width of [384, 393, 412, 800]) {
+    const page = run({ screen: { width, height: 1280 }, outerWidth: width });
+    assert.equal(page.meta.content, LOCKED);
     assert.equal(page.root.dataset.cpuViewportScale, undefined);
   }
 });
 
-test("a phone that becomes wide enough (unfolded) goes back to the device viewport", () => {
+test("lock focus zoom before the first select in the iOS app and mobile standalone pages", () => {
+  const phone = { screen: { width: 402, height: 874 }, outerWidth: 402 };
+  const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15";
+  for (const userAgent of [ios + " CPUWebIOSApp/1 CPUTimeNative/1", ios + " CPUWebIOSApp/1", "CPUWebHarmonyApp/11 CPUTimeNative/1"]) {
+    assert.equal(run({ ...phone, userAgent }).meta.content, LOCKED);
+  }
+  for (const userAgent of [ios, "Mozilla/5.0 (Linux; Android 15) Chrome/124 Mobile Safari/537.36"]) {
+    assert.equal(run({ ...phone, userAgent, standalone: true }).meta.content, LOCKED);
+    assert.equal(run({ ...phone, userAgent }).meta.content, DEVICE);
+  }
+  assert.equal(run({ ...phone, userAgent: "Desktop", standalone: true }).meta.content, DEVICE);
+});
+
+test("the semester select's readonly focus target also gets the mobile 16px font", () => {
+  const controls = readFileSync(new URL("../src/styles/_controls.scss", import.meta.url), "utf8");
+  const mobile = controls.slice(controls.indexOf("@media (pointer: coarse)"));
+  assert.match(mobile, /\.el-select__input\s*(?:,[^{}]*)?\{\s*font-size: 16px;/u);
+});
+
+test("unfolding restores the locked app viewport", () => {
   const page = run({ screen: { width: 360, height: 800 }, outerWidth: 360 });
   Object.assign(page.screen, { width: 700, height: 800 });
   page.window.outerWidth = 700;
   page.resize();
-  assert.equal(page.meta.content, DEVICE);
+  assert.equal(page.meta.content, LOCKED);
   assert.equal(page.root.dataset.cpuViewportScale, undefined);
 });

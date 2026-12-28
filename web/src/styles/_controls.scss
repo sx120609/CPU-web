@@ -83,9 +83,10 @@ html:root,
 .el-dialog__body, .el-message-box__message { min-width: 0; overflow-wrap: anywhere; }
 
 @media (pointer: coarse), (max-width: 768px) {
-  // 表单可能直接位于页面、抽屉或浮层中。字号仅用于可编辑文字，保留下拉框和只读标签的密度。
+  // 非搜索下拉框也会聚焦内部的 readonly input。iOS 会按它的字号放大整页，显示标签仍沿用原字号。
+  html .el-select__wrapper .el-select__input,
   html :is(.el-input__wrapper, .el-textarea, .el-select__wrapper, .el-date-editor)
-    :is(.el-input__inner, .el-textarea__inner, .el-select__input, .el-range-input):not([readonly]) {
+    :is(.el-input__inner, .el-textarea__inner, .el-range-input):not([readonly]) {
     font-size: 16px;
   }
   .el-drawer__header .el-drawer__close-btn {

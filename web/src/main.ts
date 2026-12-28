@@ -22,6 +22,7 @@ import {
   isFlutterNativeShell,
   isIosNativeApp,
   isIosOrHarmonyNativeApp,
+  isIosStandalone,
   isLikelyAndroidDevice,
   isLikelyIosDevice,
   isNativeScheduleShell,
@@ -157,8 +158,8 @@ function installDesktopWebReleaseRefresh() {
 }
 
 function installTouchGuards() {
-  // 普通浏览器允许双指缩放。原生壳仍由客户端处理手势。
-  if (!isIosOrHarmonyNativeApp() && !isFlutterNativeShell() && !isAndroidNativeApp()) return;
+  // iOS 主屏幕应用也要拦截 WebKit 手势，普通浏览器保留双指缩放。
+  if (!isIosOrHarmonyNativeApp() && !isIosStandalone() && !isFlutterNativeShell() && !isAndroidNativeApp()) return;
   document.documentElement.style.touchAction = "pan-x pan-y";
   document.addEventListener("gesturestart", (event) => event.preventDefault());
   document.addEventListener("gesturechange", (event) => event.preventDefault());

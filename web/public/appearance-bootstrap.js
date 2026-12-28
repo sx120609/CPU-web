@@ -39,7 +39,8 @@
     root.style.setProperty?.("--cpu-frame-dark", frame[1]);
   }
   const compact = window.matchMedia?.("(max-width: 768px), (pointer: coarse) and (max-width: 1023px)");
-  const phone = native || /iPhone|iPod|Android.*Mobile|CPUWeb(?:Flutter|Harmony|IOS|Schedule)App/i.test(ua);
+  const app = native || /CPUWeb(?:Flutter|Harmony|IOS|Schedule)App/i.test(ua);
+  const phone = app || /iPhone|iPod|Android.*Mobile/i.test(ua);
   const themeColor = document.querySelector("meta[name='theme-color']");
   const paintFrame = () => {
     const mobile = phone || compact?.matches;
@@ -53,10 +54,19 @@
   paintFrame();
   compact?.addEventListener?.("change", paintFrame);
 
+  // WebKit 聚焦下拉框也能自动放大页面，拦截双指手势挡不住。首屏就固定 App 视口，普通浏览器保留手动缩放。
+  const isIos = /iPad|iPhone|iPod/.test(ua)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = (isIos || /Android|HarmonyOS/i.test(ua))
+    && (navigator.standalone || window.matchMedia?.("(display-mode: standalone)").matches);
+  const viewportMeta = document.querySelector("meta[name='viewport']");
+  if (viewportMeta && (app || standalone)) {
+    viewportMeta.content += ", maximum-scale=1, user-scalable=no";
+  }
+
   // 安卓 App 里的窄屏手机（360dp，或系统“显示大小”调大后的 320dp）：同样的字号和间距比 iPhone 上显得大一圈，
   // 一屏放的内容也少。这里把页面按 393 宽的手机来排，再整体缩到窗口宽。比例只看设备的短边，横屏、分屏时
   // 不变；宽度按窗口实际宽度换算。短边不到 384 的才缩，够宽的手机和平板保持原样。原生界面用的是同一套数（CpuTheme.kt）。
-  const viewportMeta = document.querySelector("meta[name='viewport']");
   if (viewportMeta && typeof screen !== "undefined" && window.addEventListener
     && /Android/.test(navigator.userAgent) && /CPUWebScheduleApp|CPUTimeNative/.test(navigator.userAgent)) {
     const designWidth = 393;
@@ -80,8 +90,6 @@
     window.addEventListener("resize", fitViewport);
   }
 
-  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent)
-    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (!isIos || !window.matchMedia) return;
 
   const splashScreens = [
