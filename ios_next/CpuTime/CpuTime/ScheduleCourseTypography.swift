@@ -18,20 +18,21 @@ nonisolated enum ScheduleCourseTypography {
         let roomLines: Int
     }
 
-    /// One line is kept for the name, then the room gets as much as it needs. A narrow card
+    /// One line is kept for the name, then the room gets as much as it needs, and the name takes
+    /// every line that is left: it is cut only when the card is full. A narrow card
     /// keeps what tells the room apart: the building and the door number.
     static func weekRows(location: String?, width: CGFloat, height: CGFloat, spacing: CGFloat,
-                         titleFont: PlatformFont, roomFont: PlatformFont, titleLimit: Int) -> WeekRows {
+                         titleFont: PlatformFont, roomFont: PlatformFont) -> WeekRows {
         let titleLine = lineHeight(titleFont)
         let roomLine = lineHeight(roomFont)
         let limit = Int(max(0, height - titleLine - spacing) / roomLine)
         guard let location, width > 0, limit > 0 else {
-            return WeekRows(titleLines: max(1, min(titleLimit, Int(height / titleLine))), room: nil, roomLines: 0)
+            return WeekRows(titleLines: max(1, Int(height / titleLine)), room: nil, roomLines: 0)
         }
 
         let room = weekRoom(location, font: roomFont, width: width, limit: limit)
         let titleSpace = height - CGFloat(room.lines) * roomLine - spacing
-        return WeekRows(titleLines: max(1, min(titleLimit, Int(titleSpace / titleLine))),
+        return WeekRows(titleLines: max(1, Int(titleSpace / titleLine)),
                         room: room.text, roomLines: room.lines)
     }
 
@@ -249,7 +250,7 @@ struct ScheduleWeekCardLabels: View {
         let teacherHeight = shownTeacher == nil ? 0 : ScheduleCourseTypography.lineHeightOf(roomFont) + spacing
         let rows = ScheduleCourseTypography.weekRows(
             location: location, width: width, height: max(0, size.height - vertical * 2 - teacherHeight),
-            spacing: spacing, titleFont: titleFont, roomFont: roomFont, titleLimit: short ? 2 : (compact ? 4 : 3))
+            spacing: spacing, titleFont: titleFont, roomFont: roomFont)
         let title = ScheduleCourseTypography.fittingWrap(name, font: titleFont, width: width - 1,
                                                          maxLines: rows.titleLines, minScale: 0.85)
         VStack(alignment: centered ? .center : .leading, spacing: spacing) {

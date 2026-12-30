@@ -359,11 +359,14 @@ struct ScheduleStyledCourseTile: View {
                                 .lineLimit(1).minimumScaleFactor(0.7)
                         }
                     }
+                    .layoutPriority(2)
                 }
                 Text(course.name)
                     .font(.system(size: (dayRow ? 15 : (small ? 11 : 13)) * display.textScale, weight: .semibold,
                                   design: style.textDesign))
-                    .lineLimit(geometry.size.height < 34 ? 1 : (dayRow ? (short ? 1 : 2) : (short ? 2 : (compact ? 4 : 3))))
+                    // In the week the name takes every line the tile has left; the rows around it are
+                    // laid out first (their higher priority), so a long name never pushes out the room.
+                    .lineLimit(dayRow ? (short ? 1 : 2) : nil)
                     .minimumScaleFactor(0.8)
                     .layoutPriority(1)
                 if showLocation, geometry.size.height >= 34, let location = ScheduleStyleTime.location(course.location) {
@@ -372,6 +375,7 @@ struct ScheduleStyledCourseTile: View {
                                       design: style.textDesign))
                         .lineLimit(short || dayRow ? 1 : 2)
                         .minimumScaleFactor(0.8)
+                        .layoutPriority(2)
                 }
                 if display.showTeacher, !dayRow, !short,
                    let teacher = course.teacher?.trimmingCharacters(in: .whitespacesAndNewlines), !teacher.isEmpty {
@@ -379,6 +383,7 @@ struct ScheduleStyledCourseTile: View {
                         .font(.system(size: (small ? 9 : 11) * display.textScale, weight: .medium, design: style.textDesign))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                        .layoutPriority(2)
                 }
             }
             .multilineTextAlignment(centered ? .center : .leading)
@@ -438,7 +443,6 @@ struct ScheduleStyledCourseTile: View {
         return VStack(alignment: .leading, spacing: small ? 2 : 4) {
             Text(course.name)
                 .font(.system(size: (small ? 11 : 13) * display.textScale, weight: .semibold, design: style.textDesign))
-                .lineLimit(size.height < 34 ? 1 : (short ? 2 : (compact ? 4 : 3)))
                 .minimumScaleFactor(0.8)
                 .layoutPriority(1)
             if showLocation, size.height >= 34, let location = ScheduleStyleTime.location(course.location) {
@@ -446,6 +450,7 @@ struct ScheduleStyledCourseTile: View {
                     .font(.system(size: detailSize, weight: .medium, design: style.textDesign))
                     .lineLimit(short ? 1 : 2)
                     .minimumScaleFactor(0.8)
+                    .layoutPriority(2)
             }
             if !short {
                 Spacer(minLength: 2)

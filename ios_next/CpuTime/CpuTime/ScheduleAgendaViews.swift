@@ -486,7 +486,7 @@ private struct ScheduleAgendaChip: View {
     private var label: some View {
         let title = Text((entry.done ? "✓ " : "") + entry.item.title).strikethrough(entry.done)
         if style == .grid {
-            // 格子: centred like its classes, the time over a title of up to two lines.
+            // 格子: centred like its classes, the time over as much of the title as the card holds.
             VStack(spacing: 0) {
                 Text(time)
                     .font(.system(size: 9, weight: .semibold, design: style.textDesign)).monospacedDigit()
@@ -498,8 +498,6 @@ private struct ScheduleAgendaChip: View {
                     .font(.system(size: 10, weight: .semibold, design: style.textDesign))
                     .foregroundStyle(Color.primary)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 4)
             .padding(.bottom, entries.count > 1 ? 16 : 0)
@@ -522,7 +520,6 @@ private struct ScheduleAgendaChip: View {
                     .font(.system(size: 10, weight: style == .minimal ? .medium : .semibold, design: style.textDesign))
                     .foregroundStyle(style == .minimal ? AnyShapeStyle(Color.primary) : ink)
                     .multilineTextAlignment(centered ? .center : .leading)
-                    .lineLimit(2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centered ? .top : .topLeading)
             .padding(.leading, narrow ? 1 : 4)
