@@ -1578,6 +1578,7 @@ private fun WeekGrid(
                             Spacer(Modifier.height(4.dp))
                         }
                     }
+                    val badged = agendaBadgedCourses(day.date, day.blocks, periods, stride.value - 4f, 4f)
                     (day.offWeek.map { it to true } + day.blocks.map { it to false }).forEach { (block, ghost) ->
                         val tone = scheduleCardTone(block.course.name, context.palette, colors.dark)
                         // The couple timetable colours by person instead of by course.
@@ -1603,7 +1604,9 @@ private fun WeekGrid(
                                         (occurrenceTag(block)?.let { "$it，" } ?: "") + courseAccessibility(block.block)
                                 }
                                 .padding(horizontal = if (narrow) 1.dp else 2.dp, vertical = if (display.compact) 1.dp else 3.dp)
-                                .padding(bottom = if (noted) CoupleNoteSpace else 0.dp),
+                                // Clear of the partner's line, or of the count of 日程 at the card's foot.
+                                .padding(bottom = if (noted) CoupleNoteSpace
+                                    else if (!ghost && block.span > 1 && day.blocks.indexOf(block) in badged) AgendaBadgeSpace else 0.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -1618,8 +1621,8 @@ private fun WeekGrid(
                                     Text(
                                         block.course.name, fontSize = if (narrow) 9.sp else 10.sp, lineHeight = if (narrow) 11.sp else 12.sp, letterSpacing = 0.sp,
                                         fontWeight = FontWeight.Medium, color = ink, textAlign = TextAlign.Center,
-                                        maxLines = if (block.span == 1) 2 else if (display.compact) 8 else 6, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
+                                        // As many lines as the card has room for once the place and teacher are set.
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                                     )
                                     if (!block.course.location.isNullOrEmpty() && block.span > 1 && !narrow) {
                                         Spacer(Modifier.height(gap))

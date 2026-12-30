@@ -4,6 +4,7 @@
     <button
       v-for="chip in chips"
       :key="chip.key"
+      v-fit-lines
       type="button"
       class="agenda-grid-chip"
       :class="{ beside: chip.beside, done: chip.done }"
@@ -20,6 +21,7 @@
 <script setup lang="ts">
 import type { AgendaItem } from "@/utils/agenda";
 import type { AgendaChip } from "./agendaChips";
+import { vFitLines } from "@/views/schedule/fitLines";
 
 // centered：课表样式把课名居中（经典、格子）；bare：样式的课本身没有底色（站牌）。
 defineProps<{ chips: AgendaChip[]; centered?: boolean; bare?: boolean }>();

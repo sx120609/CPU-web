@@ -137,6 +137,15 @@ internal fun AgendaColumnChips(date: String, blocks: List<PlacedBlock>, periods:
     group?.let { entries -> AgendaGroupDialog(entries, layer) { group = null } }
 }
 
+/** The classes of a column (indices into [blocks]) with a count of 日程 at their foot; their text stays above it by [AgendaBadgeSpace]. */
+@Composable
+internal fun agendaBadgedCourses(date: String, blocks: List<PlacedBlock>, periods: List<SchedulePeriod>, rowHeight: Float, gap: Float): Set<Int> {
+    val layer = LocalScheduleAgenda.current ?: return emptySet()
+    val items = if (date.isEmpty()) emptyList() else timed(layer.on(date))
+    if (items.isEmpty()) return emptySet()
+    return AgendaRules.attached(AgendaRules.chips(items, agendaRows(periods), rowHeight, gap, blocks.map { it.startSlot..it.endSlot })).keys
+}
+
 internal fun agendaRows(periods: List<SchedulePeriod>): List<AgendaRules.Row> = periods.mapNotNull { period ->
     val start = ScheduleStyleTime.clockMinutes(period.startTime) ?: return@mapNotNull null
     val end = ScheduleStyleTime.clockMinutes(period.endTime) ?: return@mapNotNull null
@@ -145,6 +154,7 @@ internal fun agendaRows(periods: List<SchedulePeriod>): List<AgendaRules.Row> = 
 
 private val AgendaBadgeWidth = 22.dp
 private val AgendaBadgeHeight = 13.dp
+internal val AgendaBadgeSpace = AgendaBadgeHeight + 1.dp
 
 /** 「日程图标＋条数」 at the foot of a class that has items starting during it. */
 @Composable
@@ -167,7 +177,7 @@ private fun AgendaCourseBadge(count: Int, modifier: Modifier, onClick: () -> Uni
 }
 
 /**
- * One card in free time: its time on the first line, then up to two lines of title.
+ * One card in free time: its time on the first line, then as much of the title as the card has room for.
  * Minimal and grid draw a folded sticky note (minimal folds the bottom corner, grid the
  * top one, with an edge); the other styles a dashed frame. A merged cell reads
  * 「N 条日程」 with a dot at the edge where each item starts.
@@ -197,22 +207,23 @@ private fun AgendaWeekCard(chip: AgendaRules.Chip, rows: List<AgendaRules.Row>, 
                 contentDescription = if (merged) "${chip.entries.size} 条日程，" + chip.entries.joinToString("，") { "${it.item.start} ${it.item.title}" }
                 else "日程，${first.title}，${first.start}" + (if (first.end.isNotEmpty()) " 至 ${first.end}" else "")
             }
-            .padding(start = 3.dp, end = if (merged && !note) 6.dp else 3.dp, top = 2.dp, bottom = 2.dp),
+            // A note tall enough for more than two lines keeps its last one clear of the folded corner.
+            .padding(start = 3.dp, end = if (merged && !note) 6.dp else 3.dp, top = 2.dp,
+                bottom = if (style == ScheduleVisualStyle.Minimal && chip.height >= 48f) 7.dp else 2.dp),
         contentAlignment = if (style.centered) Alignment.TopCenter else Alignment.TopStart,
     ) {
         val align = if (style.centered) TextAlign.Center else TextAlign.Start
-        val lines = ((chip.height - 13f) / 11f).toInt().coerceIn(0, 2)
         Column(horizontalAlignment = if (style.centered) Alignment.CenterHorizontally else Alignment.Start) {
             Text(
                 if (merged) "${chip.entries.size} 条日程" else AgendaRules.chipCaption(first, rows, wide),
                 fontSize = 8.sp, lineHeight = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, fontFamily = scope.textFamily,
                 color = ink.copy(alpha = 0.8f), textAlign = align, maxLines = 1, overflow = TextOverflow.Clip, softWrap = false,
             )
-            if (lines > 0) Text(
+            if (chip.height >= 24f) Text(
                 if (merged) chip.entries.joinToString("、") { it.item.title } else first.title,
                 fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold, fontFamily = scope.textFamily,
                 color = if (style.course == StyleCourse.Departure) scope.ink else colors.text.takeIf { note } ?: ink,
-                textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis,
+                textAlign = align, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             )
         }
     }
