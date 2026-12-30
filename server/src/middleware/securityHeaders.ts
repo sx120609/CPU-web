@@ -29,6 +29,29 @@ const CSP_DIRECTIVES = [
   ...(!isDev ? ["upgrade-insecure-requests"] : []),
 ];
 
+// 药大人生的游戏本体放在 iframe 里，页面用 innerHTML 拼界面，单独给一份策略：
+// 只能加载站内拆出来的脚本，不能请求接口以外的外部地址，也只允许本站嵌入。
+const CPU_LIFE_GAME_CSP = [
+  "default-src 'none'",
+  `script-src 'self' ${WEB_STATIC_ORIGINS}`,
+  `style-src 'self' 'unsafe-inline' ${WEB_STATIC_ORIGINS}`,
+  `img-src 'self' data: blob: ${WEB_STATIC_ORIGINS}`,
+  `connect-src 'self' ${WEB_STATIC_ORIGINS}`,
+  // 玩家导入到本机的 PDF 用 blob 地址预览。
+  "frame-src blob:",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+  "report-uri /api/security/csp-report",
+  ...(!isDev ? ["upgrade-insecure-requests"] : []),
+].join("; ");
+
+export function cpuLifeGameHeaders(_req: Request, res: Response, next: NextFunction) {
+  res.setHeader("Content-Security-Policy", CPU_LIFE_GAME_CSP);
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  next();
+}
+
 export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
   res.setHeader("Content-Security-Policy", CSP_DIRECTIVES.join("; "));
   res.setHeader("X-Content-Type-Options", "nosniff");

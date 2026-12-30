@@ -87,11 +87,11 @@ export const miniGames: MiniGame[] = [
   {
     slug: "cpu-life",
     name: "药大人生",
-    summary: "上课攒学分，开家药店，在四季校园里读完大学",
+    summary: "学完十五门课，开家药店，在校园里过完大学四年",
     routeName: "service-cpu-life",
     cover: "🏫",
     hue: "green",
-    tags: ["全校排行", "14 枚成就", "云端存档"],
+    tags: ["全校排行", "17 枚成就", "云端存档"],
     bestStorageKey: "cpu-web:cpu-life:v1:best",
     leaderboardPath: "/tools/cpu-life/leaderboard",
   },

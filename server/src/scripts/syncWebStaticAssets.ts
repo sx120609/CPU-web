@@ -240,6 +240,7 @@ function contentTypeFor(relativePath: string) {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".svg": "image/svg+xml",
+    ".mp3": "audio/mpeg",
     ".woff": "font/woff",
     ".woff2": "font/woff2",
     ".ttf": "font/ttf",

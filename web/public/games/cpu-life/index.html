@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#175647"><title>药大人生 · 光影校园</title><meta name="description" content="四年成长校园经营小游戏，探索校园、学习专业知识、经营模拟药店。">
+<link rel="stylesheet" href="/games/cpu-life/js/59e2fdfd688d6e56.css">
+<script src="/games/cpu-life/js/74fbf95edbe231df.js"></script>
+<script defer src="/games/cpu-life/js/d671a7ce333b880d.js"></script>
+<script defer src="/games/cpu-life/js/30ac086a2ca8b8eb.js"></script>
+<script defer src="/games/cpu-life/js/2f464b525966577f.js"></script>
+<script defer src="/games/cpu-life/js/a9ea40803c44dd4e.js"></script>
+<script defer src="/games/cpu-life/js/d7171009d2afde1b.js"></script>
+<script defer src="/games/cpu-life/js/bf5d8c30db9ea3b9.js"></script>
+<script defer src="/games/cpu-life/js/feeefe330901272e.js"></script>
+<script defer src="/games/cpu-life/js/2420c9f141a8e76a.js"></script>
+<script defer src="/games/cpu-life/js/6def0202c0b59a79.js"></script>
+<script defer src="/games/cpu-life/js/18f8a0759baff1ed.js"></script>
+<script defer src="/games/cpu-life/js/19e3fe9e61fde2bb.js"></script>
+<script defer src="/games/cpu-life/js/883100566c66bee2.js"></script>
+<script defer src="/games/cpu-life/js/3f8394834d228437.js"></script>
+<script defer src="/games/cpu-life/js/9afda36b909674c7.js"></script>
+<script defer src="/games/cpu-life/js/40076a0683c3940a.js"></script>
+<script defer src="/games/cpu-life/js/154db2a77593979d.js"></script>
+<script defer src="/games/cpu-life/js/969cf6c6e734f4d3.js"></script>
+<script defer src="/games/cpu-life/js/4e92d6d839bf4696.js"></script>
+<script defer src="/games/cpu-life/js/828684087c19bccc.js"></script>
+<script defer src="/games/cpu-life/js/18ac34c4cd8e28ff.js"></script>
+</head><body>
+<div id="app" hidden>
+<header class="top"><div class="max mast"><div class="brand" id="modeSwitch" tabindex="0" role="button" aria-label="切换玩法"><span class="badge"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 10h20L12 3 2 10Zm2 10h16M2 22h20M6 12v6m4-6v6m4-6v6m4-6v6M12 7h.1"/></svg></span><div><h1>药大人生</h1><div class="sub"><span id="modeName"></span> <span class="edition"> · CPUlife 5.0.0</span></div></div></div><div class="tools"><button id="cellphone" aria-label="校园手机" data-cmd="phone"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3ZM10 5h4m-3 14h2"/></svg><span>校园手机</span></button><button aria-label="同学互动" title="同学互动" id="duel" data-cmd="duel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 20v-1a7 5 0 0 1 14 0v1M16 5a3.6 3.6 0 0 1 0 7m2 2a5 5 0 0 1 4 5v1"/></svg> <span>同学互动</span></button><button id="sound" class="square" aria-label="背景音乐与音效"></button><button id="help" class="square" aria-label="玩法说明"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 9a3.2 3.2 0 1 1 5 2.5c-1.5.9-2 1-2 2.5M12 17h.1M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0"/></svg></button><button id="settings" class="square" aria-label="存档与设置"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 5h7m6 0h3M4 12h2m6 0h8M4 19h7m6 0h3M17 5a3 3 0 1 0-6 0 3 3 0 1 0 6 0M12 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0M17 19a3 3 0 1 0-6 0 3 3 0 1 0 6 0"/></svg></button><button class="profile" id="profile" data-cmd="look" aria-label="更换形象和昵称"></button></div></div></header>
+<main class="max">
+<div id="stats"></div><button id="deskMin" data-cmd="deskOpen" hidden></button>
+<div class="game-grid"><section id="hub42" hidden></section><section class="world">
+<div class="world-head"><div class="today"><span id="season"></span><strong id="clock"></strong></div><div class="today"><button id="zone" data-cmd="zone">湖畔区 ›</button><span id="weather"></span><button id="exit" hidden>返回校园</button></div></div>
+<div id="screen"><canvas id="map" width="1536" height="1024" tabindex="0" aria-label="校园地图，点击建筑或使用方向键移动"></canvas><div id="roam" hidden><div><button data-cmd="atlas" aria-label="校园全景" title="校园全景"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17m8-14v17"/></svg></button><button data-cmd="ride" id="bike" aria-label="切换骑行"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="16" r="4"/><circle cx="19" cy="16" r="4"/><path d="M5 16l4-8 4 8H5l4-8h7m3 8L15 4h-3M6 8h5"/></svg></button><button data-cmd="lens" data-arg="0" title="校园相机" aria-label="校园相机"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V7a1 1 0 011-1Z"/><circle cx="12" cy="13" r="4.3"/></svg></button></div><div><button id="zoomOut" data-cmd="zoomOut" aria-label="缩小"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/></svg></button><button id="scale" data-cmd="scale" aria-label="恢复地图倍率">100%</button><button id="zoomIn" data-cmd="zoomIn" aria-label="放大">+</button></div></div></div>
+<div class="controls"><div class="dpad" aria-label="移动方向键"><button data-dir="left" aria-label="左"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 6l-6 6 6 6"/></svg></button><button data-dir="up" aria-label="上"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 15l6-6 6 6"/></svg></button><button data-dir="down" aria-label="下"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 9l6 6 6-6"/></svg></button><button data-dir="right" aria-label="右"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></button></div><div class="place"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 0-6 0 3 3 0 1 0 6 0"/></svg><span id="location"></span></div><button id="interact" class="primary">互动</button></div>
+<div id="quick" hidden></div>
+</section>
+<aside class="side"><div class="tabs"><button data-tab="actions" class="active"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 12A10 10 0 1 0 2 12a10 10 0 0 0 20 0ZM9 10l8-3-3 8-7 2Z"/></svg> 行动</button><button data-tab="growth"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22V11C12 6 8 4 2 4c0 7 3 10 10 10m0 4C12 11 16 8 22 8c0 6-3 10-10 10"/></svg> 成长</button><button data-tab="book"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg> 学业</button><button data-tab="shelf" aria-label="期末资料"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z M2 10h20"/></svg> 资料</button><button data-tab="shop"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12v9h16v-9M2 9 4 3h16l2 6a3 3 0 0 1-5 2 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-2ZM9 21v-6h6v6"/></svg> 经营</button><button data-tab="diary"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 3h14v18H6zM3 7h5M3 12h5M3 17h5M11 8h5m-5 4h3"/></svg> 日记</button></div><div id="panel"></div></aside></div>
+<div class="bottom"><button class="quest"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/></svg><b id="quest"></b><span id="questDesc"></span><span id="questProgress"></span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></button><div id="saveState"></div></div>
+<footer>中国药科大学 · 非官方校园模拟游戏　场景与经营数据均为虚构</footer>
+</main>
+</div>
+<section id="welcome" hidden>
+ <div id="arrival">
+ <div class="mastTitle"><div class="eyeline"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 10h20L12 3 2 10Zm2 10h16M2 22h20M6 12v6m4-6v6m4-6v6m4-6v6M12 7h.1"/></svg> CPUlife <span></span> 光影校园</div><h1>药大人生</h1><div class="tagline">大学四年，走一条自己的路。</div></div>
+ <div id="admit">
+ <div class="paperhead"><span id="enroll">新生报到</span><span class="leaf"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22V11C12 6 8 4 2 4c0 7 3 10 10 10m0 4C12 11 16 8 22 8c0 6-3 10-10 10"/></svg></span><button id="abortLook" hidden aria-label="取消更改">×</button></div>
+ <h2>选择你的形象</h2><p class="sm" id="welcomeText">选一个喜欢的形象，开始你的校园生活。</p>
+ <div id="choices"></div>
+ <button type="button" id="changeStyle" hidden>自定义人物　·　捏脸 / 发型 / 穿搭 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 6l6 6-6 6"/></svg></button><label class="nickline" for="nickname">校园昵称 <span>选填 · 最多 10 个字</span></label>
+ <input id="nickname" maxlength="10" placeholder="希望同学们怎么称呼你？" autocomplete="off">
+<label id="majorLine" for="majorPick">学习方向<select class="uniPick" id="majorPick"></select></label><label id="modeLine">玩法偏好<select id="firstMode" class="uniPick"><option value="0">综合体验 · 四年成长</option><option value="1">校园人生 · 和朋友探索</option><option value="2">专注学习 · 自习与试卷</option><option value="3">商业经营 · 开店与进货</option></select></label><label id="semStart"><input type="checkbox" id="semToggle"><span><b>八学期故事</b>　每学期多一次选择</span></label> <button class="primary" id="enter" disabled>进入校园 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+ <div class="safe"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2 3 6v6q1 6 9 10 8-4 9-10V6L12 2ZM8 12l3 3 5-6"/></svg> <span id="reassure">形象和昵称可以随时在设置里更改</span></div>
+ </div></div>
+</section>
+<div class="toast" id="toast" role="status" hidden></div>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="modaltop"><h2 id="modalTitle"></h2><button id="closeModal" class="square" aria-label="关闭">×</button></div><div id="modalBody"></div></dialog>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+</body></html>
