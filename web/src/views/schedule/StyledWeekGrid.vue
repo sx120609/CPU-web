@@ -121,6 +121,7 @@
     <article
       v-for="tile in tiles"
       :key="tile.key"
+      v-fit-lines="!dayPresentation"
       class="ss-tile"
       :class="{
         current: tile.current,
@@ -223,6 +224,7 @@ import { agendaAllDay, agendaChips } from "@/views/agenda/agendaChips";
 import type { AgendaItem } from "@/utils/agenda";
 import type { PlacedCourseBlock } from "./displayPriority";
 import type { WeekCourseBlock } from "./types";
+import { vFitLines } from "./fitLines";
 
 const props = withDefaults(defineProps<{
   visualStyle: ScheduleStyleKey;

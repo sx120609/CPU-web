@@ -626,6 +626,7 @@
                   <article
                     v-for="piece in offWeekPiecesFor(page)"
                     :key="`off-${page.weekValue}-${piece.id}`"
+                    v-fit-lines
                     class="week-course off-week"
                     :style="courseBlockStyle(piece, 'me', false, page)"
                     :title="courseTitle(piece.block.course)"
@@ -641,6 +642,7 @@
                   <article
                     v-for="piece in piecesFor(page)"
                     :key="`${page.weekValue}-${piece.id}`"
+                    v-fit-lines
                     class="week-course"
                     :class="{ 'couple-noted': isCoupleShared(page, piece.block) || coupleClashesFor(page, piece.block).length > 0 }"
                     :style="courseBlockStyle(piece, 'me', isCoupleShared(page, piece.block), page)"
@@ -669,6 +671,7 @@
                   <article
                     v-for="block in couplePartnerTilesFor(page)"
                     :key="`ta-${page.weekValue}-${block.day}-${block.startSlot}-${block.endSlot}-${block.index}-${block.course.name}`"
+                    v-fit-lines
                     class="week-course couple-partner"
                     :style="courseBlockStyle(block, 'ta', false, page)"
                     :title="`TA · ${courseTitle(block.course)}`"
@@ -1418,6 +1421,7 @@ import {
   writeStoredScheduleDisplay,
   type ScheduleDisplaySettings,
 } from "@/views/schedule/displaySettings";
+import { vFitLines } from "@/views/schedule/fitLines";
 import { buildScriptableWidgetScript } from "@/views/schedule/scriptableWidget";
 import { resolveSwipeIntent, type SwipeIntent } from "@/views/schedule/swipeGesture";
 import {

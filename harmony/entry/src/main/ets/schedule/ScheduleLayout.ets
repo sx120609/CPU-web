@@ -46,6 +46,23 @@ export function scheduleGridMetrics(width: number, height: number, slotCount: nu
   };
 }
 
+/** Line height of the text on a week card, for a font size. */
+export function scheduleCardLine(size: number): number { return Math.round(size * 1.18 * 2) / 2; }
+
+/** Lines a place takes on a card this wide, at most `limit`: Latin letters and digits are narrower than Chinese characters. */
+export function schedulePlaceLines(text: string, size: number, width: number, limit: number): number {
+  let units = 0;
+  for (const character of text) units += character.charCodeAt(0) < 0x2E80 ? 0.62 : 1;
+  // A line rarely fills to its last pixel, so a place that only just fits is given its second line.
+  return Math.max(1, Math.min(limit, Math.ceil(units * size / Math.max(1, width * 0.94))));
+}
+
+/** ArkUI cuts text with an ellipsis only at a line count, so the count comes from the room left on the card: every
+ *  whole line that fits in `height` once `used` is taken by the rest, and at least one. */
+export function scheduleNameLines(height: number, used: number, size: number): number {
+  return Math.max(1, Math.floor((height - used + 0.5) / scheduleCardLine(size)));
+}
+
 /** `#RRGGBB` with the given opacity, as the `#AARRGGBB` string ArkUI expects. */
 export function scheduleTint(color: string, alpha: number): string {
   const value = Math.round(Math.max(0, Math.min(1, alpha)) * 255).toString(16).padStart(2, '0');

@@ -141,3 +141,15 @@ test('native course fills, borders, and text match the web color algorithm in bo
     }
   }
 });
+
+test('a week card names its course on every line the card has room for', () => {
+  // 11 fp text sets on 13 vp lines.
+  assert.equal(layout.scheduleCardLine(11), 13);
+  assert.equal(layout.scheduleNameLines(140, 12, 11), 9);
+  assert.equal(layout.scheduleNameLines(140, 12 + 24, 11), 8);
+  assert.equal(layout.scheduleNameLines(34, 40, 11), 1);
+  assert.equal(layout.schedulePlaceLines('@A304', 9, 40, 2), 1);
+  assert.equal(layout.schedulePlaceLines('@教学楼 A304', 9, 40, 2), 2);
+  assert.equal(layout.schedulePlaceLines('@江宁校区教学楼 A304', 9, 40, 2), 2);
+  assert.equal(layout.schedulePlaceLines('@江宁校区教学楼 A304', 9, 40, 1), 1);
+});

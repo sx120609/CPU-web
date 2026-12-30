@@ -304,8 +304,8 @@ internal fun StyledCourseTile(
             Text(
                 course.name, fontSize = nameSize, lineHeight = nameSize * 1.18f, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold,
                 fontFamily = scope.textFamily, color = ink, textAlign = if (centered) TextAlign.Center else TextAlign.Start,
-                maxLines = if (dayRow) (if (short) 1 else 2) else if (short) 2 else if (!showLocation) 8 else if (display.compact) 6
-                    else if (compact) 4 else 3,
+                // In the week the name takes every line the tile has left; the place and teacher are measured first.
+                maxLines = if (dayRow) (if (short) 1 else 2) else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             )
             ScheduleStyleTime.location(course.location)?.takeIf { showLocation }?.let { location ->
@@ -363,9 +363,8 @@ internal fun MinimalCourseCard(
         if (tag != null) ScheduleCardTag(tag, accent)
         val nameSize = if (small) 10.5.sp else 13.sp
         Text(course.name, fontSize = nameSize, lineHeight = nameSize * 1.18f, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold,
-            color = accent, overflow = TextOverflow.Ellipsis,
-            maxLines = if (short) 2 else if (!showLocation) 8 else if (display.compact) 6 else if (compact) 4 else 3,
-            modifier = Modifier.weight(1f, fill = false))
+            // No line limit: the name takes the height the place and teacher leave, and is cut only when that runs out.
+            color = accent, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         ScheduleStyleTime.location(course.location)?.takeIf { showLocation }?.let { location ->
             val size = if (small) 9.sp else 11.sp
             Text("@$location", fontSize = size, lineHeight = size * 1.2f, letterSpacing = 0.sp, fontWeight = FontWeight.Medium,
@@ -561,6 +560,7 @@ internal fun StyledDayColumn(
                 }
             }
         }
+        val badged = agendaBadgedCourses(date, blocks, periods, rowHeight.value, gap.value)
         (offWeek.map { it to true } + blocks.map { it to false }).forEach { (block, ghost) ->
             val lanes = block.lanes
             val first = periods.indexOfFirst { it.number == block.startSlot }.coerceAtLeast(0)
@@ -590,7 +590,9 @@ internal fun StyledDayColumn(
                 } else Modifier)
             val tag = if (ghost) "非本周" else occurrenceTag(block) ?: if (block.owner == CoupleOwner.Partner && block.span > 1) "TA" else null
             val tint = partner
-            val noteSpace = if (noted) CoupleNoteSpace else 0.dp
+            // The badge sits over the note's line, so one reserve covers both. A one-period tile has no line to spare.
+            val noteSpace = if (noted) CoupleNoteSpace
+                else if (!ghost && block.span > 1 && blocks.indexOf(block) in badged) AgendaBadgeSpace else 0.dp
             if (style == ScheduleVisualStyle.Minimal) {
                 MinimalCourseCard(block.course, tile, tileHeight, narrow, showLocation, tag, tint, noteSpace)
             } else {

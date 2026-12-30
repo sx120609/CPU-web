@@ -63,11 +63,10 @@ struct ScheduleCouplePersonTile: View {
             let short = geometry.size.height - (note == nil ? 0 : ScheduleCoupleNote.reserve) < 64
             let small = compact || short
             VStack(alignment: .center, spacing: small ? 2 : 4) {
-                if partner, !tiny { ScheduleCoupleTag(tint: tint) }
+                if partner, !tiny { ScheduleCoupleTag(tint: tint).layoutPriority(2) }
                 Text(course.name)
                     .font(.system(size: (small ? 10 : 12) * display.textScale, weight: .bold,
                                   design: style == .classic ? .default : style.textDesign))
-                    .lineLimit(short ? 2 : (compact ? 4 : 3))
                     .minimumScaleFactor(0.85)
                     .layoutPriority(1)
                 if showLocation, !tiny, !(short && (partner || note != nil)),
@@ -76,6 +75,7 @@ struct ScheduleCouplePersonTile: View {
                         .font(.system(size: 9 * display.textScale, weight: .semibold))
                         .lineLimit(short ? 1 : 2)
                         .minimumScaleFactor(0.85)
+                        .layoutPriority(2)
                 }
             }
             .multilineTextAlignment(.center)

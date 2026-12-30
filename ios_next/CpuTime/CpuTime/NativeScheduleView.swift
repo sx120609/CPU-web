@@ -6464,7 +6464,8 @@ private struct NativeScheduleCourseCard: View {
             VStack(alignment: compact ? .center : .leading, spacing: compact ? 2 : (shortCard ? 3 : 7)) {
                 Text(course.name)
                     .font(.system(size: (compact ? 10 : (shortCard ? 14 : 18)) * display.textScale, weight: .bold))
-                    .lineLimit(shortCard ? 2 : (compact ? 4 : 3))
+                    // A week card's name takes every line the room and the teacher leave.
+                    .lineLimit(compact ? nil : (shortCard ? 2 : 3))
                     .minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
                     .layoutPriority(1)
@@ -6475,7 +6476,7 @@ private struct NativeScheduleCourseCard: View {
                         .lineLimit(shortCard ? 1 : 2)
                         .minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-                        .layoutPriority(0)
+                        .layoutPriority(compact ? 2 : 0)
                 }
 
                 if let weekTeacher {
@@ -6485,6 +6486,7 @@ private struct NativeScheduleCourseCard: View {
                         .minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .opacity(0.86)
+                        .layoutPriority(2)
                 }
 
                 if !compact, !shortCard, let note {

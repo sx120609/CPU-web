@@ -4,8 +4,8 @@ import { AGENDA_ALL_DAY_CHIP, AGENDA_ALL_DAY_GAP, AGENDA_ALL_DAY_MORE, agendaAll
   agendaChipCaption, agendaChips, agendaDayNumber, agendaHeaderDot, agendaOn, NativeAgendaChip,
   NativeAgendaOccurrence } from './NativeAgenda';
 import { scheduleCardTone } from './ScheduleVisuals';
-import { scheduleAccent, scheduleCell, scheduleCellBorder, scheduleGridMetrics, ScheduleGridMetrics,
-  scheduleSecondaryText, scheduleSurface, scheduleText, scheduleTint } from './ScheduleLayout';
+import { scheduleAccent, scheduleCardLine, scheduleCell, scheduleCellBorder, scheduleGridMetrics, ScheduleGridMetrics, scheduleNameLines,
+  schedulePlaceLines, scheduleSecondaryText, scheduleSurface, scheduleText, scheduleTint } from './ScheduleLayout';
 import { PlacedCourseBlock, placeScheduleBlocks } from './SchedulePlacement';
 import { COUPLE_ACCENT, NativeScheduleCoupleModel } from './NativeScheduleCouple';
 import { coupleNoteLabel, couplePartnerSide, couplePersonTone, CoupleTint, mergeCoupleBlocks } from './ScheduleCouple';
@@ -206,17 +206,19 @@ export struct NativeScheduleBody {
                   .minFontSize(this.fs(this.metrics().nameSize)).maxFontSize(this.fs(this.metrics().nameSize))
                   .heightAdaptivePolicy(TextHeightAdaptivePolicy.MIN_FONT_SIZE_FIRST)
                   .fontColor(this.cardText(block)).width('100%').textAlign(TextAlign.Center)
-                  // One line on a one-period card, so the classroom below it is never pushed out.
-                  .maxLines(block.endSlot === block.startSlot ? 1 : block.endSlot - block.startSlot < 2 ? 3 : 4)
+                  // Every line the card has room for once the classroom and teacher below it are set.
+                  .lineHeight(scheduleCardLine(this.fs(this.metrics().nameSize))).maxLines(this.classicNameLines(block, day))
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                 if (block.course.location) {
                   Text('@' + scheduleCleanLocation(block.course.location)).fontSize(this.fs(this.metrics().locationSize)).fontWeight(600)
                     .minFontSize(this.fs(this.metrics().locationSize)).maxFontSize(this.fs(this.metrics().locationSize)).heightAdaptivePolicy(TextHeightAdaptivePolicy.MIN_FONT_SIZE_FIRST)
                     .fontColor(this.cardText(block)).width('100%').textAlign(TextAlign.Center)
+                    .lineHeight(scheduleCardLine(this.fs(this.metrics().locationSize)))
                     .maxLines(block.endSlot === block.startSlot ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis }).opacity(0.94)
                 }
                 if (this.store.showTeacher && (block.course.teacher ?? '').trim() && block.endSlot > block.startSlot) {
                   Text((block.course.teacher ?? '').trim()).fontSize(this.fs(this.metrics().locationSize)).fontWeight(500)
+                    .lineHeight(scheduleCardLine(this.fs(this.metrics().locationSize)))
                     .fontColor(this.cardText(block)).width('100%').textAlign(TextAlign.Center)
                     .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).opacity(0.94)
                 }
@@ -813,20 +815,23 @@ export struct NativeScheduleBody {
         Text(block.course.name).fontSize(this.tileFont(this.tileNameSize(block, dayRow), dayRow)).fontWeight(600)
           .decoration({ type: block.whole.cancelled ? TextDecorationType.LineThrough : TextDecorationType.None })
           .fontFamily(scheduleStyleTextFont(this.store.visualStyle)).fontColor(this.tileInk(block, day))
-          .maxLines(dayRow ? (this.tileShort(block, dayRow) ? 1 : 2) : this.tileTiny(block, dayRow) ? 1 : this.tileShort(block, dayRow) ? 2
-            : this.tileCompact(dayRow) ? 6 : this.tileSmall(block, dayRow) ? 4 : 3)
+          // In the week, every line the tile has room for once the place and teacher below are set.
+          .lineHeight(dayRow ? 0 : scheduleCardLine(this.tileFont(this.tileNameSize(block, dayRow), dayRow)))
+          .maxLines(dayRow ? (this.tileShort(block, dayRow) ? 1 : 2) : this.tileNameLines(block, day))
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(this.tileCentered(dayRow) ? TextAlign.Center : TextAlign.Start).width('100%')
         if (scheduleCleanLocation(block.course.location)) {
           Text('@' + scheduleCleanLocation(block.course.location))
-            .fontSize(this.tileFont(dayRow ? 12 : this.tileSmall(block, dayRow) ? Math.min(9, this.tileNameSize(block, dayRow) - 1) : 11, dayRow))
+            .fontSize(this.tileFont(this.tileDetailSize(block, dayRow), dayRow))
+            .lineHeight(dayRow ? 0 : scheduleCardLine(this.tileFont(this.tileDetailSize(block, dayRow), dayRow)))
             .fontWeight(FontWeight.Medium).fontFamily(scheduleStyleTextFont(this.store.visualStyle)).fontColor(this.tileInk(block, day))
             .maxLines(this.tileShort(block, dayRow) || dayRow ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis })
             .textAlign(this.tileCentered(dayRow) ? TextAlign.Center : TextAlign.Start).width('100%')
         }
         if (!dayRow && this.store.showTeacher && (block.course.teacher ?? '').trim() && !this.tileShort(block, dayRow)) {
           Text((block.course.teacher ?? '').trim())
-            .fontSize(this.tileFont(this.tileSmall(block, dayRow) ? Math.min(9, this.tileNameSize(block, dayRow) - 1) : 11, dayRow))
+            .fontSize(this.tileFont(this.tileDetailSize(block, dayRow), dayRow))
+            .lineHeight(scheduleCardLine(this.tileFont(this.tileDetailSize(block, dayRow), dayRow)))
             .fontWeight(FontWeight.Medium).fontFamily(scheduleStyleTextFont(this.store.visualStyle)).fontColor(this.tileInk(block, day))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             .textAlign(this.tileCentered(dayRow) ? TextAlign.Center : TextAlign.Start).width('100%')
@@ -1804,7 +1809,7 @@ export struct NativeScheduleBody {
   private tileSmall(block: PlacedCourseBlock, dayRow: boolean): boolean {
     return !dayRow && (this.tileShort(block, dayRow) || this.columnWidth(dayRow) / block.lanes < 70);
   }
-  // A one-period tile on a phone: one line for the name, so the classroom below it still shows.
+  // A one-period tile on a phone: the tightest padding, so the classroom still shows below the name.
   private tileTiny(block: PlacedCourseBlock, dayRow: boolean): boolean { return !dayRow && this.tileHeight(block, dayRow) < 46; }
   // Three characters of a course name fit on one line of a week tile on a 360 vp phone.
   private tileNameSize(block: PlacedCourseBlock, dayRow: boolean): number {
@@ -1812,6 +1817,54 @@ export struct NativeScheduleBody {
     if (!this.tileSmall(block, dayRow)) return 13;
     const inner = this.tileWidth(block, dayRow) - this.tileStripe() - 6;
     return Math.max(9, Math.min(11, Math.floor(inner / 3 * 2) / 2));
+  }
+  private tileDetailSize(block: PlacedCourseBlock, dayRow: boolean): number {
+    return dayRow ? 12 : this.tileSmall(block, dayRow) ? Math.min(9, this.tileNameSize(block, dayRow) - 1) : 11;
+  }
+  // The count of 日程 at a card's foot, and what the partner does then, both stay clear of the text.
+  private tileFoot(block: PlacedCourseBlock, day: number, styled: boolean): number {
+    return (this.tileNoted(block) ? COUPLE_NOTE_SPACE : 0) + (this.badgeEntries(block, day, styled).length ? AGENDA_BADGE : 0);
+  }
+  // The lines of a week tile's name: the paddings, gaps and rows are those of styledTile.
+  private tileNameLines(block: PlacedCourseBlock, day: number): number {
+    const small = this.tileSmall(block, false);
+    const tiny = this.tileTiny(block, false);
+    const short = this.tileShort(block, false);
+    const compact = this.tileCompact(false);
+    const space = tiny ? 0 : compact ? 1 : small ? 2 : 4;
+    const side = small || this.tileTight(block, false) ? 3 : 7;
+    const detail = this.tileFont(this.tileDetailSize(block, false), false);
+    const place = scheduleCleanLocation(block.course.location);
+    let used = (tiny ? 1 : compact ? 2 : short ? 3 : 6) * 2 + this.tileFoot(block, day, true);
+    if (this.tileTag(block)) used += 11 + space;
+    if (scheduleStyleLayout(this.store.visualStyle).course === 'departure' && !tiny) {
+      used += (small || this.tileTight(block, false) ? 13 : 18) + space;
+    }
+    if (place) {
+      const width = this.tileWidth(block, false) - this.tileStripe() - side * 2;
+      used += schedulePlaceLines('@' + place, detail, width, short ? 1 : 2) * scheduleCardLine(detail) + space;
+    }
+    if (this.store.showTeacher && (block.course.teacher ?? '').trim() && !short) used += scheduleCardLine(detail) + space;
+    return scheduleNameLines(this.tileHeight(block, false), used, this.tileFont(this.tileNameSize(block, false), false));
+  }
+  // The same for a card of the classic week.
+  private classicNameLines(block: PlacedCourseBlock, day: number): number {
+    const single = block.endSlot === block.startSlot;
+    const tight = single || this.store.compactLayout;
+    const space = tight ? 1 : 2;
+    const detail = this.fs(this.metrics().locationSize);
+    const place = scheduleCleanLocation(block.course.location);
+    // The border is drawn inside the card.
+    const border = this.store.palette === 'color-glass' ? 1 : 1.5;
+    let used = (tight ? 1 : 3) * 2 + border * 2 + this.tileFoot(block, day, false);
+    if (this.tileTag(block)) used += 11 + space;
+    if (place) {
+      const width = this.weekColumn() / block.lanes - 2 - 2 - border * 2;
+      used += schedulePlaceLines('@' + place, detail, width, single ? 1 : 2) * scheduleCardLine(detail) + space;
+    }
+    if (this.store.showTeacher && (block.course.teacher ?? '').trim() && !single) used += scheduleCardLine(detail) + space;
+    return scheduleNameLines((block.endSlot - block.startSlot + 1) * this.weekStride() - this.metrics().gap - 2, used,
+      this.fs(this.metrics().nameSize));
   }
   private tileCentered(dayRow: boolean): boolean { return scheduleStyleLayout(this.store.visualStyle).centered && !dayRow; }
   // The course-colour bar on the leading edge; the text clears it by the same amount.
