@@ -134,8 +134,8 @@ dialog[open]::backdrop{transform:none}
 @media(max-width:400px){.street header{padding:10px 12px}.street header b{font-size:19px}.streetLine{padding:6px 0}.streetTabs,.streetNums,.streetPlans{margin:7px 0}.streetNums strong,.streetPlans strong{font-size:16px}.streetPlans small{font-size:11.5px}.street .streetPlans button{padding:6px 2px}.streetCalc{padding:6px 2px}.streetTabs button{flex-basis:40%}}
 
 .acArt{display:block;pointer-events:none;background-repeat:no-repeat;background-position:var(--offset) top;box-sizing:border-box}
-.acHero{background-image:url("/games/cpu-life/assets/f7f316aedac18a9a.webp");background-size:400% auto}
-.acFriend{background-image:url("/games/cpu-life/assets/1fb012fa9c7b1cfe.webp");background-size:308.5% auto}
+.acHero{background-image:url("../assets/f7f316aedac18a9a.webp");background-size:400% auto}
+.acFriend{background-image:url("../assets/1fb012fa9c7b1cfe.webp");background-size:308.5% auto}
 .ac0,.ac4{--offset:0%}.ac1{--offset:33.333%}.ac2{--offset:66.667%}.ac3,.ac6{--offset:100%}.ac5{--offset:48.45%}
 .tint0,.tint6{--tint:#ffddcb}.tint1,.tint4{--tint:#cfe4cc}.tint2{--tint:#e2d6eb}.tint3{--tint:#cee2ee}.tint5{--tint:#f7e1bf}
 #choices button{border-radius:18px;overflow:hidden;padding:0 0 10px;gap:8px;position:relative}

@@ -45,7 +45,7 @@ const furniture=['绿植','双人沙发','编织地毯','电脑桌','风景挂�
 const logList=n=>s.logs.slice(0,n).map(l=>'<div class="logitem"><small>第 '+l.day+' 天　'+l.hour+':00</small>'+escapeText(l.text)+'</div>').join('');
 
 function talk(i,text){return '<div class="speech">'+(i?Cast.face(0):Cast.player())+'<div><b>'+(i?'小满 · 经管学姐':(s.nickname?escapeText(s.nickname)+'的手记':'我的校园手记'))+'</b>'+text+'</div></div>'}
-document.documentElement.style.setProperty('--books','url('+ASSETS.rooms[2]+')');
+document.documentElement.style.setProperty('--books','url('+location.origin+ASSETS.rooms[2]+')');
 const Packed43=(()=>{
  const lut=new Uint8Array(128);
  for(let i=33,k=0;i<127;i++)if(i!==60&&i!==34&&i!==92)lut[i]=k++;
