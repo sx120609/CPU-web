@@ -322,6 +322,15 @@ test("guide headings keep their parents", () => {
   assert.ok(headings.includes("三、注意事项"));
 });
 
+test("guides that still print the security office's old rooms carry a note with the new location", async () => {
+  const data = JSON.parse(readFileSync(schoolGuidesFile, "utf8")) as { documents: Array<{ title: string; note?: string }>; chunks: Array<{ d: number; t: string }> };
+  const outdated = new Set(data.chunks.filter((chunk) => /行政楼\s*41[0-3]/u.test(chunk.t)).map((chunk) => chunk.d));
+  assert.ok(outdated.size >= 6);
+  for (const index of outdated) assert.match(data.documents[index].note || "", /警务室/u, data.documents[index].title);
+  const hits = await searchSchoolDocs("学生户口迁出办理须知");
+  assert.match(hits.find((hit) => hit.title === "学生户口迁出办理须知")?.note || "", /地点已变更/u);
+});
+
 test("the prompts ask for complete how-to answers and allow phone numbers from the documents", () => {
   const system = String(buildAssistantMessages("怎么补办身份证", [], [], true, "test-model", [], undefined, [], undefined, [item("R1")])[0].content);
   assert.match(system, /一次写全，不要等追问/u);

@@ -28,7 +28,7 @@ const MOBILE_PATTERN = /(?<!\d)1[3-9]\d{9}(?!\d)/u;
 
 function parseHeader(raw) {
   const lines = raw.replace(/^﻿/u, "").replace(/\r\n?/gu, "\n").split("\n");
-  const header = { title: "", date: null, department: "" };
+  const header = { title: "", date: null, department: "", note: "" };
   const body = [];
   for (const line of lines) {
     const title = !header.title && line.match(/^#\s+(.+?)\s*$/u);
@@ -44,6 +44,12 @@ function parseHeader(raw) {
     const department = line.match(/^部门：\s*(.+?)\s*$/u);
     if (department && !header.department) {
       header.department = department[1];
+      continue;
+    }
+    // 整理时加的说明（例如办公地点已搬迁）；正文照录，不直接改。
+    const note = line.match(/^备注：\s*(.+?)\s*$/u);
+    if (note && !header.note && !body.some((item) => item.trim() && !item.startsWith("来源："))) {
+      header.note = note[1];
       continue;
     }
     body.push(line);
@@ -97,6 +103,7 @@ for (const relative of files) {
     date: header.date,
     sourceUrl: meta.sourceUrl,
     extracted: meta.extracted,
+    ...(header.note ? { note: header.note } : {}),
   });
   for (const chunk of docChunks) chunks.push({ d: docIndex, ...chunk });
   console.log(`收录 ${department} ${docChunks.length}段${stats.personalLines ? `，删去${stats.personalLines}行个人信息` : ""}  ${title.slice(0, 50)}`);
