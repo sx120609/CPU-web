@@ -158,6 +158,9 @@ export const router = createRouter({
       if (Number.isFinite(top) && top > 0) return { top, left: 0, behavior: "auto" as const };
     }
 
+    // 课程页里按老师筛选只改 ?teacher=，由页面自己滚到点评，这里不能再拉回顶部。
+    if (to.name === "course" && from.name === "course" && to.params.id === from.params.id && !savedPosition) return false;
+
     const position = savedPosition
       ? savedPosition
       : to.hash

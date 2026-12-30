@@ -19,11 +19,26 @@ import {
   ensureCourseTeacher,
   loadVisibleRatings,
   ratingDistribution,
-  summarizeRatings,
-  type RatingRow,
 } from "../services/courseReviews";
-import { catalogCategories, COURSE_SORTS, queryCatalog, type CatalogCourse, type CourseSort } from "../services/courseCatalog";
-import { applyCourseSync, buildSyncedCourses, gradeSemesters, type CourseSource } from "../services/courseSync";
+import {
+  buildCatalog,
+  catalogCategories,
+  catalogListItem,
+  compareMine,
+  COURSE_SORTS,
+  findGroupReviews,
+  matchesCourseQuery,
+  mergeMine,
+  queryCatalog,
+  type CatalogCourse,
+  type CourseSort,
+  type CourseSource,
+  type MineInfo,
+  type MineLink,
+  type OwnReview,
+} from "../services/courseCatalog";
+import { cleanTeacherName } from "../services/courseNames";
+import { applyCourseSync, buildSyncedCourses, gradeSemesters } from "../services/courseSync";
 import { forumContentVisibilityWhere, FORUM_SELF_VISIBLE_REVIEW_STATUSES } from "../services/forumSubmission";
 import { blockedAuthorWhere } from "../services/userBlock";
 import { decodeTopicsForViewerForList, forumAuthorReputationSelect } from "../services/forumPresentation";
@@ -32,7 +47,8 @@ import { compactTopicAuthors } from "../utils/publicAvatar";
 export const courseRouter = Router();
 
 const CATALOG_TTL_MS = 5 * 60_000;
-const SOURCE_ORDER: Record<string, number> = { schedule: 0, grade: 1, pyfa: 2 };
+const COURSE_SOURCES: string[] = ["schedule", "grade", "pyfa"] satisfies CourseSource[];
+const MINE_LIST_MAX = 400;
 
 function assertCourseReviewEnabled() {
   if (!isFeatureOn("coursereview")) throw Errors.forbidden("课程点评当前已关闭");
@@ -57,43 +73,39 @@ function courseIdParam(req: Request) {
 
 /** 整校课程目录 + 可见评分统计，五分钟一份；帖子有任何变化都会刷新这份缓存。 */
 function loadCatalog(schoolId: string): Promise<CatalogCourse[]> {
-  return withCache("courses", ["catalog-v2", schoolId], CATALOG_TTL_MS, async () => {
-    const courses = await prisma.course.findMany({
-      where: { schoolId },
-      select: {
-        id: true, code: true, name: true, credits: true, category: true, college: true,
-        courseTeachers: { select: { id: true, teacher: { select: { id: true, name: true } } }, orderBy: { id: "asc" } },
-      },
-    });
-    const ids = new Set(courses.map((c) => c.id));
-    const byCourse = new Map<number, Array<RatingRow & { createdAt: Date }>>();
-    for (const rating of await loadVisibleRatings()) {
-      if (!ids.has(rating.courseId)) continue;
-      const list = byCourse.get(rating.courseId) ?? [];
-      list.push(rating);
-      byCourse.set(rating.courseId, list);
-    }
-    return courses.map((c) => {
-      const ratings = byCourse.get(c.id) ?? [];
-      return {
-        id: c.id,
-        code: c.code,
-        name: c.name,
-        credits: c.credits,
-        category: c.category,
-        college: c.college,
-        teachers: c.courseTeachers.map((ct) => ({ id: ct.teacher.id, name: ct.teacher.name, courseTeacherId: ct.id })),
-        stats: summarizeRatings(ratings),
-        lastReviewAt: ratings.length ? Math.max(...ratings.map((r) => new Date(r.createdAt).getTime())) : null,
-      };
-    });
+  return withCache("courses", ["catalog-v4", schoolId], CATALOG_TTL_MS, async () => {
+    const [courses, ratings] = await Promise.all([
+      prisma.course.findMany({
+        where: { schoolId },
+        select: {
+          id: true, code: true, name: true, credits: true, category: true, college: true,
+          courseTeachers: { select: { id: true, teacher: { select: { id: true, name: true } } }, orderBy: { id: "asc" } },
+        },
+      }),
+      loadVisibleRatings(),
+    ]);
+    return buildCatalog(
+      courses.map(({ courseTeachers, ...course }) => ({
+        ...course,
+        teachers: courseTeachers.map((ct) => ({ id: ct.teacher.id, name: ct.teacher.name, courseTeacherId: ct.id })),
+      })),
+      ratings,
+    );
   });
 }
 
-/** 我写过的课评：公开的和审核中的都算，按课程归。 */
+async function findCatalogCourse(req: Request) {
+  const id = courseIdParam(req);
+  const course = (await loadCatalog(requestSchoolId(req))).find((c) => c.ids.includes(id));
+  if (!course) throw Errors.notFound("课程不存在");
+  return course;
+}
+
+/** 我写过的课评：公开的和审核中的都算，按课程代码归；体育这类课一个代码下可能有好几篇。 */
 async function ownReviews(userId: number) {
-  const ratings = await prisma.courseRating.findMany({ where: { authorId: userId }, select: { topicId: true, courseId: true } });
-  if (!ratings.length) return new Map<number, { topicId: number; pending: boolean }>();
+  const result = new Map<number, OwnReview[]>();
+  const ratings = await prisma.courseRating.findMany({ where: { authorId: userId }, select: { topicId: true, courseId: true, recommend: true, courseTeacher: { select: { teacher: { select: { name: true } } } } } });
+  if (!ratings.length) return result;
   const topics = await prisma.topic.findMany({
     where: {
       id: { in: ratings.map((r) => r.topicId) },
@@ -103,56 +115,38 @@ async function ownReviews(userId: number) {
     select: { id: true, hidden: true },
   });
   const state = new Map(topics.map((t) => [t.id, t.hidden]));
-  const result = new Map<number, { topicId: number; pending: boolean }>();
   for (const r of ratings) {
-    if (!state.has(r.topicId)) continue;
-    const pending = state.get(r.topicId)!;
-    const current = result.get(r.courseId);
-    if (!current || (current.pending && !pending)) result.set(r.courseId, { topicId: r.topicId, pending });
+    const pending = state.get(r.topicId);
+    if (pending === undefined) continue;
+    const list = result.get(r.courseId) ?? [];
+    list.push({
+      topicId: r.topicId,
+      pending,
+      recommend: r.recommend,
+      teacherName: r.courseTeacher ? cleanTeacherName(r.courseTeacher.teacher.name) : null,
+    });
+    result.set(r.courseId, list);
   }
   return result;
 }
 
-type MineInfo = {
-  source: CourseSource;
-  semester: string | null;
-  score: string | null;
-  teacherNames: string[];
-  review: { topicId: number; pending: boolean } | null;
-};
-
-async function loadMine(userId: number, courseIds?: number[]) {
-  const [links, reviews] = await Promise.all([
+async function loadMine(userId: number) {
+  const [rows, reviews] = await Promise.all([
     prisma.userCourse.findMany({
-      where: { userId, ...(courseIds ? { courseId: { in: courseIds } } : {}) },
+      where: { userId },
       select: { courseId: true, source: true, semester: true, score: true, teacherNames: true, syncedAt: true },
     }),
     ownReviews(userId),
   ]);
-  const mine = new Map<number, MineInfo>();
-  for (const link of links) {
-    mine.set(link.courseId, {
-      source: (link.source in SOURCE_ORDER ? link.source : "pyfa") as CourseSource,
-      semester: link.semester,
-      score: link.score,
-      teacherNames: link.teacherNames ? link.teacherNames.split("、").filter(Boolean) : [],
-      review: reviews.get(link.courseId) ?? null,
-    });
-  }
-  const syncedAt = links.reduce<Date | null>((latest, l) => (!latest || l.syncedAt > latest ? l.syncedAt : latest), null);
-  return { mine, reviews, syncedAt };
-}
-
-function compareMine(mine: Map<number, MineInfo>) {
-  return (a: CatalogCourse, b: CatalogCourse) => {
-    const ma = mine.get(a.id)!;
-    const mb = mine.get(b.id)!;
-    const bySource = SOURCE_ORDER[ma.source] - SOURCE_ORDER[mb.source];
-    if (bySource) return bySource;
-    const bySemester = (mb.semester ?? "").localeCompare(ma.semester ?? "");
-    if (bySemester) return bySemester;
-    return a.code.localeCompare(b.code);
-  };
+  const links = new Map<number, MineLink>(rows.map((row) => [row.courseId, {
+    courseId: row.courseId,
+    source: (COURSE_SOURCES.includes(row.source) ? row.source : "pyfa") as CourseSource,
+    semester: row.semester,
+    score: row.score,
+    teacherNames: row.teacherNames ? [...new Set(row.teacherNames.split("、").filter(Boolean).map(cleanTeacherName))] : [],
+  }]));
+  const syncedAt = rows.reduce<Date | null>((latest, l) => (!latest || l.syncedAt > latest ? l.syncedAt : latest), null);
+  return { links, reviews, syncedAt };
 }
 
 /** 课程页头部的概况：全站多少门课、多少篇点评，我修过几门、还有几门没评。 */
@@ -161,21 +155,20 @@ courseRouter.get("/overview", async (req, res, next) => {
     assertCourseReviewEnabled();
     await ensureCanReadCourseReview(req);
     const catalog = await loadCatalog(requestSchoolId(req));
-    const { mine, syncedAt } = await loadMine(req.user!.userId);
-    const inSchool = new Set(catalog.map((c) => c.id));
-    const myCourses = [...mine.entries()].filter(([id]) => inSchool.has(id)).map(([, info]) => info);
+    const { links, reviews, syncedAt } = await loadMine(req.user!.userId);
+    const mine = catalog.map((c) => mergeMine(c, links, reviews)).filter((m): m is MineInfo => Boolean(m));
     ok(res, {
       courseCount: catalog.length,
       reviewedCourseCount: catalog.filter((c) => c.stats.count > 0).length,
       reviewCount: catalog.reduce((sum, c) => sum + c.stats.count, 0),
       categories: catalogCategories(catalog),
       mine: {
-        total: myCourses.length,
-        taken: myCourses.filter((m) => m.source === "grade").length,
-        current: myCourses.filter((m) => m.source === "schedule").length,
-        planned: myCourses.filter((m) => m.source === "pyfa").length,
-        reviewed: myCourses.filter((m) => m.review).length,
-        todo: myCourses.filter((m) => m.source !== "pyfa" && !m.review).length,
+        total: mine.length,
+        taken: mine.filter((m) => m.source === "grade").length,
+        current: mine.filter((m) => m.source === "schedule").length,
+        planned: mine.filter((m) => m.source === "pyfa").length,
+        reviewed: mine.filter((m) => m.review).length,
+        todo: mine.filter((m) => m.source !== "pyfa" && !m.review).length,
         syncedAt,
       },
     });
@@ -183,33 +176,41 @@ courseRouter.get("/overview", async (req, res, next) => {
 });
 
 /**
- * 课程列表：?q=&sort=hot|recommend|recent|easy|code&category=&scope=all|mine|todo&reviewed=1&page=&size=
- * scope=mine 是我的全部课程，todo 是修过或在修但还没评价的课。
+ * 课程列表，同名课合成一门：?q=&sort=hot|recommend|recent|easy|code&category=&scope=all|mine|todo&reviewed=1&page=&size=
+ * scope=mine 是我的全部课程，todo 是修过或在修但还没评价的课；这两种可以一次取完，由页面分组。
  */
 courseRouter.get("/", async (req, res, next) => {
   try {
     assertCourseReviewEnabled();
     await ensureCanReadCourseReview(req);
-    const schoolId = requestSchoolId(req);
     const q = String(req.query.q ?? "").trim().slice(0, 60);
     const scope = ["mine", "todo"].includes(String(req.query.scope)) ? String(req.query.scope) : "all";
     const sortParam = String(req.query.sort ?? "");
     const sort = (COURSE_SORTS as string[]).includes(sortParam) ? (sortParam as CourseSort) : "hot";
     const category = String(req.query.category ?? "").trim().slice(0, 30) || undefined;
     const page = positiveInt(req.query.page, 1, 500);
-    const size = positiveInt(req.query.size, 20, 50);
+    const size = positiveInt(req.query.size, 20, scope === "all" ? 50 : MINE_LIST_MAX);
 
-    const catalog = await loadCatalog(schoolId);
-    const { mine } = await loadMine(req.user!.userId);
-    let ids: Set<number> | undefined;
-    if (scope === "mine") ids = new Set(mine.keys());
-    if (scope === "todo") ids = new Set([...mine.entries()].filter(([, m]) => m.source !== "pyfa" && !m.review).map(([id]) => id));
+    const catalog = await loadCatalog(requestSchoolId(req));
+    const { links, reviews } = await loadMine(req.user!.userId);
+    const mineOf = (course: CatalogCourse) => mergeMine(course, links, reviews);
 
-    let list = queryCatalog(catalog, { q, sort, category, ids, reviewedOnly: req.query.reviewed === "1" });
-    // 我的课程默认按“在修 → 修过（新学期在前）→ 培养方案”排，用户主动选了排序或在搜索时按选的来。
-    if (scope !== "all" && !sortParam && !q) list = [...list].sort(compareMine(mine));
-    const items = list.slice((page - 1) * size, page * size).map((course) => ({ ...course, mine: mine.get(course.id) ?? null }));
-    ok(res, { page, size, total: list.length, items });
+    let list = queryCatalog(catalog, { q, sort, category, reviewedOnly: req.query.reviewed === "1" });
+    if (scope !== "all") {
+      const own = list
+        .map((course) => ({ course, name: course.name, mine: mineOf(course) }))
+        .filter((row): row is { course: CatalogCourse; name: string; mine: MineInfo } => Boolean(row.mine))
+        .filter((row) => scope === "mine" || (row.mine.source !== "pyfa" && !row.mine.review));
+      // 我的课程默认按“在修 → 修过（新学期在前）→ 培养方案”排，用户主动选了排序或在搜索时按选的来。
+      if (!sortParam && !q) own.sort(compareMine);
+      list = own.map((row) => row.course);
+    }
+    const items = list.slice((page - 1) * size, page * size).map((course) => ({ ...catalogListItem(course, q), mine: mineOf(course) }));
+    // 只看有点评的课时，告诉页面还有多少门符合条件但没人评过。
+    const unreviewed = scope === "all" && req.query.reviewed === "1"
+      ? catalog.filter((c) => !c.stats.count && (!category || c.categories.includes(category)) && matchesCourseQuery(c, q)).length
+      : 0;
+    ok(res, { page, size, total: list.length, unreviewed, items });
   } catch (e) { next(e); }
 });
 
@@ -217,82 +218,83 @@ courseRouter.get("/:id", async (req, res, next) => {
   try {
     assertCourseReviewEnabled();
     await ensureCanReadCourseReview(req);
-    const id = courseIdParam(req);
-    const catalog = await loadCatalog(requestSchoolId(req));
-    const course = catalog.find((c) => c.id === id);
-    if (!course) throw Errors.notFound("课程不存在");
-    const ratings = await loadVisibleRatings({ courseId: id });
-    const byTeacher = new Map<number | null, typeof ratings>();
-    for (const r of ratings) {
-      const list = byTeacher.get(r.courseTeacherId) ?? [];
-      list.push(r);
-      byTeacher.set(r.courseTeacherId, list);
-    }
-    const { mine } = await loadMine(req.user!.userId, [id]);
-    const own = mine.get(id)?.review ?? (await ownReviews(req.user!.userId)).get(id) ?? null;
-    const teachers = course.teachers
-      .map((t) => ({ ...t, stats: summarizeRatings(byTeacher.get(t.courseTeacherId) ?? []) }))
-      .sort((a, b) => b.stats.count - a.stats.count || a.name.localeCompare(b.name, "zh-CN"));
+    const course = await findCatalogCourse(req);
+    const ratings = await loadVisibleRatings({ courseId: { in: course.ids } });
+    const { links, reviews } = await loadMine(req.user!.userId);
+    const { ids: _ids, names: _names, teachers, ...rest } = course;
+    const myReviews = findGroupReviews(course, reviews);
+    const publicTeachers = teachers.map(({ courseTeacherIds: _links, ...teacher }) => teacher);
     ok(res, {
-      course: { ...course, stats: summarizeRatings(ratings) },
+      course: { ...rest, codeCount: course.codes.length, teacherCount: teachers.length, teachers: publicTeachers },
       distribution: ratingDistribution(ratings),
-      teachers,
-      unassignedCount: (byTeacher.get(null) ?? []).length,
-      mine: mine.get(id) ?? null,
-      myReview: own,
+      teachers: publicTeachers,
+      unassignedCount: ratings.filter((r) => !r.courseTeacherId).length,
+      mine: mergeMine(course, links, reviews),
+      myReview: myReviews[0] ?? null,
+      myReviews,
     });
   } catch (e) { next(e); }
 });
 
-/** 课程的点评列表：?teacher=courseTeacherId&sort=new|hot&page=&size= */
+/** 课程的点评列表：?teacher=courseTeacherId&sort=new|hot&page=&size=；hot 先放写了文字的，再按赞数。 */
 courseRouter.get("/:id/reviews", async (req, res, next) => {
   try {
     assertCourseReviewEnabled();
     await ensureCanReadCourseReview(req);
-    const id = courseIdParam(req);
-    const course = await prisma.course.findFirst({ where: { id, schoolId: requestSchoolId(req) }, select: { id: true } });
-    if (!course) throw Errors.notFound("课程不存在");
+    const course = await findCatalogCourse(req);
     const page = positiveInt(req.query.page, 1, 200);
     const size = positiveInt(req.query.size, 10, 30);
-    const sort = req.query.sort === "hot" ? "hot" : "new";
-    const teacher = Number(req.query.teacher);
+    const teacherId = Number(req.query.teacher);
+    const teacher = Number.isInteger(teacherId) && teacherId > 0
+      ? course.teachers.find((t) => t.courseTeacherIds.includes(teacherId))
+      : undefined;
 
     const ratings = await prisma.courseRating.findMany({
-      where: { courseId: id, ...(Number.isInteger(teacher) && teacher > 0 ? { courseTeacherId: teacher } : {}) },
+      where: { courseId: { in: course.ids }, ...(teacher ? { courseTeacherId: { in: teacher.courseTeacherIds } } : {}) },
       include: { courseTeacher: { include: { teacher: true } } },
     });
     if (!ratings.length) return ok(res, { page, size, total: 0, list: [] });
     const ratingByTopic = new Map(ratings.map((r) => [r.topicId, r]));
-    const where = {
-      AND: [
-        { id: { in: [...ratingByTopic.keys()] } },
-        forumContentVisibilityWhere(req.user!.userId),
-        blockedAuthorWhere(req.user),
-      ],
-    };
-    const [topics, total] = await Promise.all([
+    const visible = await prisma.topic.findMany({
+      where: {
+        AND: [
+          { id: { in: [...ratingByTopic.keys()] } },
+          forumContentVisibilityWhere(req.user!.userId),
+          blockedAuthorWhere(req.user),
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, likeCount: true, content: true },
+    });
+    if (req.query.sort === "hot") {
+      const written = (topic: { content: string }) => (topic.content.trim() ? 1 : 0);
+      visible.sort((a, b) => written(b) - written(a) || b.likeCount - a.likeCount);
+    }
+    const pageIds = visible.slice((page - 1) * size, page * size).map((t) => t.id);
+    const [topics, likes] = await Promise.all([
       prisma.topic.findMany({
-        where,
-        orderBy: sort === "hot" ? [{ likeCount: "desc" }, { createdAt: "desc" }] : [{ createdAt: "desc" }],
-        skip: (page - 1) * size,
-        take: size,
+        where: { id: { in: pageIds } },
         include: {
           author: { select: { id: true, username: true, nickname: true, avatar: true, role: true, status: true, mutedUntil: true, isVip: true, profileTheme: true, profileFrame: true, verificationType: true, verificationLabel: true, verificationVerifiedAt: true, verificationExpiresAt: true, ...forumAuthorReputationSelect } },
           board: { select: { id: true, slug: true, name: true, color: true, type: true } },
           tags: { include: { tag: true } },
         },
       }),
-      prisma.topic.count({ where }),
+      prisma.like.findMany({ where: { userId: req.user!.userId, topicId: { in: pageIds } }, select: { topicId: true } }),
     ]);
+    const liked = new Set(likes.map((like) => like.topicId));
+    const order = new Map(pageIds.map((id, index) => [id, index]));
+    topics.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
     const decoded = await decodeTopicsForViewerForList(compactTopicAuthors(topics), req.user);
     ok(res, {
       page,
       size,
-      total,
+      total: visible.length,
       list: decoded.map((topic: any) => {
         const r = ratingByTopic.get(topic.id)!;
         return {
           topic,
+          liked: liked.has(topic.id),
           rating: {
             difficulty: r.difficulty,
             reward: r.reward,
@@ -300,7 +302,7 @@ courseRouter.get("/:id/reviews", async (req, res, next) => {
             givingScore: r.givingScore,
             semester: r.semester,
             courseTeacherId: r.courseTeacherId,
-            teacherName: r.courseTeacher?.teacher?.name ?? null,
+            teacherName: r.courseTeacher ? cleanTeacherName(r.courseTeacher.teacher.name) : null,
           },
         };
       }),
@@ -322,7 +324,7 @@ courseRouter.post("/:id/teachers", authRequired, securityRateLimit("course-add-t
     const ct = await ensureCourseTeacher({ schoolId: course.schoolId, courseId, name: String(req.body.name), createdById: req.user!.userId, source: "user-add" });
     if (!ct) throw Errors.badRequest("请填写老师姓名");
     await invalidateCourseCaches();
-    ok(res, { id: ct.teacher.id, name: ct.teacher.name, courseTeacherId: ct.id });
+    ok(res, { id: ct.teacher.id, name: cleanTeacherName(ct.teacher.name), courseTeacherId: ct.id });
   } catch (e) { next(e); }
 });
 

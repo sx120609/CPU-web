@@ -63,7 +63,7 @@
         >
           <span class="result-icon"><AppIcon name="course" /></span>
           <span class="result-copy">
-            <b>{{ [course.code, course.name].filter(Boolean).join(" · ") }}</b>
+            <b>{{ course.name }}</b>
             <small>{{ courseTeacherNames(course) }}</small>
           </span>
           <el-icon><Right /></el-icon>
@@ -194,7 +194,8 @@ function courseTeacherNames(course: any) {
   const teachers = Array.isArray(course.teachers)
     ? course.teachers.map((teacher: any) => teacher?.name).filter(Boolean)
     : [];
-  return teachers.join("、") || course.teacher || "暂未提供教师信息";
+  if (teachers.length > 4) return `${teachers.slice(0, 4).join("、")} 等 ${teachers.length} 位老师`;
+  return teachers.join("、") || course.teacher || "暂无老师信息";
 }
 
 function openCourse(id: number) {

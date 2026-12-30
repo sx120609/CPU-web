@@ -181,11 +181,9 @@
           {{ topic.metadata?.externalType === 'wechat' ? '前往微信阅读全文' : '在学校原站查看' }}
         </a>
       </div>
-      <div v-if="topic.metadata?.ratings" class="extra-bar ratings">
-        <span>难度 <el-rate :model-value="topic.metadata.ratings.difficulty" disabled size="small" /></span>
-        <span>收获 <el-rate :model-value="topic.metadata.ratings.reward" disabled size="small" /></span>
-        <span>推荐 <el-rate :model-value="topic.metadata.ratings.recommend" disabled size="small" /></span>
-        <span>给分 <el-rate :model-value="topic.metadata.ratings.givingScore" disabled size="small" /></span>
+      <div v-if="courseReviewRatings.length" class="extra-bar ratings">
+        <span v-for="item in courseReviewRatings" :key="item.key">{{ item.label }} <b>{{ item.word }}</b></span>
+        <RouterLink v-if="topic.board?.type === 'coursereview' && topic.metadata?.courseId" :to="`/coursereview/${topic.metadata.courseId}`">看这门课的全部点评</RouterLink>
       </div>
       <div
         v-if="isQuestionTopic"
@@ -817,6 +815,7 @@ import UserModerationActions from "@/components/common/UserModerationActions.vue
 import PrivacyPolicyNotice from "@/components/common/PrivacyPolicyNotice.vue";
 import AppIcon from "@/components/common/AppIcon.vue";
 import MarkdownView from "@/components/forum/MarkdownView.vue";
+import { RATING_FIELDS, ratingWord } from "@/views/coursereview/courseReviewText";
 import RichTextEditor from "@/components/forum/RichTextEditor.vue";
 import ManualReviewConfirmDialog from "@/components/forum/ManualReviewConfirmDialog.vue";
 import { topicAiSourceMeta, topicAiStaffStatus, useTopicAiAnswer } from "@/components/forum/useTopicAiAnswer";
@@ -1201,6 +1200,15 @@ const sourceNotice = computed(() => {
   return "如遇正文缺失、附件打不开或排版异常，可前往学校原站查看。";
 });
 
+const courseReviewRatings = computed(() => {
+  const ratings = topic.value?.metadata?.ratings;
+  if (!ratings) return [];
+  return RATING_FIELDS
+    // 旧课评把给分存在 score 里。
+    .map((field) => ({ key: field.key, label: field.label, value: Number(ratings[field.key] ?? (field.key === "givingScore" ? ratings.score : 0)) }))
+    .filter((item) => item.value >= 1 && item.value <= 5)
+    .map((item) => ({ ...item, word: ratingWord(item.key, item.value) }));
+});
 const isAnnouncementTopic = computed(() => topic.value?.board?.type === "announce");
 const backLabel = computed(() => topicBackLabel(route.query.from, isAnnouncementTopic.value));
 

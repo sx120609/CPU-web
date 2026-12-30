@@ -1490,7 +1490,7 @@ test("campus assistant knowledge covers every active action and carries freshnes
   assert.doesNotMatch(combined, /先在中国建设银行 APP/);
   assert.match(combined, /清除已保存账号/);
   assert.match(combined, /课表需要先完成教务授权/);
-  assert.match(combined, /点“从教务导入”，会把课表里的课程和老师带进来/);
+  assert.match(combined, /点“从教务导入”（需先完成教务授权），会按学期列出修过、在修和培养方案里的课并带上任课老师/);
   assert.match(combined, /发布捡到的信息时必须填写物品实际存放位置/);
   assert.match(combined, /二手交流.*论坛/);
   assert.match(combined, /不生成订单、不处理付款，也不提供交易担保/);

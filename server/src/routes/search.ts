@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../prisma";
 import { Errors, ok } from "../utils/response";
 import { withCache } from "../services/cache";
+import { cleanTeacherName, courseDisplayName, courseGroupKey } from "../services/courseNames";
 import { normalizeServiceCard, visibleServiceWhere } from "../services/serviceCards";
 import { searchRedResources } from "../services/redResources";
 import { matchesPharmacyWechat, PHARMACY_WECHAT, PHARMACY_WECHAT_QR_URL } from "../shared/pharmacyWechat";
@@ -153,6 +154,21 @@ const assistantHistorySaveSchema = z.object({
 }).strict();
 
 /** 全局搜索：帖子标题/正文 + 课程 + 服务卡片 */
+/** 同名不同代码的课在课程点评里是一门，搜索结果也只出一条；老师去掉职称后按人去重。 */
+function mergeSearchCourses(courses: any[]) {
+  const groups = new Map<string, any>();
+  for (const { courseTeachers, ...course } of courses) {
+    const key = courseGroupKey(course.name);
+    if (!groups.has(key)) groups.set(key, { ...course, name: courseDisplayName(course.name), teachers: [] });
+    const { teachers } = groups.get(key);
+    for (const ct of courseTeachers ?? []) {
+      const name = cleanTeacherName(ct.teacher.name);
+      if (!teachers.some((t: any) => t.name === name)) teachers.push({ id: ct.teacher.id, name, courseTeacherId: ct.id });
+    }
+  }
+  return [...groups.values()];
+}
+
 searchRouter.get("/", async (req, res, next) => {
   try {
     const q = String(req.query.q ?? "").trim().slice(0, 100);
@@ -218,7 +234,9 @@ searchRouter.get("/", async (req, res, next) => {
               { courseTeachers: { some: { teacher: { name: like } } } },
             ],
           },
-          take: 5,
+          // 同名课合并后只留 5 门，先多取一些；有点评的排前面。
+          orderBy: [{ ratingCount: "desc" }, { id: "asc" }],
+          take: 40,
           include: {
             courseTeachers: { include: { teacher: true } },
           },
@@ -241,15 +259,7 @@ searchRouter.get("/", async (req, res, next) => {
     ok(res, {
       // 缓存里是原始行，匿名作者按当前查看者解码，和首页、板块列表同一出口
       topics: await decodeTopicsForViewerForList(topics, req.user),
-      courses: courses.map((c: any) => ({
-        ...c,
-        teachers: (c.courseTeachers ?? []).map((ct: any) => ({
-          id: ct.teacher.id,
-          name: ct.teacher.name,
-          courseTeacherId: ct.id,
-        })),
-        courseTeachers: undefined,
-      })),
+      courses: mergeSearchCourses(courses).slice(0, 5),
       services: mergeSearchServices([
         ...searchCampusAssistantActions(q, assistantContext).map(campusActionToSearchService),
         ...searchRedResources(q),

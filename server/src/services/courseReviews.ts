@@ -1,6 +1,7 @@
 import { prisma } from "../prisma";
 import { FORUM_SELF_VISIBLE_REVIEW_STATUSES } from "./forumSubmission";
 import { HttpError } from "../utils/response";
+import { cleanTeacherName, courseGroupKey, isTermSeries } from "./courseNames";
 
 /**
  * 课程点评。
@@ -56,12 +57,13 @@ export function normalizeReviewRatings(raw: unknown): CourseReviewRatings | null
   return { difficulty, reward, recommend, givingScore };
 }
 
-/** 教务里的教师栏可能一格写几位老师：“王明、李华”“王明,李华”“王明 李华”。 */
+/** 教务里的教师栏可能一格写几位老师：“王明、李华”“王明,李华”“王明 李华”；接在姓名后的职称去掉。 */
 export function splitTeacherNames(raw: unknown): string[] {
   if (typeof raw !== "string") return [];
   const names = raw
     .split(/[,，、;；/|\s]+/u)
     .map((name) => name.replace(/[（(][^）)]*[）)]/gu, "").trim())
+    .map(cleanTeacherName)
     .filter((name) => name.length >= 2 && name.length <= TEACHER_NAME_MAX)
     .filter((name) => !/^(?:待定|未安排|无|暂无|教师|老师|未知)$/u.test(name));
   return [...new Set(names)];
@@ -160,7 +162,7 @@ function parseMetadata(raw: string | null | undefined): Record<string, any> {
   }
 }
 
-/** 找到或建立“某门课的某位老师”，名字按同校同名归为一人。 */
+/** 找到或建立“某门课的某位老师”，名字按同校同名归为一人；这门课已有带职称的同一位老师时直接用。 */
 export async function ensureCourseTeacher(input: {
   schoolId: string;
   courseId: number;
@@ -168,8 +170,11 @@ export async function ensureCourseTeacher(input: {
   createdById?: number | null;
   source: string;
 }) {
-  const name = input.name.trim().slice(0, TEACHER_NAME_MAX);
+  const name = cleanTeacherName(input.name).slice(0, TEACHER_NAME_MAX);
   if (!name) return null;
+  const linked = await prisma.courseTeacher.findMany({ where: { courseId: input.courseId }, include: { teacher: true } });
+  const same = linked.find((link) => link.teacher.name === name) ?? linked.find((link) => cleanTeacherName(link.teacher.name) === name);
+  if (same) return same;
   const teacher = await prisma.teacher.upsert({
     where: { schoolId_name: { schoolId: input.schoolId, name } },
     update: {},
@@ -186,8 +191,16 @@ export async function ensureCourseTeacher(input: {
 async function resolveReviewTeacher(schoolId: string, courseId: number, authorId: number, metadata: Record<string, any>) {
   const requestedId = Number(metadata.courseTeacherId);
   if (Number.isInteger(requestedId) && requestedId > 0) {
-    const existing = await prisma.courseTeacher.findFirst({ where: { id: requestedId, courseId }, select: { id: true } });
-    if (existing) return existing.id;
+    const existing = await prisma.courseTeacher.findFirst({
+      where: { id: requestedId, course: { schoolId } },
+      select: { id: true, courseId: true, teacher: { select: { name: true } } },
+    });
+    if (existing?.courseId === courseId) return existing.id;
+    // 同名课合并显示，选到的可能是另一个代码下的老师：按姓名落到这门课上。
+    if (existing) {
+      const linked = await ensureCourseTeacher({ schoolId, courseId, name: existing.teacher.name, createdById: authorId, source: "user-add" });
+      return linked?.id ?? null;
+    }
   }
   if (typeof metadata.teacherName === "string" && metadata.teacherName.trim()) {
     const created = await ensureCourseTeacher({ schoolId, courseId, name: metadata.teacherName, createdById: authorId, source: "user-add" });
@@ -235,14 +248,23 @@ export async function syncTopicCourseRating(topicId: number) {
 }
 
 /**
- * 每人每门课只写一篇；已有公开或审核中的课评时引导去修改原帖。
- * exceptTopicId 用于编辑原帖时排除自己。
+ * 每人每门课只写一篇，同名不同代码的课算同一门；已有公开或审核中的课评时引导去修改原帖。
+ * 给了 teacherName 就只找写这位老师的那篇（体育这类每位老师各写一篇的课）。
  */
-export async function findOwnCourseReview(authorId: number, courseId: number, exceptTopicId?: number) {
-  const ratings = await prisma.courseRating.findMany({
-    where: { authorId, courseId, ...(exceptTopicId ? { topicId: { not: exceptTopicId } } : {}) },
-    select: { topicId: true },
+export async function findOwnCourseReview(authorId: number, course: { schoolId: string; name: string }, teacherName?: string) {
+  const own = await prisma.courseRating.findMany({
+    where: { authorId },
+    select: { topicId: true, courseId: true, courseTeacher: { select: { teacher: { select: { name: true } } } } },
   });
+  if (!own.length) return null;
+  const courses = await prisma.course.findMany({
+    where: { id: { in: own.map((r) => r.courseId) }, schoolId: course.schoolId },
+    select: { id: true, name: true },
+  });
+  const key = courseGroupKey(course.name);
+  const sameCourse = new Set(courses.filter((c) => courseGroupKey(c.name) === key).map((c) => c.id));
+  const ratings = own.filter((r) => sameCourse.has(r.courseId)
+    && (teacherName === undefined || cleanTeacherName(r.courseTeacher?.teacher.name ?? "") === teacherName));
   if (!ratings.length) return null;
   const topic = await prisma.topic.findFirst({
     where: {
@@ -259,7 +281,17 @@ export async function findOwnCourseReview(authorId: number, courseId: number, ex
   return topic ? { topicId: topic.id, pending: topic.hidden } : null;
 }
 
-/** 发课评前的检查：选了本校课程、四项都打了分、没有重复。 */
+/** 提交里写的是哪位老师，去掉职称的姓名；没写是空字符串。 */
+async function submittedTeacherName(schoolId: string, metadata: Record<string, any>) {
+  const id = Number(metadata.courseTeacherId);
+  if (Number.isInteger(id) && id > 0) {
+    const link = await prisma.courseTeacher.findFirst({ where: { id, course: { schoolId } }, select: { teacher: { select: { name: true } } } });
+    if (link) return cleanTeacherName(link.teacher.name);
+  }
+  return typeof metadata.teacherName === "string" ? cleanTeacherName(metadata.teacherName).slice(0, TEACHER_NAME_MAX) : "";
+}
+
+/** 发课评前的检查：选了本校课程、四项都打了分、没有重复（合并同名课之前写过两篇的，仍可各自修改）。 */
 export async function assertCourseReviewSubmission(input: {
   schoolId: string;
   authorId: number;
@@ -269,11 +301,21 @@ export async function assertCourseReviewSubmission(input: {
   const metadata = input.metadata ?? {};
   const courseId = Number(metadata.courseId);
   if (!Number.isInteger(courseId) || courseId <= 0) throw new HttpError(400, 4000, "请选择要评价的课程");
-  const course = await prisma.course.findFirst({ where: { id: courseId, schoolId: input.schoolId }, select: { id: true } });
+  const course = await prisma.course.findFirst({ where: { id: courseId, schoolId: input.schoolId }, select: { schoolId: true, name: true } });
   if (!course) throw new HttpError(400, 4000, "课程不存在");
   if (!normalizeReviewRatings(metadata.ratings)) throw new HttpError(400, 4000, "请给难度、收获、推荐度和给分都打分");
-  const own = await findOwnCourseReview(input.authorId, courseId, input.exceptTopicId);
-  if (own) {
+  const teacherName = isTermSeries(course.name) ? await submittedTeacherName(input.schoolId, metadata) : undefined;
+  if (input.exceptTopicId) {
+    const current = await prisma.courseRating.findUnique({
+      where: { topicId: input.exceptTopicId },
+      select: { courseId: true, courseTeacher: { select: { teacher: { select: { name: true } } } } },
+    });
+    const sameTeacher = teacherName === undefined || cleanTeacherName(current?.courseTeacher?.teacher.name ?? "") === teacherName;
+    if (current?.courseId === courseId && sameTeacher) return;
+  }
+  const own = await findOwnCourseReview(input.authorId, course, teacherName);
+  if (own && own.topicId !== input.exceptTopicId) {
+    if (teacherName) throw new HttpError(409, 4090, own.pending ? "你对这位老师的点评正在审核，可以修改原来那篇" : "你已经评价过这位老师，可以修改原来那篇");
     throw new HttpError(409, 4090, own.pending ? "你对这门课的点评正在审核，可以修改原来那篇" : "你已经评价过这门课，可以修改原来那篇");
   }
 }

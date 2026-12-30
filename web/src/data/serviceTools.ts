@@ -237,7 +237,7 @@ export const serviceTools: ServiceTool[] = [
     slug: "coursereview",
     name: "课程点评",
     summary: "选课前看看同学对课程和老师的评价，上完课也来写一篇",
-    description: "按课程名、课程代码或老师查找课程，查看评分和点评；登录后可以从教务导入上过的课并写点评。",
+    description: "按课程名、老师或课程代码查找，比较同一门课不同老师的评分；登录后可以从教务导入上过的课，逐门打分。",
     icon: "course",
     status: "ready",
     category: "学习查询",
