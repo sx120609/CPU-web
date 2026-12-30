@@ -5,8 +5,9 @@
 - `web/`：Vue 3 前端站点与 `/schedule` PWA 课表页
 - `server/`：Express + Prisma + PostgreSQL 后端
 - `voicehub/`：药苑之声 Nuxt 全栈子应用（完整保留 VoiceHub 点歌系统）
-- `android/`：Android WebView 壳与桌面课表小组件
-- `harmony/`：HarmonyOS WebView 壳与 JS Bridge
+- `ios_next/`：当前 iOS 客户端（SwiftUI 原生外壳与课表、WidgetKit 小组件、Apple Watch）
+- `android/`：Android 客户端（Jetpack Compose 原生外壳与课表、桌面小组件）
+- `harmony/`：HarmonyOS 客户端（ArkUI 原生外壳与课表、服务卡片）
 - `desktop/`：Windows / Apple Silicon macOS 桌面端（Electron 单窗口标签页，OAuth2 登录 + 校园网自动连接 + 学习通标签页）
 
 仓库地址：[https://github.com/sx120609/CPU-web](https://github.com/sx120609/CPU-web)
@@ -26,17 +27,23 @@
 
 | 模块 | 典型路径 | 访问要求 | 说明 |
 |---|---|---|---|
-| 首页 / 搜索 / 公告 | `/home` `/search` `/announcements` | 公开 | 展示站内聚合内容与公告源 |
+| 首页 / 公告 / 站内搜索 | `/home` `/announcements` `/search/results` | 公开 | 展示站内聚合内容、校园公告与搜索结果 |
+| 拾间 AI | `/search` | 页面公开 | 校园问答助手，按用户等级提供每日额度，超出后使用点数 |
 | 论坛入口 / 板块 / 帖子 | `/forum` `/forum/b/:slug` `/forum/topic/:id` | 公开或受社区权限控制 | 公开入口可访问，具体社区内容仍会受服务端权限与功能开关拦截 |
-| 热榜 / 最新 / 二手交流 / 课程点评 | `/forum/hot` `/forum/latest` `/market` `/coursereview` | 浏览按社区权限控制，发布需站内登录 | 受 `forum` / `market` / `coursereview` 功能开关与社区权限控制 |
+| 热榜 / 最新 / 二手交流 / 课程点评 | `/forum/hot` `/forum/latest` `/forum/b/market` `/coursereview` | 浏览按社区权限控制，发布需站内登录 | 受 `forum` / `market` / `coursereview` 功能开关与社区权限控制 |
 | 发帖 / 编辑 / 回复 / 点赞 / 消息 | `/post` `/post/:id/edit` `/messages` | 站内登录 | 帖子正文支持 Markdown、匿名、图片上传与审核 |
 | 教务页壳 | `/jwxt` `/schedule` | 页面可公开访问 | 真正拉取课表、成绩、考试等数据时需要学校 SSO 授权得到 `jwxtToken` |
+| 共享课表 | `/schedule/share/:code` | 公开 | 通过分享码只读查看他人共享的学期课表 |
 | 校园服务导航 | `/services` | 公开 | 聚合校内外常用入口与说明 |
 | 校园小工具入口 | `/services/tools` `/services/tools/:slug` | 公开 | 具体工具是否要求登录由工具配置决定 |
+| 失物招领 | `/lost-found` | 浏览公开，发布与认领需登录 | 按校区、地点、时间和认领状态查找，认领信息私下提交 |
+| 部门联系 | `/services/tools/department_contacts` | 公开 | 按部门、校区或办事需求查找公开联系方式 |
 | 药苑之声 | `/voicehub/` | 排期与歌曲公开，投稿/投票/后台需登录 | 复用本站会话，无需在 VoiceHub 二次注册或登录 |
 | 问卷填写 / 文件提交 | `/services/tools/questionnaires/:slug` `/services/tools/filestore/submit/:slug` | 通常公开 | 支持按工具设置切换是否要求登录 |
 | 成绩核对查询 | `/services/tools/grade-checks/:slug` | 默认需登录 | 登录后只看自己的学号记录 |
-| 个人中心 / 赞助 / QQBot 绑定 | `/profile` `/u/:id` `/sponsor-wall` | 部分公开、部分登录 | 鸣谢墙公开；个人资料、赞助订单、QQBot 绑定需登录 |
+| 个人中心 / 赞助 / QQBot 绑定 | `/profile` `/u/:id` `/vip` `/sponsor` | 部分公开、部分登录 | 赞助页公开；个人资料、VIP、赞助订单、QQBot 绑定需登录 |
+| 账号与隐私 / 存储与缓存 | `/profile/privacy` `/profile/storage` | 页面公开 | 管理 AI 同意、屏蔽列表与账号删除；按类别清理本机缓存 |
+| 客户端下载 / 致谢 | `/download` `/thanks` | 公开 | 各端客户端下载入口；项目贡献者与支持者名单 |
 | 管理后台 | `/admin` | `mod` / `admin` | 含用户、板块、站务、AI 审核、支付、QQBot、数据库等后台 |
 
 ### 功能摘要
@@ -46,14 +53,16 @@
 - 二手交流：作为论坛板块提供闲置、求购和经验帖，复用论坛的发帖、回复、审核与管理能力，不涉及站内交易。
 - 社区风控：支持文本 AI 审核、图片审核、人工复核、编辑相似度拦截、用户信誉与匿名额度控制。
 - 教务系统：支持学校统一认证登录、课表、成绩、期中成绩、考试、培养方案、教务应用聚合。
-- 课表增强：支持周/日视图、PWA 离线打开、本地背景定制、客户端云同步编辑、iOS Scriptable / Android 小组件。
+- 课表增强：支持周/日/月视图、六种课表风格、九套主题配色、本地背景定制、课程速览、重叠课程优先显示、节假日与调课标记、PWA 离线打开、客户端云同步编辑，以及各端桌面小组件和 iOS Scriptable 小组件。
+- 课表共享：可为学期生成分享码供他人只读查看，也可绑定[情侣课表](./docs/couple-schedule.md)，在同一页叠加两人的课程。
 - 校园服务：聚合教务、就业、图书馆、心理、信息化等常用入口，并内置宿舍电费查询代理。
-- 校园小工具：当前内置药苑之声、需求反馈、在线问卷、成绩表核对、文件收集。
+- 校园小工具：当前内置部门联系、需求反馈、在线问卷、成绩表核对、文件收集、PDF 工具、校历与地图、场馆预约、失物招领、药苑之声、药大人能飞和综测填表工具。
+- 拾间 AI：结合站内与校园信息回答问题，可查询带来源的[部门联系方式](./docs/department-contacts.md)。
 - 药苑之声：完整保留 VoiceHub 的点歌、投票、播出排期、重播申请、评论、通知、歌词播放器和广播站管理后台；原账号系统已替换为本站会话桥接。
 - 文件收集：Vue 正式工作台与 Express API 集成在主站，任务、提交、模板与文件记录统一写入 PostgreSQL。
 - 支付与赞助：支持易支付配置、赞助下单、订单状态管理、鸣谢墙展示、过期订单自动关闭。
-- QQBot：支持绑定 QQ、私聊/群投稿、Webhook 接入、通知派发、审核提醒。
-- 多端容器：内置 Android 与 HarmonyOS WebView 壳，便于直接打包课表与站点能力。
+- QQBot：支持绑定 QQ、私聊/群投稿、Webhook 接入、通知派发、审核提醒、按关键词自动通过入群申请；与其他服务共用 QQ 号时，可指定由对方处理的群。
+- 多端客户端：iOS、Android 与 HarmonyOS 均采用原生外壳和原生课表，其余页面复用现有站点；另有 Windows / macOS 桌面端。
 
 ## 技术栈
 
@@ -62,19 +71,21 @@
 | 前端 | Vue 3、Vite、TypeScript、Vue Router、Pinia、Element Plus、Axios、ECharts |
 | 后端 | Node.js、Express、TypeScript、Prisma 5、PostgreSQL |
 | 内容处理 | marked、DOMPurify、Cheerio、Turndown、iconv-lite、`@resvg/resvg-js` |
-| 文件与表格 | multer、xlsx、viewerjs、html-to-image |
+| 文件与图片 | multer、sharp、xlsx、pdf-lib、pdfjs-dist、PhotoSwipe |
 | 鉴权与安全 | JWT、bcryptjs、学校统一认证会话、Zod |
-| 辅助子系统 | Filestore 文件收集、Android WebView、HarmonyOS ArkUI Web 容器 |
+| 缓存与存储 | Redis（可选）、本地磁盘、腾讯云 COS、阿里云 OSS、世纪互联 OneDrive / SharePoint |
+| 客户端 | SwiftUI + WidgetKit、Jetpack Compose、ArkUI、Electron |
 | 药苑之声 | Nuxt 4、Nitro、Drizzle ORM、独立 PostgreSQL、WebSocket 音乐状态同步 |
 
 ## 目录结构
 
 ```text
 CPU-web/
-├── android/                 # Android WebView 壳 + 课表桌面小组件
-├── harmony/                 # HarmonyOS Stage 工程 + JS Bridge
+├── android/                 # Android 客户端（Compose 原生外壳 + 桌面小组件）
+├── harmony/                 # HarmonyOS 客户端（ArkUI 原生外壳 + 服务卡片）
 ├── ios/                     # 旧版 iOS WebView 客户端（独立保留）
 ├── ios_next/                # 当前 SwiftUI iOS 客户端 + Apple Watch + WidgetKit
+├── flutter_client/          # Flutter 客户端（独立保留）
 ├── desktop/                 # Electron 桌面端（不参与主站部署链路，单独构建）
 ├── server/
 │   ├── prisma/              # Prisma schema、迁移、种子数据
@@ -97,6 +108,9 @@ CPU-web/
 │       ├── styles/          # 全局样式
 │       ├── utils/           # 客户端桥接、Markdown、缓存与格式化工具
 │       └── views/           # 页面视图
+├── docs/                    # 技术路线、部署、发布与各功能的专题文档
+├── ops/                     # 蓝绿更新、制品校验、Nginx 与 CDN 证书脚本
+├── tools/                   # 测试运行等仓库工具
 ├── deploy.sh                # Debian / Ubuntu 一键部署脚本（主站 + 教务代理）
 ├── deploy-agent.ps1         # Windows 出站教务 Agent 部署脚本
 ├── deploy-agent.cmd         # Windows 命令行入口（自动绕过脚本执行策略）
@@ -111,7 +125,8 @@ CPU-web/
 - Node.js `>= 22`
 - npm `>= 9`
 - PostgreSQL `>= 14`
-- 建议本地和生产统一使用 Node 22+；部署脚本会按 Node 22 处理
+- 建议本地使用 Node.js 24，与 CI 一致；生产环境的蓝绿更新要求 Node.js 24
+- Redis 可选
 
 ### 1. 安装依赖
 
@@ -138,6 +153,8 @@ DATABASE_URL="postgresql://user:password@127.0.0.1:5432/cpu_web?schema=public"
 VOICEHUB_DATABASE_URL="postgresql://user:password@127.0.0.1:5432/cpu_web_voicehub"
 VOICEHUB_ORIGIN="http://127.0.0.1:3001"
 VOICEHUB_PORT=3001
+# 主站与药苑之声共用，至少 32 位随机字符
+VOICEHUB_INTEGRATION_SECRET="replace-with-one-shared-random-secret-at-least-32-characters"
 JWT_SECRET="please-change-this-in-production"
 JWT_EXPIRES_IN="7d"
 
@@ -169,7 +186,7 @@ npm run db:setup
 
 该命令会：
 
-- 执行 `prisma db push`
+- 执行主站的增量迁移 SQL、`prisma db push` 与数据回填脚本
 - 写入种子数据
 - 在 `VOICEHUB_DATABASE_URL` 指向的独立数据库中执行 VoiceHub 原始 Drizzle 迁移
 
@@ -200,6 +217,9 @@ Vite 已代理以下路径到后端：
 - `/api`
 - `/uploads`
 - `/filestore`
+- `/share`
+
+`/voicehub`（含 WebSocket）则代理到本机 `3001` 端口的 Nuxt 服务。
 
 ### 5. 默认种子账号
 
@@ -307,7 +327,7 @@ http://127.0.0.1:43127/callback?code=...&state=...
 Authorization: Bearer <access_token>
 ```
 
-需要 `profile` scope。返回用户基础信息、用户等级、AI 每日额度、今日已用次数和剩余次数。`aiBalance` 表示当前自然日剩余的校园 AI 请求次数，不是金额余额，也不是 Token 余额。
+需要 `profile` scope。返回用户基础信息、用户等级、AI 每日额度、今日已用次数、剩余次数和 AI 点数。`dailyRemaining` 是当日剩余的免费次数，`assistantPoints` 是点数余额，`aiBalance` 是两者之和；它们都不是金额余额或 Token 余额。
 
 ### `POST /api/oauth/revoke`
 
@@ -324,11 +344,11 @@ Electron 可以主动撤销 access token：
 
 ### `POST /api/oauth/v1/responses`
 
-这是面向外部客户端新增的 OpenAI Responses 兼容代理接口，不是 `/api/search/assistant` 的直接复用。它复用站点 AI 上游配置和校园 AI 每日额度系统，但只接受 `user` 和 `assistant` 输入，不允许客户端提交 `system`、`developer` 或未知扩展字段；服务端仍会执行敏感话题拦截。
+这是面向外部客户端新增的 OpenAI Responses 兼容代理接口，不是 `/api/search/assistant` 的直接复用。它复用站点 AI 上游配置和校园 AI 每日额度系统，但 `input` 只接受一条 `user` 消息，不允许客户端提交 `system`、`developer`、`assistant` 消息或未知扩展字段；服务端仍会执行敏感话题拦截。
 
-当站点 AI URL 配置为 `/v1/responses` 时，服务端使用 Responses API 的 `input` 格式；配置为 `/v1/chat/completions` 时，会将 Responses 请求转换为 Chat Completions 的 `messages` 格式。服务端始终使用后台配置的模型和 API Key，并检查 `ai.review.enabled`。
+当站点 AI URL 配置为 `/v1/responses` 时，服务端使用 Responses API 的 `input` 格式；配置为 `/v1/chat/completions` 时，会将 Responses 请求转换为 Chat Completions 的 `messages` 格式。服务端始终使用后台为所选难度档位配置的模型和 API Key，并检查 `ai.review.enabled`。
 
-流式与非流式调用都会按 OAuth 客户端和服务端模型生成稳定的 `prompt_cache_key`，并在上游支持时请求 24 小时提示缓存保留。若兼容上游拒绝缓存保留参数或缓存键，服务端会自动降级并重试；接入本代理的聊天与后续 AI 解答功能无需在客户端保存或传递上游缓存参数。
+服务端会按 OAuth 客户端和服务端模型生成稳定的 `prompt_cache_key`，并在上游支持时请求 24 小时提示缓存保留。若兼容上游拒绝缓存保留参数或缓存键，服务端会自动降级并重试；接入本代理的聊天与后续 AI 解答功能无需在客户端保存或传递上游缓存参数。
 
 请求头：
 
@@ -356,16 +376,17 @@ Content-Type: application/json
     }
   ],
   "temperature": 0.7,
+  "reasoningEffort": "low",
   "stream": false
 }
 ```
 
-纯文本也支持简写形式：`"content": "你好"`，服务端会在发送到 Responses API 前自动转换为 `input_text` 内容项。图片支持 `data:image/jpeg|png|webp|gif;base64,...`、`http://` 和 `https://` URL；HTTP URL 会在转发前自动规范化编码。
+纯文本也支持简写形式：`"content": "你好"`，服务端会在发送到 Responses API 前自动转换为 `input_text` 内容项。图片只支持 `data:image/jpeg|png|webp|gif;base64,...`；为避免服务端请求任意地址，`http://` 和 `https://` 图片会被拒绝，客户端需先转换为 Data URL。`reasoningEffort` 可选 `low`、`high`、`max`，默认 `low`，对应后台配置的三个难度档位。
 
-需要 `ai` scope。每次请求最多消耗 1 次当日额度，当前按请求次数计费，不按 Token 数量、字符数或响应长度计费：
+需要 `ai` scope。每次请求优先消耗 1 次当日额度；当日额度用完后改扣 AI 点数，点数按所选难度档位的倍率计算。两者都不按 Token 数量、字符数或响应长度计费：
 
 - 参数校验失败、令牌无效、scope 不足或额度不足：不扣额度。
-- 请求已扣额度后，上游 AI 返回失败或网络异常：退还本次额度。
+- 请求已扣额度后，上游 AI 返回失败或网络异常：退还本次额度或点数。
 - 上游 AI 返回成功：保留本次扣减。
 - `stream: true` 不受支持。
 
@@ -407,14 +428,22 @@ Content-Type: application/json
 | `npm run install:all` | 按 lockfile（`npm ci`）安装根目录、Server、Web 与 VoiceHub 依赖 |
 | `npm test` | 运行 `server/tests` 与 `web/tests` 的 Node.js 测试（`tools/run-node-tests.mjs`，可追加文件名过滤；与 CI 一致使用 Node.js 24） |
 | `npm run harmony:generate` | 重新生成 HarmonyOS 课表桥接与原生主题配色文件 |
-| `npm run dev` | 同时启动前后端 |
+| `npm run android:generate` | 重新生成 Android 课表桥接与原生主题配色文件 |
+| `npm run dev` | 同时启动后端、前端与药苑之声 |
 | `npm run dev:server` | 只启动后端 |
 | `npm run dev:web` | 只启动前端 |
+| `npm run dev:voicehub` | 只启动药苑之声 |
 | `npm run build` | 构建 Server、Web 与 VoiceHub |
 | `npm run typecheck` | 后端构建 + 前端类型检查 |
-| `npm run db:setup` | 推送 schema 并写入种子数据 |
+| `npm run db:setup` | 迁移主站数据库、写入种子数据并迁移药苑之声数据库 |
+| `npm run db:voicehub` | 只迁移药苑之声数据库 |
 | `npm run db:reset` | 重建数据库并重新写入种子数据 |
-| `npm run start` | 启动构建后的后端服务 |
+| `npm run start` | 启动构建后的后端与药苑之声 |
+| `npm run start:server` | 只启动构建后的后端 |
+| `npm run desktop:install` | 安装桌面端依赖 |
+| `npm run desktop:dev` | 启动桌面端 |
+| `npm run desktop:test` | 运行桌面端测试 |
+| `npm run desktop:dist:win` | 打包 Windows 桌面端 |
 
 ### `server/`
 
@@ -423,6 +452,7 @@ Content-Type: application/json
 | `npm run dev --prefix server` | 后端热重载 |
 | `npm run build --prefix server` | `prisma generate` + TypeScript 编译 |
 | `npm run start --prefix server` | 启动主服务 |
+| `npm run jwxt-agent --prefix server` | 运行构建后的出站教务 Agent |
 | `npm run proxy:dev --prefix server` | 教务代理开发模式 |
 | `npm run proxy --prefix server` | 教务代理生产运行 |
 | `npm run db:studio --prefix server` | Prisma Studio |
@@ -447,6 +477,10 @@ Content-Type: application/json
 | `PORT` | `3000` | 主服务端口 |
 | `NODE_ENV` | `development` | 生产环境请设为 `production` |
 | `DATABASE_URL` | 无 | PostgreSQL 连接串 |
+| `VOICEHUB_DATABASE_URL` | 无 | 药苑之声独立数据库连接串，不能与 `DATABASE_URL` 相同 |
+| `VOICEHUB_INTEGRATION_SECRET` | 空 | 主站与药苑之声内部通信的共享密钥，至少 32 位；缺失时药苑之声无法发送通知 |
+| `REDIS_ENABLED` | `true` | 是否启用 Redis；Agent 机器应设为 `false` |
+| `REDIS_URL` | 空 | Redis 连接串，可由 `./deploy.sh redis-init` 写入 |
 | `JWT_SECRET` | `cpu-web-dev-secret` | 站内 JWT 签名密钥；生产环境强制至少 32 位，部署脚本会自动生成 |
 | `JWT_EXPIRES_IN` | `7d` | 站内登录 token 有效期 |
 | `MARKET_ENCRYPTION_SECRET` | 从 `JWT_SECRET` 派生 | 仅用于兼容保留的旧商城数据；当前二手论坛不读取收款资料或电子交付内容 |
@@ -454,6 +488,8 @@ Content-Type: application/json
 | `BROWSER_SESSION_ABSOLUTE_MS` | `31536000000` | 勾选“保持登录”时的滑动有效期，默认 365 天；活跃使用会自动续期 |
 | `JWXT_SESSION_IDLE_MS` | `31536000000` | 加密教务会话与跨 Agent 密文副本的空闲有效期，默认 365 天 |
 | `CORS_ALLOWED_ORIGINS` | 空 | 额外允许的同源 Web 地址，逗号分隔；不要填写通配符 `*` |
+| `QQBOT_LOG_RETENTION_DAYS` | `30` | QQ 机器人消息日志保留天数 |
+| `QQBOT_EXTERNAL_GROUP_IDS` | 空 | 与其他服务共用 QQ 号时，交给对方处理的群号，逗号分隔；拾间不处理这些群的消息、邀请和入群事件，也不会向其推送通知 |
 | `DORM_ELECTRIC_CAMPUS_BASE` | `http://10.200.13.18:8899` | 仅 Agent 使用的校内宿舍电费接口地址；主服务不读取 |
 | `JWXT_PROXY_URL` | 空 | 配置后主服务通过教务代理访问教务/CMS |
 | `JWXT_PROXY_AUTH` | 空 | 主服务访问代理时使用的共享密钥 |
@@ -474,15 +510,19 @@ Content-Type: application/json
 | `SSO_LOGIN_TIMEOUT_MS` | `JWXT_PROXY_TIMEOUT_MS` | 登录池单节点请求超时（毫秒） |
 | `PROXY_AUTH` | 空 | 教务代理端校验密钥 |
 | `PROXY_PORT` | `23334` | 教务代理监听端口 |
-| `MEDIA_STORAGE_PROVIDER` | `local` | 媒体资源默认存储后端；可设为 `local` 或 `onedrive-cn`，未单独指定图片/视频时作为回退值 |
-| `MEDIA_STORAGE_IMAGE_PROVIDER` | 空 | 图片资源存储后端；可单独设为 `local` 或 `onedrive-cn` |
-| `MEDIA_STORAGE_VIDEO_PROVIDER` | 空 | 视频资源存储后端；可单独设为 `local` 或 `onedrive-cn` |
+| `MEDIA_STORAGE_PROVIDER` | `local` | 媒体资源默认存储后端；可设为 `local`、`onedrive-cn`、`cos` 或 `oss`，未单独指定图片/视频时作为回退值 |
+| `MEDIA_STORAGE_IMAGE_PROVIDER` | 空 | 图片资源存储后端；可选值同上，留空时沿用默认后端 |
+| `MEDIA_STORAGE_VIDEO_PROVIDER` | 空 | 视频资源存储后端；可选值同上，留空时沿用默认后端 |
 | `MEDIA_STORAGE_REMOTE_PREFIXES` | `forum` | 哪些 `/uploads/...` 前缀走远端存储，逗号分隔 |
 | `ONEDRIVE_CN_TENANT_ID` | 空 | 世纪互联版 Microsoft 365 / Entra 租户 ID |
 | `ONEDRIVE_CN_CLIENT_ID` | 空 | 世纪互联应用注册的客户端 ID |
 | `ONEDRIVE_CN_CLIENT_SECRET` | 空 | 世纪互联应用注册的客户端密钥 |
 | `ONEDRIVE_CN_DRIVE_ID` | 空 | SharePoint 文档库或 OneDrive 对应的 Drive ID |
 | `ONEDRIVE_CN_ROOT_PATH` | 空 | 远端根目录下的存储子路径，例如 `cpu-web-media` |
+| `TENCENT_COS_*` | 空 | 腾讯云 COS 的密钥、存储桶、地域、根路径与公开域名，完整变量见 `server/.env.example` |
+| `ALIYUN_OSS_*` | 空 | 阿里云 OSS 的对应配置，完整变量见 `server/.env.example` |
+| `WEB_STATIC_PROVIDER` | 图片使用 OSS 时为 `oss`，否则为 `cos` | Web 构建静态文件使用的对象存储，与图片、视频后端相互独立 |
+| `COS_TO_OSS_SHADOW_MIRROR` | 开启 | 部署后在后台把 OSS 缺少的 COS 对象增量镜像过去；设为 `0` 关闭 |
 | `DESKTOP_APP_DOWNLOAD_URL` | 空 | PDS 解析失败时的可选备用下载页，必须是 https。留空时不会再回落到旧蓝奏云链接 |
 | `DESKTOP_APP_DOWNLOAD_PASSWORD` | 空 | 备用网盘分享页的提取码；PDS 直链模式下不显示 |
 | `DESKTOP_PDS_SHARE_URL` | 桌面端固定文件夹分享 | 阿里云盘企业版（PDS）文件夹分享链接。建议内含 `Windows` / `macOS` 子目录；服务端递归选择最后更新的 `.exe` 与 Apple Silicon `.dmg`，每次请求临时换取直链并由本站稳定地址 302 跳转 |
@@ -500,9 +540,10 @@ Content-Type: application/json
 
 - AI 文本审核、图片审核、匿名信誉阈值、站点域名等配置现在主要保存在数据库 `site_settings` 中，通过管理后台维护。
 - APNs 实况活动采用逐设备远程启动 + 学校统一广播更新：iOS 18 及以上同步已加载学期的最小启动时间计划，无需每天打开 App；课前提前量可设为 0–60 分钟，默认 15 分钟。课程详情保存在本机，启动 token 在服务端加密。后台「APNs 推送」只需配置凭据，频道自动创建并跨日复用，无需手动管理。详见 [APNs 配置与验收](docs/apns.md)。
-- 生产部署时无需额外 Nginx 才能跑起来；构建后的前端静态资源会直接由 Express 提供。
+- 构建后的前端静态资源可直接由 Express 提供，单独运行服务不依赖 Nginx；但默认的蓝绿更新通过切换 Nginx 上游完成，生产环境需要 Nginx。
+- 腾讯云 COS 与阿里云 OSS 也可在管理后台配置，不必写入环境变量。
 - 世纪互联版 OneDrive / SharePoint 媒体存储现在支持直接在管理后台配置：填写 Azure 应用 ID、密钥、SharePoint 站点地址后，点击“登录授权”完成回调授权，再选择文档库即可。
-- 管理后台支持按媒体类型分别切换后端，例如“图片走本地、视频走世纪互联”。切换后会立刻影响后续新上传文件；历史远端文件仍可继续读取，不会因切换而失效。
+- 管理后台支持按媒体类型分别切换后端，例如“图片走 COS、视频走世纪互联”。切换后会立刻影响后续新上传文件；历史远端文件仍可继续读取，不会因切换而失效。
 - 回调地址固定为 `https://你的站点域名/api/storage/onedrive-cn/callback`；如果你在后台配置了“网站域名”，系统会优先用它生成回调地址。
 - 推荐在世纪互联环境给该应用授予 Microsoft Graph 委托权限 `offline_access`、`User.Read`、`Files.ReadWrite.All`、`Sites.ReadWrite.All`，并完成管理员同意。
 - `MEDIA_STORAGE_PROVIDER`、`MEDIA_STORAGE_IMAGE_PROVIDER`、`MEDIA_STORAGE_VIDEO_PROVIDER` 与 `ONEDRIVE_CN_*` 这些环境变量仍可作为后备方式使用，但新的后台授权流程优先面向管理后台配置。
@@ -657,6 +698,8 @@ chmod +x deploy.sh
 
 部署脚本会同时构建并由 PM2 管理 `cpu-web` 与 `cpu-voicehub`。`./deploy.sh autostart` 会为这两个主服务生成独立的 systemd 启动单元；Agent 机器使用 `./deploy.sh agent-autostart`，两套单元互不代替，也不会通过全局 `pm2 resurrect` 拉起无关进程。请用实际运行对应 PM2 进程的同一个 Linux 账号执行自启命令，脚本会在需要写入 systemd 时自动调用 `sudo`。关闭自启不会停止当前正在运行的进程。
 
+`./deploy.sh update` 默认使用蓝绿更新：在备用端口启动新实例，就绪后切换 Nginx，再排空旧实例。首次使用前需完成教务 Agent 独立网关迁移，流程、前提与回退见[在线更新与蓝绿切换](./docs/zero-downtime-deployment.md)和[独立网关迁移](./docs/jwxt-gateway-deployment.md)。需要停机的更新须显式设置 `DEPLOY_UPDATE_MODE=maintenance`；已有蓝绿实例时不能再使用该模式。
+
 `./deploy.sh update` 会根据上次成功部署以来的变更路径，只安装、构建和重启受影响的子项目：只改主站不会重装、迁移、构建或重启药苑之声；只改药苑之声也不会重建主站。部署基线记录在 Git 元数据中，因此即使先手动执行 `git pull`，随后运行 `update` 也不会漏掉尚未部署的改动；首次启用基线记录时会安全地完整更新一次。依赖目录变更才会执行对应项目的 `npm ci`，Prisma 目录变更才会同步主站数据库。需要完整重建时，使用 `./deploy.sh update-all`。主站把 `/voicehub/`（含 WebSocket）反向代理到仅监听 `127.0.0.1:23335` 的 Nuxt/Nitro 进程；可用 `./deploy.sh voicehub-logs` 单独查看日志。
 
 低配生产机应先执行一次 `./deploy.sh swap-init 6`。该命令只使用固定路径 `/swapfile-cpu-web`，创建并持久启用 6 GiB Swap，同时设置 `vm.swappiness=10`；已启用时可重复执行。所有本机 `npm ci` 与生产构建都会经过资源护栏：低 CPU/IO 优先级、默认 2304 MiB Node heap、2 GiB 磁盘余量检查，并在低内存机器没有至少 2 GiB Swap 时拒绝冒险编译。可用 `./deploy.sh build-status` 查看实时资源状态。
@@ -683,20 +726,30 @@ GitHub Actions 是正式生产制品的权威构建来源，本地构建只用�
 - 主服务端口：`23333`
 - 教务代理端口：`23334`
 - 药苑之声内部端口：`23335`（仅本机）
-- Node 版本：按 Node 22+ 处理
+- Node 版本：脚本首次安装 Node 22；使用蓝绿更新前需升级到 Node 24
 - 进程管理：`pm2`
 
 ## 多端与子项目说明
 
-- Android 壳说明见 [android/README.md](./android/README.md)
+- iOS 客户端说明见 [ios_next/README.md](./ios_next/README.md)；旧版 WebView 客户端见 [ios/README.md](./ios/README.md)
+- Android 客户端说明见 [android/README.md](./android/README.md)
 - Android 打包、签名和发布操作见 [发布操作手册](./docs/android-release-runbook.md)，发布门禁与真机验收见 [发布要求](./docs/android-release.md)。
-- HarmonyOS 壳说明见 [harmony/README.md](./harmony/README.md)
+- HarmonyOS 客户端说明见 [harmony/README.md](./harmony/README.md)
+- 桌面端说明见 [desktop/README.md](./desktop/README.md)
+
+| 客户端 | 最低系统 | 获取方式 |
+|---|---|---|
+| iOS / iPadOS | 15.0（原生界面与小组件需 17.0） | [App Store](https://apps.apple.com/cn/app/id6811073406) |
+| Android | 7.0（API 24） | 站点 `/download` 页面 |
+| HarmonyOS | 6.0（API 20） | 华为应用市场 |
+| 桌面端 | Windows / Apple Silicon macOS | 站点 `/download` 页面 |
 
 当前多端能力概览：
 
 - `/schedule` 已配置 PWA，可离线打开最近一次课表缓存。
-- Android 壳内置 `CPUAndroid` Bridge，并提供课表桌面小组件。
-- Harmony 壳注入 `CPUHarmony` 与 `CPUAndroid` 兼容桥接。桥接脚本 `NativeWebCompatibility.js` 和原生配色 `SchedulePalettes.ets` 由 `harmony/bridge/` 及其引用的 `web/src` 课表与主题代码生成：修改相关代码后在根目录运行 `npm run harmony:generate` 并一起提交，否则 CI 的“Verify HarmonyOS schedule bridges”步骤会失败。
+- iOS、Android 与 HarmonyOS 的原生课表共用网页侧的课表桥，支持周/日/月视图和六种课表风格；小组件或卡片的显示规则见 [小组件显示规则](./docs/schedule-widget-rules.md)。
+- Android 的桥接脚本与原生配色由 `npm run android:generate` 生成，修改相关网页代码后需重新生成并一起提交，否则 CI 会失败。
+- HarmonyOS 客户端注入 `CPUHarmony` 与 `CPUAndroid` 兼容桥接。桥接脚本 `NativeWebCompatibility.js` 和原生配色 `SchedulePalettes.ets` 由 `harmony/bridge/` 及其引用的 `web/src` 课表与主题代码生成：修改相关代码后在根目录运行 `npm run harmony:generate` 并一起提交，否则 CI 的“Verify HarmonyOS schedule bridges”步骤会失败。
 - 后端提供 `/api/site/downloads/android-app`，会跳转到 `server/src/releases/android.json` 指定的企业盘 APK；`web/public/downloads/` 只保留当前版本，供 CI 校验签名与版本。
 
 ## 开发注意事项
