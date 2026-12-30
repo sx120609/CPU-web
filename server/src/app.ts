@@ -34,7 +34,7 @@ import { browserSessionMiddleware, requestOriginAndCsrfProtection } from "./midd
 import { createSchoolManifestHandler } from "./services/schoolManifest";
 import { authOptional } from "./middleware/auth";
 import { createAdmissionControl } from "./middleware/admissionControl";
-import { receiveCspReport, securityHeaders } from "./middleware/securityHeaders";
+import { cpuLifeGameHeaders, receiveCspReport, securityHeaders } from "./middleware/securityHeaders";
 import { voiceHubProxyMiddleware } from "./services/voiceHubProxy";
 import { startWechatNotificationPoller } from "./services/wechatService";
 import { startNextReminderRelay } from "./services/nextReminders";
@@ -201,6 +201,7 @@ export function createApp(options: { workers?: boolean } = {}) {
       app.use("/assets", createWebStaticCosHandler(dist));
       // 带学校参数的 manifest 换成那所学校的品牌，要在静态文件之前接住。
       app.get("/manifest-v3.webmanifest", createSchoolManifestHandler(dist));
+      app.get("/games/cpu-life/index.html", cpuLifeGameHeaders);
       app.use(createWebStaticPublicCosHandler(dist));
       const webStaticIndexHandler = createWebStaticIndexHandler(dist, undefined, (html, req) => applyPageSeo(html, req.path));
       app.get(["/", "/index.html"], webStaticIndexHandler);

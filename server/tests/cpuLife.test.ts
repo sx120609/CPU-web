@@ -1,48 +1,59 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { LIFE_QUESTIONS, LIFE_UNITS } from "../../web/src/views/services/games/cpuLifeContent";
-import {
-  answerQuestion,
-  createLifeState,
-  credits,
-  currentQuestion,
-  LIFE_GOODS,
-  LIFE_QUESTS,
-  LIFE_RULES,
-  LIFE_SCORE,
-  lifeDemand,
-  lifeEat,
-  lifeOpenShop,
-  lifeOrder,
-  lifePath,
-  LIFE_PLACES,
-  lifePromote,
-  lifeScore,
-  lifeSell,
-  lifeSleep,
-  lifeStudy,
-  lifeUpgrade,
-  paperBlocked,
-  practicePool,
-  quitSession,
-  restoreLifeState,
-  startPaper,
-  startPractice,
-  type LifeState,
-} from "../../web/src/views/services/games/cpuLifeEngine";
+import vm from "node:vm";
+import { LIFE_SCORE, lifePlayed, lifeProgress, lifeSaveScore, upgradeLifeSave } from "../../web/src/views/services/games/cpuLifeSave";
+import { cpuLifeGameHeaders } from "../src/middleware/securityHeaders";
 import {
   CPU_LIFE_ACHIEVEMENTS,
+  CPU_LIFE_COURSES,
   CPU_LIFE_GOOD_COSTS,
-  CPU_LIFE_HOURS_PER_DAY,
   CPU_LIFE_MAX_BYTES,
   CPU_LIFE_QUESTIONS,
   CPU_LIFE_QUESTS,
   CPU_LIFE_SCORE,
+  CPU_LIFE_UNITS,
   cpuLifeQuestionUnit,
   cpuLifeTooFast,
   earnedCpuLifeAchievementCodes,
   readCpuLifeSave,
 } from "../src/services/cpuLifePolicy";
+import { isPublicCdnAsset } from "../src/utils/webStaticAssets";
+
+const PUBLIC = path.resolve(__dirname, "../../web/public");
+const page = readFileSync(path.join(PUBLIC, "games/cpu-life/index.html"), "utf8");
+
+/** 在没有浏览器的环境里跑导入的游戏脚本：页面元素全用空壳代替，只用它的规则和题库。 */
+function loadGame() {
+  const stub: any = new Proxy(function () {}, {
+    get: (_target, key) => (key === Symbol.toPrimitive ? () => "" : key === Symbol.iterator ? function* () {} : stub),
+    apply: () => stub,
+    construct: () => stub,
+    set: () => true,
+  });
+  const none = () => undefined;
+  const store = { getItem: () => null, setItem: none, removeItem: none };
+  const context: any = vm.createContext({
+    document: stub, navigator: stub, history: stub, indexedDB: stub, Image: stub, Audio: stub, Path2D: stub,
+    ResizeObserver: stub, IntersectionObserver: stub, MutationObserver: stub, matchMedia: () => stub, getComputedStyle: () => stub,
+    location: { hash: "", href: "https://example.test/", origin: "https://example.test" },
+    HostStore: store, HostPage: "https://example.test/",
+    addEventListener: none, removeEventListener: none, scrollTo: none,
+    setTimeout: () => 0, clearTimeout: none, setInterval: () => 0, clearInterval: none, requestAnimationFrame: () => 0, cancelAnimationFrame: none,
+    console, performance, TextEncoder, TextDecoder, URL, crypto,
+    innerWidth: 390, innerHeight: 800, devicePixelRatio: 1,
+  });
+  context.window = context;
+  for (const [, file] of page.matchAll(/<script defer src="([^"]+)"/gu)) {
+    vm.runInContext(readFileSync(path.join(PUBLIC, file), "utf8"), context, { filename: file });
+  }
+  return vm.runInContext("({ Engine, BANK, UNITS, GOODS, QUESTS, COURSES, Life })", context);
+}
+
+const game = loadGame();
+const { Engine } = game;
+const copy = (state: unknown): any => JSON.parse(JSON.stringify(state));
 
 function seeded(seed: number) {
   let value = seed;
@@ -52,109 +63,77 @@ function seeded(seed: number) {
   };
 }
 
-/** 和页面、服务端之间传的一样：只剩 JSON 里有的东西。 */
-const copy = (state: LifeState): any => JSON.parse(JSON.stringify(state));
-
-function summaryOf(state: LifeState) {
+function summaryOf(state: any) {
   const read = readCpuLifeSave(copy(state));
   if ("error" in read) assert.fail(`第 ${state.day} 天的存档被拒：${read.error}`);
   return read.summary;
 }
 
-function answerAll(state: LifeState, rng: () => number, accuracy: number) {
-  while (state.session) {
-    const right = currentQuestion(state)!.correct;
-    answerQuestion(state, rng() < accuracy ? right : (right + 1) % 3);
-  }
-}
-
-/** 从头玩到指定天数，每做一件事都把存档交给服务端校验一次。 */
-function play(days: number, seed: number, accuracy: number, check: (state: LifeState) => void) {
+/** 按游戏自己的规则从头玩到指定天数，每做一件事都交给服务端校验一次。 */
+function play(days: number, seed: number, accuracy: number, check: (state: any) => void) {
   const rng = seeded(seed);
-  const state = createLifeState();
-  const did = (ok: boolean) => {
-    if (ok) check(state);
-    return ok;
+  const state = Engine.fresh();
+  const act = (id: string, arg?: unknown) => {
+    const result = Engine.act(state, id, arg, rng);
+    if (result.ok) check(state);
+    while (state.activeQuiz !== null) {
+      const right = game.BANK[state.activeQuiz].correct;
+      Engine.answer(state, rng() < accuracy ? right : (right + 1) % 3);
+      check(state);
+    }
+    return result.ok as boolean;
   };
   while (state.day <= days) {
-    for (let guard = 0; guard < 40; guard += 1) {
-      if (state.energy < 25 && did(lifeEat(state).ok)) continue;
-      if (!state.open && did(lifeOpenShop(state).ok)) continue;
-      if (state.open && state.sellsToday < 2) {
-        if (did(lifeUpgrade(state).ok)) continue;
-        const counts = LIFE_GOODS.map((_, index) => index < state.shopLevel && state.stock[index] < lifeDemand(state, index) ? 20 : 0);
-        if (counts.some(Boolean) && did(lifeOrder(state, counts).ok)) continue;
-        if (did(lifeSell(state, rng).ok)) continue;
-      }
-      const course = [0, 1, 2, 3, 4].sort((a, b) => state.units[a] - state.units[b])[0];
-      const paper = [0, 1, 2, 3, 4].flatMap((id) => ([0, 1] as const).map((stage) => ({ id, stage }))).find(({ id, stage }) => !paperBlocked(state, id, stage));
-      if (paper && startPaper(state, paper.id, paper.stage, rng).ok) {
-        answerAll(state, rng, accuracy);
-        did(true);
-        continue;
-      }
-      const ready = [0, 1, 2, 3, 4].find((id) => practicePool(state, id).length >= 3);
-      if (ready !== undefined && startPractice(state, ready, rng).ok) {
-        answerAll(state, rng, accuracy);
-        did(true);
-        continue;
-      }
-      if (did(lifeStudy(state, course, true).ok)) continue;
-      if (state.open && state.rep < 60 && did(lifePromote(state).ok)) continue;
-      break;
+    for (let step = 0; step < 14 && state.hour < 22; step += 1) {
+      if (state.energy < 25) act("eat") || act("rest");
+      const course = Math.floor(rng() * game.COURSES.length);
+      if (!state.open) act("open");
+      else if (state.stock.some((count: number) => count < 10)) act("buy", Math.floor(rng() * 12));
+      if (state.open && rng() < 0.4) act("sell");
+      if (state.open && rng() < 0.2) act("upgrade") || act("marketing");
+      if (rng() < 0.1) act("room");
+      // 前一阵专心学一门，保证考得到试。
+      const focus = rng() < 0.6 ? 0 : course;
+      act("study", focus);
+      act("paper", focus * 2 + Math.floor(rng() * 2));
+      act("exam", focus);
+      act("review");
+      if (state.cash < 200) act("work");
     }
-    if (!lifeSleep(state, rng).ok) state.hour = 22;
-    else check(state);
+    while (state.hour < 12) act("rest");
+    if (!act("sleep")) break;
   }
   return state;
 }
 
-test("服务端和页面引擎用的是同一组数值", () => {
-  assert.deepEqual({ ...CPU_LIFE_SCORE }, { ...LIFE_SCORE });
-  assert.equal(CPU_LIFE_QUESTIONS, LIFE_QUESTIONS.length);
-  assert.equal(CPU_LIFE_QUESTS, LIFE_QUESTS.length);
-  assert.equal(CPU_LIFE_HOURS_PER_DAY, LIFE_RULES.dayEnd - LIFE_RULES.dayStart);
-  assert.deepEqual([...CPU_LIFE_GOOD_COSTS], LIFE_GOODS.map((good) => good.cost));
-  for (const question of LIFE_QUESTIONS) {
-    assert.deepEqual(cpuLifeQuestionUnit(question.id), { course: question.course, order: LIFE_UNITS[question.unit].order }, `第 ${question.id} 题`);
-  }
-});
-
-test("题库：100 节课各 5 题，选项不重复，答案有效", () => {
-  assert.equal(LIFE_UNITS.length, 100);
-  const perUnit = new Map<number, number>();
-  LIFE_QUESTIONS.forEach((question, index) => {
+test("题库、商品和目标与服务端规则一致", () => {
+  assert.equal(game.BANK.length, CPU_LIFE_QUESTIONS);
+  assert.equal(game.COURSES.length, CPU_LIFE_COURSES);
+  assert.equal(game.UNITS.length, CPU_LIFE_COURSES * CPU_LIFE_UNITS);
+  assert.equal(game.QUESTS.length, CPU_LIFE_QUESTS);
+  assert.deepEqual(copy(game.GOODS.map((good: any) => good.cost)), [...CPU_LIFE_GOOD_COSTS]);
+  for (const [index, question] of game.BANK.entries()) {
     assert.equal(question.id, index);
-    assert.equal(new Set(question.options).size, 3, `第 ${index} 题`);
-    assert.ok([0, 1, 2].includes(question.correct));
-    perUnit.set(question.unit, (perUnit.get(question.unit) ?? 0) + 1);
-  });
-  assert.deepEqual([...new Set(perUnit.values())], [5]);
+    assert.equal(new Set(question.opts).size, question.opts.length, `第 ${index} 题`);
+    assert.ok(question.opts[question.correct], `第 ${index} 题`);
+    assert.deepEqual(cpuLifeQuestionUnit(index), { course: question.course, order: game.UNITS[question.unit].n }, `第 ${index} 题`);
+  }
+  assert.deepEqual({ ...LIFE_SCORE }, { ...CPU_LIFE_SCORE });
 });
 
 test("正常玩出来的每一步存档都能通过校验，成长值两边一致", () => {
   for (const [seed, accuracy] of [[1, 1], [7, 0.75], [23, 0.4]] as const) {
     let steps = 0;
-    const state = play(45, seed, accuracy, (current) => {
+    const state = play(40, seed, accuracy, (current) => {
       steps += 1;
-      assert.equal(summaryOf(current).score, lifeScore(current));
+      assert.equal(summaryOf(current).score, lifeSaveScore(copy(current)));
     });
-    assert.ok(steps > 300);
-    assert.ok(credits(state) >= LIFE_RULES.graduateCredits);
-    assert.ok(state.graduatedDay > 0);
+    assert.ok(steps > 300, `只走了 ${steps} 步`);
+    assert.ok(state.day > 40);
+    assert.ok(state.open && state.salesCount > 0 && state.mastered.length > 20);
+    assert.ok(state.scores.some((pair: number[]) => pair[0] >= 0));
     assert.ok(Buffer.byteLength(JSON.stringify(state)) < CPU_LIFE_MAX_BYTES / 2);
-    assert.deepEqual(restoreLifeState(copy(state)), copy(state));
   }
-});
-
-test("成长值最多 10000", () => {
-  const state = createLifeState();
-  Object.assign(state, {
-    mastered: LIFE_QUESTIONS.map((question) => question.id),
-    scores: state.scores.map(() => [100, 100]),
-    profit: 1e6, open: true, shopLevel: 5, room: 5, quest: LIFE_QUESTS.length,
-  });
-  assert.equal(lifeScore(state), 10_000);
 });
 
 test("改过的存档不收", () => {
@@ -166,20 +145,78 @@ test("改过的存档不收", () => {
     assert.ok("error" in read, `没有拦下：${change}`);
     assert.match(read.error, pattern);
   };
-  refuse((state) => { state.version = 2; }, /格式/);
+  refuse((state) => { state.version = 1; }, /刷新页面/);
+  refuse((state) => { state.version = 4; }, /格式/);
   refuse((state) => { state.mastered.push(state.mastered[0]); }, /学分不对/);
-  refuse((state) => { state.mastered.push(500); }, /学分不对/);
+  refuse((state) => { state.mastered.push(CPU_LIFE_QUESTIONS); }, /学分不对/);
   refuse((state) => { state.correct = 0; }, /多于答对/);
-  refuse((state) => { state.units = [0, 0, 0, 0, 0]; }, /还没学/);
+  refuse((state) => { state.units = state.units.map(() => 0); }, /还没学/);
   refuse((state) => { state.scores[0] = [55, -1]; }, /考试成绩/);
-  refuse((state) => { state.units[4] = 9; state.scores[4] = [100, -1]; }, /还没学/);
+  refuse((state) => { state.units[14] = 9; state.scores[14] = [100, -1]; }, /还没学/);
   refuse((state) => { state.day = 1; }, /天数/);
-  refuse((state) => { state.sold = 1e6; }, /销量/);
+  refuse((state) => { state.salesCount = 1e6; }, /销量/);
   refuse((state) => { state.profit = 1e7; }, /利润/);
   refuse((state) => { state.open = false; }, /药店/);
   refuse((state) => { state.shopLevel = 9; }, /内容/);
+  refuse((state) => { state.mastered = state.mastered.slice(0, 5); state.life.year = 4; state.life.career = 1; }, /毕业/);
   refuse((state) => { state.logs = [{ day: 1, hour: 8, text: "长".repeat(CPU_LIFE_MAX_BYTES) }]; }, /太大/);
   for (const junk of [null, [], "x", 3, {}]) assert.ok("error" in readCpuLifeSave(junk));
+});
+
+/** 十二月第一版玩到第 9 天的存档，考到第三题。 */
+const OLD_SAVE = {
+  version: 1, day: 9, hour: 15, cash: 812, energy: 46,
+  knowledge: [140, 20, 0, 0, 0], units: [11, 1, 0, 0, 0],
+  scores: [[70, -1], [-1, -1], [-1, -1], [-1, -1], [-1, -1]],
+  sitting: [[7, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
+  mastered: [0, 1, 2, 50, 51, 54, 58, 10], wrong: [3], asked: [50, 51],
+  attempts: 24, correct: 15, studied: 12, lastCourse: 1, rep: 9, weather: 1, market: 96,
+  open: true, shopLevel: 2, stock: [4, 0, 5], prices: [32, 50, 80], sellsToday: 1, sold: 21, profit: -412,
+  room: 1, quest: 5, challengeDay: 9, researchDay: 8, graduatedDay: 0,
+  logs: [{ day: 9, hour: 14, text: "营业结束" }],
+  session: { kind: "paper", course: 0, stage: 0, ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], picks: [0, 1], earned: 0 },
+  scene: "class", x: 11, y: 8,
+};
+
+test("旧版存档换过来，进度、成绩和考到一半的卷子都在", () => {
+  const upgraded = upgradeLifeSave(copy(OLD_SAVE))!;
+  assert.ok(lifePlayed(upgraded));
+  const state = Engine.normalize(copy(upgraded));
+  const same = ["day", "hour", "cash", "energy", "rep", "attempts", "correct", "open", "shopLevel", "profit", "room", "challengeDay"] as const;
+  for (const key of same) assert.equal(state[key], OLD_SAVE[key], key);
+  assert.deepEqual(copy(state.mastered), OLD_SAVE.mastered);
+  assert.deepEqual(copy(state.units.slice(0, 5)), OLD_SAVE.units);
+  assert.deepEqual(copy(state.scores[0]), [70, -1]);
+  assert.deepEqual(copy(state.stock), [4, 0, 5, 0]);
+  assert.equal(state.salesCount, 21);
+  assert.equal(state.studyCount, 12);
+  assert.equal(state.marketDay, 8);
+  assert.equal(state.lesson, 1);
+  assert.equal(state.quest, 5);
+  assert.deepEqual(copy(state.examDay), { 50: 9, 51: 9 });
+  assert.equal(state.activeQuiz, 2);
+  assert.deepEqual(copy(state.paper.responses), [0, 1]);
+  assert.equal(state.version, 5);
+  assert.equal(summaryOf(state).score, lifeSaveScore(upgraded));
+  // 接着考完，成绩照常记下。
+  while (state.activeQuiz !== null) Engine.answer(state, game.BANK[state.activeQuiz].correct);
+  assert.equal(state.paper, null);
+  assert.equal(state.attempts, OLD_SAVE.attempts + 8);
+  summaryOf(state);
+});
+
+test("新版存档原样通过转换，读不懂的不收", () => {
+  const state = copy(Engine.fresh());
+  assert.equal(upgradeLifeSave(state), state);
+  assert.equal(lifePlayed(state), false);
+  for (const junk of [null, [], "x", 3, {}, { version: 9 }]) assert.equal(upgradeLifeSave(junk), null);
+});
+
+test("比较两份进度时不看站位和键的顺序", () => {
+  const state = copy(Engine.fresh());
+  const moved = Object.fromEntries(Object.entries({ ...state, scene: "park", x: 3, y: 5 }).reverse());
+  assert.equal(lifeProgress(moved), lifeProgress(state));
+  assert.notEqual(lifeProgress({ ...state, cash: 5 }), lifeProgress(state));
 });
 
 test("两次存档之间答题太快不收，正常速度放行", () => {
@@ -190,56 +227,37 @@ test("两次存档之间答题太快不收，正常速度放行", () => {
 });
 
 test("成就：代号不重复，按进度解锁", () => {
-  assert.equal(CPU_LIFE_ACHIEVEMENTS.length, 14);
-  assert.equal(new Set(CPU_LIFE_ACHIEVEMENTS.map((item) => item.code)).size, 14);
-  assert.deepEqual(earnedCpuLifeAchievementCodes(summaryOf(createLifeState())), []);
-  const codes = earnedCpuLifeAchievementCodes(summaryOf(play(45, 1, 1, () => undefined)));
-  for (const code of ["first_day", "credits_160", "paper_first", "shop_open"]) assert.ok(codes.includes(code), code);
+  assert.equal(CPU_LIFE_ACHIEVEMENTS.length, 17);
+  assert.equal(new Set(CPU_LIFE_ACHIEVEMENTS.map((item) => item.code)).size, 17);
+  assert.deepEqual(earnedCpuLifeAchievementCodes(summaryOf(Engine.fresh())), []);
+  const codes = earnedCpuLifeAchievementCodes(summaryOf(play(40, 1, 1, () => undefined)));
+  for (const code of ["first_day", "credits_40", "paper_first", "shop_open"]) assert.ok(codes.includes(code), code);
 });
 
-test("练习可以提前结束，考试不行，中途的题存得下来", () => {
-  const rng = seeded(3);
-  const state = createLifeState();
-  assert.equal(startPractice(state, 0, rng).ok, false);
-  assert.ok(lifeStudy(state, 0, true).ok);
-  assert.ok(startPractice(state, 0, rng).ok);
-  answerQuestion(state, currentQuestion(state)!.correct);
-  const restored = restoreLifeState(copy(state))!;
-  assert.equal(currentQuestion(restored)!.id, currentQuestion(state)!.id);
-  assert.equal(quitSession(restored), true);
-  assert.equal(credits(restored), 1);
-
-  const exam = createLifeState();
-  exam.units[0] = 10;
-  assert.ok(startPaper(exam, 0, 0, rng).ok);
-  assert.equal(new Set(exam.session!.ids.map((id) => LIFE_QUESTIONS[id].unit)).size, 10);
-  assert.equal(quitSession(exam), false);
-  answerAll(exam, rng, 1);
-  assert.equal(exam.scores[0][0], 100);
-  assert.equal(paperBlocked(exam, 0, 0), "已经满分");
+test("游戏页引用的文件都在，都走 CDN，文件名带内容摘要", () => {
+  const files = new Set<string>();
+  const collect = (text: string) => {
+    for (const [file] of text.matchAll(/\/games\/cpu-life\/(?:assets|js|papers)\/[\w.]+/gu)) {
+      if (files.has(file)) continue;
+      files.add(file);
+      assert.ok(isPublicCdnAsset(file.slice(1)), file);
+      const content = readFileSync(path.join(PUBLIC, file));
+      if (/\.(?:js|css)$/u.test(file)) collect(content.toString("utf8"));
+    }
+  };
+  collect(page);
+  assert.ok(files.size > 200, `只找到 ${files.size} 个`);
+  assert.equal(isPublicCdnAsset("games/cpu-life/index.html"), false);
 });
 
-test("时间、体力和钱不够时什么都不扣", () => {
-  const state = createLifeState();
-  state.hour = 21;
-  const before = copy(state);
-  assert.equal(lifeStudy(state, 0, true).ok, false);
-  state.hour = before.hour;
-  assert.deepEqual(copy(state), before);
-  assert.equal(lifeOpenShop(state).ok, false);
-  assert.deepEqual(copy(state), before);
-});
-
-test("校园里从任意一扇门都能走到其他门", () => {
-  for (const from of LIFE_PLACES) for (const to of LIFE_PLACES) {
-    if (from.id !== to.id) assert.ok(lifePath("campus", ...from.door, ...to.door).length > 0, `${from.name} → ${to.name}`);
-  }
-});
-
-test("坏掉的本机存档读成空，不报错", () => {
-  for (const junk of [null, undefined, "x", 1, [], {}, { version: 9 }]) assert.equal(restoreLifeState(junk), null);
-  const state = restoreLifeState({ version: 1, day: "x", units: null, mastered: [1, 1, 900], logs: [null, 3], session: { kind: "paper", ids: [1], picks: [] } })!;
-  assert.equal(state.day, 1);
-  assert.deepEqual(state.mastered, [1]);
-  assert.equal(state.session, null);
+test("游戏页只允许本站页面嵌入，不能连别的网站", () => {
+  const headers = new Map<string, string>();
+  let passed = false;
+  cpuLifeGameHeaders({} as any, { setHeader: (name: string, value: string) => headers.set(name.toLowerCase(), value) } as any, () => { passed = true; });
+  const csp = headers.get("content-security-policy") ?? "";
+  assert.ok(passed);
+  assert.equal(headers.get("x-frame-options"), "SAMEORIGIN");
+  assert.match(csp, /frame-ancestors 'self'/u);
+  assert.match(csp, /default-src 'none'|default-src 'self'/u);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe/u);
 });
