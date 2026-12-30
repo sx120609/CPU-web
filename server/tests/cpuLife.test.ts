@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
@@ -241,8 +241,17 @@ test("游戏页引用的文件都在，都走 CDN，文件名带内容摘要", (
       if (files.has(file)) continue;
       files.add(file);
       assert.ok(isPublicCdnAsset(file.slice(1)), file);
-      const content = readFileSync(path.join(PUBLIC, file));
-      if (/\.(?:js|css)$/u.test(file)) collect(content.toString("utf8"));
+      const text = /\.(?:js|css)$/u.test(file) ? readFileSync(path.join(PUBLIC, file), "utf8") : "";
+      assert.ok(existsSync(path.join(PUBLIC, file)), file);
+      if (file.endsWith(".css")) {
+        // 样式从 CDN 返回，图片地址按 CDN 上的位置解析，只能写相对地址。
+        const urls = [...text.matchAll(/url\(["']?([^"')]+)/gu)].map(([, url]) => url).filter((url) => !/^(?:data:|#)/u.test(url));
+        assert.ok(urls.length > 0);
+        for (const url of urls) {
+          assert.match(url, /^\.\.\/(?:assets|papers)\//u, `${file} 里的 ${url}`);
+          collect(new URL(url, `https://cdn.test${file}`).pathname);
+        }
+      } else collect(text);
     }
   };
   collect(page);

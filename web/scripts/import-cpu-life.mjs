@@ -132,6 +132,8 @@ html = html.replace(/"([wj]\d+\|[^"\\<]+)"/gu, (_, text) => {
 // ---------- 站内改动 ----------
 
 const PATCHES = [
+  // 变量里的图片地址按用到它的样式文件解析，样式在 CDN 上，所以要写带域名的完整地址。
+  ["setProperty('--books','url('+ASSETS.rooms[2]+')')", "setProperty('--books','url('+location.origin+ASSETS.rooms[2]+')')"],
   // 分享链接指向站内页面，不指向 iframe 里的地址。
   ["location.origin+location.pathname+'#visit='", "HostPage+'#visit='"],
   ["location.origin+location.pathname+'#cpu='", "HostPage+'#cpu='"],
@@ -154,6 +156,9 @@ html = html.replaceAll("localStorage.", "HostStore.");
 if (/\blocalStorage\b|\bsessionStorage\b|document\.cookie|\beval\(|new Function|XMLHttpRequest|sendBeacon|EventSource|WebSocket|\bparent\.|window\.top|\bopener\b/u.test(html)) {
   throw new Error("出现了没审过的存储、联网或跨页面调用，先看清楚再导入");
 }
+if (html.split("setProperty(").length !== 2 || /--[\w-]+:\s*url\(/u.test(html)) {
+  throw new Error("样式变量里出现了新的图片地址，要改成带域名的完整地址");
+}
 const requests = html.match(/\bfetch\(/gu)?.length ?? 0;
 if (requests !== 1) throw new Error(`只应有加载音乐这 1 处 fetch，实际 ${requests} 处`);
 
@@ -170,7 +175,9 @@ html = html.replace(/<script>([\s\S]*?)<\/script>\n?/gu, (_, js) => {
   return "";
 });
 if (/<script/u.test(html)) throw new Error("还有没拆出来的脚本");
-const css = emit("js", "css", styles.join("\n"));
+// 样式文件由 CDN 返回，里面以 / 开头的地址会指到 CDN 的根目录，所以写成相对样式文件的地址。
+const css = emit("js", "css", styles.join("\n").replaceAll(BASE, "../"));
+if (/url\(["']?\//u.test(files.get(css.slice(BASE.length)))) throw new Error("样式里还有以 / 开头的地址");
 const tags = scripts.map((js) => `<script defer src="${emit("js", "js", js)}"></script>`).join("\n");
 const host = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "cpu-life-host.js"), "utf8").replace(/\r\n/gu, "\n");
 html = html
