@@ -81,7 +81,7 @@ for (const relative of files) {
     continue;
   }
   personalLines += stats.personalLines;
-  const docChunks = chunkDocument(lines, title);
+  const docChunks = chunkDocument(lines, title, { nestedHeadings: true });
   if (!docChunks.length) {
     skipped.push({ relative, reason: "没有可用正文" });
     continue;

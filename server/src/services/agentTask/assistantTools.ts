@@ -475,7 +475,7 @@ const knowledgeTool: AgentTaskTool<typeof knowledgeSchema> = {
       forumReplies: 2,
     });
     if (!items.length) return { ok: true, items: [], hint: "资料库里没找到，换个说法再查，或者用 web_search 上网查" };
-    return { ok: true, items: presentCampusKnowledgeForPrompt(items) };
+    return { ok: true, items: presentCampusKnowledgeForPrompt(items), hint: "用户问怎么办事时，把资料里写明的地点、时间、条件、材料、步骤、费用、电话和其他办理渠道一次写全" };
   },
 };
 

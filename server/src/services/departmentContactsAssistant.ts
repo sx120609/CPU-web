@@ -73,7 +73,7 @@ export function buildDepartmentContactModelInstruction(context?: DepartmentConta
     "需要具体联系窗口时，在原有JSON中用departmentContactQueries请求工具。q填语义提取的部门/业务关键词，并保留对话中已知的本科生/研究生类型，不填完整对话句子；校区已知时填campus，不明确时不要猜。最多3个查询，每轮最多8条记录；includeSpecial仅在用户明确询问历史/冲突/专项信息时启用。",
     "departmentContactQueries放在JSON第一个字段。不需要查询时填[]并正常填写answer。请求查询时answer填空字符串、generateImage=false，不先猜号码；服务端会执行工具并让你继续回答。",
     '查询例：{"departmentContactQueries":[{"q":"校园卡补办","campus":"江宁"}],"answer":"","generateImage":false,"imagePrompt":"","actionIds":[],"suggestions":[]}',
-    "本轮工具是公开联系查询，不是私人课表/成绩查询。电话号码只能来自本轮可引用记录，不可用模型记忆或历史回复补全。最终JSON用contactIds列出实际引用的记录ID，服务端附真实来源及详情；未引用填[]。",
+    "本轮工具是公开联系查询，不是私人课表/成绩查询。电话号码只能来自本轮可引用记录，或 knowledge、campus_knowledge 里写明的号码（这些可直接引用，回答办事问题时应一并写出，不必再查工具），不可用模型记忆或历史回复补全。最终JSON用contactIds列出实际引用的记录ID，服务端附真实来源及详情；未引用填[]。",
   ];
   if (!context?.queries.length) {
     return [...rules, ...(context?.contactRepair ? ["上次回答写了无法在 knowledge、campus_knowledge 或部门联系工具结果中核对的电话或邮箱，已被拦截。现在重新回答：电话和邮箱只能逐字使用这些资料里写明的，不能凭记忆或推测补写；确实需要某个部门的联系方式时用 departmentContactQueries 查询，查不到就说明以学校官网公布为准。"] : [])].join("\n");

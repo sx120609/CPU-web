@@ -10,7 +10,7 @@ import {
   rankKnowledgeEntries,
 } from "../src/services/knowledgeText";
 import { citationTitleKey, searchSchoolDocs, setSchoolDocsForTests } from "../src/services/schoolDocsKnowledge";
-import { readCampusKnowledgeRefs, type CampusKnowledgeItem } from "../src/services/campusKnowledge";
+import { readCampusKnowledgeRefs, retrieveCampusKnowledgeForQueries, type CampusKnowledgeItem } from "../src/services/campusKnowledge";
 import {
   attachCampusKnowledgeSources,
   buildAssistantMessages,
@@ -252,6 +252,82 @@ test("a document named in 《》 by a hit is attached, so the answer is not just
   } finally {
     setSchoolDocsForTests();
   }
+});
+
+test("a short service guide reaches the model whole, wherever it ranks", async () => {
+  const doc = (id: string, title: string, category: string, docNo?: string) => ({ id, title, category, ...(docNo ? { docNo } : {}), status: "current" as const, date: null, sourceUrl: null, extracted: null });
+  const filler = ["校园卡遗失后凭有效证件到服务大厅补办", "学生证遗失后登报声明再由教务处补办", "报到证遗失由就业办公室出具证明后补办"];
+  setSchoolDocsForTests([{
+    version: 1,
+    source: "t",
+    documents: [
+      ...filler.map((_, index) => doc(`R${index}`, `证件补办流程管理办法${index}`, "规章制度", `药大〔2025〕${index}号`)),
+      doc("G1", "居民身份证指南", "保卫处 · 办事指南"),
+    ],
+    chunks: [
+      ...filler.map((text, index) => ({ d: index, h: "补办流程", t: `证件补办流程：${text}。` })),
+      { d: 3, h: "一、地址 > （一）校内", t: "证件补办到学校警务室，每周三上午，咨询电话：025-86185115" },
+      { d: 3, h: "一、地址 > （二）校外", t: "江宁市民中心三楼，周一至周六，电话 025-69977080" },
+      { d: 3, h: "二、材料 > 省外户籍", t: "户口本等原件，以及在宁就学证明" },
+    ],
+  }]);
+  try {
+    const hits = await searchSchoolDocs("证件补办流程");
+    const guides = hits.filter((hit) => hit.documentId === "G1");
+    assert.equal(guides.length, 1, "a whole guide takes one slot");
+    assert.ok(hits.indexOf(guides[0]) >= 3, "the guide must rank below the expanded hits for this test to mean anything");
+    assert.equal(guides[0].whole, true);
+    const text = [guides[0].excerpt, ...(guides[0].related || []).map((entry) => entry.excerpt)].join("\n");
+    for (const key of ["025-86185115", "江宁市民中心三楼", "025-69977080", "在宁就学证明"]) assert.ok(text.includes(key), key);
+
+    // 两个查询命中同一份指南的不同段落，合并后只留一份。
+    const merged = await retrieveCampusKnowledgeForQueries(["证件补办到学校警务室", "江宁市民中心三楼电话"], {
+      audience: { forum: false, coursereview: false }, limits: { announcements: 0, forum: 0 },
+    });
+    assert.equal(merged.filter((entry) => entry.title === "居民身份证指南").length, 1);
+  } finally {
+    setSchoolDocsForTests();
+  }
+});
+
+test("a long service guide brings its other relevant sections even when headings share no parent", async () => {
+  const pad = "本段为其他事项的说明文字，与所问无关。".repeat(40);
+  setSchoolDocsForTests([{
+    version: 1,
+    source: "t",
+    documents: [{ id: "G1", title: "户口迁移指南", category: "保卫处 · 办事指南", status: "current", date: null, sourceUrl: null, extracted: null }],
+    chunks: [
+      { d: 0, h: "一、户口迁移地点", t: "户口迁移到保卫处户籍室办理。" },
+      { d: 0, h: "二、所需材料", t: "户口迁移需提交准迁证和身份证。" },
+      { d: 0, h: "三、联系方式", t: "户口迁移咨询电话 025-86185356。" },
+      { d: 0, h: "四、其他", t: pad },
+      { d: 0, h: "五、附录", t: `附录。${pad}` },
+    ],
+  }]);
+  try {
+    const [first, ...rest] = await searchSchoolDocs("户口迁移");
+    assert.notEqual(first.whole, true);
+    const text = [first, ...rest].flatMap((hit) => [hit.excerpt, ...(hit.related || []).map((entry) => entry.excerpt)]).join("\n");
+    for (const key of ["户籍室", "准迁证", "025-86185356"]) assert.ok(text.includes(key), key);
+  } finally {
+    setSchoolDocsForTests();
+  }
+});
+
+test("guide headings keep their parents", () => {
+  const data = JSON.parse(readFileSync(schoolGuidesFile, "utf8")) as { documents: Array<{ title: string }>; chunks: Array<{ d: number; h: string }> };
+  const index = data.documents.findIndex((doc) => doc.title === "身份证办理指南");
+  const headings = data.chunks.filter((chunk) => chunk.d === index).map((chunk) => chunk.h);
+  assert.ok(headings.includes("二、需携带材料 > （二）江苏省外户籍"), JSON.stringify(headings));
+  assert.ok(headings.includes("三、注意事项"));
+});
+
+test("the prompts ask for complete how-to answers and allow phone numbers from the documents", () => {
+  const system = String(buildAssistantMessages("怎么补办身份证", [], [], true, "test-model", [], undefined, [], undefined, [item("R1")])[0].content);
+  assert.match(system, /一次写全，不要等追问/u);
+  assert.match(system, /资料里写明的电话、邮箱可以直接引用/u);
+  assert.match(system, /campus_knowledge 里写明的号码/u);
+  assert.match(String(buildForumAiAnswerMessages({ boardName: "问答", title: "身份证丢了怎么办", content: "" }, [item("R1")])[0].content), /一次写全资料里写明的地点/u);
 });
 
 for (const file of [schoolDocsFile, schoolRegulationsFile, schoolGuidesFile]) {

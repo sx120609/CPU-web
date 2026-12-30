@@ -70,6 +70,7 @@ const INDEXED_BOARD_TYPES = ["normal", "question", "announce", "coursereview"] a
 // 树洞是情绪倾诉，失物招领带联系方式且有单独的隐私处理，都不拿来当资料。
 export const FORUM_KNOWLEDGE_EXCLUDED_BOARD_SLUGS = new Set(["treehole", "lost-found"]);
 const INDEX_BODY_CHARS = 320;
+const ANNOUNCE_EXCERPT_CHARS = 1_200;
 const INDEX_LOAD_BATCH = 2_000;
 const INCREMENTAL_REFRESH_MS = 2 * 60_000;
 const FULL_REBUILD_MS = 6 * 60 * 60_000;
@@ -295,7 +296,7 @@ export async function searchForumKnowledge(query: string, options: {
   if (!selected.length) return [];
 
   const repliesPerTopic = Math.max(0, Math.min(4, options.repliesPerTopic ?? 3));
-  const replyExcerptChars = options.replyExcerptChars ?? 220;
+  const replyExcerptChars = options.replyExcerptChars ?? 320;
   const forumIds = selected.map((item) => item.entry.id).filter((id) => byId.get(id)!.board.type !== "announce");
   const acceptedIds = forumIds
     .map((id) => parseAcceptedReplyId(byId.get(id)!.metadata))
@@ -330,6 +331,8 @@ export async function searchForumKnowledge(query: string, options: {
   }
 
   const topicExcerptChars = options.topicExcerptChars ?? 420;
+  // 公告的材料、截止时间和联系电话多写在末尾，一般篇幅的整篇给出。
+  const announceExcerptChars = options.topicExcerptChars ? Math.round(options.topicExcerptChars * 1.6) : ANNOUNCE_EXCERPT_CHARS;
   return selected.map(({ entry, coverage }) => {
     const topic = byId.get(entry.id)!;
     const kind = kindForBoardType(topic.board.type);
@@ -342,7 +345,7 @@ export async function searchForumKnowledge(query: string, options: {
       excerpt: focusedExcerpt(
         knowledgePlainText(topic.content),
         terms,
-        kind === "announce" ? Math.round(topicExcerptChars * 1.6) : topicExcerptChars,
+        kind === "announce" ? announceExcerptChars : topicExcerptChars,
       ),
       replies: repliesByTopic.get(entry.id) || [],
       url: `/forum/topic/${entry.id}`,

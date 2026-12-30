@@ -132,9 +132,14 @@ function splitLongParagraph(paragraph) {
   return pieces;
 }
 
-export function chunkDocument(lines, docTitle) {
+/**
+ * nestedHeadings：小标题带上各级上级（“二、需携带材料 > （二）江苏省外户籍”）。办事指南的下级标题
+ * 单独看不出在讲什么，检索和模型都需要上级。
+ */
+export function chunkDocument(lines, docTitle, { nestedHeadings = false } = {}) {
   const chunks = [];
   const context = { part: "", title: "", chapter: "" };
+  let titlePath = [];
   let buffer = [];
   let size = 0;
   let tableHeader = null;
@@ -181,18 +186,27 @@ export function chunkDocument(lines, docTitle) {
   };
 
   for (const line of lines) {
-    const headingMatch = line.match(/^#{1,6}\s+(.+?)\s*#*$/u);
+    const headingMatch = line.match(/^(#{1,6})\s+(.+?)\s*#*$/u);
     if (headingMatch) {
       endParagraph();
       releaseCaption();
       tableHeader = null;
-      const text = cleanCell(headingMatch[1]);
+      const text = cleanCell(headingMatch[2]);
       if (!text || text === "目录") continue;
       flush();
       const level = headingLevel(text);
+      if (level !== "chapter") {
+        const depth = headingMatch[1].length;
+        titlePath = level === "part" ? [] : [...titlePath.filter((item) => item.depth < depth), { depth, text }];
+      }
       if (level === "part") Object.assign(context, { part: text, title: "", chapter: "" });
       else if (level === "chapter") context.chapter = text;
-      else Object.assign(context, { title: text, chapter: "" });
+      else {
+        const title = nestedHeadings
+          ? titlePath.map((item) => item.text).filter((item) => item !== docTitle).join(" > ")
+          : text;
+        Object.assign(context, { title, chapter: "" });
+      }
       continue;
     }
     if (line.startsWith("@@ROW ")) {

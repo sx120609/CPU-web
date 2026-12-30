@@ -12,6 +12,7 @@
  * 3. 选段：每份文件限额、近似重复只留一份（制度原文优先、较新优先）、各层次都有代表。
  * 4. 扩展：命中段附上同一文件里也回答问题的条款、关联文件（新旧版、过渡期仍适用）里
  *    最相关的一条（与已选条款重复时只附不同的句子）；文件的适用与衔接条款在 note 里。
+ *    篇幅短的办事指南不挑段落，整份给出。
  */
 import { readFileSync } from "node:fs";
 import {
@@ -86,6 +87,8 @@ export type SchoolDocHit = {
   note?: string;
   /** 同一文件或关联文件中与问题相关的其他条款，例如作弊的处分档次分在两条里。 */
   related?: Array<{ heading: string; excerpt: string }>;
+  /** excerpt 和 related 合起来就是整份文件。 */
+  whole?: boolean;
 };
 
 // 后面的文件可以用 replaces 替换前面文件里的同一份文档（红头原文替换资料包里的转录稿）。
@@ -134,8 +137,12 @@ type Level = typeof LEVELS[number]["name"] | "general";
 
 // --- 扩展 ---
 const RELATED_PER_HIT = 2;
-// 只给前几条命中附相关条款。
+// 只给前几条命中附相关条款；办事指南不受名次限制（见下）。
 const EXPANDED_HITS = 3;
+// 段落在整理时已切到 900 字以内。前几条命中整段给出，后面的补位段才截短：条款的条件、例外
+// 和联系方式常在段尾，截掉了模型只能答一半。
+const EXCERPT_CHARS = 900;
+const TAIL_EXCERPT_CHARS = 450;
 // 关联文件（过渡期仍适用的旧版、替代它的新版）各取最相关的一条，合计最多两条。
 const LINKED_PER_HIT = 1;
 const LINKED_TOTAL = 2;
@@ -147,6 +154,11 @@ const LINKED_MIN_COVERAGE = 0.3;
 // 最相关的一条，否则模型只能回答“具体见某某办法，资料里没有”。点名本身说明相关，不设门槛。
 const CITED_TOTAL = 2;
 const RELATED_MIN_SIMILARITY = 0.55;
+// 办事指南按小标题切段后，地点、材料、注意事项各成一段（《身份证办理指南》五段，每段六十来字），
+// 问“怎么办”时往往只命中其中一段，另外几段说法对不上，按相关度补不回来，模型就只能答一半。
+// 全文不超过这个长度的指南不论排第几都整份给出，并且只占一个名额；更长的附上其中的相关段落。
+const WHOLE_GUIDE_MAX_CHARS = 1_200;
+const GUIDE_CATEGORY = /办事指南$/u;
 // 整理脚本生成的状态段已经在 note 里，不必再作为相关条款重复。
 const STATUS_HEADING = "文件状态与适用范围";
 
@@ -211,6 +223,17 @@ function buildCorpus(files: SchoolDocsFile[]): Corpus | null {
     if (!existing || rank(doc) > rank(existing)) byTitle.set(key, doc.id);
   }
   return { source: files.map((file) => file.source).join("；"), chunks, byDoc, byTitle };
+}
+
+function isGuide(doc: SchoolDocument) {
+  return !doc.docNo && GUIDE_CATEGORY.test(doc.category);
+}
+
+/** 篇幅短、应当整份给出的办事指南，返回它的全部段落；其他文件返回 null。 */
+function wholeGuideChunks(loaded: Corpus, doc: SchoolDocument) {
+  if (!isGuide(doc)) return null;
+  const chunks = loaded.byDoc.get(doc.id) || [];
+  return chunks.reduce((sum, chunk) => sum + chunk.text.length, 0) <= WHOLE_GUIDE_MAX_CHARS ? chunks : null;
 }
 
 /** 条款正文里用书名号点名的、库里有的其他文件。 */
@@ -400,7 +423,7 @@ export async function searchSchoolDocs(query: string, options: {
     const { entry } = candidate;
     if (selected.some((item) => item.entry === entry)) return;
     const used = perDoc.get(entry.doc.id) || 0;
-    if (used >= perDocument) return;
+    if (used >= (wholeGuideChunks(loaded, entry.doc) ? 1 : perDocument)) return;
     // 学生手册转录的规定、新旧两版里没改的条款，与已选中的段落几乎相同时不重复占名额；
     // 转录稿先被选中时换成带文号的制度原文，两份都是制度时换成较新的一份。
     const current = shingles(entry.text);
@@ -475,9 +498,19 @@ export async function searchSchoolDocs(query: string, options: {
   };
   let citedLeft = CITED_TOTAL;
   return selected.map(({ entry, coverage }, position) => {
-    const hit = toHit(entry, coverage);
+    const guide = wholeGuideChunks(loaded, entry.doc);
+    if (guide) {
+      const rest = guide.filter((chunk) => chunk !== entry);
+      return {
+        ...toHit(entry, coverage, WHOLE_GUIDE_MAX_CHARS),
+        whole: true,
+        ...(rest.length ? { related: rest.map((chunk) => ({ heading: chunk.heading || "正文", excerpt: chunk.text })) } : {}),
+      };
+    }
+    const expanded = position < EXPANDED_HITS || isGuide(entry.doc);
+    const hit = toHit(entry, coverage, options.excerptChars ?? (expanded ? EXCERPT_CHARS : TAIL_EXCERPT_CHARS));
     // 排名靠后的补位段只给正文，控制送进提示词的总长度。
-    if (position >= EXPANDED_HITS) return hit;
+    if (!expanded) return hit;
     const own = pick((loaded.byDoc.get(entry.doc.id) || []).filter((chunk) => sameRegulation(entry, chunk)), RELATED_PER_HIT, false, RELATED_MIN_COVERAGE);
     // 已经单独列出的文件不再作为关联附上。
     const linked = (entry.doc.links || []).filter((id) => !shown.has(id))
@@ -511,7 +544,7 @@ export async function searchSchoolDocs(query: string, options: {
     return hit;
   });
 
-  function toHit(entry: IndexedChunk, coverage: number): SchoolDocHit {
+  function toHit(entry: IndexedChunk, coverage: number, excerptChars: number): SchoolDocHit {
     return {
       documentId: entry.doc.id,
       title: entry.doc.title,
@@ -520,7 +553,7 @@ export async function searchSchoolDocs(query: string, options: {
       date: entry.doc.date,
       sourceUrl: entry.doc.sourceUrl,
       heading: entry.heading,
-      excerpt: focusedExcerpt(entry.text, terms, options.excerptChars ?? 450),
+      excerpt: focusedExcerpt(entry.text, terms, excerptChars),
       coverage,
       ...(entry.doc.docNo ? { docNo: entry.doc.docNo } : {}),
       ...(entry.doc.note ? { note: entry.doc.note } : {}),
@@ -528,9 +561,9 @@ export async function searchSchoolDocs(query: string, options: {
   }
 }
 
-/** 手册把几十份规定装在一个文档里，只在同一份规定（小标题前两级相同）里找相关条款。 */
+/** 手册把几十份规定装在一个文档里，只在同一份规定（小标题前两级相同）里找相关条款；制度和办事指南一份就讲一件事。 */
 function sameRegulation(a: IndexedChunk, b: IndexedChunk) {
-  if (a.doc.docNo) return true;
+  if (a.doc.docNo || isGuide(a.doc)) return true;
   const scope = (chunk: IndexedChunk) => chunk.heading.split(" > ").slice(0, 2).join(" > ");
   return scope(a) === scope(b);
 }

@@ -26,6 +26,8 @@ export type CampusKnowledgeItem = {
   excerpt: string;
   replies?: Array<{ text: string; likes: number; accepted?: boolean }>;
   topicId?: number;
+  /** 整份给出的办事指南的文件 id：不同查询命中它的不同段落时只留一份。 */
+  wholeDocumentId?: string;
   /** 检索覆盖率（0-1），用来判断资料是否已足够、是否还要联网。 */
   coverage?: number;
   /** 回答里引用这条时附上的链接；学生手册这类没有公开网址的为 null。 */
@@ -55,6 +57,7 @@ function fromSchoolDoc(hit: SchoolDocHit): Omit<CampusKnowledgeItem, "ref"> {
     ...(hit.docNo ? { docNo: hit.docNo } : {}),
     ...(hit.note ? { note: hit.note } : {}),
     excerpt: [hit.excerpt, ...(hit.related || []).map((item) => `【同一文件 ${item.heading}】${item.excerpt}`)].join("\n"),
+    ...(hit.whole ? { wholeDocumentId: hit.documentId } : {}),
     coverage: hit.coverage,
     source: hit.sourceUrl && /^https?:\/\//iu.test(hit.sourceUrl)
       ? { title: sourceTitle("学校文件", hit.docNo ? `${hit.title}（${hit.docNo}）` : hit.title), url: hit.sourceUrl }
@@ -99,6 +102,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Pr
 }
 
 function itemKey(item: Omit<CampusKnowledgeItem, "ref">) {
+  if (item.wholeDocumentId) return `document:${item.wholeDocumentId}`;
   return item.topicId ? `topic:${item.topicId}` : `${item.kind}:${item.title}:${item.where}:${item.excerpt.slice(0, 40)}`;
 }
 
