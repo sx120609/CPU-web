@@ -38,12 +38,13 @@
 .cl-shell button { color: inherit; font: inherit; cursor: pointer; }
 .cl-shell :focus-visible { outline: 2px solid #e8b458; outline-offset: 1px; }
 
+/* 顶部让开的高度用全站变量：安卓客户端和浏览器已经让过状态栏，直接用 env() 会留两次。 */
 .cl-head {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  padding: calc(4px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
+  padding: calc(4px + var(--cpu-safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
   background: var(--deep);
   color: #f6f1de;
 }
@@ -71,7 +72,7 @@
 .cl-toast {
   position: absolute;
   z-index: 30;
-  top: calc(58px + env(safe-area-inset-top, 0px));
+  top: calc(58px + var(--cpu-safe-area-inset-top, 0px));
   left: 50%;
   width: max-content;
   max-width: calc(100vw - 32px);
@@ -90,7 +91,7 @@
 .cl-dialog {
   width: 100%;
   max-width: 560px;
-  max-height: calc(100dvh - 40px - env(safe-area-inset-top, 0px));
+  max-height: calc(100dvh - 40px - var(--cpu-safe-area-inset-top, 0px));
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: 12px 12px 0 0;

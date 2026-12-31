@@ -530,7 +530,7 @@
     box-shadow: none;
   }
   .menu-screen { padding-right: 28px; padding-left: 28px; }
-  .panel-header { padding-top: max(12px, env(safe-area-inset-top)); }
+  .panel-header { padding-top: max(12px, var(--cpu-safe-area-inset-top, 0px)); }
   .panel-scroll { padding-bottom: max(14px, var(--game-safe-bottom)); }
 }
 

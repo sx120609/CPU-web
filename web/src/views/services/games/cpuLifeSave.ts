@@ -42,6 +42,8 @@ export function upgradeLifeSave(input: unknown): LifeSaveData | null {
   const old = input as LifeSaveData;
   if (old.version === CPU_LIFE_SAVE_VERSION) return old;
   if (old.version !== 1) return null;
+  // 已经换过、游戏还没来得及存成新版的，再换一次会把卖出件数和上课次数清零。
+  if (!("sold" in old) && "salesCount" in old) return old;
   const { sold, studied, researchDay, asked, session, sellsToday: _sells, graduatedDay: _graduated, lastCourse, ...kept } = old;
   const credits = list(old.mastered).length;
   const goals = [
@@ -66,6 +68,28 @@ export function upgradeLifeSave(input: unknown): LifeSaveData | null {
     next.activeQuiz = session.ids[session.picks.length];
   }
   return next;
+}
+
+/** 利润最多能有多少，和服务端 cpuLifePolicy.ts 的校验一致，测试会核对。 */
+const GOOD_COSTS = [20, 35, 55, 28] as const;
+const PROFIT_PER_SOLD = 116;
+const profitLimit = (data: LifeSaveData, sold: number) =>
+  sold * PROFIT_PER_SOLD + GOOD_COSTS.reduce((sum, cost, index) => sum + cost * count(list(data.stock)[index]), 0) * 0.12 + 100;
+
+/**
+ * 2026-12-31 之前旧版存档可能被换过两次，卖出件数丢了，云端不收。
+ * 从还留着的旧版存档（云端或本机）里补回来；找不到时按利润补到最少需要的件数。没坏的原样返回。
+ */
+export function repairLifeSave(data: LifeSaveData, olds: unknown[]): LifeSaveData {
+  const sold = count(data.salesCount);
+  const profit = count(data.profit);
+  if (data.version !== CPU_LIFE_SAVE_VERSION || data.open !== true || profit <= profitLimit(data, sold)) return data;
+  const old = olds.find((item) => (item as LifeSaveData | null)?.version === 1 && count((item as LifeSaveData).sold) > 0) as LifeSaveData | undefined;
+  return {
+    ...data,
+    salesCount: Math.max(sold + count(old?.sold), Math.ceil((profit - 100) / PROFIT_PER_SOLD)),
+    studyCount: count(data.studyCount) + count(old?.studied),
+  };
 }
 
 /** 站在哪儿不算进度；数据库会重排键的顺序，比较前先排好。 */

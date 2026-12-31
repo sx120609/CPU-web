@@ -1,6 +1,6 @@
 import { onBeforeUnmount, ref } from "vue";
 import { cpuLifeApi, type CpuLifeSaveReceipt } from "@/api/cpuLife";
-import { CPU_LIFE_SAVE_VERSION, lifePlayed, lifeProgress, lifeSaveScore, upgradeLifeSave, type LifeSaveData } from "./cpuLifeSave";
+import { CPU_LIFE_SAVE_VERSION, lifePlayed, lifeProgress, lifeSaveScore, repairLifeSave, upgradeLifeSave, type LifeSaveData } from "./cpuLifeSave";
 
 const OLD_PREFIX = "cpu-web:cpu-life:v1";
 const PREFIX = "cpu-web:cpu-life:v5";
@@ -70,6 +70,19 @@ export function useCpuLifeSave(options: { onReceipt: (receipt: CpuLifeSaveReceip
   const metaKey = (id: number | null) => `${PREFIX}:${scopeOf(id)}:sync`;
   const oldKey = (id: number | null) => `${OLD_PREFIX}:save:${id ?? "guest"}`;
 
+  /** 十二月第一版留在本机的存档。 */
+  function readOld(id: number | null) {
+    return JSON.parse(localStorage.getItem(oldKey(id)) || "null");
+  }
+
+  function oldState(id: number | null): unknown {
+    try {
+      return readOld(id)?.state;
+    } catch {
+      return null;
+    }
+  }
+
   function readLocal(id: number | null): LocalSave | null {
     try {
       const raw = localStorage.getItem(gameKey(id));
@@ -78,7 +91,7 @@ export function useCpuLifeSave(options: { onReceipt: (receipt: CpuLifeSaveReceip
         const meta = JSON.parse(localStorage.getItem(metaKey(id)) || "{}");
         if (saved) return { revision: Math.max(0, Math.floor(Number(meta.revision) || 0)), dirty: meta.dirty !== false, data: saved };
       }
-      const old = JSON.parse(localStorage.getItem(oldKey(id)) || "null");
+      const old = readOld(id);
       const upgraded = upgradeLifeSave(old?.state);
       return upgraded ? { revision: Math.max(0, Math.floor(Number(old.revision) || 0)), dirty: old.dirty === true, data: upgraded } : null;
     } catch {
@@ -140,7 +153,7 @@ export function useCpuLifeSave(options: { onReceipt: (receipt: CpuLifeSaveReceip
     userId = id;
     conflict.value = null;
     detail.value = "";
-    const local = readLocal(id);
+    let local = readLocal(id);
     adopt(local?.data ?? null, local?.revision ?? 0, false);
     dirty = local?.dirty ?? false;
     writeMeta();
@@ -159,6 +172,12 @@ export function useCpuLifeSave(options: { onReceipt: (receipt: CpuLifeSaveReceip
       if (current !== session) return;
       const cloudData = cloud ? upgradeLifeSave(cloud.data) : null;
       const guest = readLocal(null);
+      if (guest) guest.data = repairLifeSave(guest.data, [oldState(null)]);
+      const repaired = local && repairLifeSave(local.data, [cloud?.data, oldState(id)]);
+      if (local && repaired && repaired !== local.data) {
+        local = { ...local, data: repaired, dirty: true };
+        adopt(repaired, local.revision, true);
+      }
       status.value = "saved";
       if (cloud && cloudData) {
         const upgraded = cloudData !== cloud.data;

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import vm from "node:vm";
-import { LIFE_SCORE, lifePlayed, lifeProgress, lifeSaveScore, upgradeLifeSave } from "../../web/src/views/services/games/cpuLifeSave";
+import { LIFE_SCORE, lifePlayed, lifeProgress, lifeSaveScore, repairLifeSave, upgradeLifeSave } from "../../web/src/views/services/games/cpuLifeSave";
 import { cpuLifeGameHeaders } from "../src/middleware/securityHeaders";
 import {
   CPU_LIFE_ACHIEVEMENTS,
@@ -203,6 +203,36 @@ test("旧版存档换过来，进度、成绩和考到一半的卷子都在", ()
   assert.equal(state.paper, null);
   assert.equal(state.attempts, OLD_SAVE.attempts + 8);
   summaryOf(state);
+});
+
+test("旧版存档换两次和换一次一样", () => {
+  const once = upgradeLifeSave(copy(OLD_SAVE))!;
+  assert.deepEqual(upgradeLifeSave(copy(once)), once);
+});
+
+test("卖出件数丢了的存档能补回来，没坏的不动", () => {
+  const rich = { ...copy(OLD_SAVE), day: 27, shopLevel: 5, profit: 14_800, sold: 520, rep: 100 };
+  const good = copy(Engine.normalize(copy(upgradeLifeSave(copy(rich)))));
+  summaryOf(good);
+  assert.equal(repairLifeSave(good, [rich]), good);
+
+  const broken = { ...copy(good), salesCount: 6, studyCount: 2 };
+  const refused = readCpuLifeSave(copy(broken));
+  assert.ok("error" in refused && /利润与销量/u.test(refused.error));
+  const restored = repairLifeSave(broken, [null, rich]);
+  assert.equal(restored.salesCount, 526);
+  assert.equal(restored.studyCount, 2 + OLD_SAVE.studied);
+  assert.equal(summaryOf(restored).score, summaryOf(good).score);
+  // 旧版存档已经没了：补到够解释利润为止。
+  const guessed = repairLifeSave(broken, [null, undefined]);
+  summaryOf(guessed);
+  assert.equal(guessed.profit, broken.profit);
+
+  // 判断坏没坏的标准和服务端一样。
+  for (const salesCount of [0, 1, 50, 127, 128, 200]) for (const stock of [[0, 0, 0, 0], [40, 9, 30, 7]]) {
+    const state = { ...copy(good), salesCount, stock };
+    assert.equal(repairLifeSave(state, []) === state, "summary" in readCpuLifeSave(copy(state)), `${salesCount} 件`);
+  }
 });
 
 test("新版存档原样通过转换，读不懂的不收", () => {
