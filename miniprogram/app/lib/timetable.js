@@ -52,8 +52,8 @@ function prepare(snapshot) {
     s.agendaClockMinutes(p.end)>s.agendaClockMinutes(p.start)) ?
     cal.periods.map((p,i)=>({no:i+1,start:p.start,end:p.end})) : s.smallSlots
   const changes = s.normalizeScheduleEditsState(edits)
-  const edited = s.applyScheduleEditsToCells(parsed.cells,changes)
-  const cells = s.applyOccurrenceChanges(edited,changes.occurrences,cal.weeks)
+  const edited = s.editedScheduleCells(parsed,changes)
+  const cells = s.withBuildingBells(s.applyOccurrenceChanges(edited,changes.occurrences,cal.weeks),parsed.buildingBells)
   const terms = (parsed.semesters || []).filter(t=>t.value)
   if (!terms.some(t=>t.value===parsed.currentSemester)) terms.unshift({label:parsed.currentSemester,value:parsed.currentSemester})
   return {cal,weeks,periods,cells,terms,semester:parsed.currentSemester, current,
@@ -76,7 +76,7 @@ function courses(term,week,day) {
       let first = Math.min(max,Math.max(1,Number(c.startSlot) || a))
       let last = Math.min(max,Math.max(first,Number(c.endSlot) || b))
       if (last < a || first > b) { first=a; last=b }
-      const key = [c.name,c.location,c.teacher,c.weeks,c.customId,c.customStartTime].join('|')
+      const key = [c.name,c.location,c.teacher,c.weeks,c.customId,c.bells ? '' : c.customStartTime].join('|')
       result.push({key,first,last,name:c.name,teacher:c.teacher || '',place:c.location || '',weeks:c.weeks || '',
         start:c.customStartTime, end:c.customEndTime, note:s.noteFromCourse(c), tone:color(c.name),type:'course',
         priority:Number(term.priority[s.schedulePriorityKey(c.name)]) || 0})
@@ -85,7 +85,9 @@ function courses(term,week,day) {
   const merged = []
   for (const c of result.sort((a,b)=>a.first-b.first || a.last-b.last)) {
     const prev = merged.find(x=>x.key===c.key && x.last+1>=c.first)
-    if (prev) prev.last = Math.max(prev.last,c.last)
+    if (prev) {
+      if (c.last > prev.last) { prev.last=c.last; prev.end=c.end }
+    }
     else merged.push(c)
   }
   return merged.map(c=>({...c,start:c.start || term.periods[c.first-1].start,end:c.end || term.periods[c.last-1].end,
@@ -174,8 +176,8 @@ async function fetchTerm({semester,graduate,refresh,week}={}) {
   if (week && p.scope!=='semester' && !graduate && +p.currentWeek!==+week) throw Error('暂时取不到这一周的课表')
   const {edits}=await api.read('/jwxt/schedule-edits',{semester:p.currentSemester})
   // Deliberately omit raw upstream metadata, account and student identifiers.
-  const {cells,semesters,weeks,currentSemester,currentWeek,unscheduled,scope}=p
-  const parsed={cells,semesters,weeks,currentSemester,currentWeek,unscheduled,scope}
+  const {cells,semesters,weeks,currentSemester,currentWeek,unscheduled,scope,buildingBells}=p
+  const parsed={cells,semesters,weeks,currentSemester,currentWeek,unscheduled,scope,buildingBells}
   const cal=result.calendar
   const calendar=cal && {weeks:cal.weeks,periods:cal.periods,adjustments:cal.adjustments,currentWeek:cal.currentWeek,semesterStart:cal.semesterStart,semesterEnd:cal.semesterEnd}
   return {parsed,calendar,edits,graduate:!!graduate,stale:!!result.stale,syncedAt:result.syncedAt}

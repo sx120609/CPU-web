@@ -31,7 +31,7 @@ copyFiles('tests',/^[a-z0-9.-]+\.cjs$/)
 for(const file of ['deploy/test-proxy.cjs','deploy/miniapp.locations.conf','deploy/sso-update.py'])add(file)
 const shared=[
   'server/src/shared/pharmacyWechat.ts','web/public/pharmacy-wechat.png',
-  ...['scheduleWeeks','scheduleCustomTime','scheduleOccurrences','scheduleEdits','schedulePriority','jwxtGradeStats','agenda'].map(n=>'server/src/shared/'+n+'.ts'),
+  ...['scheduleWeeks','scheduleCustomTime','scheduleOccurrences','scheduleEdits','buildingBells','schedulePriority','jwxtGradeStats','agenda'].map(n=>'server/src/shared/'+n+'.ts'),
   ...['calendar','types','slots','sharedSchedules'].map(n=>'web/src/views/schedule/'+n+'.ts'),
   'web/src/utils/scheduleWeeks.ts','web/public/icon-192-v3.png'
 ]

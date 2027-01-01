@@ -851,3 +851,35 @@ test('courses without a fixed time reach the native timetable beside the cells',
   // They never become grid cells.
   assert.ok(snapshot.data.cells.every(cell => cell.courses.every(course => course.name !== '毕业实习')));
 });
+
+test('staggered bells follow the edited room and the merged period range', async () => {
+  const ctx = setup();
+  const own = { 3: ['10:00', '10:45'], 4: ['10:55', '11:40'] };
+  const buildingBells = [{ rooms: '^(?:教学楼)?[A-C]\\d{3}(?!\\d)', shifted: [3, 4],
+    periods: [['08:00', '08:45'], ['08:55', '09:40'], ['09:55', '10:40'], ['10:50', '11:35']]
+      .map(([start, end], i) => ({ id: i + 1, start: own[i + 1]?.[0] ?? start, end: own[i + 1]?.[1] ?? end })) }];
+  const bells = buildingBells[0].periods.slice(2);
+  const course = (name, startSlot, endSlot, location, more = {}) => ({ name, weeks: '1周', weekList: [1], teacher: '张老师', startSlot, endSlot, location, ...more });
+  const served = { customStartTime: '10:00', customEndTime: '11:40', bells };
+  const moved = course('药剂学', 3, 4, '教学楼B211', served);
+  const source = { ...sample(), buildingBells, cells: [
+    { day: 1, bigSlot: 2, courses: [moved] },
+    { day: 2, bigSlot: 1, courses: [course('药理学', 1, 2, '教学楼A101', { sourceKey: 'x' })] },
+    { day: 2, bigSlot: 2, courses: [course('药理学', 3, 4, '教学楼A101', { sourceKey: 'x', ...served })] },
+  ] };
+  ctx.api.schedule = async () => ({ parsed: structuredClone(source) });
+  ctx.api.getScheduleEdits = async () => ({ edits: { hidden: ['hide'], custom: [
+    { id: 'c1', day: 3, bigSlot: 2, course: course('自习', 3, 4, 'C204') },
+    { id: 'c2', day: 4, bigSlot: 2, course: course('讲座', 3, 4, 'C204', { customStartTime: '10:10', customEndTime: '11:00' }) },
+  ] } });
+  const read = async () => {
+    const result = await ctx.window.CPUTimeNativeScheduleFetch('2025-2026-2', '1', true);
+    assert.equal(result.error, undefined);
+    return Object.fromEntries(result.data.cells.flatMap(c => c.courses.map(x => [x.name, [x.startSlot, x.endSlot, x.customStartTime, x.customEndTime]])));
+  };
+  assert.deepEqual(await read(), { 药剂学: [3, 4, '10:00', '11:40'], 药理学: [1, 4, '08:00', '11:40'], 自习: [3, 4, '10:00', '11:40'], 讲座: [3, 4, '10:10', '11:00'] });
+  // What the server sends iOS builds that cannot schedule their own bells: no rule, no computed times.
+  delete source.buildingBells;
+  for (const cell of source.cells) for (const item of cell.courses) { delete item.customStartTime; delete item.customEndTime; delete item.bells; }
+  assert.deepEqual(await read(), { 药剂学: [3, 4, undefined, undefined], 药理学: [1, 4, undefined, undefined], 自习: [3, 4, undefined, undefined], 讲座: [3, 4, '10:10', '11:00'] });
+});

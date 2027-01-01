@@ -1,9 +1,13 @@
+import type { BuildingBells } from "@/utils/buildingBells";
+
 export interface ScheduleCourse {
   name: string;
   /** Stable occurrence identity supplied by the native bridge when available. */
   nativeId?: string;
   customStartTime?: string;
   customEndTime?: string;
+  /** 每一节的实际时间；有它时上面两个时间是按教学楼作息算出来的，不是自己填的。 */
+  bells?: Array<{ id: number; start: string; end: string }>;
   teacher?: string;
   weeks: string;
   weekList: number[];
@@ -32,6 +36,8 @@ export interface ScheduleResult {
   cells: ScheduleCell[];
   /** 教务里没有排到具体星期和节次的课（实践课、网课）；教务不给这份数据的学校没有。 */
   unscheduled?: { name: string; weeks?: string; note?: string; credits?: number }[];
+  /** 这个学期和全校作息不同的教学楼。 */
+  buildingBells?: BuildingBells[];
 }
 
 export interface CalendarWeek {
@@ -51,6 +57,7 @@ export interface CalendarResult {
   periods?: Array<{ id: number; name: string; start: string; end: string }>;
   adjustments?: Array<{ date: string; kind: "off" | "swap"; source?: string; note?: string }>;
   termConfig?: unknown;
+  buildingBells?: BuildingBells[];
 }
 
 export interface SemesterDescriptor {

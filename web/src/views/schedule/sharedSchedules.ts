@@ -87,6 +87,14 @@ function clampInt(value: unknown, min: number, max: number) {
   return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.trunc(number))) : undefined;
 }
 
+/** 有它时课程速览照写节次（时间是教学楼作息，不是自己填的）。 */
+function sharedBells(value: unknown): ScheduleCourse["bells"] {
+  const bells = (Array.isArray(value) ? value.slice(0, 20) : [])
+    .filter((item) => Number.isInteger(Number(item?.id)) && Number(item.id) >= 1)
+    .map((item) => ({ id: Number(item.id), start: clip(item.start, 5), end: clip(item.end, 5) }));
+  return bells.length ? bells : undefined;
+}
+
 /**
  * 服务端的分享文档。服务端只检查每门课有名字，所以网格拿来当下标的东西都在这里
  * 收紧：坏掉的一行直接丢掉，而不是画到画不了的地方。编辑身份属于发布者的账号，
@@ -124,6 +132,7 @@ export function readSharedSchedule(
         endSlot,
         customStartTime: optionalClip(course.customStartTime, 8),
         customEndTime: optionalClip(course.customEndTime, 8),
+        bells: sharedBells(course.bells),
       }));
       remaining -= 1;
     }
@@ -358,6 +367,7 @@ export function buildSharePublishBody(input: {
       if (Number.isFinite(course.endSlot)) item.endSlot = course.endSlot;
       if (course.customStartTime) item.customStartTime = course.customStartTime;
       if (course.customEndTime) item.customEndTime = course.customEndTime;
+      if (course.bells?.length) item.bells = course.bells;
       return [item];
     });
     return courses.length ? [{ day: cell.day, bigSlot: cell.bigSlot, courses }] : [];

@@ -1,10 +1,10 @@
 import {
-  applyScheduleEditsToCells,
   courseEditKey,
   courseWeeksOverlap,
   scheduleCourseEditLabel,
   type ScheduleEditState,
 } from "@/utils/scheduleEdits";
+import { editedScheduleCells } from "@/utils/buildingBells";
 import { courseMatchesWeek } from "@/utils/scheduleWeeks";
 import {
   buildGraduateFallbackCalendar,
@@ -74,7 +74,7 @@ export function createScheduleViewModelHelpers(context: ScheduleViewModelContext
     const adjustments = calendar?.adjustments ?? [];
     const sourceCandidates = [source, ...context.allKnownScheduleSources()]
       .filter((item, index, items): item is ScheduleResult => Boolean(item) && items.indexOf(item) === index);
-    const editedSources = sourceCandidates.map((item) => applyScheduleEditsToCells(item.cells, context.scheduleEdits()));
+    const editedSources = sourceCandidates.map((item) => editedScheduleCells(item, context.scheduleEdits(), calendar));
     const courseCells = (sourceWeek: number, sourceDay: number) => {
       for (const edited of editedSources) {
         const cells = edited
@@ -112,7 +112,7 @@ export function createScheduleViewModelHelpers(context: ScheduleViewModelContext
       }
       return result.filter((cell) => cell.courses.length);
     }
-    const edited = editedSources[0] ?? applyScheduleEditsToCells(source?.cells ?? null, context.scheduleEdits());
+    const edited = editedSources[0] ?? editedScheduleCells(source, context.scheduleEdits(), calendar);
     const dates = normalizeCalendarWeekDays(week?.days ?? []);
     const offDays = new Set(adjustments.filter((item) => item.kind === "off").map((item) => item.date));
     return edited

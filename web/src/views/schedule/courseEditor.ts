@@ -106,7 +106,8 @@ export function fillFormForExistingCourse(
   form.location = block.course.location || "";
   form.teacher = block.course.teacher || "";
   form.note = noteFromCourse(block.course);
-  const time = courseCustomTime(block.course);
+  // 按教学楼作息算出来的时间不是自己填的：编辑器照节次打开，换了教室再重算。
+  const time = block.course.bells ? null : courseCustomTime(block.course);
   form.customStartTime = time?.start ?? "";
   form.customEndTime = time?.end ?? "";
   setFormWeeksFromCourse(form, block.course, input);

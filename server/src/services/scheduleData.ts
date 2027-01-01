@@ -7,6 +7,8 @@ import { Errors } from "../utils/response";
 import { applyScheduleTermConfig, getScheduleTermConfig } from "./scheduleTermConfig";
 import { getSchool } from "../schools/registry";
 import { completeSchoolPeriods } from "../schools/periods";
+import { buildingBellsFor } from "../schools/buildingBells";
+import { withBuildingBells, type BuildingBells } from "../shared/buildingBells";
 
 const SCHEDULE_DATA_CACHE_REVISION = "schedule-data-v2";
 const SCHEDULE_TTL_MS = 5 * 60_000;
@@ -41,6 +43,17 @@ export function calendarAtDate(calendar: Calendar, now = new Date()): Calendar {
     return { ...item, days, monday: days[0] || "", sunday: days[6] || "" };
   });
   return { ...calendar, weeks, today, currentWeek: weeks.find((item) => item.days.includes(today))?.week ?? 0 };
+}
+
+/** 缓存里留教务原样的课表；按教学楼错开的上下课时间在读出来之后加，改了规则不用清缓存。 */
+export function withSchoolBuildingBells<T extends { currentSemester: string; cells: ParsedSchedule["cells"] }>(
+  token: string,
+  parsed: T,
+  periods?: Calendar["periods"],
+): T & { buildingBells?: BuildingBells[] } {
+  const school = getSchool(transport.schoolIdForJwxtToken(token));
+  const buildingBells = buildingBellsFor(school, parsed.currentSemester, completeSchoolPeriods(periods, school.defaultPeriods));
+  return buildingBells.length ? { ...parsed, buildingBells, cells: withBuildingBells(parsed.cells, buildingBells) } : parsed;
 }
 
 export function createScheduleDataService(dependencies: Partial<Dependencies> = {}) {
@@ -78,7 +91,9 @@ export function createScheduleDataService(dependencies: Partial<Dependencies> = 
     const config = await getScheduleTermConfig(upstreamCalendar.currentSemester || semester, schoolId);
     const termCalendar = applyScheduleTermConfig(upstreamCalendar, config, deps.now());
     // 每所学校都给完整的作息表（本校默认作息打底），课表、小组件、原生壳不再各自拿默认学校的时间去补。
-    const parsed = { ...termCalendar, periods: completeSchoolPeriods(termCalendar.periods, getSchool(schoolId).defaultPeriods) };
+    const periods = completeSchoolPeriods(termCalendar.periods, getSchool(schoolId).defaultPeriods);
+    const buildingBells = buildingBellsFor(getSchool(schoolId), termCalendar.currentSemester || semester, periods);
+    const parsed = { ...termCalendar, periods, ...(buildingBells.length ? { buildingBells } : {}) };
     if (semester && parsed.currentWeek > 0) {
       await deps.cache("jwxt-calendar", currentKey, CALENDAR_TTL_MS, async () => snapshot, { refresh: true });
     }
@@ -168,6 +183,7 @@ export function createScheduleDataService(dependencies: Partial<Dependencies> = 
       && calendar.parsed.currentSemester === snapshot.parsed.currentSemester ? calendar : null;
     return {
       ...snapshot,
+      parsed: withSchoolBuildingBells(token, snapshot.parsed, matchingCalendar?.parsed.periods),
       calendar: matchingCalendar?.parsed ?? null,
       calendarSyncedAt: matchingCalendar?.syncedAt ?? null,
       stale: Boolean(outdated)

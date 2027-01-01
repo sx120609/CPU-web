@@ -370,7 +370,6 @@ import {
 import { SCHEDULE_THEME_STORAGE_KEY, scheduleSurfaceCssVars } from "@/views/schedule/pageVars";
 import { classicCourseTone, scheduleStyleCssVars } from "@/views/schedule/scheduleStyle";
 import {
-  applyScheduleEditsToCells,
   courseEditKey,
   courseWeeksOverlap,
   createCustomCourseId,
@@ -387,8 +386,9 @@ import {
 } from "@/utils/scheduleEdits";
 import { courseMatchesWeek, normalizedCourseWeekList } from "@/utils/scheduleWeeks";
 import { createScheduleEditsSync } from "@/views/schedule/editsSync";
-import { smallSlots, MAX_SMALL_SLOT } from "@/views/schedule/slots";
+import { smallSlots, mergedBlockTimes, MAX_SMALL_SLOT } from "@/views/schedule/slots";
 import { courseCustomTime } from "@/utils/scheduleCustomTime";
+import { editedScheduleCells } from "@/utils/buildingBells";
 import { classroomOnly } from "@/views/schedule/nowIndicator";
 import { deleteCourseEdit, isOriginalCourseEditUnchanged, saveCustomCourseEdit } from "@/views/schedule/courseEditor";
 import {
@@ -1461,7 +1461,7 @@ function cachedScheduleEnvelopeForWeek(weekValue: string | number) {
 }
 
 function cellsForWeek(wk: number, source: ScheduleResult | null = parsed.value) {
-  return applyScheduleEditsToCells(source?.cells ?? null, scheduleEdits.value)
+  return editedScheduleCells(source, scheduleEdits.value, calendar.value)
     .map((cell) => ({
       ...cell,
       courses: wk ? cell.courses.filter((course) => courseMatchesWeek(course, wk)) : cell.courses,
@@ -1740,7 +1740,8 @@ async function openCourseEditor(block: WeekCourseBlock, targetWeek = currentWeek
 
 function keptCustomTime(startSlot: number, endSlot: number) {
   const block = editingCourseBlock.value;
-  const time = block ? courseCustomTime(block.course) : null;
+  // 按教学楼算出来的时间不存进编辑，保存后照新教室重算。
+  const time = block && !block.course.bells ? courseCustomTime(block.course) : null;
   if (!block || !time || block.day !== customCourseForm.day || block.startSlot !== startSlot || block.endSlot !== endSlot) return null;
   return { customStartTime: time.start, customEndTime: time.end };
 }
@@ -1971,11 +1972,13 @@ function mergeContinuousCourseBlocks(list: WeekCourseBlock[]) {
   for (const block of sorted) {
     const prev = merged[merged.length - 1];
     if (prev && block.startSlot <= prev.endSlot + 1) {
+      const times = mergedBlockTimes(prev, block);
       prev.startSlot = Math.min(prev.startSlot, block.startSlot);
       prev.endSlot = Math.max(prev.endSlot, block.endSlot);
       prev.bigSlot = Math.max(1, Math.ceil(prev.startSlot / 2));
       prev.course = {
         ...prev.course,
+        ...times,
         startSlot: prev.startSlot,
         endSlot: prev.endSlot,
         slotNote: formatSlotNote(prev.startSlot, prev.endSlot),

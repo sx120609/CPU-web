@@ -122,3 +122,19 @@ test('GPA merges retakes and excludes unfinished grades; room filters respect ot
   assert.deepEqual(results('free-rooms',info,0).rows.map(i=>i.name),['甲'])
   assert.deepEqual(results('free-rooms',info,1).rows.map(i=>i.name),['乙'])
 })
+test('Buildings with their own bells keep the real times through edits and joined rows',()=>{
+  const raw=example()
+  const periods=s.smallSlots.map(p=>({id:p.no,start:p.start,end:p.end}))
+  Object.assign(periods[2],{start:'10:00',end:'10:45'});Object.assign(periods[3],{start:'10:55',end:'11:40'})
+  const course=(startSlot,endSlot,location,more)=>({name:'药物化学',weeks:'全部周',weekList:[],startSlot,endSlot,location,...more})
+  const served={customStartTime:'10:00',customEndTime:'11:40',bells:periods.slice(2,4)}
+  raw.parsed.buildingBells=[{rooms:'^[A-C]\\d{3}(?!\\d)',periods,shifted:[3,4]}]
+  raw.parsed.cells=[
+    {day:1,bigSlot:1,courses:[course(1,2,'B211')]},{day:1,bigSlot:2,courses:[course(3,4,'B211',served)]},
+    {day:2,bigSlot:2,courses:[course(3,4,'B211',served)]}]
+  const key=s.courseEditKey(2,2,raw.parsed.cells[2].courses[0])
+  raw.edits={hidden:[key],custom:[{id:'x',sourceKey:key,day:2,bigSlot:2,course:course(3,4,'D109')}]}
+  const t=tt.prepare(raw),look=d=>row(t,8,d).items.map(x=>[x.slot,x.start,x.end])
+  assert.deepEqual(look(1),[['第 1–4 节','08:00','11:40']])
+  assert.deepEqual(look(2),[['第 3–4 节','09:55','11:35']])
+})

@@ -50,6 +50,19 @@ export function detectLoginClient(req: Request): LoginClientInfo {
   return toInfo("unknown");
 }
 
+/**
+ * Whether this client still needs every lesson on the school-wide bell times.
+ *
+ * The iOS native shell skips Live Activities for lessons that carry their own times, so
+ * a building's staggered bells would silently remove them. Builds that can schedule from
+ * `bells` announce `CPUWebBuildingBells/1`; the iOS 15-16 shell has no Live Activities.
+ */
+export function needsSchoolWideBells(userAgent: string): boolean {
+  return /CPUTimeNative\//i.test(userAgent)
+    && /CPUWebIOSApp/i.test(userAgent)
+    && !/CPUWebHarmonyApp|CPUWebScheduleApp|CPUWebBuildingBells\//i.test(userAgent);
+}
+
 export function loginClientUsage(info: LoginClientInfo) {
   return {
     usedIosClient: info.client === "ios" ? true : undefined,

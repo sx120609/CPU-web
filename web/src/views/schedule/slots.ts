@@ -54,17 +54,37 @@ export function normalizeSlotRangeForTablePosition(bigSlot: number, course: Sche
   return overlapsCurrentBigSlot ? range : { start: fallbackStart, end: fallbackEnd };
 }
 
+/**
+ * 两段接起来之后的上下课时间：上课取前一段的，下课取结束更晚那一段的。只有一头带自己的时间时
+ * （第 1–2 节照全校作息、第 3–4 节按教学楼错开），另一头留空，由作息表补。
+ */
+export function mergedBlockTimes(
+  prev: Pick<WeekCourseBlock, "endSlot" | "course">,
+  next: Pick<WeekCourseBlock, "endSlot" | "course">,
+): Pick<ScheduleCourse, "customStartTime" | "customEndTime" | "bells"> {
+  const last = next.endSlot > prev.endSlot ? next.course : prev.course;
+  const bells = [...(prev.course.bells ?? []), ...(next.course.bells ?? [])]
+    .filter((bell, index, all) => all.findIndex((other) => other.id === bell.id) === index);
+  return {
+    customStartTime: prev.course.customStartTime,
+    customEndTime: last.customEndTime,
+    bells: bells.length ? bells : undefined,
+  };
+}
+
 export function mergeContinuousCourseBlocks(list: WeekCourseBlock[]) {
   const sorted = [...list].sort((a, b) => a.day - b.day || a.startSlot - b.startSlot || a.endSlot - b.endSlot);
   const merged: WeekCourseBlock[] = [];
   for (const block of sorted) {
     const prev = merged[merged.length - 1];
     if (prev && block.startSlot <= prev.endSlot + 1) {
+      const times = mergedBlockTimes(prev, block);
       prev.startSlot = Math.min(prev.startSlot, block.startSlot);
       prev.endSlot = Math.max(prev.endSlot, block.endSlot);
       prev.bigSlot = Math.max(1, Math.ceil(prev.startSlot / 2));
       prev.course = {
         ...prev.course,
+        ...times,
         startSlot: prev.startSlot,
         endSlot: prev.endSlot,
         slotNote: formatSlotNote(prev.startSlot, prev.endSlot),

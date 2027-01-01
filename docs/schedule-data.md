@@ -29,6 +29,18 @@
 
 验证：`server/tests/graduateScheduleData.test.ts`。
 
+## 按教学楼错开的上下课时间
+
+同一所学校的教学楼可以有自己的作息（药大 2026—2027 学年第二学期起 A、B、C 楼第 3、4 节晚 5 分钟）。全校作息表不变，规则写在学校档案的 `buildingBells`（从哪个学期起、认教室的正则、改了的节次），计算在 `server/src/shared/buildingBells.ts`，服务端、网页、原生桥和小程序共用。
+
+- 缓存保存教务原样的课表；`withSchoolBuildingBells` 在读出之后给受影响的课加 `customStartTime`、`customEndTime` 和 `bells`（每一节的实际时间）。改规则不用清缓存。
+- 有 `bells` 表示时间是按教室算的，不是用户填的：改课、单次调课之后按新教室重算；编辑器照节次打开，不把它存进改课。用户自己填了时间的课不动。
+- 课表和校历结果都带 `buildingBells`，客户端合并改课时用它重算。分享、情侣和宿舍课表只带算好的时间，不带规则。
+- 网格仍按全校作息排行，课程卡片、速览、提醒、小组件、导出和拾间AI 用课程自己的时间。
+- iOS 原生壳不给带自定义时间的课安排实时活动。UA 里没有 `CPUWebBuildingBells/1` 的版本仍收到全校作息的时间（`needsSchoolWideBells`）；支持按 `bells` 安排的版本要在 UA 里加上它。
+
+规则再变时只改学校档案；学校若统一改全校作息，仍在后台改节次表。验证：`server/tests/buildingBells.test.ts`、`web/tests/buildingBells.test.ts`、`ios_next/tests/web-schedule-bridge.test.mjs`。
+
 ## 登录接续
 
 SSO 登录成功后由服务器直接同步该账号未撤销的小组件凭证，同时将最近有效教务会话加密持久化。既有页面的有效会话也会接入该记录。小组件遇到学校认证失效时，尝试最近一次授权会话，再回退到日期有效的课表；这个过程不依赖 App 正在前台。

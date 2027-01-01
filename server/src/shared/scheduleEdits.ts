@@ -14,6 +14,8 @@ export interface EditableScheduleCourse {
   /** 不按节次上的课自己的上下课时间（HH:MM），见 scheduleCustomTime.ts。两个要么都有，要么都没有。 */
   customStartTime?: string;
   customEndTime?: string;
+  /** 上面的时间是按所在教学楼的作息算出来的时，每一节的实际时间，见 buildingBells.ts。 */
+  bells?: Array<{ id: number; start: string; end: string }>;
   sourceKey?: string;
   customId?: string;
   custom?: boolean;

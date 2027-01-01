@@ -3,6 +3,7 @@ import { getCachedJson, setCachedJson, withCache } from "./cache";
 import { normalizeGraduateSemesterLabel } from "./graduateScheduleService";
 import * as transport from "./jwxtTransport";
 import { buildRedisKey } from "./redis";
+import { withSchoolBuildingBells } from "./scheduleData";
 
 const GRADUATE_SCHEDULE_TTL_MS = 5 * 60_000;
 // 研究生系统故障时可能照常返回学期列表，却给出一张没有课程的课表。这段时间内
@@ -88,13 +89,14 @@ export function createGraduateScheduleDataService(dependencies: Partial<Dependen
   async function read(token: string, query: GraduateScheduleQuery = {}) {
     const semester = String(query.semester || "").trim();
     const termcode = String(query.termcode || "").trim();
-    return deps.cache(
+    const snapshot = await deps.cache(
       "jwxt-graduate-schedule",
       [tokenKey(token), semester || "_", termcode || "_"],
       GRADUATE_SCHEDULE_TTL_MS,
       async () => load(token, semester, termcode),
       { refresh: query.refresh },
     );
+    return { ...snapshot, parsed: withSchoolBuildingBells(token, snapshot.parsed) };
   }
 
   return { read };
