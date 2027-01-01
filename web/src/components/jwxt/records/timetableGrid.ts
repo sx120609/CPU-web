@@ -4,6 +4,7 @@ import { placeCourseBlocks } from "../../../views/schedule/displayPriority";
 import { selectOffWeekBlocks } from "../../../views/schedule/displaySettings";
 import type { StyledDay } from "../../../views/schedule/styledTypes";
 import type { WeekCourseBlock } from "../../../views/schedule/types";
+import { courseWithBuildingBells, type BuildingBells } from "../../../utils/buildingBells";
 import { WEEKDAYS, weeksInclude, type TimetableRow } from "./recordCards";
 
 /** 教学周最多算到第几周。 */
@@ -119,13 +120,31 @@ function describeSessions(name: string, sessions: TimetableSession[], withClasse
 }
 
 /**
+ * 按教学楼错峰上下课的时间。分在好几间教室同时上的课，只有每间教室都是同样的时间才写，
+ * 否则留着全校作息。
+ */
+function sessionTimes(
+  sessions: TimetableSession[],
+  range: { startSlot: number; endSlot: number },
+  tables?: readonly BuildingBells[],
+) {
+  const timed = sessions.map((session) => courseWithBuildingBells(1, {
+    startSlot: range.startSlot, endSlot: range.endSlot, location: session.room,
+  } as WeekCourseBlock["course"], tables));
+  const same = timed.length > 0 && timed.every((item) => item.customStartTime === timed[0].customStartTime
+    && item.customEndTime === timed[0].customEndTime);
+  const { customStartTime, customEndTime, bells } = same ? timed[0] : {} as WeekCourseBlock["course"];
+  return bells ? { customStartTime, customEndTime, bells } : {};
+}
+
+/**
  * 排课行换成课程块。同一门课在同一时间的几行并成一块：同一间教室的（前后半学期换老师、
  * 几个班合上）算一处，周次取并集；分在好几间教室的各算一处，格子里仍然只占一格。
  * `withClasses` 打开时把上课班级写进备注，查班级课表时班级就是自己，不用写。
  */
 export function timetableBlocks(
   rows: TimetableRow[],
-  options: { maxSlot?: number; withClasses?: boolean } = {},
+  options: { maxSlot?: number; withClasses?: boolean; buildingBells?: readonly BuildingBells[] } = {},
 ): TimetableBlocks {
   const maxSlot = options.maxSlot ?? 12;
   const withClasses = Boolean(options.withClasses);
@@ -165,7 +184,12 @@ export function timetableBlocks(
         startSlot: group.start,
         endSlot: group.end,
         index,
-        course: { ...describeSessions(group.name, sessions, withClasses), startSlot: group.start, endSlot: group.end },
+        course: {
+          ...describeSessions(group.name, sessions, withClasses),
+          startSlot: group.start,
+          endSlot: group.end,
+          ...sessionTimes(sessions, { startSlot: group.start, endSlot: group.end }, options.buildingBells),
+        },
         sessions,
       };
     });
@@ -180,11 +204,12 @@ function inWeek(block: WeekCourseBlock, week: number) {
  * 这一周画出来的课程块：教室和老师只写这一周真的在上的那几处。前半学期在一间教室、
  * 后半学期换到另一间的课，每一周都写当周那间教室；周次和备注里的完整安排仍然是整门课的。
  */
-function blockForWeek(block: TimetableBlock, week: number, withClasses: boolean): WeekCourseBlock {
+function blockForWeek(block: TimetableBlock, week: number, withClasses: boolean, tables?: readonly BuildingBells[]): WeekCourseBlock {
   const active = block.sessions.filter((session) => sessionInWeek(session, week));
   if (!active.length || active.length === block.sessions.length) return block;
   const { location, teacher } = describeSessions(block.course.name, active, withClasses);
-  return { ...block, course: { ...block.course, location, teacher } };
+  const { customStartTime: _start, customEndTime: _end, bells: _bells, ...course } = block.course;
+  return { ...block, course: { ...course, location, teacher, ...sessionTimes(active, block, tables) } };
 }
 
 /** 网格可以翻到第几周：校历的周数和排课里出现过的最后一周，取大的。 */
@@ -203,6 +228,8 @@ export interface TimetableWeekInput {
   week: number;
   /** 和 timetableBlocks 用同一个值。 */
   withClasses?: boolean;
+  /** 校历带的错峰教学楼，和 timetableBlocks 用同一份。 */
+  buildingBells?: readonly BuildingBells[];
   /** 这一周周一到周日的日期（yyyy-MM-dd）；没有校历时不传，日期栏就只写星期。 */
   dates?: string[];
   today?: string;
@@ -214,7 +241,7 @@ export interface TimetableWeekInput {
 export function timetableWeekDays(input: TimetableWeekInput): StyledDay[] {
   const current = input.blocks
     .filter((block) => inWeek(block, input.week))
-    .map((block) => blockForWeek(block, input.week, Boolean(input.withClasses)));
+    .map((block) => blockForWeek(block, input.week, Boolean(input.withClasses), input.buildingBells));
   const pieces = placeCourseBlocks(current);
   const offWeek = placeCourseBlocks(selectOffWeekBlocks(input.blocks, current, () => input.week));
   return timetableColumns(input.blocks).map((day) => {

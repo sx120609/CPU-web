@@ -1,6 +1,7 @@
 // Single source of truth for iOS, Android, the website, the server and WeChat.
 export { PHARMACY_WECHAT } from '@repo/server/src/shared/pharmacyWechat'
-export { applyScheduleEditsToCells, normalizeScheduleEditsState, courseEditKey, noteFromCourse } from '@repo/server/src/shared/scheduleEdits'
+export { normalizeScheduleEditsState, courseEditKey, noteFromCourse } from '@repo/server/src/shared/scheduleEdits'
+export { editedScheduleCells, withBuildingBells } from '@repo/server/src/shared/buildingBells'
 export { applyOccurrenceChanges, weekdayOf } from '@repo/server/src/shared/scheduleOccurrences'
 export { schedulePriorityKey, normalizeSchedulePriority } from '@repo/server/src/shared/schedulePriority'
 export { courseMatchesWeek, normalizedCourseWeekList } from '@repo/server/src/shared/scheduleWeeks'

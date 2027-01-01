@@ -126,7 +126,11 @@ const clocks = computed(() => {
   return configured?.length ? configured.map((item) => ({ no: item.id, start: item.start, end: item.end })) : smallSlots;
 });
 const maxSlot = computed(() => Math.max(...clocks.value.map((slot) => slot.no)));
-const placed = computed(() => timetableBlocks(props.rows, { maxSlot: maxSlot.value, withClasses: props.withClasses }));
+const placed = computed(() => timetableBlocks(props.rows, {
+  maxSlot: maxSlot.value,
+  withClasses: props.withClasses,
+  buildingBells: calendar.value?.buildingBells,
+}));
 const blocks = computed(() => placed.value.blocks);
 const unplaced = computed(() => placed.value.unplaced);
 
@@ -159,6 +163,7 @@ const days = computed(() => timetableWeekDays({
   blocks: blocks.value,
   week: week.value,
   withClasses: props.withClasses,
+  buildingBells: calendar.value?.buildingBells,
   dates: weekDates.value,
   today: today.value,
   holidays: holidays.value,

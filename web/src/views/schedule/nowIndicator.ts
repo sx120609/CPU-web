@@ -139,7 +139,7 @@ export function weekdayLabel(day: number) {
   return WEEKDAYS[day - 1] ?? `周${day}`;
 }
 
-/** 课表卡片最下面一行：按时间上的课写它自己的时间，其余照旧写备注或周次。 */
+/** 课表卡片最下面一行：时间和作息表不同的课写它自己的时间，其余照旧写备注或周次。 */
 export function courseCardNote(course: WeekCourseBlock["course"]) {
   const start = ownClock(course.customStartTime);
   const end = ownClock(course.customEndTime);
@@ -147,12 +147,12 @@ export function courseCardNote(course: WeekCourseBlock["course"]) {
   return course.slotNote || course.weeks;
 }
 
-/** 课程速览里的「周一 · 第 1–2 节 · 08:00–09:40」；按时间上的课不写节次：「周二 · 16:30–18:00」。 */
+/** 课程速览里的「周一 · 第 1–2 节 · 08:00–09:40」；自己填时间的课不写节次：「周二 · 16:30–18:00」。 */
 export function blockScheduleLine(block: WeekCourseBlock, clocks: SlotClock[]) {
   const status: DayStatus = { clocks, now: null, completedBefore: null };
   const start = blockStart(status, block);
   const end = blockEnd(status, block);
-  const ownTime = Boolean(ownClock(block.course.customStartTime) && ownClock(block.course.customEndTime));
+  const ownTime = !block.course.bells && Boolean(ownClock(block.course.customStartTime) && ownClock(block.course.customEndTime));
   return [
     weekdayLabel(block.day),
     ownTime ? "" : slotText(block),

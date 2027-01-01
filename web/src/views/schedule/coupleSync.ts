@@ -1,5 +1,6 @@
 import { coupleApi, type CoupleStatus } from "@/api/couple";
-import { applyScheduleEditsToCells, type ScheduleEditState } from "@/utils/scheduleEdits";
+import { editedScheduleCells } from "@/utils/buildingBells";
+import type { ScheduleEditState } from "@/utils/scheduleEdits";
 import { snapshotFingerprint } from "./couple";
 import type { CalendarResult, ScheduleResult } from "./types";
 
@@ -85,8 +86,10 @@ export async function syncCoupleScheduleIfBound(input: CoupleSyncInput): Promise
       source = await input.loadSemesterSchedule();
       if (source.currentSemester && source.currentSemester !== input.semester) return "skipped";
     }
-    const schedule: ScheduleResult = { ...source, cells: applyScheduleEditsToCells(source.cells, input.edits) };
-    const payload = { semester: input.semester, schedule, calendar: input.calendar };
+    const schedule: ScheduleResult = { ...source, cells: editedScheduleCells(source, input.edits, input.calendar) };
+    // 时间已经算进每门课，规则不用发给对方。
+    delete schedule.buildingBells;
+    const payload = { semester: input.semester, schedule, calendar: { ...input.calendar, buildingBells: undefined } };
     const hash = snapshotFingerprint(payload);
     if (sameTarget && last.hash === hash && now - last.syncedAt < UNCHANGED_RESYNC_MS) return "unchanged";
     await api.syncSchedule(payload);

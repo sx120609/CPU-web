@@ -35,6 +35,18 @@ export const cpuSchool: SchoolProfile = {
     { no: 11, name: "第11节", start: "20:20", end: "21:05" },
     { no: 12, name: "第12节", start: "21:15", end: "22:00" },
   ],
+  // 教学楼错峰上下课（教务处 2026-12-31 预通知）。D、E 楼和其余节次不变，一律以电铃为准。
+  buildingBells: [{
+    fromSemester: "2026-2027-2",
+    // 「B211」「教学楼A101」「江宁校区教学楼(C204)」「求知楼A101」；实训楼、宿舍这类别处的房号不算。
+    rooms: "^(?:江宁(?:校区)?)?(?:教学楼)?\\(?(?:[A-C](?:楼|区|座|栋)?-?\\d{3}(?!\\d)|[A-C]楼|求知楼|求实楼|求真楼)",
+    periods: [
+      { no: 3, start: "10:00", end: "10:45" },
+      { no: 4, start: "10:55", end: "11:40" },
+    ],
+    note: "教学楼A、B、C楼第3节10:00-10:45、第4节10:55-11:40，比D、E楼晚5分钟",
+    source: "https://jwc.cpu.edu.cn/d0/e3/c851a250083/page.htm",
+  }],
   // 药大教务的考试接口各学期都是空的，考试安排按教务处公布的期末考试日程和学生所在班级排出来（classExamSchedules）。
   academicViews: [
     "schedule", "grades", "midtermGrades", "levelExams", "exams", "transcript", "progress", "graduationAudit", "retake", "studentStatus",

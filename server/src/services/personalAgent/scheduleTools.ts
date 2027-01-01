@@ -19,13 +19,13 @@ import {
 import { adjustmentForDate } from "../../shared/scheduleAdjustments";
 import { courseCustomTime, customClockMinutes } from "../../shared/scheduleCustomTime";
 import {
-  applyScheduleEditsToCells,
   normalizeScheduleEditsState,
   type EditableScheduleCell,
   type EditableScheduleCourse,
   type ScheduleEditState,
 } from "../../shared/scheduleEdits";
 import { applyOccurrenceChanges, weekdayOf } from "../../shared/scheduleOccurrences";
+import { editedScheduleCells, withBuildingBells, type BuildingBells } from "../../shared/buildingBells";
 import { courseMatchesWeek } from "../../shared/scheduleWeeks";
 import { withCache } from "../cache";
 import { getCoupleSchedules, getCoupleStatus } from "../coupleSchedule";
@@ -397,14 +397,17 @@ async function loadScheduleEdits(userId: number, semester: string): Promise<Sche
   }
 }
 
-/** 合并自定义改课，再去掉单次停课、补上单次调课（顺序与各端一致）。 */
+/** 合并自定义改课，再去掉单次停课、补上单次调课（顺序与各端一致）；换了教室的课按新教室所在楼的作息算时间。 */
 export function prepareScheduleCells(
   cells: EditableScheduleCell[],
   edits: ScheduleEditState | null,
   weeks: ReadonlyArray<{ week: number; monday: string }>,
+  buildingBells?: readonly BuildingBells[],
 ) {
-  const edited = edits ? applyScheduleEditsToCells(cells, edits) : cells;
-  return edits?.occurrences?.length && weeks.length ? applyOccurrenceChanges(edited, edits.occurrences, weeks) : edited;
+  const edited = edits ? editedScheduleCells({ cells, buildingBells }, edits) : cells;
+  return edits?.occurrences?.length && weeks.length
+    ? withBuildingBells(applyOccurrenceChanges(edited, edits.occurrences, weeks), buildingBells)
+    : edited;
 }
 
 /** 课表 + 日程结果：冲突和待办在前，按预算依次去掉教师、地点，最后减少天数。 */
@@ -434,6 +437,7 @@ async function openScheduleSource(ctx: PersonalAgentToolContext, token: string) 
   let baseCells: EditableScheduleCell[] = [];
   let baseWeek: number | null = null;
   let semesterWide = false;
+  let buildingBells: readonly BuildingBells[] | undefined;
 
   try {
     const ug = await readAcademicWithFallback("schedule", ctx, () => scheduleData.readSchedule(token, { week: "" }));
@@ -441,6 +445,7 @@ async function openScheduleSource(ctx: PersonalAgentToolContext, token: string) 
     semester = ug.parsed.currentSemester || calendar?.currentSemester || "";
     currentWeek = calendar?.currentWeek || Number(ug.parsed.currentWeek) || 0;
     baseCells = (ug.parsed.cells ?? []) as EditableScheduleCell[];
+    buildingBells = ug.parsed.buildingBells;
     const fetchedWeek = Number(ug.parsed.currentWeek) || 0;
     semesterWide = ug.parsed.scope === "semester" || fetchedWeek <= 0;
     baseWeek = semesterWide ? null : fetchedWeek;
@@ -452,6 +457,7 @@ async function openScheduleSource(ctx: PersonalAgentToolContext, token: string) 
       semester = grad.parsed.currentSemester || "";
       currentWeek = Number(grad.parsed.currentWeek) || 0;
       baseCells = (grad.parsed.cells ?? []) as EditableScheduleCell[];
+      buildingBells = grad.parsed.buildingBells;
       semesterWide = true;
     } catch {
       throw err;
@@ -460,7 +466,7 @@ async function openScheduleSource(ctx: PersonalAgentToolContext, token: string) 
 
   const edits = await loadScheduleEdits(ctx.userId, semester);
   const calendarWeeks = calendar?.weeks ?? [];
-  const prepare = (cells: EditableScheduleCell[]) => prepareScheduleCells(cells, edits, calendarWeeks);
+  const prepare = (cells: EditableScheduleCell[]) => prepareScheduleCells(cells, edits, calendarWeeks, buildingBells);
   const preparedBase = prepare(baseCells);
   const extra = new Map<number, EditableScheduleCell[]>();
   const today = shanghaiNowParts(ctx.now).date;
@@ -510,7 +516,7 @@ async function openScheduleSource(ctx: PersonalAgentToolContext, token: string) 
     return agendaAddDays(agendaAddDays(today, 1 - agendaWeekday(today)), (week - currentWeek) * 7) || null;
   }
 
-  return { semester, currentWeek, periods, day, loadWeeks, mondayOfWeek };
+  return { semester, currentWeek, periods, buildingBells, day, loadWeeks, mondayOfWeek };
 }
 
 // ============ 情侣 / 宿舍 共同空闲 ============
@@ -843,6 +849,8 @@ export const scheduleTools: PersonalAgentToolDefinition<any>[] = [
         now: nowInfo.isoMinute,
         semester: source?.semester || null,
         currentWeek: source?.currentWeek || null,
+        // bigSlots 图例是全校作息；每门课的 time 已经按所在教学楼算好。
+        ...(source?.buildingBells?.length ? { bellNote: `${source.buildingBells.map((item) => item.note).filter(Boolean).join("；")}。课程的 time 已按教室算好` } : {}),
         ...(courseFetchNotice ? { courseFetchNotice } : {}),
         ...(ctx.academicDataAsOf?.schedule ? { courseDataAsOf: shanghaiNowParts(new Date(ctx.academicDataAsOf.schedule)).isoMinute, courseDataNote: "学校登录过期了，课表用的是这时读到的；用户打开 App 会自动续上，不用为这个提醒用户" } : {}),
         ...(Object.keys(weekErrors).length ? { weekFetchErrors: weekErrors } : {}),

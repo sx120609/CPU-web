@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
 import crypto from "node:crypto";
 import { isCookieAuthRequest, updateBrowserSession } from "../services/browserSession";
@@ -10,13 +10,14 @@ import { authOptional, authRequired } from "../middleware/auth";
 import { securityRateLimit } from "../middleware/securityRateLimit";
 import { prisma } from "../prisma";
 import { getEphemeralValue, setEphemeralValue, withCache } from "../services/cache";
-import { detectLoginClient } from "../utils/loginClient";
+import { detectLoginClient, needsSchoolWideBells } from "../utils/loginClient";
 import { getSiteOrigin } from "../services/siteSettings";
 import {
   isScheduleWidgetCredentialActive,
   scheduleWidgetFallbackPayload,
 } from "../services/scheduleWidget";
-import { applyScheduleEditsToCells, dropCopiesOfRestoredCourses, normalizeScheduleEditsState } from "../shared/scheduleEdits";
+import { dropCopiesOfRestoredCourses, normalizeScheduleEditsState } from "../shared/scheduleEdits";
+import { editedScheduleCells, withoutBuildingBells } from "../shared/buildingBells";
 import { MAX_OCCURRENCE_CHANGES, normalizeOccurrenceChanges } from "../shared/scheduleOccurrences";
 import { normalizeCustomTimeRange } from "../shared/scheduleCustomTime";
 import {
@@ -313,6 +314,14 @@ async function loadGraduateScheduleResponse(
   }
 }
 
+/**
+ * iOS 原生壳（到 4.23 为止）不给带自己时间的课安排实时活动。它能按 `bells` 安排之后会在 UA 里带上
+ * `CPUWebBuildingBells/1`；在那之前给它全校作息的时间，不让 A、B、C 楼第 3、4 节的实时活动消失。
+ */
+function scheduleForClient<T extends Parameters<typeof withoutBuildingBells>[0]>(req: Request, parsed: T): T {
+  return needsSchoolWideBells(String(req.headers["user-agent"] || "")) ? withoutBuildingBells(parsed) : parsed;
+}
+
 function hasUsableUndergraduateSchedule(parsed: any) {
   return isRecognizableUndergraduateSchedule(parsed);
 }
@@ -458,7 +467,7 @@ async function readUserWidgetPayload(userId: number, token: string, requestedWee
   const payload = await loadScheduleWidgetData(token, requestedWeek, async (semester) => {
     const { edits } = await readScheduleEditsForWidget(userId, semester);
     editsHash = scheduleEditsHash(edits);
-    return (schedule) => ({ ...schedule, cells: applyScheduleEditsToCells(schedule.cells ?? [], edits) });
+    return (schedule) => ({ ...schedule, cells: editedScheduleCells(schedule, edits) });
   }, { title });
   return { ...payload, editsHash };
 }
@@ -751,7 +760,7 @@ jwxtRouter.get("/schedule", authOptional, async (req, res, next) => {
       })().catch(() => { console.warn("[schedule-widget] 页面课表已读取，小组件缓存同步暂时失败"); });
     }
     res.setHeader("Cache-Control", "private, no-store");
-    ok(res, { ...data, source: data.parsed.source });
+    ok(res, { ...data, parsed: scheduleForClient(req, data.parsed), source: data.parsed.source });
   } catch (e) { next(e); }
 });
 
@@ -762,7 +771,8 @@ jwxtRouter.get("/graduate-schedule", async (req, res, next) => {
     const semester = req.query.semester ? String(req.query.semester).trim() : "";
     const termcode = req.query.termcode ? String(req.query.termcode).trim() : "";
     const refresh = req.query.refresh === "1" || req.query.refresh === "true";
-    const result = await loadGraduateScheduleResponse(t, semester, termcode, refresh);
+    const loaded = await loadGraduateScheduleResponse(t, semester, termcode, refresh);
+    const result = { ...loaded, parsed: scheduleForClient(req, loaded.parsed) };
     res.setHeader("Cache-Control", refresh ? "private, no-store" : "private, max-age=300, stale-while-revalidate=86400");
     ok(res, result);
   } catch (e) { next(e); }

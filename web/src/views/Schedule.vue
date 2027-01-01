@@ -1304,11 +1304,11 @@ import {
   courseEditKey,
   createCustomCourseId,
   emptyScheduleEdits,
-  applyScheduleEditsToCells,
   normalizeScheduleEditsState,
   keepScheduleCourseAsCustom,
   type ScheduleEditState,
 } from "@/utils/scheduleEdits";
+import { editedScheduleCells } from "@/utils/buildingBells";
 import CourseQuickLook from "@/views/schedule/CourseQuickLook.vue";
 import AgendaAllDayCell from "@/views/agenda/AgendaAllDayCell.vue";
 import AgendaDayStrip from "@/views/agenda/AgendaDayStrip.vue";
@@ -2956,7 +2956,7 @@ async function buildShareBody() {
   }
   const body = buildSharePublishBody({
     semester: semester.value || parsed.value.currentSemester,
-    schedule: { ...source, cells: applyScheduleEditsToCells(source.cells, scheduleEdits.value) },
+    schedule: { ...source, cells: editedScheduleCells(source, scheduleEdits.value, calendar.value) },
     calendar: displayCalendar.value!,
     ownerName: auth.user?.nickname,
   });
@@ -4916,7 +4916,7 @@ const editorConflictCells = computed<ScheduleCell[]>(() => {
   const source = parsed.value?.scope === "semester"
     ? parsed.value
     : complete?.scope === "semester" ? complete : parsed.value;
-  return applyScheduleEditsToCells(source?.cells ?? null, scheduleEdits.value);
+  return editedScheduleCells(source, scheduleEdits.value, calendar.value);
 });
 
 /** 这个上课时间会压在哪些课上；正在编辑的这门课不算和自己重叠。 */

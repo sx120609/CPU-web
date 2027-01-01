@@ -6,6 +6,8 @@ import type { Router } from "vue-router";
 import { isNativeScheduleShell } from "./clientInfo";
 import { applyScheduleEditsToCells, normalizeScheduleEditsState, courseEditKey } from "./scheduleEdits";
 import { applyOccurrenceChanges } from "../../../server/src/shared/scheduleOccurrences";
+import { withBuildingBells } from "../../../server/src/shared/buildingBells";
+import { withJoinedBells } from "./nativeJoinedBells";
 import { normalizedCourseWeekList } from "./scheduleWeeks";
 import { buildGraduateFallbackCalendar, extendCalendarWeeks, extendScheduleWeeksToCalendar, hydrateCalendar } from "@/views/schedule/calendar";
 import type { CalendarResult, ScheduleResult } from "@/views/schedule/types";
@@ -579,10 +581,17 @@ export function installIosNextScheduleBridge(
       ? { ...data, semesters: knownSemesterOptions }
       : data;
   };
+  // 安卓、鸿蒙会自己并相邻的两段，先按整段算好时间。
+  const joinsAdjacentRows = typeof navigator !== "undefined" && /CPUWebHarmonyApp|CPUWebScheduleApp/i.test(navigator.userAgent || "");
+  const withBells = (cells: ScheduleResult["cells"], data: ScheduleResult) => {
+    const timed = withBuildingBells(cells, data.buildingBells);
+    return joinsAdjacentRows ? withJoinedBells(timed, data.buildingBells) : timed;
+  };
   // 单次停课、调课按日期改写周次：原生端、小组件和实时活动读到的课表已经是改过的。
+  // 错峰上下课的教学楼在合并相邻行之后再算时间：换了教室的课按新教室，连上的课按整段。
   const edited = (entry: SemesterEntry, data: ScheduleResult) => ({
-    ...data, cells: nativeCells(entry.semester, applyOccurrenceChanges(
-      applyScheduleEditsToCells(data.cells, entry.edits), entry.edits.occurrences, entry.calendar?.weeks)),
+    ...data, cells: withBells(nativeCells(entry.semester, applyOccurrenceChanges(
+      applyScheduleEditsToCells(data.cells, entry.edits), entry.edits.occurrences, entry.calendar?.weeks)), data),
   });
   const normalizeText = (value: unknown) => String(value ?? "")
     .normalize("NFKC")
@@ -941,7 +950,7 @@ export function installIosNextScheduleBridge(
         return { version: 1, source: "graduate", completeSemester: true, fetchedAt: Date.now(), periods: periodsForCalendar(calendar),
           periodsComplete: Boolean(calendar?.periods?.length),
           data: { ...expanded, currentWeek: week || (calendar?.currentWeek ? String(calendar.currentWeek) : data.currentWeek),
-            cells: nativeCells(data.currentSemester, expanded.cells) }, calendar: withSchool(calendar),
+            cells: withBells(nativeCells(data.currentSemester, expanded.cells), data) }, calendar: withSchool(calendar),
           auth: { authenticated: true, identity: "graduate", account: accountKey() } };
       }
       if (selection === selectionRevision) activeSemester = semester || "";

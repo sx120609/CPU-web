@@ -4,6 +4,7 @@ import { njucmSchool } from "./njucm/profile";
 import { neuSchool } from "./neu/profile";
 import type { ClassExamSchedule } from "./classExamTypes";
 import type { CampusPlaces } from "./campusPlacesTypes";
+import type { SchoolBuildingBells } from "./buildingBells";
 
 /** 一节课的时间。学校档案里给的是默认作息，后台在 SchedulePeriodConfig 里改过的以后台为准。 */
 export type SchoolPeriod = {
@@ -84,6 +85,8 @@ export type SchoolProfile = {
   /** 服务页顶部的学校推荐入口，可展示站外链接或公众号二维码。 */
   featuredLinks?: ReadonlyArray<SchoolFeaturedLink>;
   defaultPeriods: readonly SchoolPeriod[];
+  /** 个别教学楼从某个学期起和全校作息不同的节次（错峰上下课）；没有就不写。 */
+  buildingBells?: readonly SchoolBuildingBells[];
   /** 这所学校默认开着哪些功能；没列出的功能默认关闭。 */
   defaultModules: readonly string[];
 };
